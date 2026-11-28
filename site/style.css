@@ -19,7 +19,7 @@
 :root{
   --ink:#0b0806; --bg:#110d09; --panel:#19130d; --panel-2:#1f1811; --line:#2e2418; --line-2:#3c2f1e;
   --rim:#c49a5c; --rim-lo:#8a6a3a; --rim-dk:#3b2a17;
-  --gold:#e8c88a; --cream:#efe2c6; --muted:#a8946f; --faint:#75644a;
+  --gold:#e8c88a; --cream:#efe2c6; --muted:#a8946f; --faint:#8c7a5c;
   --lvl:#b85a46; --lvl-hi:#d98a73; --wpn:#6a88c0; --wpn-hi:#9cb6e0; --prf:#5f9a4a; --prf-hi:#8cc472;
   --radius:6px;
   --wrap:min(1180px, 100% - clamp(32px, 6vw, 96px));
