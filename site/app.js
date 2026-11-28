@@ -454,6 +454,12 @@ const L2 = pair => { if (!pair) return ''; if (LANG === 'fr') return pair[1] ?? 
 const profName = (id, fallback) => L2(PROF[id]) || fallback || '';
 const className = p => L2(CLASS[p.classId]) || p.class || '';
 const raceName = p => L2(RACE[p.raceId]) || (p.race || '').toLowerCase();
+// icône de race (56 px) : celles du jeu (Blizzard) ; Éolides (95, 96, propres à Forever) : icône fournie, la même pour les deux.
+// gender 'FEMALE' → version féminine, sinon masculine (listes et grilles : masculine par défaut)
+const RACE_ICON = { 1: 'race_human', 2: 'race_orc', 3: 'race_dwarf', 4: 'achievement_character_nightelf', 5: 'race_undead', 6: 'race_tauren', 7: 'race_gnome', 8: 'race_troll' };
+const raceIcon = (id, gender) => { const g = gender === 'FEMALE' ? 'female' : 'male';
+  return id === 95 || id === 96 ? `img/race-eolide-${g}.jpg` : RACE_ICON[id] ? icon(`${RACE_ICON[id]}_${g}`) : ''; };
+const raceImg = (id, gender) => { const s = raceIcon(id, gender); return s ? `<img class="rico" src="${s}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'; };
 const rulesetName = p => L2((RULESETS.find(([id]) => id === p.rulesetId) || [])[1]) || p.ruleset || '';
 const PROF_ORDER = [393, 186, 182, 171, 164, 333, 202, 165, 197, 185, 356, 129];
 const STAT_KEYS = ['killingBlows', 'kills', 'quests', 'dungeons', 'flights'];   // les VH sont dans la catégorie JcJ
@@ -1134,7 +1140,7 @@ function renderStats() {
   const RACE_FAC = { 1: 'ALLIANCE', 3: 'ALLIANCE', 4: 'ALLIANCE', 7: 'ALLIANCE', 95: 'ALLIANCE', 2: 'HORDE', 5: 'HORDE', 6: 'HORDE', 8: 'HORDE', 96: 'HORDE' };
   const raceList = K ? Object.entries(K.races).map(([id, n]) => ({ id: +id, n, share: n / K.n, faction: RACE_FAC[id] })).sort((x, y) => y.n - x.n) : d.races;
   const maxRace = Math.max(...raceList.map(x => x.n));
-  const races = raceList.filter(x => RACE[x.id]).map(x => `<li><span class="st-cap">${esc(L2(RACE[x.id]) || '?')}</span>${bar(x.n, maxRace, FACTION_COL[x.faction])}<small>${pct(x.share)} · ${fmt(x.n)}</small></li>`).join('');
+  const races = raceList.filter(x => RACE[x.id]).map(x => `<li>${raceImg(x.id)}<span class="st-cap">${esc(L2(RACE[x.id]) || '?')}</span>${bar(x.n, maxRace, FACTION_COL[x.faction])}<small>${pct(x.share)} · ${fmt(x.n)}</small></li>`).join('');
   const facSrc = K ? K.factions : d.factions, fac = Object.entries(facSrc).filter(([k]) => FACTION_COL[k]);
   const facBar = `<div class="st-stack big">${fac.map(([k, n]) => `<i style="flex:${n};background:${FACTION_COL[k]}" title="${k} ${pct(n / kN)}"></i>`).join('')}</div>
     <p class="st-legend">${fac.map(([k, n]) => `<span><i style="background:${FACTION_COL[k]}"></i>${k === 'HORDE' ? 'Horde' : 'Alliance'} ${pct(n / kN)} · ${fmt(n)}</span>`).join('')}</p>`;
@@ -1168,7 +1174,7 @@ function renderStats() {
     <div class="st-grid">
       ${preview() ? '' : `<section class="st-sec"><h3>${t('stByMode')}</h3>${byMode}</section>`}
       <section class="st-sec"><h3>${t('stDuelBest')}</h3><ul class="st-list">${duelList}</ul>${preview() ? `<p class="st-fine">${t('stDuelMin', { n: DUEL_CLS_MIN })}</p>` : ''}</section>
-      <section class="st-sec"><h3>${t('stFactions')}</h3>${facBar}<h3>${t('stRaces')}</h3><ul class="st-list">${races}</ul></section>
+      <section class="st-sec"><h3>${t('stFactions')}</h3>${facBar}<h3>${t('stRaces')}</h3><ul class="st-list st-prof">${races}</ul></section>
       <section class="st-sec"><h3>${t('stLevels')}</h3>${levels}</section>
     </div>
     <section class="st-sec"><h3>${t('stProfs')} <small>${t('stProfsSub')}</small></h3><ul class="st-list st-prof">${profs}</ul>
