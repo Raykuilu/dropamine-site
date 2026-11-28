@@ -1,4 +1,4 @@
-import { classMedians } from './codex-lib.mjs';
+import { classMedians, codexRead } from './codex-lib.mjs';
 
 // Statistiques de tout le serveur, calculées à partir du relevé (fiches légères de crawl.mjs).
 // Une seule passe sur les personnages, par région ; le résultat est petit (quelques Ko) et mis en cache par le serveur.
@@ -69,6 +69,7 @@ export function computeStats(players, region) {
     pve60: { n: 0, quests: 0, deaths: 0, kills: 0, dungeons: 0, flights: 0, fallDeaths: 0, bosses: 0 },
     pvp: { hk: 0, kb: 0, pvpDeaths: 0, duelsWon: 0, duelsLost: 0 },
     tops: { total: [], hk: [], killingBlows: [], duelsWon: [], quests: [], kills: [], deaths: [], flights: [], fish: [], dungeons: [] },
+    tops24: {},   // Codex : un top 10 pour chacune des 24 stats gardées (FACT_KEYS)
   };
   const guilds = new Map(), pveVals = Object.fromEntries(PVE_KEYS.map(f => [f, []]));
   for (const p of ps) {
@@ -102,6 +103,7 @@ export function computeStats(players, region) {
     // records
     pushTop(out.tops.total, p, p.total); pushTop(out.tops.hk, p, st.hk); pushTop(out.tops.killingBlows, p, st.killingBlows);
     pushTop(out.tops.duelsWon, p, dw); pushTop(out.tops.quests, p, st.quests); pushTop(out.tops.kills, p, st.kills);
+    for (const k of FACT_KEYS) pushTop(out.tops24[k] ??= [], p, st[k]);
     pushTop(out.tops.deaths, p, st.deaths); pushTop(out.tops.flights, p, st.flights); pushTop(out.tops.fish, p, st.fish); pushTop(out.tops.dungeons, p, st.dungeons);
   }
   // moyennes et taux, en tableaux triés (plus simples à dessiner)
@@ -119,6 +121,7 @@ export function computeStats(players, region) {
   out.pvp.kd = ratio(out.pvp.hk, out.pvp.pvpDeaths); out.pvp.duelRate = ratio(out.pvp.duelsWon, out.pvp.duelsWon + out.pvp.duelsLost);
   out.depth = computeDepth(ps);
   out.classMed = classMedians(ps);   // Codex : médianes par classe (tous niveaux 10+, et 60)
+  out.codex = codexRead(ps);         // Codex : ajouts du 28/11 (base « read »)
   out.guilds = { n: guilds.size, top: [...guilds.values()].sort((a, b) => b.n - a.n).slice(0, TOP).map(g => ({ ...g, avgTotal: mean(g.total, g.n) })) };
   return out;
 }
