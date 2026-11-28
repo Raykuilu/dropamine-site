@@ -90,23 +90,17 @@ const I18N = {
   runsNoGuild: ['Nobody in your guild has shared yet: showing all players.', 'Personne de ta guilde n’a encore partagé : tous les joueurs sont affichés.'],
   runsSrc: ['Loot tables: AtlasLoot Forever (GPL-2.0).', 'Tables de butin : AtlasLoot Forever (GPL-2.0).'],
   'tab.news': ["What's new", 'Nouveautés'], 'tab.stats': ['Codex', 'Codex'],
-  stTitle: ['Forever in numbers', 'Forever en chiffres'], stNote: ['{n} characters level 10+ read from the public armory · updated {d}', '{n} personnages niveau 10+ relevés dans l’armurerie publique · mis à jour {d}'],
-  stNoteK: ['{n} characters level 10+ known (guild rosters), {r} read in detail from the public armory · updated {d}', '{n} personnages niveau 10+ connus (listes de guildes), dont {r} lus en détail dans l’armurerie publique · mis à jour {d}'],
-  stRead: ['read in detail (PvP, professions, records)', 'lus en détail (JcJ, métiers, records)'],
-  stProgress: ['Reading in progress: {r} detailed characters out of {n} known — PvP, professions and records grow every hour', 'Relevé en cours : {r} fiches détaillées sur {n} personnages connus. Le JcJ, les métiers et les records s’enrichissent chaque heure'],
+  stTitle: ['Forever in numbers', 'Forever en chiffres'], 
   stChars: ['characters', 'personnages'], stLvl60: ['level 60', 'niveau 60'], stGuilds: ['guilds', 'guildes'], stHk: ['honorable kills', 'victoires honorables'], stDuels: ['duels fought', 'duels disputés'],
-  stClasses: ['Classes', 'Classes'], stClassesSub: ['share, average level, PvP and duels', 'part, niveau moyen, JcJ et duels'],
-  stColClass: ['Class', 'Classe'], stColShare: ['Share', 'Part'], stColLvl: ['Avg level', 'Niv. moyen'], stCol60: ['Level 60', 'Niveau 60'], stColHk: ['HK / char.', 'VH / perso'],
-  stColKd: ['K/D PvP', 'K/D JcJ'], stColDuel: ['Duels won', 'Duels gagnés'], stKdTip: ['honorable kills per PvP death', 'victoires honorables par mort en JcJ'],
-  stDuelTip: ['characters with at least {n} duels', 'personnages avec au moins {n} duels'],
-  stByMode: ['Classes by realm type', 'Classes par type de royaume'], stRaces: ['Races', 'Races'], stFactions: ['Factions', 'Factions'], stLevels: ['Levels', 'Niveaux'],
-  stProfs: ['Professions', 'Métiers'], stProfsSub: ['who has it · maxed (300) · average skill', 'qui l’a · au maximum (300) · niveau moyen'], stPairs: ['Favourite pairs', 'Duos préférés'],
-  stDuelBest: ['Best class in duels', 'Meilleure classe en duel'], stPve: ['A level 60, on average', 'Un niveau 60, en moyenne'],
-  stQuests: ['quests', 'quêtes'], stDeaths: ['deaths', 'morts'], stKills: ['creatures killed', 'créatures tuées'], stDungeons: ['dungeons', 'donjons'], stFlights: ['flights', 'vols'], stFalls: ['deaths by falling', 'morts de chute'], stBosses: ['bosses', 'boss'],
-  stRecords: ['Records', 'Records'], stRecHk: ['Honorable kills', 'Victoires honorables'], stRecDuels: ['Duels won', 'Duels gagnés'], stRecQuests: ['Quests', 'Quêtes'], stRecKills: ['Creatures killed', 'Créatures tuées'],
-  stRecFlights: ['Flights', 'Vols'], stRecFish: ['Fish caught', 'Poissons pêchés'], stRecDungeons: ['Dungeons', 'Donjons'], stRecDeaths: ['Deaths', 'Morts'],
-  stTopGuilds: ['Biggest guilds', 'Plus grandes guildes'], stMembers: ['{n} members read', '{n} membres relevés'], stNone: ['Statistics are not available right now.', 'Les statistiques ne sont pas disponibles pour l’instant.'],
-  stBias: ['Characters are found through guilds, Scout and searches: a faction or realm type with few known players is under-represented.', 'Les personnages sont découverts par les guildes, Scout et les recherches : une faction ou un type de royaume peu connu est sous-représenté.'], 'btn.download': ['Download', 'Télécharger'], 'search.ph': ['Find a character…', 'Chercher un personnage…'],
+  stClasses: ['Classes', 'Classes'], 
+  stColClass: ['Class', 'Classe'], stColLvl: ['Avg level', 'Niv. moyen'], 
+  stColKd: ['K/D PvP', 'K/D JcJ'], 
+  stProfs: ['Professions', 'Métiers'], 
+  stDuelBest: ['Best class in duels', 'Meilleure classe en duel'], 
+  stQuests: ['quests', 'quêtes'], stDeaths: ['deaths', 'morts'], stKills: ['creatures killed', 'créatures tuées'], stDungeons: ['dungeons', 'donjons'], stFlights: ['flights', 'vols'], stBosses: ['bosses', 'boss'],
+  stRecHk: ['Honorable kills', 'Victoires honorables'], stRecDuels: ['Duels won', 'Duels gagnés'], stRecQuests: ['Quests', 'Quêtes'], stRecKills: ['Creatures killed', 'Créatures tuées'],
+  stRecFlights: ['Flights', 'Vols'], stRecDungeons: ['Dungeons', 'Donjons'], 
+  'btn.download': ['Download', 'Télécharger'], 'search.ph': ['Find a character…', 'Chercher un personnage…'],
   'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
   'g.lvl': ['LEVEL', 'NIVEAU'], 'g.wpn': ['WEAPONS & DEFENSE', 'ARMES ET DÉFENSE'], 'g.prf': ['PROFESSIONS', 'MÉTIERS'], 'g.pvp': ['PVP', 'JCJ'], duelsWonT: ['Duels won', 'Duels gagnés'],
@@ -127,7 +121,7 @@ const I18N = {
   kills: ['Creatures killed', 'Créatures tuées'], killingBlows: ['Killing blows', 'Coups fatals'], dungeons: ['Dungeons entered', 'Donjons visités'],
   pvpDeaths: ['Killed by players', 'Tué par des joueurs'], duels: ['Duels (won / lost)', 'Duels (gagnés / perdus)'],
   repsT: ['Reputations', 'Réputations'],
-  stT: ['Get started', 'Bien démarrer'], stN: ['{n} / {m} done', '{n} / {m} fait'],
+  stT: ['Get started', 'Bien démarrer'], 
   stLead: ['Four steps, and the site can match you with players who need the same dungeons.', 'Quatre étapes, et le site peut te mettre en relation avec ceux qui doivent faire les mêmes donjons.'],
   st1: ['Sign in with Battle.net', 'Connexion Battle.net'], st1d: ['Done: the site knows your Forever characters.', 'C’est fait : le site connaît tes personnages Forever.'],
   st2: ['Register your character', 'Inscrire ton personnage'], st2d: ['Level 10 or more, visible on the armory. It shows up after the next armory read.', 'Niveau 10 ou plus, visible sur l’armurerie. Il apparaît au relevé suivant.'], st2a: ['Register', 'Inscrire'],
@@ -148,58 +142,8 @@ const I18N = {
   'gm.total': ['Total level', 'Niveau total'], 'gm.avg': ['Average per member', 'Moyenne par membre'], 'gm.l60': ['Level 60s', 'Niveaux 60'],
   'gm.hk': ['Honorable kills', 'Victoires honorables'], 'gm.prof': ['Professions', 'Métiers'], 'gm.members': ['Members', 'Membres'],
   gmSub: ['{n} at level 60', '{n} au niveau 60'],
-  wallT: ["The wall of {c}", "Le mur des {c}"],
-  wallAt: ["characters at the maximum, out of {n}", "personnages au maximum, sur {n}"],
-  wallWeek: ["+{n} this week", "+{n} cette semaine"],
-  wallNoRecent: ["New arrivals show up here, dated, as soon as the daily read sees one reach the maximum.", "Les nouveaux arrivés s’affichent ici, datés, dès que le relevé quotidien en voit un atteindre le maximum."],
-  wallNext: ["The next ones", "Les prochains"],
-  wallStill: ["no gain this week", "pas de gain cette semaine"],
-  wallEta: ["≈ {n} d", "≈ {n} j"],
-  wallLeft: ["{n} to go", "encore {n}"],
-  wallFine: ["Arrival dates are only known for what the daily read saw happen (last 30 days). Estimate based on the gain of the last 7 days.", "Les dates d’arrivée ne sont connues que pour ce que le relevé quotidien a vu se produire (30 derniers jours). Estimation d’après le gain des 7 derniers jours."],
-  wskT: ["Skill of the week", "Compétence de la semaine"],
-  wskLeft: ["{n} day{s} left", "encore {n} jour{s}"],
-  wskLast: ["last day", "dernier jour"],
-  wskTotal: ["gained together · {n} players", "gagnés ensemble · {n} joueurs"],
-  wskNone: ["Nobody has gained a point in this skill yet this week. The first one takes the lead.", "Personne n’a encore gagné de point dans cette compétence cette semaine. Le premier prend la tête."],
-  wskMe: ["You ({n})", "Toi ({n})"],
-  wskMeNone: ["no gain yet", "pas encore de gain"],
-  wskFine: ["A new skill every Monday (UTC), by realm type. Gains seen by the daily read since Monday.", "Une nouvelle compétence chaque lundi (UTC), par type de royaume. Gains vus par le relevé quotidien depuis lundi."],
-  qT: ["Your place in the world · {n}", "Ta place dans le monde · {n}"],
-  qAmongC: ["compared with other {c} · {m}", "face aux autres : {c} · {m}"],
-  qAmong: ["compared with everyone · {m}", "face à tout le monde · {m}"],
-  qBetter: ["better than {n} %", "mieux que {n} %"],
-  qTop: ["top {n} %", "top {n} %"],
-  qLow: ["room to grow", "de la marge"],
   qKb: ["Killing blows", "Coups fatals"],
-  qFine: ["Your values from the armory, placed among the read characters of your realm type (your class when it has at least 20).", "Tes valeurs de l’armurerie, placées parmi les personnages lus de ton type de royaume (ta classe quand elle en compte au moins 20)."],
-  stProgT: ["Progress records", "Records de progression"],
-  stProgSub: ["gains, not levels: open to everyone", "des gains, pas des niveaux : ouvert à tous"],
-  stG1: ["Best gain of the day", "Plus gros gain du jour"],
-  stG7: ["Best gain of the week", "Plus gros gain de la semaine"],
-  stLow: ["Leveling: best total (10–59)", "Leveling : meilleur total (10–59)"],
-  stLowFast: ["Leveling: fastest this week (10–59)", "Leveling : les plus rapides de la semaine (10–59)"],
-  stNoGain: ["Nobody yet.", "Personne pour l’instant."],
-  cmpT: ["Face to face", "Face à face"],
-  cmpSub: ["each column counts one realm type only, never added up", "chaque colonne compte un seul type de royaume, jamais additionnés"],
-  cmpTypes: ["Realm types · {r}", "Types de royaume · {r}"],
-  cmpRegions: ["EU vs US · {m}", "EU contre US · {m}"],
-  cmpL60: ["Share at level 60", "Part au niveau 60"],
-  cmpMax: ["At the maximum", "Au maximum"],
-  cmpAvg: ["Average total", "Total moyen"],
-  cmpMed: ["Median total", "Total médian"],
-  cmpG7Med: ["Median 7-day gain (active players)", "Gain médian sur 7 jours (joueurs actifs)"],
-  qAtMax: ["at the cap, like {n} %", "au maximum, comme {n} %"],
-  qFine2: ["Your values from the armory, compared with the {n} read characters of your realm type (your class when it has at least {m}). Missing counters count as 0.", "Tes valeurs de l’armurerie, comparées aux {n} personnages lus de ton type de royaume (ta classe quand elle en compte au moins {m}). Un compteur absent compte pour 0."],
-  qSmall: ["Small sample: these percentiles move a lot.", "Petit échantillon : ces centiles bougent beaucoup."],
-  wskPartial: ["The daily read started on {d}: gains are counted from that day, not from Monday.", "Le relevé quotidien a commencé le {d} : les gains comptent à partir de ce jour, pas depuis lundi."],
-  stPveMed: ["A typical level 60 (median)", "Un niveau 60 typique (médiane)"],
-  stDuelMin: ["Classes with at least {n} duelists (20 duels or more each).", "Classes comptant au moins {n} duellistes (20 duels ou plus chacun)."],
-  cmpG7: ["Average gain in 7 days", "Gain moyen sur 7 jours"],
-  cmpMovers: ["Progressed this week", "Ont progressé cette semaine"],
-  cmpTopCls: ["Most played class", "Classe la plus jouée"],
   cmpSmall: ["small sample", "petit échantillon"],
-  cmpSmallTip: ["Fewer than 300 characters: percentages move a lot.", "Moins de 300 personnages : les pourcentages bougent beaucoup."],
   scoreT: ["Overall score", "Score global"],
   scoreNote: ["average of your marks in 11 stats, compared with the players of your realm type", "moyenne de tes notes dans 11 stats, comparé aux joueurs de ton type de royaume"],
   scoreMax: ["At the maximum of a skill (level 60, defense 300, profession 300, total 2,460), the mark is 100.", "Au maximum d’une compétence (niveau 60, défense 300, métier 300, total 2 460), la note est de 100."],
@@ -459,7 +403,6 @@ const raceName = p => L2(RACE[p.raceId]) || (p.race || '').toLowerCase();
 // Éolides (95, 96, propres à Forever) : icône fournie par le user, la même pour les deux. Seule la version masculine est vérifiée.
 const RACE_ICON = { 1: 'human', 2: 'orc', 3: 'dwarf', 4: 'nightelf', 5: 'scourge', 6: 'tauren', 7: 'gnome', 8: 'troll' };
 const raceIcon = id => id === 95 || id === 96 ? 'img/race-eolide-male.jpg' : RACE_ICON[id] ? `img/race/race_${RACE_ICON[id]}_male.jpg` : '';
-const raceImg = (id, gender) => { const s = raceIcon(id, gender); return s ? `<img class="rico" src="${s}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'; };
 const rulesetName = p => L2((RULESETS.find(([id]) => id === p.rulesetId) || [])[1]) || p.ruleset || '';
 const PROF_ORDER = [393, 186, 182, 171, 164, 333, 202, 165, 197, 185, 356, 129];
 const STAT_KEYS = ['killingBlows', 'kills', 'quests', 'dungeons', 'flights'];   // les VH sont dans la catégorie JcJ
@@ -964,135 +907,13 @@ function renderHome() {
     : nobody();
 }
 
-/* ---------- Stats : tout le serveur (api /hs/stats, calculé sur le relevé) ---------- */
+/* ---------- Couleurs des classes (Codex, classements) ---------- */
 const CLASS_COL = { 1: '#c79c6e', 2: '#f58cba', 3: '#abd473', 4: '#fff569', 5: '#ffffff', 7: '#3f9dff', 8: '#69ccf0', 9: '#a796e6', 11: '#ff7d0a' };   // Chaman et Démoniste éclaircis : lisibles sur le fond sombre
-const FACTION_COL = { ALLIANCE: '#4a7bd0', HORDE: '#c0392b' };
-const STATS = {};
-// ---------- Stats : les surprises (mur des 2 460, compétence de la semaine, ta place, face à face, progression) ----------
-// Chaque bloc a sa petite requête (/hs/wall, /hs/weekskill, /hs/quantiles, /hs/compare, /hs/rank), gardée 10 min ;
-// toujours par région ET type de royaume, jamais mélangés. Un bloc qui n'a pas répondu ne s'affiche pas (le reste oui).
-// Nouveautés en aperçu : visibles seulement par un administrateur connecté, tant que le propriétaire ne les a pas validées.
-// Règle : toute nouveauté du site part derrière ce drapeau. Aucune requête vers leurs routes pour les autres visiteurs.
+// ---------- Aperçu admin : toute nouveauté du site part derrière ce drapeau jusqu'à validation du user ----------
 const preview = () => !!Bnet.admin?.();
 const admBadge = () => `<span class="adm-b" title="${esc(t('admPrevTip'))}">${t('admPrev')}</span>`;
-const stNew = rs => !preview() || !rs ? '' : [stPlace, stWall, stWeekSkill, stProgress, stCompare].map(fn => fn(rs).replace('</h3>', ' ' + admBadge() + '</h3>')).join('');
-const STX_PEND = new Set(), STX_FAIL = new Set();
-function stx(path, ttl = 10 * 60e3) {
-  const v = Hs.peek(path); if (v) return v;
-  if (STX_FAIL.has(path)) return null;
-  if (!STX_PEND.has(path)) {
-    STX_PEND.add(path);
-    Hs.get(path, ttl).then(j => { if (j?.rows) remember(j.rows.map(x => x.p)); }, () => STX_FAIL.add(path))
-      .finally(() => { STX_PEND.delete(path); if (state.view === 'stats') renderStats(); });
-  }
-  return undefined;   // en cours
-}
-const stWait = n => `<div class="skel sk-mini" aria-hidden="true">${Array.from({ length: n }, () => '<i class="sk sk-l"></i>').join('')}</div>`;
-const stWho = p => `<a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}" style="--c:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname || '')}</a>`;
-// mon personnage dans ce type de royaume et cette région (le meilleur), pour « ta place » et « toi » dans la compétence de la semaine
-const stMine = rs => Bnet.mine().filter(p => (p.region || 'eu') === state.region && p.rulesetId === rs).sort((a, b) => b.total - a.total)[0] || null;
-
-// A. le mur des 2 460 : combien au maximum, les derniers arrivés (datés par le relevé), les prochains
-function stWall(rs) {
-  const j = stx(`/hs/wall?r=${state.region}&rs=${rs}`);
-  if (j === null) return '';
-  const head = `<h3>${t('wallT', { c: fmt(j?.cap || 2460) })} <small>${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</small></h3>`;
-  if (!j) return `<section class="st-sec st-wall">${head}${stWait(3)}</section>`;
-  const recent = j.recent?.length ? `<ul class="wall-faces">${j.recent.map(x => `<li><a href="?p=char&c=${esc(encodeURIComponent(pkey(x.p)))}" data-c="${esc(pkey(x.p))}" title="${esc(full(x.p))}">${avatar(x.p)}<b style="color:${CLASS_COL[x.p.classId] || 'inherit'}">${esc(x.p.name)}</b><small>${dayAgo(x.at + 'T12:00:00Z')}</small></a></li>`).join('')}</ul>`
-    : `<p class="note">${t('wallNoRecent')}</p>`;
-  const next = j.next?.length ? `<h4>${t('wallNext')}</h4><ol class="wall-next">${j.next.map(x => `<li>${avatar(x.p)}<span>${stWho(x.p)}<small>${esc(className(x.p))} · ${x.g7 > 0 ? `<span class="up">+${fmt(x.g7)} ${t('d7s')}</span>` : t('wallStill')}</small></span>
-      <i class="lbar"><i style="width:${(100 * (j.cap - x.left) / j.cap).toFixed(2)}%"></i></i><b>${fmt(j.cap - x.left)}</b><em>${x.eta != null ? t('wallEta', { n: fmt(Math.max(1, Math.ceil(x.eta))) }) : t('wallLeft', { n: fmt(x.left) })}</em></li>`).join('')}</ol>` : '';
-  return `<section class="st-sec st-wall">${head}
-    <div class="wall-big"><b>${fmt(j.atMax)}</b><span>${t('wallAt', { n: fmt(j.players) })}${j.week ? ` · <span class="up">${t('wallWeek', { n: fmt(j.week) })}</span>` : ''}</span></div>
-    ${recent}${next}<p class="st-fine">${t('wallFine')}</p></section>`;
-}
-
-// B. la compétence de la semaine : une compétence par semaine (lundi → dimanche, UTC), podium des gains, jauge commune
-function stWeekSkill(rs) {
-  const me = stMine(rs), j = stx(`/hs/weekskill?r=${state.region}&rs=${rs}${me ? '&k=' + encodeURIComponent(pkey(me)) : ''}`);
-  if (j === null) return '';
-  if (!j) return `<section class="st-sec st-wsk"><h3>${t('wskT')}</h3>${stWait(3)}</section>`;
-  const sk = skillById(j.skill), ic = sk.icon ? `<img src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : '';
-  const pod = j.podium || [], top3 = [1, 0, 2].map(i => pod[i] ? `<div class="wsk-p r${Math.min(3, pod[i].r)}">${avatar(pod[i].p)}${stWho(pod[i].p)}<b>+${fmt(pod[i].gain)}</b><span>${ord(pod[i].r)}</span></div>` : '<div class="wsk-p none"></div>').join('');
-  const rest = pod.slice(3).map(x => `<li><span>${ord(x.r)}</span>${stWho(x.p)}<b>+${fmt(x.gain)}</b></li>`).join('');
-  const mine = me && j.me ? `<p class="wsk-me">${t('wskMe', { n: esc(me.name) })} : ${j.me.gain > 0 ? `<b>+${fmt(j.me.gain)}</b>${j.me.r ? ` · ${ord(j.me.r)}` : ''}` : t('wskMeNone')}</p>` : '';
-  const day = d => new Date(d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return `<section class="st-sec st-wsk"><h3>${t('wskT')} <small>${esc(rsLabel(rs))} · ${day(j.start)} – ${day(j.end)}</small></h3>
-    <div class="wsk-head">${ic}<div><b>${esc(sk.label())}</b><span>${j.daysLeft > 0 ? t('wskLeft', { n: j.daysLeft }) : t('wskLast')}</span></div>
-      ${j.total > 0 ? `<div class="wsk-tot"><b>+${fmt(j.total)}</b><span>${t('wskTotal', { n: fmt(j.players || 0) })}</span></div>` : ''}</div>
-    ${pod.length ? `<div class="wsk-pod">${top3}</div>${rest ? `<ol class="wsk-rest">${rest}</ol>` : ''}` : `<p class="note">${t('wskNone')}</p>`}
-    ${mine}<p class="st-fine">${j.partial && j.from ? t('wskPartial', { d: day(j.from) }) + ' ' : ''}${t('wskFine')}</p></section>`;
-}
-
-// C. ta place dans le monde (connecté) : centiles dans ton type de royaume, et dans ta classe quand elle compte assez de joueurs
-const Q_KEYS = [['total', p => p.total, () => skillById('total').label()], ['level', p => p.level, 'level'], ['defense', p => p.defense, 'defense'], ['hk', p => skillById('hk').get(p), 'stHk'],
-  ['killingBlows', p => p.stats?.killingBlows, 'qKb'], ['kills', p => p.stats?.kills, 'stKills'], ['quests', p => p.stats?.quests, 'stQuests'], ['dungeons', p => p.stats?.dungeons, 'stDungeons'], ['flights', p => p.stats?.flights, 'stFlights']];
 const capF = x => x.charAt(0).toLocaleUpperCase(locale()) + x.slice(1);
 const qTier = c => c >= 99 ? 'q5' : c >= 95 ? 'q4' : c >= 75 ? 'q3' : c >= 50 ? 'q2' : 'q1';
-function stPlace(rs) {
-  const me = stMine(rs); if (!me) return '';
-  const j = stx(`/hs/quantiles?r=${state.region}&rs=${rs}`, 30 * 60e3);
-  if (j === null) return '';
-  if (!j) return `<section class="st-sec st-place">${stWait(4)}</section>`;
-  const rows = Q_KEYS.map(([k, get, lbl]) => {
-    const s = j.skills?.[k], v = get(me); if (!s || v == null) return '';
-    const src = s.cls?.[me.classId] || s;   // la classe d'abord (assez de joueurs, voir clsMin), sinon tout le type de royaume
-    // strictement au-dessus de la valeur du centile : « mieux que N % » est alors vrai (avec >=, un 60 parmi 55 % de 60 était « top 1 % »)
-    let c = 0; j.points.forEach((pt, i) => { if (v > src.q[i]) c = pt; });
-    const hi = src.q[src.q.length - 1], atMax = src.top >= 0.01 && v >= hi;   // au plafond, partagé par au moins 1 % des joueurs
-    if (atMax) c = Math.max(c, Math.round(100 * (1 - src.top)));
-    const txt = atMax ? t('qAtMax', { n: Math.round(100 * src.top) }) : c >= 95 ? t('qTop', { n: 100 - c }) : c ? t('qBetter', { n: c }) : t('qLow');
-    // au plafond : barre pleine (c'est le maximum), couleur « bien » ; le texte dit combien le partagent
-    return `<li class="${atMax ? 'q2' : qTier(c)}"><span>${capF(typeof lbl === 'function' ? lbl() : t(lbl))}</span><i class="qbar"><i style="width:${atMax ? 100 : Math.max(3, c)}%"></i></i><b>${fmt(v)}</b><em>${txt}</em></li>`;
-  }).join('');
-  if (!rows) return '';
-  const byCls = !!j.skills?.total?.cls?.[me.classId], nRef = byCls ? j.skills.total.cls[me.classId].n : (j.n ?? j.skills?.total?.n ?? 0);
-  return `<section class="st-sec st-place"><h3>${t('qT', { n: esc(full(me)) })} <small>${byCls ? t('qAmongC', { c: esc(className(me)), m: esc(rsLabel(rs)) }) : t('qAmong', { m: esc(rsLabel(rs)) })}</small></h3>
-    <ul class="qlist">${rows}</ul><p class="st-fine">${nRef && nRef < 300 ? t('qSmall') + ' ' : ''}${j.n != null ? t('qFine2', { n: fmt(j.n), m: fmt(j.clsMin || 100) }) : t('qFine')}</p></section>`;
-}
-
-// Records de progression et Leveling (10–59) : petites listes tirées des classements (même rang pour une même valeur)
-function stProgress(rs) {
-  const base = `/hs/rank?r=${state.region}&rs=${rs}&pg=1&per=10`;
-  const lists = [['stG1', base + '&skill=total&sort=g1', 'g1'], ['stG7', base + '&skill=total&sort=g7', 'g7'], ['stLow', base + '&skill=total&low=1', 'v'], ['stLowFast', base + '&skill=level&sort=g7&low=1', 'g7']];
-  const cards = lists.map(([lbl, path, f]) => {
-    const j = stx(path); if (j === null) return '';
-    const body = !j ? stWait(3) : j.rows.length ? `<ol>${j.rows.slice(0, 5).map(x => `<li>${stWho(x.p)}<b>${f === 'v' ? fmt(x.v) : '+' + fmt(x[f])}</b></li>`).join('')}</ol>` : `<p class="note">${t('stNoGain')}</p>`;
-    return `<div class="st-rec"><h4>${t(lbl)}</h4>${body}</div>`;
-  }).join('');
-  return cards ? `<section class="st-sec"><h3>${t('stProgT')} <small>${t('stProgSub')}</small></h3><div class="st-recs">${cards}</div></section>` : '';
-}
-
-// Face à face : les types de royaume d'une région côte à côte, ou EU contre US pour un même type. Chaque colonne est calculée
-// dans un seul type ; on compare des colonnes, on n'additionne jamais. Valeurs rapportées à la population.
-function stCompare(rs) {
-  const vs = state.stvs === 'reg';
-  const eu = stx('/hs/compare?r=eu'), us = vs || state.region === 'us' ? stx('/hs/compare?r=us') : undefined;
-  const mine = state.region === 'us' ? us : eu;
-  if (mine === null) return '';
-  const tabs = `<div class="chips st-vs" role="group"><span class="chip${vs ? '' : ' on'}" data-stvs="rs" role="button" tabindex="0">${t('cmpTypes', { r: state.region.toUpperCase() })}</span><span class="chip${vs ? ' on' : ''}" data-stvs="reg" role="button" tabindex="0">${t('cmpRegions', { m: esc(rsLabel(rs)) })}</span></div>`;
-  const head = `<h3>${t('cmpT')} <small>${t('cmpSub')}</small></h3>${tabs}`;
-  if (!mine || (vs && !(eu && us))) return `<section class="st-sec st-cmp">${head}${(vs && (eu === null || us === null)) ? '' : stWait(4)}</section>`;
-  const cols = vs ? [['EU', eu.types?.[rs]], ['US', us.types?.[rs]]] : RULESETS.map(([id, names]) => [L2(names), mine.types?.[id], id]);
-  const shown = cols.filter(([, c]) => c && c.n);
-  if (!shown.length) return '';
-  const pc = (a, b) => b ? `${(100 * a / b).toLocaleString(locale(), { maximumFractionDigits: 1 })} %` : '—';
-  const topCls = c => { const e = Object.entries(c.classes || {}).sort((a, b) => b[1] - a[1])[0]; return e ? `<span style="color:${CLASS_COL[e[0]]}">${esc(L2(CLASS[e[0]]))}</span> <small>${pc(e[1], c.n)}</small>` : '—'; };
-  const lines = [
-    [capF(t('stChars')), c => fmt(c.n)],
-    [t('cmpL60'), c => pc(c.l60, c.n)],
-    [t('cmpMax'), c => `${fmt(c.atMax)} <small>${pc(c.atMax, c.n)}</small>`],
-    [t(shown.every(([, c]) => c.medTotal != null) ? 'cmpMed' : 'cmpAvg'), c => fmt(Math.round(c.medTotal ?? c.avgTotal))],
-    [t(shown.every(([, c]) => c.medG7 != null) ? 'cmpG7Med' : 'cmpG7'), c => { const g = c.medG7 ?? c.avgG7; return g ? '+' + g.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—'; }],
-    [t('cmpMovers'), c => pc(c.movers, c.n)],
-    ['Alliance', c => pc(c.factions?.ALLIANCE || 0, c.n)],
-    [t('cmpTopCls'), topCls],
-  ];
-  const on = id => !vs && id === rs;
-  return `<section class="st-sec st-cmp">${head}<div class="st-scroll"><table class="st-table cmp"><thead><tr><th></th>${shown.map(([n, c, id]) => `<th class="${on(id) ? 'on' : ''}">${esc(n)}${c.small ? `<small class="cmp-small" title="${esc(t('cmpSmallTip'))}">${t('cmpSmall')}</small>` : ''}</th>`).join('')}</tr></thead>
-    <tbody>${lines.map(([l, f]) => `<tr><th>${l}</th>${shown.map(([, c, id]) => `<td class="${on(id) ? 'on' : ''}">${f(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
-}
-document.addEventListener('click', e => { const b = e.target.closest('[data-stvs]'); if (!b) return; state.stvs = b.dataset.stvs; renderStats(); });
 /* ---------- Codex (aperçu admin) : le grand livre du serveur, d'après la maquette validée ----------
    Une seule requête (/hs/codex?r=&rs=), toujours un type de royaume (JcJ si aucun choix), jamais mélangé.
    Deux bases, toujours dites : la population (tous les personnages connus du type, lus ou non) pour la couverture,
@@ -1665,99 +1486,8 @@ document.addEventListener('click', e => {
   if (c) { const rs = +c.dataset.cxrs; try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs }); }
 });
 
-// la page Codex (?p=stats) : la nouvelle mise en page ; l'ancienne reste ci-dessous jusqu'au nettoyage
+// la page Codex (?p=stats)
 function renderStats() { renderCodex(); }
-function renderStatsOld() {
-  const box = $('#stats-panel'); if (!box) return;
-  const r = state.region;
-  // toujours un type de royaume : sans choix, le plus peuplé de la région (rsinfo). Sans type, l'API renvoie la région
-  // entière, tous types mélangés (ancien format, pour l'admin) : le visiteur voyait 15 756 « JcJ » au lieu de 10 183.
-  let rs = state.rs;
-  if (!rs) {
-    const info = RSINFO[r];
-    if (info === undefined || info instanceof Promise) { box.innerHTML = loadingBox(); Promise.resolve(loadRsInfo(r)).then(() => { if (state.view === 'stats' && state.region === r) renderStats(); }); return; }
-    rs = info?.def || 1;
-  }
-  const sk = r + '/' + rs, d = STATS[sk];   // par région et type de royaume (jamais mélangés)
-  if (d === undefined) {
-    box.innerHTML = loadingBox();
-    STATS[sk] = Hs.get(`/hs/stats?r=${r}&rs=${rs}`, 30 * 60e3).catch(() => null)
-      .then(j => { STATS[sk] = j; if (state.view === 'stats' && state.region === r) { renderStats(); animate($('#stats')); } });
-    return;
-  }
-  if (d instanceof Promise) { box.innerHTML = loadingBox(); return; }
-  if (!d || !d.n) {   // grands chiffres indisponibles (serveur lent) : les blocs à part (mur, semaine, ta place…) s'affichent quand même
-    box.innerHTML = `<div class="empty">${t('stNone')}</div>${stNew(rs)}`; return;
-  }
-  const pct = x => x == null ? '—' : `${(x * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %`;
-  const num = x => x == null ? '—' : x.toLocaleString(locale(), { maximumFractionDigits: 1 });
-  const bar = (v, max, col) => `<span class="st-bar"><i style="width:${max ? Math.max(1, v / max * 100) : 0}%;background:${col || 'var(--gold)'}"></i></span>`;
-  const cls = id => `<span class="st-cls" style="--c:${CLASS_COL[id] || 'var(--cream)'}">${esc(L2(CLASS[id]) || '?')}</span>`;
-  const rsName = id => L2((RULESETS.find(([x]) => x === id) || [])[1]) || '?';
-  const tile = (n, l) => `<div class="st-tile"><b>${n}</b><span>${l}</span></div>`;
-  const up = new Date(d.at), duels = d.pvp.duelsWon + d.pvp.duelsLost;
-  const K = d.known?.n ? d.known : null;   // tous les connus (listes de guildes) ; sinon seulement les fiches lues
-  const kN = K ? K.n : d.n, kShare = c => K ? (K.classes[c.id] || 0) / K.n : c.share, k60 = c => K ? ((K.classes60[c.id] || 0) / (K.classes[c.id] || 1)) : (c.n ? c.lvl60 / c.n : null);
-  if (K) {   // classes connues mais pas encore lues : ajoutées au tableau
-    for (const id of Object.keys(K.classes).map(Number)) if (!d.classes.some(c => c.id === id)) d.classes.push({ id, n: 0, rulesets: {}, factions: {} });
-    d.classes.sort((x, y) => (K.classes[y.id] || 0) - (K.classes[x.id] || 0));
-  }
-  // classes : part, niveau moyen, niveau 60, JcJ, duels
-  const maxShare = Math.max(...d.classes.map(c => kShare(c) || 0));
-  const classRows = d.classes.map(c => `<tr><th>${cls(c.id)}</th><td class="st-w">${bar(kShare(c), maxShare, CLASS_COL[c.id])}<small>${pct(kShare(c))} · ${fmt(K ? K.classes[c.id] || 0 : c.n)}</small></td>
-    <td>${num(c.avgLevel)}</td><td>${pct(k60(c))}</td><td>${num(c.hkPer)}</td><td>${num(c.kd)}</td><td title="${esc(t('stDuelTip', { n: 20 }))}">${pct(c.duelRate)}<small> (${fmt(c.duelists)})</small></td></tr>`).join('');
-  // classes par type de royaume (barres empilées)
-  const modes = Object.entries(d.rulesets).map(([id, n]) => [+id, n]).sort((a, b) => b[1] - a[1]);
-  const byMode = modes.map(([id, n]) => `<div class="st-mode"><h4>${esc(rsName(id))} <small>${fmt(n)}</small></h4><div class="st-stack">${d.classes.filter(c => c.rulesets[id]).sort((a, b) => b.rulesets[id] - a.rulesets[id])
-    .map(c => `<i style="flex:${c.rulesets[id]};background:${CLASS_COL[c.id]}" title="${esc(L2(CLASS[c.id]))} : ${pct(c.rulesets[id] / n)}"></i>`).join('')}</div></div>`).join('');
-  // races, factions, niveaux
-  const RACE_FAC = { 1: 'ALLIANCE', 3: 'ALLIANCE', 4: 'ALLIANCE', 7: 'ALLIANCE', 95: 'ALLIANCE', 2: 'HORDE', 5: 'HORDE', 6: 'HORDE', 8: 'HORDE', 96: 'HORDE' };
-  const raceList = K ? Object.entries(K.races).map(([id, n]) => ({ id: +id, n, share: n / K.n, faction: RACE_FAC[id] })).sort((x, y) => y.n - x.n) : d.races;
-  const maxRace = Math.max(...raceList.map(x => x.n));
-  const races = raceList.filter(x => RACE[x.id]).map(x => `<li>${raceImg(x.id)}<span class="st-cap">${esc(L2(RACE[x.id]) || '?')}</span>${bar(x.n, maxRace, FACTION_COL[x.faction])}<small>${pct(x.share)} · ${fmt(x.n)}</small></li>`).join('');
-  const facSrc = K ? K.factions : d.factions, fac = Object.entries(facSrc).filter(([k]) => FACTION_COL[k]);
-  const facBar = `<div class="st-stack big">${fac.map(([k, n]) => `<i style="flex:${n};background:${FACTION_COL[k]}" title="${k} ${pct(n / kN)}"></i>`).join('')}</div>
-    <p class="st-legend">${fac.map(([k, n]) => `<span><i style="background:${FACTION_COL[k]}"></i>${k === 'HORDE' ? 'Horde' : 'Alliance'} ${pct(n / kN)} · ${fmt(n)}</span>`).join('')}</p>`;
-  const lvlSrc = K ? K.levels.sort((x, y) => x.a - y.a) : d.levels;
-  const maxLvl = Math.max(...lvlSrc.map(x => x.n));
-  const levels = `<div class="st-hist">${lvlSrc.map(x => `<div><i style="height:${maxLvl ? Math.max(2, x.n / maxLvl * 100) : 0}%"></i><b>${fmt(x.n)}</b><span>${x.a === x.b ? x.a : `${x.a}–${x.b}`}</span></div>`).join('')}</div>`;
-  // métiers et duos
-  const maxProf = Math.max(...d.profs.map(x => x.n));
-  const profs = d.profs.map(x => `<li>${PROF_ICON[x.id] ? `<img src="${icon(PROF_ICON[x.id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(profName(x.id))}</span>${bar(x.n, maxProf, '#5f9a4a')}<small>${pct(x.share)} · ${fmt(x.max)} × 300 · ${num(x.avg)}</small></li>`).join('');
-  const pairs = d.profPairs.slice(0, 6).map(x => `<li><span>${x.ids.map(id => esc(profName(id))).join(' + ')}</span><b>${fmt(x.n)}</b></li>`).join('');
-  // meilleure classe en duel
-  const DUEL_CLS_MIN = 10;   // aperçu : une classe à 3 duellistes ne dit rien de la classe
-  const duelList = d.classes.filter(c => c.duelRate != null && (!preview() || c.duelists >= DUEL_CLS_MIN)).sort((a, b) => b.duelRate - a.duelRate)
-    .map(c => `<li>${cls(c.id)}${bar(c.duelRate, 1, CLASS_COL[c.id])}<small>${pct(c.duelRate)} · ${fmt(c.duels)}</small></li>`).join('');
-  // JcE au niveau 60
-  const pveMed = preview() && d.pve60med?.n, e = pveMed ? d.pve60med : d.pve60;
-  const pve = [[e.quests, 'stQuests'], [e.kills, 'stKills'], [e.deaths, 'stDeaths'], [e.dungeons, 'stDungeons'], [e.bosses, 'stBosses'], [e.flights, 'stFlights'], [e.fallDeaths, 'stFalls']]
-    .filter(([v]) => v != null).map(([v, k]) => tile(num(v), t(k))).join('');
-  // records et guildes
-  const recs = [['hk', 'stRecHk'], ['duelsWon', 'stRecDuels'], ['quests', 'stRecQuests'], ['kills', 'stRecKills'], ['dungeons', 'stRecDungeons'], ['flights', 'stRecFlights'], ['fish', 'stRecFish'], ['deaths', 'stRecDeaths']]
-    .filter(([k]) => d.tops[k]?.length).map(([k, l]) => `<div class="st-rec"><h4>${t(l)}</h4><ol>${d.tops[k].slice(0, 5).map(p => `<li><a href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}" style="--c:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname)}</a><b>${fmt(p.v)}</b></li>`).join('')}</ol></div>`).join('');
-  const guilds = d.guilds.top.map(g => `<li><span>${esc(g.name)}</span><small>${t('stMembers', { n: fmt(g.n) })} · ${fmt(g.lvl60)} × 60</small></li>`).join('');
-  box.innerHTML = `
-    <div class="head"><h2>${t('tab.stats')} · ${t('stTitle')} ${admBadge()}</h2><span class="note">${t(K ? 'stNoteK' : 'stNote', { n: fmt(kN), r: fmt(d.n), d: up.toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}</span></div>
-    <div class="st-tiles">${tile(fmt(kN), t('stChars'))}${tile(fmt(K ? K.lvl60 : d.lvl60), t('stLvl60'))}${tile(fmt(K ? Math.max(K.guilds, d.guilds.n) : d.guilds.n), t('stGuilds'))}${K ? tile(fmt(d.n), t('stRead')) : ''}${tile(fmt(d.pvp.hk), t('stHk'))}${tile(fmt(duels), t('stDuels'))}</div>
-    ${K && d.n < K.n ? `<div class="st-progress"><span>${t('stProgress', { r: fmt(d.n), n: fmt(K.n) })}</span><i style="--w:${(100 * d.n / K.n).toFixed(1)}%"></i></div>` : ''}
-    <p class="st-bias">${t('stBias')}</p>
-    ${stNew(d.rs || state.rs)}
-    <section class="st-sec"><h3>${t('stClasses')} <small>${t('stClassesSub')}</small></h3>
-      <div class="st-scroll"><table class="st-table"><thead><tr><th>${t('stColClass')}</th><th>${t('stColShare')}</th><th>${t('stColLvl')}</th><th>${t('stCol60')}</th><th>${t('stColHk')}</th><th title="${esc(t('stKdTip'))}">${t('stColKd')}</th><th>${t('stColDuel')}</th></tr></thead><tbody>${classRows}</tbody></table></div></section>
-    <div class="st-grid">
-      ${preview() ? '' : `<section class="st-sec"><h3>${t('stByMode')}</h3>${byMode}</section>`}
-      <section class="st-sec"><h3>${t('stDuelBest')}</h3><ul class="st-list">${duelList}</ul>${preview() ? `<p class="st-fine">${t('stDuelMin', { n: DUEL_CLS_MIN })}</p>` : ''}</section>
-      <section class="st-sec"><h3>${t('stFactions')}</h3>${facBar}<h3>${t('stRaces')}</h3><ul class="st-list st-prof">${races}</ul></section>
-      <section class="st-sec"><h3>${t('stLevels')}</h3>${levels}</section>
-    </div>
-    <section class="st-sec"><h3>${t('stProfs')} <small>${t('stProfsSub')}</small></h3><ul class="st-list st-prof">${profs}</ul>
-      <h3>${t('stPairs')}</h3><ul class="st-pairs">${pairs}</ul></section>
-    <section class="st-sec"><h3>${t(pveMed ? 'stPveMed' : 'stPve')}${pveMed ? ' ' + admBadge() : ''}</h3><div class="st-tiles small">${pve}</div></section>
-    <section class="st-sec"><h3>${t('stRecords')}</h3><div class="st-recs">${recs}</div></section>
-    <section class="st-sec"><h3>${t('stTopGuilds')}</h3><ol class="st-guilds">${guilds}</ol></section>`;
-}
-
 /* ---------- Classement ---------- */
 // panneaux de filtres du classement (téléphone) : bouton → panneau ; fond, ✕ ou Échap → fermé ; un choix re-dessine la page
 // le panneau est copié à la racine de la page (la page animée a un « transform » : un « fixed » dedans resterait coincé)

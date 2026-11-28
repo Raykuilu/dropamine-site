@@ -1516,26 +1516,12 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 #suggest .spin{display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid var(--line-2);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-/* page Stats (tout le serveur) */
+/* tuiles, barres et listes de chiffres (page guilde, fiche) */
 .st-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
 .st-tiles.small{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 .st-tile{background:#0d0a07;border:1px solid var(--line-2);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
 .st-tile b{font-family:var(--num);font-size:26px;color:var(--gold);line-height:1.1}
 .st-tile span{color:var(--muted);font-size:14px}
-.st-bias{color:var(--faint);font-style:italic;font-size:14px;margin:0 0 8px}
-.st-sec{margin:22px 0 0}
-.st-sec h3{font-family:var(--display);color:var(--cream);font-size:19px;margin:14px 0 10px;letter-spacing:.04em}
-.st-sec h3 small{color:var(--muted);font-family:inherit;font-size:14px;font-style:italic;letter-spacing:0;margin-left:6px}
-.st-sec h4{margin:10px 0 6px;color:var(--cream);font-size:15px}.st-sec h4 small{color:var(--muted);font-weight:400}
-.st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}
-@media (max-width:820px){.st-grid{grid-template-columns:minmax(0,1fr)}}
-.st-scroll{overflow-x:auto}
-.st-table{width:100%;border-collapse:collapse;font-size:15px;min-width:640px}
-.st-table th,.st-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-.st-table th:first-child,.st-table td.st-w{text-align:left}
-.st-table thead th{color:var(--muted);font-weight:400;font-size:13px;letter-spacing:.04em}
-.st-table td.st-w{width:34%}.st-table td small{color:var(--muted)}
-.st-cls{color:var(--c);font-weight:600}
 .st-bar{display:block;height:8px;border-radius:99px;background:#0a0806;box-shadow:0 0 0 1px var(--line);overflow:hidden;margin:3px 0}
 .st-bar i{display:block;height:100%;border-radius:inherit}
 .st-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
@@ -1543,24 +1529,7 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .st-list.st-prof li{grid-template-columns:22px minmax(90px,150px) minmax(0,1fr) auto}
 .st-list.st-prof img{width:22px;height:22px;border-radius:4px}
 .st-list small{color:var(--muted);white-space:nowrap}
-.st-stack{display:flex;height:12px;border-radius:99px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
-.st-stack.big{height:18px}
-.st-legend{display:flex;gap:16px;color:var(--muted);font-size:14px;margin:6px 0 0}
-.st-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
-.st-hist{display:flex;align-items:flex-end;gap:8px;height:160px;padding-top:18px}
-.st-hist div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
-.st-hist i{width:100%;background:linear-gradient(180deg,var(--gold),#9a7440);border-radius:4px 4px 0 0}
-.st-hist b{font-family:var(--num);font-size:13px;color:var(--cream)}.st-hist span{font-size:12px;color:var(--muted)}
-.st-pairs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 18px}
-.st-pairs li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
-.st-recs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 22px}
-.st-rec ol,.st-guilds{margin:0;padding-left:20px}
-.st-rec li{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
-.st-rec a{color:var(--c);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st-rec b{font-family:var(--num);color:var(--cream)}
-.st-guilds{columns:2 260px}.st-guilds li{padding:3px 0;break-inside:avoid}.st-guilds small{color:var(--muted);margin-left:8px}
 @media (max-width:720px){.st-list li{grid-template-columns:minmax(70px,110px) minmax(0,1fr)}.st-list li small{grid-column:1/-1;white-space:normal}.st-list.st-prof li{grid-template-columns:22px minmax(70px,110px) minmax(0,1fr)}.st-list.st-prof li small{grid-column:2/-1}}
-.st-cap::first-letter{text-transform:uppercase}
 
 /* classement : colonne Niveau entre le personnage et la répartition */
 .rows.rk-lv .row{grid-template-columns:56px minmax(0,1fr) 64px minmax(120px,230px) 110px}
@@ -1568,14 +1537,6 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .rows.rk-lv .lv.max{color:var(--gold)}
 .rows.rk-lv .row.th .lv{font-family:var(--display);font-size:13px;font-weight:600;color:var(--muted)}
 @media (max-width:900px){.rows.rk-lv .row{grid-template-columns:40px minmax(0,1fr) 44px 92px}.rows.rk-lv .lv{font-size:17px}}
-
-/* lien vers les stats depuis les classements, et bandeau d'avancement du relevé */
-.st-link{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;padding:6px 12px;border:1px solid var(--line-2);border-radius:999px;color:var(--gold);text-decoration:none;font-size:14px}
-.st-link .ti{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
-.st-link:hover{border-color:var(--rim)}
-.st-progress{position:relative;margin:4px 0 12px;padding:8px 12px;border:1px solid var(--line-2);border-radius:10px;background:#0d0a07;overflow:hidden;font-size:14px;color:var(--muted)}
-.st-progress span{position:relative;z-index:1}
-.st-progress i{position:absolute;left:0;bottom:0;height:3px;width:var(--w);background:linear-gradient(90deg,var(--gold),#9a7440)}
 
 /* page guilde façon Hiscores : onglets, outils, membres pas encore lus */
 .gtiles{margin:12px 0 4px}
@@ -1655,49 +1616,14 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 img.ava.cls{background:#0a0705}
 .empty.oops{display:flex;flex-direction:column;align-items:center;gap:8px}
 .empty.oops .btn{margin-top:6px}
-/* ---------- Stats : mur des 2 460, compétence de la semaine, ta place, face à face ---------- */
+/* ---------- Petit chargement, centiles du Score global (qlist), badge « Aperçu admin » ---------- */
 .sk-mini{display:grid;gap:8px;padding:6px 0}.sk-mini .sk-l{height:14px;width:100%}
-.st-fine{color:var(--faint,var(--muted));font-size:13px;font-style:italic;margin:10px 0 0}
-.st-wall,.st-wsk,.st-place{background:linear-gradient(180deg,rgba(196,154,92,.07),transparent 70%),#0d0a07;border:1px solid var(--line-2);border-radius:12px;padding:6px 18px 16px}
-.wall-big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
-.wall-big b{font-family:var(--num);font-size:clamp(40px,6vw,64px);line-height:1;color:var(--gold)}
-.wall-big span{color:var(--muted)}
-.wall-faces{list-style:none;margin:0 0 6px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
-.wall-faces a{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;text-align:center;min-width:0}
-.wall-faces .ava{width:46px;height:46px}
-.wall-faces b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wall-faces small{color:var(--muted);font-size:12px}
-.wall-next{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.wall-next li{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(60px,180px) auto auto;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-2)}
-.wall-next li:last-child{border-bottom:0}
-.wall-next span{display:flex;flex-direction:column;min-width:0}.wall-next span a{text-decoration:none;color:var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wall-next small{color:var(--muted);font-size:13px}
-.wall-next b{font-family:var(--num);color:var(--cream)}.wall-next em{color:var(--gold);font-size:13px;white-space:nowrap}
-@media (max-width:560px){.wall-next li{grid-template-columns:30px minmax(0,1fr) auto}.wall-next .lbar,.wall-next b{display:none}}
-.wsk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 14px}
-.wsk-head>img{width:48px;height:48px;border-radius:8px;box-shadow:0 0 0 1px #050302,0 0 0 2px var(--rim-dk,#5a4630)}
-.wsk-head>div{display:flex;flex-direction:column}.wsk-head>div b{font-family:var(--display);font-size:22px;color:var(--cream)}.wsk-head>div span{color:var(--muted);font-size:14px}
-.wsk-head .wsk-tot{margin-left:auto;text-align:right}.wsk-tot b{font-family:var(--num)!important;color:var(--gold)!important}
-.wsk-pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;margin:4px 0 8px}
-.wsk-p{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 6px;border-radius:10px;background:#15100b;border:1px solid var(--line-2);text-align:center;min-width:0}
-.wsk-p.r1{padding-top:22px;border-color:var(--gold)}.wsk-p.none{visibility:hidden}
-.wsk-p a{text-decoration:none;color:var(--c);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wsk-p b{font-family:var(--num);color:var(--gold);font-size:20px}.wsk-p span{color:var(--muted);font-size:13px}
-.wsk-rest{margin:6px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 18px}
-.wsk-rest li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:6px}.wsk-rest li>span{color:var(--muted)}
-.wsk-rest a{text-decoration:none;color:var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wsk-rest b{font-family:var(--num);color:var(--cream)}
-.wsk-me{margin:10px 0 0;color:var(--cream)}.wsk-me b{color:var(--gold)}
 .qlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .qlist li{display:grid;grid-template-columns:minmax(110px,180px) minmax(60px,1fr) 70px minmax(100px,auto);align-items:center;gap:10px;padding:4px 0}
 .qlist li>span{color:var(--cream)}.qlist b{font-family:var(--num);color:var(--cream);text-align:right}.qlist em{font-style:normal;font-size:14px;color:var(--qc)}
 .qbar{height:8px;border-radius:5px;background:#1c150e;overflow:hidden}.qbar i{display:block;height:100%;border-radius:5px;background:var(--qc)}
 .qlist .q1{--qc:#8f8576}.qlist .q2{--qc:#5fbf4a}.qlist .q3{--qc:#4f8fe0}.qlist .q4{--qc:#a868e0}.qlist .q5{--qc:#ff8a1e}
 @media (max-width:560px){.qlist li{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.qlist .qbar{grid-column:1/-1;order:3}.qlist b{display:none}}
-.st-vs{margin:0 0 10px}
-.st-table.cmp th.on,.st-table.cmp td.on{background:rgba(196,154,92,.08)}
-.st-table.cmp thead th{white-space:nowrap}.st-table.cmp td small{color:var(--muted)}
-.cmp-small{display:block;font-size:11px;color:#d09a52;font-weight:400;letter-spacing:0;text-transform:none}
-.st-table.cmp{min-width:420px}
 .adm-b{display:inline-block;vertical-align:middle;margin-left:8px;padding:2px 8px;border-radius:999px;border:1px dashed #d09a52;color:#e0b070;font:600 11px/1.4 var(--serif);letter-spacing:.06em;text-transform:uppercase;font-style:normal}
 /* Score global (aperçu admin) : bloc de la fiche, entrée du menu des compétences */
 .scoreb{margin:18px 0 6px;padding:6px 18px 14px;border:1px solid var(--line-2);border-radius:12px;background:linear-gradient(180deg,rgba(196,154,92,.07),transparent 70%),#0d0a07}
