@@ -1763,3 +1763,14 @@ img.ava.cls{background:#0a0705}
 .dgrid>.dcard{display:flex;flex-direction:column}
 .dgrid>.dcard>.lnk{margin-top:auto;align-self:flex-start}
 .dgrid>.dcard:has(>.lnk:last-child)>:nth-last-child(2){margin-bottom:12px}
+
+/* En attente d'armurerie (aperçu admin) : entrée séparée en bas du menu, liste, fiche */
+.skills .pend-sg{margin-top:10px;padding-top:10px;border-top:1px solid var(--line-2)}
+.skills .sic.hg{display:grid;place-items:center;color:var(--muted)}
+.pend-tools{margin-bottom:4px}.pend-tools .chips{margin:0}
+.pend-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px dashed var(--rim);color:var(--muted);font-style:italic;font-size:14px}
+.pendc{padding:clamp(16px,2.6vw,28px);border-radius:var(--radius);border:1px solid var(--line-2);background:linear-gradient(180deg,#221d14,#15110b)}
+.pend-dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 18px;margin:16px 0}
+.pend-dl dt{font-family:var(--display);font-variant:small-caps;letter-spacing:.06em;color:var(--muted);font-size:13px}
+.pend-dl dd{margin:2px 0 0;color:var(--cream);font-size:17px}
+.pendl .nm small a{color:inherit;text-decoration:underline;text-decoration-color:rgba(196,154,92,.4)}
