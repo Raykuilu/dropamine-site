@@ -3509,10 +3509,8 @@ const Bnet = (() => {
     a.title = me ? t('foot.join') : t('acct.in');
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
     // Codex (ancienne page Stats) : en bêta, administrateur seulement ; aucun bouton pour le public
-    // Guildes (aperçu admin) : sous-onglet des Hiscores, plus d'onglet à part ; le public garde ses barres
-    const adm = !!me?.admin, cx = [...document.querySelectorAll('.tabs [data-view="stats"], .tabbar [data-go="stats"]')],
-      gx = [...document.querySelectorAll('.tabs [data-view="guild"], .tabbar [data-go="guild"]')];
-    if (cx.some(b => b.hidden === adm) || gx.some(b => b.hidden !== adm)) { cx.forEach(b => { b.hidden = !adm; }); gx.forEach(b => { b.hidden = adm; }); fitNav(); }
+    const adm = !!me?.admin, cx = [...document.querySelectorAll('.tabs [data-view="stats"], .tabbar [data-go="stats"]')];
+    if (cx.some(b => b.hidden === adm)) { cx.forEach(b => { b.hidden = !adm; }); fitNav(); }
   }
   let done = false;
   async function init() { try { if (await probe()) await load(); } finally { done = true; } }
@@ -3625,20 +3623,19 @@ const RENDER = { rank: renderRank, char: renderChar, guild: renderGuild, runs: r
 const TITLES = { rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
-  const nv = state.view === 'guild' && preview() ? 'rank' : state.view;   // aperçu admin : les Guildes sont un sous-onglet des Hiscores
+  const nv = state.view === 'guild' ? 'rank' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.view === nv && (b.dataset.view !== 'char' || Bnet.isMine(state.c))));
   const meView = (state.view === 'char' && Bnet.isMine(state.c)) || state.view === 'join';
   $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'me' ? meView : b.dataset.go === nv && !(state.view === 'char')));
   $$('.view').forEach(v => v.classList.toggle('on', v.id === state.view));
   hsSubTabs();
 }
-// Hiscores : sous-onglets « Personnages | Guildes » (aperçu admin). Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).
+// Hiscores : sous-onglets « Personnages | Guildes », pour tout le monde. Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).
 function hsSubTabs() {
-  const on = preview(), cur = state.view === 'guild' ? 'guild' : 'rank';
+  const cur = state.view === 'guild' ? 'guild' : 'rank';
   $$('.hs-sub').forEach(el => {
-    el.hidden = !on; if (!on) { el.innerHTML = ''; return; }
     el.innerHTML = [['rank', t('hsSubChars')], ['guild', t('tab.guild')]].map(([k, l]) =>
-      `<button type="button" role="tab" class="gtab${k === cur ? ' on' : ''}" aria-selected="${k === cur}" data-hssub="${k}">${esc(l)}</button>`).join('') + ' ' + admBadge();
+      `<button type="button" role="tab" class="gtab${k === cur ? ' on' : ''}" aria-selected="${k === cur}" data-hssub="${k}">${esc(l)}</button>`).join('');
   });
 }
 document.addEventListener('click', e => {
