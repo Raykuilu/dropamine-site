@@ -294,11 +294,13 @@ export function openPending(db) {
   try { db.exec('ALTER TABLE chars ADD COLUMN prs INTEGER'); } catch { /* déjà là */ }
   db.exec('CREATE INDEX IF NOT EXISTS chars_pending ON chars (region, prs, level DESC, key) WHERE data IS NULL AND gone = 0');
 }
-// all : tout recalculer (au démarrage) ; sinon seulement les nouveaux venus (prs encore vide), pour ne pas réécrire
-// des centaines de milliers de lignes toutes les 30 min
+// all : tout revoir (premier passage après le démarrage) ; sinon seulement les nouveaux venus (prs encore vide).
+// Dans les deux cas, seules les lignes dont le type CHANGE sont écrites : au démarrage du 28/11, réécrire ~400 000
+// lignes identiques sur le disque réseau bloquait le relevé 3 à 9 minutes.
 export function refreshPending(db, all = false) {
-  return db.prepare(`UPDATE chars SET prs = (SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)
-    WHERE data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'}`).run().changes;
+  const typeOf = '(SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)';
+  return db.prepare(`UPDATE chars SET prs = ${typeOf}
+    WHERE data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`).run().changes;
 }
 const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export function pendingList(db, { region, rs, cls = null, fac = null, q = '', page = 1, per = 50 }) {

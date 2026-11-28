@@ -462,7 +462,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (indexStale(db)) { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } }
     try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); }
     probeBlizzard().catch(() => {}); watchForum();
-    await overlay(); guildsAgg(); scores();
+    await overlay(); guildsAgg();
+    // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
+    timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
     timers.push(setInterval(() => { rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());

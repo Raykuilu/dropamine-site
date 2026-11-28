@@ -116,7 +116,8 @@ test('en attente d\'armurerie : connus par la guilde, jamais lus, rangés par ni
     { key: 'eu/ij-kl', name: 'Ij', surname: 'Kl', level: 60, cls: 1, faction: 'HORDE', gname: 'Fer', gkey: 'eu/fer' },
     { key: 'eu/mn-op', name: 'Mn', surname: 'Op', level: 40, cls: 1, gname: 'Rose', gkey: 'eu/rose' },
     { key: 'eu/sans-guilde', name: 'Sans', surname: 'Guilde', level: 60 }], 'guild');
-  refreshPending(db);
+  assert.equal(refreshPending(db), 4, 'les 4 membres de guilde connues rangés');
+  assert.equal(refreshPending(db, true), 0, 'passage complet : rien n’a changé, rien n’est réécrit');
   const j = pendingList(db, { region: 'eu', rs: 1 });
   assert.deepEqual(j.rows.map(r => [r.key, r.r]), [['eu/ef-gh', 1], ['eu/ij-kl', 1], ['eu/ab-cd', 3]], 'par niveau, ex æquo au même rang, lus et sans guilde exclus');
   assert.equal(j.rows[0].guild, 'Fer');
