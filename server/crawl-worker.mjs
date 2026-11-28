@@ -36,6 +36,7 @@ const API = {
   ranks: k => crawl.ranksOf(k),
   guildFull: k => crawl.guildFull(k),
   char: k => crawl.char(k) ?? crawl.readNow(k),
+  charLocal: k => crawl.char(k),
   guild: gkey => crawl.guild(gkey),
   rank: (r, pg, per) => crawl.rank(r, pg, per),
   lookup: (r, name) => crawl.lookup(r, name),

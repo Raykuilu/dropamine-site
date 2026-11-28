@@ -410,7 +410,7 @@ function startCrawlWorker() {
   };
 }
 // fil de lecture : connexion SQLite en lecture seule, jamais bloquée par les écritures du relevé
-const READ_FNS = new Set(['search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'movers', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
+const READ_FNS = new Set(['search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'movers', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
 let reader = null, statsW = null, STATS = null;
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
@@ -513,7 +513,16 @@ const server = createServer(async (req, res) => {
         const { registry } = await readRegistry();
         const reg = new Set((registry.characters ?? []).map(k => String(k).toLowerCase()));
         const out = new Set((registry.optout ?? []).map(k => String(k).toLowerCase()));
-        const list = [...s.characters.values()].sort((a, b) => b.level - a.level).map(c => ({ ...c, registered: reg.has(c.key), optout: out.has(c.key) }));
+        let list = [...s.characters.values()].sort((a, b) => b.level - a.level).map(c => ({ ...c, registered: reg.has(c.key), optout: out.has(c.key) }));
+        // Blizzard injoignable : ses personnages inscrits, d'après le registre (empreinte du compte) et notre base, sans appel Blizzard
+        if (s.charsBlocked && !list.length) {
+          const mine = ownerOf(s);
+          const keys = Object.entries(registry.owners ?? {}).filter(([, o]) => o === mine).map(([k]) => (String(k).includes('/') ? String(k) : 'eu/' + k).toLowerCase());
+          const local = await Promise.all(keys.map(k => crawl ? crawl.call('charLocal', k).catch(() => null) : null));
+          list = keys.map((key, i) => { const c = local[i]; const [region, slug] = key.split('/');
+            return { key, region, slug, name: c?.name ?? null, surname: c?.surname ?? null, level: c?.level ?? 0, classId: c?.classId ?? null, raceId: c?.raceId ?? null,
+              faction: c?.faction ?? null, registered: reg.has(key), optout: out.has(key), fromRegistry: true }; }).sort((a, b) => b.level - a.level);
+        }
         return send(res, 200, { battletag: s.battletag, characters: list, ...(s.charsBlocked ? { charsBlocked: true } : {}), ...(isAdmin(s) ? { admin: true } : {}) }, cors);   // charsBlocked : Blizzard injoignable, liste vide
       }
       if ((url.pathname === '/claim' || url.pathname === '/release') && req.method === 'POST') {

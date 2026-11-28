@@ -35,7 +35,8 @@ export const READS = {
   meDash: keys => meDash(base(), keys, k => charByKey(base(), k)),
   ranks: k => ranksOf(base(), k),
   guildFull: k => guildFull(base(), k),
-  char: k => charByKey(base(), k),          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
+  char: k => charByKey(base(), k),
+  charLocal: k => charByKey(base(), k),   // jamais de lecture chez Blizzard (blocage)          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
   guild: k => guildMembers(base(), k),
   rank: (r, pg, per) => rankPage(base(), r, pg, per),
 };

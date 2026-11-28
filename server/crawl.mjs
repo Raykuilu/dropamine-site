@@ -10,7 +10,7 @@
 // Le site publie ensuite ceux qui sont actifs (export /hs/active) et peut chercher dans tout le serveur (/hs/search, /hs/char).
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
 import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile } from './crawl-lib.mjs';
@@ -259,6 +259,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const tokenPause = msg => Object.assign(new Error(msg), { tokenPause: true });
   // disjoncteur des appels Blizzard (crawl-lib.makeBreaker) et sonde de déblocage (toutes les 15 min)
   const brk = makeBreaker();
+  // début du blocage gardé d'un redémarrage à l'autre (bandeau « relevé en pause » du site, alerte admin)
+  const BLOCK_FILE = join(stateDir, 'blizzard.json');
+  try { const b = JSON.parse(readFileSync(BLOCK_FILE, 'utf8')); if (b?.since) { brk.blocked = true; brk.blockedSince = b.since; } } catch { /* pas de blocage noté */ }
+  const saveBlock = () => { try { if (brk.blocked && brk.blockedSince) writeFileSync(BLOCK_FILE, JSON.stringify({ since: brk.blockedSince })); else rmSync(BLOCK_FILE, { force: true }); } catch { /* disque */ } };
   const probe = { at: null, status: null, unblockedAt: null };
   const pauseUntil = () => Math.max(tokWait, brk.until);
   const UA = 'Dropamine/1.0 (+https://dropamine.app)';   // le relevé se nomme auprès de Blizzard
@@ -414,13 +418,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       probe.status = gw.status;
       if (gw.status === 403) {
         if (!brk.blocked) { brk.blocked = true; brk.blockedSince = Date.now(); note({ type: 'blizzard', state: 'blocked', status: 403 }); }
+        saveBlock();
         log.warn('Blizzard : la passerelle refuse toujours le serveur (403)');
         return;
       }
       const res = await tokenFetch();
       if (!res.ok) { probe.status = 'jeton ' + res.status; return; }
       const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
-      tokFails = 0; tokWait = 0; brk.ok();
+      tokFails = 0; tokWait = 0; brk.ok(); saveBlock();
       if (was) { probe.unblockedAt = new Date().toISOString(); rate = Math.min(rate, softTarget()); log.info?.('Blizzard : accès rétabli (reprise à 2 / s pendant 2 h)'); note({ type: 'blizzard', state: 'ok' }); }
     } catch (err) { probe.status = 'réseau'; }
   }
