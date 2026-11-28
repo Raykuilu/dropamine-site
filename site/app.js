@@ -632,7 +632,8 @@ function histDiff(p, a, b) {
 }
 const dayGain = p => { const h = p.history || []; if (h.length < 2) return p.g1 || 0; const a = h[h.length - 2], b = h[h.length - 1];
   return new Date(b.d) - new Date(a.d) <= 1.5 * 864e5 ? histDiff(p, a, b) : 0; };
-const plus = (p, g) => { const d = g ?? dayGain(p); return d > 0 ? `<span class="plus" title="${t('sinceY')}">+${fmt(d)}</span>` : ''; };
+// f : format du gain (Score global : 2 décimales ; un écart sous 0,005 ne s'affiche pas)
+const plus = (p, g, f = fmt) => { const d = g ?? dayGain(p); return d > (f === fmt ? 0 : .005) ? `<span class="plus" title="${t('sinceY')}">+${f(d)}</span>` : ''; };
 // gain du jour pour la compétence affichée (instantané de la veille) ; niveau total et statistiques sans instantané : le gain total
 function skillGain(p, sk) {
   const key = sk.id === 'level' ? 'l' : sk.id === 'defense' ? 'd' : /^[pw]\d/.test(sk.id) ? sk.id : null;
@@ -1273,7 +1274,7 @@ function renderRank() {
   const row = ({ p, v, r, g1, g7, est }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk">${r || '–'}</span>
-      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0)}<small>${who(p)}</small></span></span>
+      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${who(p)}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
@@ -2243,7 +2244,7 @@ function renderGuildListNew() {
   state.gpg = j.page;
   const rs = j.rs || state.rs, gains = state.gdg || state.gdw;
   const { nav, rsChips, clsChips, fbar } = boardFilters({ sk, rs, cls: state.gcls || 0, dg: state.gdg, dw: state.gdw, a: GUILD_A });
-  const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v, gv = v => sk.id === 'score' && !gains ? score2(v) : gVal(v);
+  const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v, gv = v => sk.id === 'score' ? score2(v) : gVal(v);
   const maxV = Math.max(1e-9, ...j.rows.map(x => Math.abs(val(x) || 0)));
   const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
   const rows = j.rows.map(x => { const f = x.faction, v = val(x);
