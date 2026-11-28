@@ -93,3 +93,24 @@ test('guilde : tous les membres connus, lus ou seulement vus dans la liste', () 
   assert.equal(g.name, 'Krijgers');
   assert.deepEqual(g.members.map(m => [m.key, m.read]), [['eu/ray-kuilu', true], ['eu/frosty-wizard', false]]);
 });
+
+test('historique du site : les jours manquants entrent dans hist, sans écraser le relevé ; les gains reviennent', async () => {
+  const { openCrawlDb, saveChar, importHistory } = await import('./crawl.mjs');
+  const { rankList } = await import('./hs-index.mjs');
+  const { histPoint, isoDay } = await import('./crawl-lib.mjs');
+  const D = 20785;   // 2026-11-28
+  const P = (key, total, o = {}) => ({ key, region: 'eu', slug: key.split('/')[1], name: 'A', surname: 'B', classId: 1, raceId: 1, faction: 'ALLIANCE', rulesetId: 1,
+    level: 60, total, max: 2460, defense: 300, weaponList: [], professions: [{ id: 356, skill: total - 900 }], parts: { professions: total - 900 }, stats: { hk: 30 }, complete: true, ...o });
+  const db = openCrawlDb(':memory:');
+  saveChar(db, P('eu/aa-bb', 1100), D);                         // le relevé : un seul point, le 28
+  const pt = p => ({ d: isoDay(D - 1), ...histPoint(p) });
+  const site = [{ key: 'eu/aa-bb', history: [pt(P('eu/aa-bb', 1050)), { d: isoDay(D), ...histPoint(P('eu/aa-bb', 9999)) }] },
+    { key: 'eu/cc-dd', history: [pt(P('eu/cc-dd', 500))] }, { key: 'pas une clé', history: [] }, { key: 'eu/ee-ff' }];
+  assert.equal(rankList(db, { region: 'eu', rs: 1, skill: 'total' }).rows[0].g1, 0, 'avant : un seul point, aucun gain');
+  const r = await importHistory(db, site, { yieldFn: async () => {} });
+  assert.deepEqual(r, { points: 2, chars: 2, reindexed: 1 }, 'le 28 du relevé est gardé, la fiche non lue n’est pas recalculée');
+  assert.equal(db.prepare('SELECT t FROM hist WHERE key = ? AND d = ?').get('eu/aa-bb', D).t, 1100, 'le point du relevé n’est pas écrasé');
+  const row = rankList(db, { region: 'eu', rs: 1, skill: 'total' }).rows[0];
+  assert.equal(row.g1, 50); assert.equal(row.g7, 50);
+  assert.deepEqual(await importHistory(db, site, { yieldFn: async () => {} }), { points: 0, chars: 0, reindexed: 0 }, 'relancé : rien de nouveau');
+});

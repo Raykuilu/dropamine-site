@@ -76,6 +76,34 @@ export function addGuild(db, region, slug, name, src) {
     .run(`${region}/${String(slug).toLowerCase()}`, region, String(slug).toLowerCase(), name ?? null, src);
 }
 
+// historique du site (hiscores.json, un point par jour et par personnage, tiré de data/history par la mise à jour quotidienne) :
+// les jours que le relevé n'a pas lui-même sont ajoutés à la table hist, jamais à la place d'un point du relevé. Puis les
+// gains (g1, g7) des fiches lues concernées sont recalculés. Le relevé n'a démarré que le 28/11 : sans cela, il n'avait
+// qu'un point par personnage et tous les gains étaient à 0, alors que le site gardait les +1 depuis le 26/11.
+export async function importHistory(db, players, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
+  const ins = db.prepare('INSERT INTO hist (key, d, t, s, hk) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key, d) DO NOTHING');
+  const touched = new Set(); let points = 0;
+  db.exec('BEGIN');
+  try {
+    for (const p of players ?? []) {
+      if (!validCharKey(p?.key) || !Array.isArray(p.history)) continue;
+      for (const h of p.history) {
+        const t = Date.parse(h?.d); if (!Number.isFinite(t) || h.t == null || !h.s) continue;
+        if (ins.run(p.key, dayOf(t), h.t, JSON.stringify(h.s), h.hk ?? null).changes) { points++; touched.add(p.key); }
+      }
+    }
+    db.exec('COMMIT');
+  } catch (err) { db.exec('ROLLBACK'); throw err; }
+  // gains des fiches lues : par lots, le fil reste disponible entre deux lots
+  const read = [...touched].filter(k => db.prepare('SELECT 1 FROM chars WHERE key = ? AND data IS NOT NULL').get(k));
+  for (let i = 0; i < read.length; i += batch) {
+    db.exec('BEGIN');
+    try { for (const k of read.slice(i, i + batch)) indexChar(db, k); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+    await yieldFn();
+  }
+  return { points, chars: touched.size, reindexed: read.length };
+}
+
 // enregistre une fiche lue : point d'historique du jour, « actif » s'il a progressé, prochain passage
 export function saveChar(db, player, today = dayOf()) {
   const pt = histPoint(player);
@@ -400,6 +428,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         db.exec('BEGIN');
         try { for (const p of site.players) if (p.guild?.slug) addGuild(db, p.region || 'eu', p.guild.slug, p.guild.name, 'site'); db.exec('COMMIT'); }
         catch (err) { db.exec('ROLLBACK'); throw err; }
+        try { const r = await importHistory(db, site.players); if (r.points) log.info?.(`historique du site : ${r.points} points, ${r.reindexed} fiches recalculées`); }
+        catch (err) { log.warn('historique du site :', err.message); }
       }
       db.prepare("INSERT INTO meta (k, v) VALUES ('seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(new Date().toISOString());
       if (!db.prepare("SELECT v FROM meta WHERE k = 'since'").get()) db.prepare("INSERT INTO meta (k, v) VALUES ('since', ?)").run(String(dayOf()));
