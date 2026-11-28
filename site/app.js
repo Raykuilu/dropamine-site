@@ -105,7 +105,12 @@ const I18N = {
   'search.open': ['Find a character', 'Chercher un personnage'], 'search.close': ['Close the search', 'Fermer la recherche'],
   rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
-  rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'], rkOrd1: ['1st', '1er'], rkOrd2: ['2nd', '2e'], rkOrd3: ['3rd', '3e'],
+  rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
+  runsNoneT: ['No outing planned yet', 'Aucune sortie prévue pour l’instant'],
+  runsNoneLive: ['{n} dungeons already have interested players. Propose the first outing: the others get a reminder in game.', '{n} donjons ont déjà des joueurs intéressés. Propose la première sortie : les autres reçoivent un rappel en jeu.'],
+  runsNoneLive0: ['Propose the first outing: everyone who needs the same dungeon gets a reminder in game.', 'Propose la première sortie : tous ceux qui ont besoin du même donjon reçoivent un rappel en jeu.'],
+  runsJoinBtn: ['Register my character', 'Inscrire mon personnage'], runsSeeIdeas: ['See the same dungeons', 'Voir les mêmes donjons'],
+  runsKfPlanned: ['planned outings', 'sorties prévues'], runsKfShared: ['dungeons in common', 'donjons en commun'], rkOrd1: ['1st', '1er'], rkOrd2: ['2nd', '2e'], rkOrd3: ['3rd', '3e'],
   'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
   'g.lvl': ['LEVEL', 'NIVEAU'], 'g.wpn': ['WEAPONS & DEFENSE', 'ARMES ET DÉFENSE'], 'g.prf': ['PROFESSIONS', 'MÉTIERS'], 'g.pvp': ['PVP', 'JCJ'], duelsWonT: ['Duels won', 'Duels gagnés'],
@@ -3261,6 +3266,9 @@ function exploreBlock(me) {
   return `<p class="note rideas-n">${t('xIntro')}</p>${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}
     <div class="xwrap"><div class="xlist">${rows || `<p class="note">${t('hsNone')}</p>`}</div><div class="xmain">${detail}${draft}</div></div>`;
 }
+// état vide vivant (aperçu admin, audit point 8) : picto, titre, phrase qui dit quoi faire, actions
+const liveEmpty = (title, text, actions = '') => `<div class="lempty"><svg class="ti" aria-hidden="true"><use href="#i-group"/></svg><h4>${title}</h4><p>${text}</p>${actions ? `<div class="lempty-a">${actions}</div>` : ''}</div>`;
+document.addEventListener('click', e => { if (!e.target.closest('[data-run-open]')) return; const d = $('#runs-panel details.propose.any'); if (d) { d.open = true; d.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); d.querySelector('select,input')?.focus({ preventScroll: true }); } });
 function renderRuns() {
   const box = $('#runs-panel');
   if (!LOOT || !ITEMS || !ART || DATA.loading) {
@@ -3391,7 +3399,9 @@ function renderRuns() {
       <label class="wide">${t('runNote')}<input type="text" maxlength="140" data-run-note placeholder="${t('runNotePh')}"></label>
       <button class="btn gold" data-run-create>${t('runCreate')}</button></div></details>` : '';
   const plannedBlock = `<section class="planned">${proposeAny}${RUNS === null ? `<p class="note">${t('runsApiDown')}</p>` : ''}
-    ${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}${planned || `<p class="note">${allRuns.length ? t('pfNone') : t('runsNone')}</p>`}</section>`;
+    ${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}${planned || (preview() && !allRuns.length ? liveEmpty(t('runsNoneT'), t(runs.length ? 'runsNoneLive' : 'runsNoneLive0', { n: runs.length }),
+      (me.length ? `<button type="button" class="btn gold" data-run-open>${t('runPropose')}</button>` : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`) + (runs.length ? `<button type="button" class="btn ghost" data-rtab="ideas">${t('runsSeeIdeas')}</button>` : ''))
+      : `<p class="note">${allRuns.length ? t('pfNone') : t('runsNone')}</p>`)}</section>`;
 
   const card = run => {
     const [, , hi] = run.d.lvl || [], lo = dunFrom(run.d);
@@ -3417,10 +3427,14 @@ function renderRuns() {
       <div class="rf"><span class="glabel">${t('runsGroup')}</span>${gp('tank', g.tank)}${gp('heal', g.heal)}${g.dps.map(p => gp('dps', p)).join('')}${form}</div></div>`;
   };
   const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : (filtered.length ? 'planned' : 'ideas');
-  box.innerHTML = `<div class="head"><h2>${t('runsT')}</h2><span class="note">${t('runsNote')} · Forever ${state.region.toUpperCase()}</span></div>
-    <div class="rtabs" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
+  const pvR = preview();
+  const headR = pvR ? `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''} ${admBadge()}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
+      <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div><div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div></div></div>`
+    : `<div class="head"><h2>${t('runsT')}</h2><span class="note">${t('runsNote')} · Forever ${state.region.toUpperCase()}</span></div>`;
+  box.innerHTML = `${headR}
+    <div class="rtabs${pvR ? ' seg' : ''}" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
     ${Notif.panel()}${rtab === 'explore' ? '' : chips}${pfilters}${note}${rtab === 'explore' ? exploreBlock(me) : rtab === 'planned' ? plannedBlock : `<p class="note rideas-n">${t('runsIdeasNote')}</p>
-    ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : `<div class="empty"><b>${t('runsEmptyT')}</b>${t('runsEmpty')}</div>`}
+    ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : preview() ? liveEmpty(t('runsEmptyT'), t('runsEmpty'), me.length ? '' : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`) : `<div class="empty"><b>${t('runsEmptyT')}</b>${t('runsEmpty')}</div>`}
     `}<p class="runs-src">${t('runsSrc')}</p>`;
   { let g = document.getElementById('xgate-root');
     if (!g) { g = document.createElement('div'); g.id = 'xgate-root'; document.body.append(g); }

@@ -2014,3 +2014,23 @@ img.ava.cls{background:#0a0705}
   .rk-pod.first .rk-pv{font-size:26px}
   .rk-pod .rk-gap{grid-column:4;grid-row:2;text-align:right}
 }
+
+/* ---------- Groupes, aperçu admin (audit point 8) : onglets en contrôle segmenté, état vide vivant ---------- */
+.rk-kpis-s{grid-template-columns:repeat(auto-fit,minmax(150px,220px))}
+.rtabs.seg{display:inline-flex;gap:0;margin:0 0 16px;padding:0;border:1px solid var(--line-2);border-radius:999px;background:rgba(0,0,0,.3);overflow:hidden;max-width:100%}
+.rtabs.seg button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;font-size:15px;font-weight:600;color:var(--muted);border-radius:999px}
+.rtabs.seg button em{color:inherit;opacity:.8}
+.rtabs.seg button[aria-selected=true]{background:var(--gold);color:var(--ink)}
+.rtabs.seg button[aria-selected=true]::after{display:none}
+.rtabs.seg button:not([aria-selected=true]):hover{color:var(--gold)}
+@media (max-width:560px){
+  .rtabs.seg{display:flex;width:100%}
+  .rtabs.seg button{flex:1 1 0;min-width:0;min-height:44px;padding:0 6px;font-size:14px;white-space:normal;text-align:center;line-height:1.15}
+}
+.lempty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:30px 20px;margin:6px 0;border:1px solid var(--line-2);border-radius:var(--radius);background:linear-gradient(180deg,var(--panel-2),var(--panel))}
+.lempty .ti{width:40px;height:40px;color:var(--rim);stroke-width:1.2}
+.lempty h4{margin:0;font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:.05em;color:var(--cream)}
+.lempty p{margin:0;max-width:52ch;color:var(--muted);font-size:16px;line-height:1.5}
+.lempty-a{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:8px}
+@media (max-width:640px){ .rk-kpis-s{grid-template-columns:1fr 1fr} }
+@media (max-width:560px){ .rtabs.seg button{flex-wrap:wrap;column-gap:4px} .rtabs.seg button em{margin-left:0} }
