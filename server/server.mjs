@@ -23,6 +23,7 @@ import { createAnalytics } from './analytics.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { EXTRA_FNS, fromExtras } from './hs-stats.mjs';
 import { codexOf } from './codex-lib.mjs';
+import { createLimiter } from './ratelimit.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
@@ -78,15 +79,9 @@ function session(req) {
 }
 
 // ---------------------------------------------------------------- petites protections
-const hits = new Map();
-function limited(req, max = 40, bucket = '') {   // 40 requêtes par minute et par adresse ; les lectures fréquentes ont leur propre compteur
-  const ip = (req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?') + bucket;
-  const now = Date.now(), h = hits.get(ip) ?? { n: 0, t: now };
-  if (now - h.t > 60e3) { h.n = 0; h.t = now; }
-  h.n++; hits.set(ip, h);
-  return h.n > max;
-}
-setInterval(() => hits.clear(), 10 * 60e3).unref();
+// limite de débit par adresse : trois compteurs (fréquent, admin, normal), code de l'admin non compté (ratelimit.mjs)
+const LIMITER = createLimiter();
+setInterval(() => LIMITER.clear(), 10 * 60e3).unref();
 
 // ---------------------------------------------------------------- Battle.net
 // 28/11 : quand oauth.battle.net refuse l'adresse du serveur (403), les anciennes adresses régionales répondent encore
@@ -516,8 +511,12 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
   res.on('finish', () => { if (res.statusCode >= 500) ERRORS.record(res.statusCode === 503 ? 'warn' : 'error', 'http', `${req.method} ${url.pathname} → ${res.statusCode}`, { route: url.pathname, status: res.statusCode }); });
   try {
-    const frequent = ['/runs', '/hs/search', '/hs/feed', '/hit', '/hs/rank', '/hs/guilds', '/hs/movers', '/hs/me-dash', '/hs/rsinfo', '/hs/char', '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending'].includes(url.pathname);   // lectures fréquentes et visites : compteur à part (120 / min)
-    if (limited(req, frequent ? 120 : 40, frequent ? '|f' : '')) return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
+    const lim = LIMITER.hit(req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?', url.pathname);
+    if (lim.limited) {
+      // journal : une ligne au plus par adresse, compteur et minute (l'adresse elle-même n'est pas écrite)
+      if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429 });
+      return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
+    }
     if (req.method === 'OPTIONS') return send(res, 204, '', { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });
 
     if (url.pathname === '/hit' && req.method === 'POST') {
