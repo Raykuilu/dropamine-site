@@ -11,6 +11,7 @@ import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
+import { levelCounts } from './codex-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -26,15 +27,16 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const all = allPlayers(d), by = {};
+  const all = allPlayers(d), by = {}, codex = {};
   for (const x of REGIONS) {
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
+    codex[x] = levelCounts(d, all, x);   // Codex : niveaux 1 à 60 et personnages connus par type
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null };
     }
   }
-  return { at: Date.now(), by };
+  return { at: Date.now(), by, codex };
 }
 function rebuild() {
   if (busy) return; busy = true;

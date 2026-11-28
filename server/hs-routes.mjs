@@ -54,6 +54,11 @@ return async function crawlRoute(req, res, url) {
       // null : premier calcul pas encore fini (quelques minutes après un premier démarrage)
       s ? sendPublic(req, res, s, 600) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
     }
+    else if (p === '/hs/codex') {
+      // Codex : stats, niveaux 1 à 60, connus par type, mur, semaine, centiles, face-à-face ; une seule réponse, depuis le cache
+      const c = await crawl.call('codex', regionOf(url), rsParam(url));
+      c ? sendPublic(req, res, c, 600) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
+    }
     else if (p === '/hs/search') sendPublic(req, res, { results: await crawl.call('search', String(url.searchParams.get('q') || '').slice(0, 40), 20, rsParam(url)) }, 60);
     else if (p === '/hs/rsinfo') await sendHs(req, res, url, 600, () => crawl.call('rsinfo', regionOf(url)));
     else if (p === '/hs/rank' && ['skill', 'rs', 'k', 'cls', 'fac', 'per', 'sort', 'est', 'low'].some(x => url.searchParams.has(x))) {

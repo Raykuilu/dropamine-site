@@ -22,6 +22,7 @@ import { Worker } from 'node:worker_threads';
 import { createAnalytics } from './analytics.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { EXTRA_FNS, fromExtras } from './hs-stats.mjs';
+import { codexOf } from './codex-lib.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
@@ -453,6 +454,7 @@ function startCrawlWorker() {
     call: async (fn, ...args) => {
       // statistiques : toujours la dernière version calculée en tâche de fond (jamais de calcul pendant une requête)
       if (fn === 'stats' && statsW) return statsOf(...args);
+      if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
       if (reader && READ_FNS.has(fn)) {

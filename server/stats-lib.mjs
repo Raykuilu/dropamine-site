@@ -1,3 +1,5 @@
+import { classMedians } from './codex-lib.mjs';
+
 // Statistiques de tout le serveur, calculées à partir du relevé (fiches légères de crawl.mjs).
 // Une seule passe sur les personnages, par région ; le résultat est petit (quelques Ko) et mis en cache par le serveur.
 export const LEVEL_BRACKETS = [[10, 19], [20, 29], [30, 39], [40, 49], [50, 59], [60, 60]];
@@ -10,7 +12,7 @@ const medianOf = vs => { if (!vs.length) return null; vs.sort((a, b) => a - b); 
 const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 const ratio = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
 const mean = (s, n) => (n > 0 ? Math.round((s / n) * 10) / 10 : null);
-const who = p => ({ key: p.key, name: p.name, surname: p.surname, classId: p.classId, level: p.level, guild: p.guild?.name ?? null });
+const who = p => ({ key: p.key, name: p.name, surname: p.surname, classId: p.classId, level: p.level, guild: p.guild?.name ?? null, avatar: p.avatar ?? null });
 
 function pushTop(list, p, v) {                          // garde les TOP plus grandes valeurs
   if (!(v > 0)) return;
@@ -116,6 +118,7 @@ export function computeStats(players, region) {
   out.pve60med = { n: e.n, ...Object.fromEntries(PVE_KEYS.map(f => [f, medianOf(pveVals[f])])) };
   out.pvp.kd = ratio(out.pvp.hk, out.pvp.pvpDeaths); out.pvp.duelRate = ratio(out.pvp.duelsWon, out.pvp.duelsWon + out.pvp.duelsLost);
   out.depth = computeDepth(ps);
+  out.classMed = classMedians(ps);   // Codex : médianes par classe (tous niveaux 10+, et 60)
   out.guilds = { n: guilds.size, top: [...guilds.values()].sort((a, b) => b.n - a.n).slice(0, TOP).map(g => ({ ...g, avgTotal: mean(g.total, g.n) })) };
   return out;
 }
