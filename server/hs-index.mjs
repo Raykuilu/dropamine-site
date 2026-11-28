@@ -293,6 +293,8 @@ export function guildSkillList(db, { region, rs, skill = 'total', cls = null, fa
       a.slug, a.name, a.faction, a.nf, a.n AS members
     FROM m LEFT JOIN gagg a ON a.key = m.g AND a.rs = ?
     GROUP BY m.g HAVING COUNT(*) >= ?`).all(region, rs, skill, rs, min);
+  // moyenne exacte (comme le Score global) : l'arrondi au dixième créait de faux ex æquo ; on ne retire que le bruit du flottant
+  for (const g of rows) g.v = g.v == null ? null : Math.round(g.v * 1e6) / 1e6;
   const val = by ? (g => g[by]) : (g => g.v);
   const list = rows.filter(g => val(g) > 0).sort((a, b) => val(b) - val(a) || b.v - a.v || (a.key < b.key ? -1 : 1));
   const qf = fold(q).trim();
@@ -303,7 +305,7 @@ export function guildSkillList(db, { region, rs, skill = 'total', cls = null, fa
   page = Math.max(1, Math.min(page, Math.max(1, pages)));
   return { region, rs, skill, cls, fac, sort: by, top: GUILD_TOP, min, total, page, per, pages,
     rows: ranked.slice((page - 1) * per, page * per).map(({ nf, ...g }) => ({ ...g, slug: g.slug ?? g.key.split('/')[1], name: g.name ?? g.key.split('/')[1],
-      v: Math.round(g.v * 10) / 10, g1: g.g1 ?? 0, g7: g.g7 ?? 0 })) };
+      g1: g.g1 ?? 0, g7: g.g7 ?? 0 })) };
 }
 
 // page d'une guilde : fiches complètes des membres lus de son type (sans historique), rang de la guilde

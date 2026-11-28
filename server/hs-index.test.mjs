@@ -145,6 +145,13 @@ test('guildes par compétence : moyenne des 10 meilleurs, au moins 5 classés, c
   assert.equal(guildSkillList(db, { region: 'eu', rs: 1, skill: 'level' }).rows[0].v, 60);
   // autre type : rien de mélangé
   assert.equal(guildSkillList(db, { region: 'eu', rs: 2 }).total, 0);
+  // valeur exacte : 6 membres (moyenne 1500,1667) et 7 membres (1500,1429) ne sont plus ex æquo à 1500,2
+  for (let i = 0; i < 6; i++) saveChar(db, P(`eu/six${i}-m`, { total: 1500 + (i === 0 ? 1 : 0), ...G('six', 'Six') }), today);
+  for (let i = 0; i < 7; i++) saveChar(db, P(`eu/sept${i}-m`, { total: 1500 + (i === 0 ? 1 : 0), ...G('sept', 'Sept') }), today);
+  refreshGuilds(db);
+  const x = guildSkillList(db, { region: 'eu', rs: 1 }).rows.filter(g => ['eu/six', 'eu/sept'].includes(g.key));
+  assert.deepEqual(x.map(g => [g.key, g.v]), [['eu/six', 1500.166667], ['eu/sept', 1500.142857]]);
+  assert.equal(x[1].r, x[0].r + 1, 'rangs distincts');
 });
 
 test('ex æquo : même valeur, même rang, partout', () => {
