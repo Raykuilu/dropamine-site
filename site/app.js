@@ -613,8 +613,10 @@ const tri = p => {
 };
 // Score global (validé, public) : moyenne des notes 0–100 dans 11 stats, comparé aux joueurs du même type de royaume.
 // Classement par défaut de la page Classements ; hors de SKILLS (pas de colonne de fiche ni de groupe).
+// Score global : toujours 2 décimales (format local), pour départager les nombreux ex æquo
+const score2 = v => v == null ? '–' : v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SCORE_SK = { id: 'score', group: null, label: () => t('scoreT'), max: '100', icon: 'inv_misc_trophy_argent',
-  get: p => p.ranks?.score?.v ?? null, show: v => v == null ? '–' : v.toLocaleString(locale(), { maximumFractionDigits: 1 }), ratio: v => v / 100, note: () => t('scoreNote') };
+  get: p => p.ranks?.score?.v ?? null, show: v => score2(v), ratio: v => v / 100, note: () => t('scoreNote') };
 const skillById = id => id === 'score' ? SCORE_SK : SKILLS.find(s => s.id === id) || SKILLS[0];
 // classement : seules les vraies valeurs ont un rang (une arme estimée ne passe jamais devant une arme réelle)
 function rankBy(skill, list) {
@@ -2241,14 +2243,14 @@ function renderGuildListNew() {
   state.gpg = j.page;
   const rs = j.rs || state.rs, gains = state.gdg || state.gdw;
   const { nav, rsChips, clsChips, fbar } = boardFilters({ sk, rs, cls: state.gcls || 0, dg: state.gdg, dw: state.gdw, a: GUILD_A });
-  const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v;
+  const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v, gv = v => sk.id === 'score' && !gains ? score2(v) : gVal(v);
   const maxV = Math.max(1e-9, ...j.rows.map(x => Math.abs(val(x) || 0)));
   const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
   const rows = j.rows.map(x => { const f = x.faction, v = val(x);
     return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk">${x.r}</span>`
-      + `<span class="nm"><span><b>${esc(x.name)}</b><small>${f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span> ` : ''}${t('gRanked', { n: fmt(x.n) })}${x.best != null ? ` · ${t('gBest', { v: gVal(x.best) })}` : ''}</small></span></span>`
+      + `<span class="nm"><span><b>${esc(x.name)}</b><small>${f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span> ` : ''}${t('gRanked', { n: fmt(x.n) })}${x.best != null ? ` · ${t('gBest', { v: sk.id === 'score' ? score2(x.best) : gVal(x.best) })}` : ''}</small></span></span>`
       + `<span class="lv">${fmt(x.members)}</span><span class="mbar g"><i style="--w:${(100 * Math.abs(v || 0) / maxV).toFixed(1)}%"></i></span>`
-      + `<span class="tot">${gains && v > 0 ? '+' : ''}${gVal(v)}</span></div>`; }).join('');
+      + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v)}</span></div>`; }).join('');
   const empty = `<div class="empty"><b>${t('noGuildT')}</b>${t(gains ? (state.gdw ? 'dwNone' : 'dgNone') : state.glq || gf ? 'gNoMatchG' : 'gNoRanked', { n: j.min })}</div>`;
   // la recherche garde le focus et la position du curseur pendant que la liste se redessine
   const had = document.activeElement?.matches?.('[data-glq]'), pos = had ? document.activeElement.selectionStart : 0;
