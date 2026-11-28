@@ -3982,7 +3982,7 @@ function render(push) {
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
   markNav();
   Bnet.header();
-  $('#sub').textContent = `HISCORES · FOREVER ${state.region.toUpperCase()}`;
+  $('#sub').textContent = `${t('tab.rank').toUpperCase()} · FOREVER ${state.region.toUpperCase()}`;   // un seul mot pour les classements, le même que l'onglet (audit T9)
   $('#region').value = state.region;
   rsSelect(); if (!RSINFO[state.region]) loadRsInfo(state.region).then(rsSelect);
   document.title = state.view === 'home' ? t('title') : `${t(TITLES[state.view])} · Dropamine`;
