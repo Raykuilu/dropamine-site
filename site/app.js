@@ -346,7 +346,7 @@ const t = (k, vars = {}) => {
 let dropN = 0;
 // goutte de chargement : la bordure du logo (img/drop-frame.png) sur le liquide animé ; même dessin que le #splash
 // (contour intérieur tiré du logo par scripts/drop-frame.mjs)
-const dropMark = (size) => { const id = 'dl' + (++dropN); return `<span class="drop" style="--s:${size}px"><svg class="drop-liq" viewBox="0 0 512 512" aria-hidden="true"><defs><clipPath id="${id}"><path d="M254 104L251 108L245 112L241 116L238 120L235 124L231 128L228 132L224 136L221 140L217 144L214 148L210 152L207 156L203 160L199 164L196 168L192 172L189 176L185 180L182 184L178 188L175 192L171 196L168 200L165 204L162 208L159 212L156 216L153 220L149 224L146 228L144 232L141 236L139 240L136 244L134 248L132 252L130 256L128 260L127 264L125 268L123 272L122 276L121 280L120 284L118 288L118 292L117 296L116 300L116 304L115 308L115 312L115 316L115 320L115 324L115 328L116 332L116 336L117 340L118 344L118 348L119 352L120 356L122 360L123 364L124 368L126 372L128 376L130 380L132 384L134 388L136 392L139 396L142 400L145 404L148 408L152 412L155 416L160 420L164 424L169 428L174 432L180 436L186 440L194 444L203 448L214 452L230 456L282 456L298 452L309 448L318 444L326 440L332 436L338 432L343 428L348 424L352 420L357 416L360 412L364 408L367 404L370 400L373 396L376 392L378 388L380 384L382 380L384 376L386 372L388 368L389 364L390 360L392 356L393 352L394 348L394 344L395 340L396 336L396 332L397 328L397 324L397 320L397 316L397 312L397 308L396 304L396 300L395 296L394 292L393 288L392 284L391 280L390 276L389 272L387 268L385 264L384 260L382 256L380 252L378 248L376 244L373 240L371 236L368 232L366 228L363 224L360 220L356 216L353 212L350 208L347 204L344 200L341 196L337 192L334 188L330 184L327 180L323 176L320 172L316 168L313 164L309 160L305 156L302 152L298 148L295 144L291 140L288 136L284 132L281 128L277 124L274 120L271 116L267 112L261 108L258 104z"/></clipPath></defs><g clip-path="url(#${id})"><rect width="512" height="512" fill="#3a2c20"/><g class="sp-fill"><path class="sp-w r" d="M-200 226q50-10 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#b0584a" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w b" d="M-200 290q50-9 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#6c88c0" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w g" d="M-200 350q50-8 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#5e9748" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><g class="sp-bub" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.5"><circle cx="206" cy="265" r="6"/><circle cx="196" cy="317" r="8"/><circle cx="318" cy="332" r="4.5"/><circle cx="329" cy="384" r="6"/></g></g></g></svg><img class="drop-frame" src="img/drop-frame.png" alt=""></span>`; };
+const dropMark = (size) => { const id = 'dl' + (++dropN); return `<span class="drop" style="--s:${size}px"><svg class="drop-liq" viewBox="0 0 512 512" aria-hidden="true"><defs><clipPath id="${id}"><path d="M254 104L251 108L245 112L241 116L238 120L235 124L231 128L228 132L224 136L221 140L217 144L214 148L210 152L207 156L203 160L199 164L196 168L192 172L189 176L185 180L182 184L178 188L175 192L171 196L168 200L165 204L162 208L159 212L156 216L153 220L149 224L146 228L144 232L141 236L139 240L136 244L134 248L132 252L130 256L128 260L127 264L125 268L123 272L122 276L121 280L120 284L118 288L118 292L117 296L116 300L116 304L115 308L115 312L115 316L115 320L115 324L115 328L116 332L116 336L117 340L118 344L118 348L119 352L120 356L122 360L123 364L124 368L126 372L128 376L130 380L132 384L134 388L136 392L139 396L142 400L145 404L148 408L152 412L155 416L160 420L164 424L169 428L174 432L180 436L186 440L194 444L203 448L214 452L230 456L282 456L298 452L309 448L318 444L326 440L332 436L338 432L343 428L348 424L352 420L357 416L360 412L364 408L367 404L370 400L373 396L376 392L378 388L380 384L382 380L384 376L386 372L388 368L389 364L390 360L392 356L393 352L394 348L394 344L395 340L396 336L396 332L397 328L397 324L397 320L397 316L397 312L397 308L396 304L396 300L395 296L394 292L393 288L392 284L391 280L390 276L389 272L387 268L385 264L384 260L382 256L380 252L378 248L376 244L373 240L371 236L368 232L366 228L363 224L360 220L356 216L353 212L350 208L347 204L344 200L341 196L337 192L334 188L330 184L327 180L323 176L320 172L316 168L313 164L309 160L305 156L302 152L298 148L295 144L291 140L288 136L284 132L281 128L277 124L274 120L271 116L267 112L261 108L258 104z"/></clipPath></defs><g clip-path="url(#${id})"><rect width="512" height="512" fill="#3a2c20"/><g class="sp-fill"><path class="sp-w r" d="M-200 226q50-10 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#b0584a" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w b" d="M-200 290q50-9 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#6c88c0" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w g" d="M-200 350q50-8 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#5e9748" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><g class="sp-bub" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.5"><circle cx="206" cy="265" r="6"/><circle cx="196" cy="317" r="8"/><circle cx="318" cy="332" r="4.5"/><circle cx="329" cy="384" r="6"/></g></g></g></svg><img class="drop-frame" src="img/drop-frame.png" alt="" width="512" height="512"></span>`; };
 // logo de l'en-tête vivant : la même goutte, pleine, vagues lentes et bulles ; plus vive au survol (immobile si l'appareil demande moins d'animations)
 (() => { const a = $(".brand-logo"); if (!a || a.classList.contains("live")) return; a.innerHTML = dropMark(72); a.classList.add("live"); })();
 // chargement : la goutte se remplit en boucle. Animation sur des éléments HTML (transform) : elle tourne dans le compositeur
@@ -571,8 +571,8 @@ const who = p => `${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guil
 // portrait de l'armurerie ; sinon (pas encore récupéré par le relevé) l'icône de la classe, pour ne jamais laisser de trou
 const CLASS_ICON = { 1: 'warrior', 2: 'paladin', 3: 'hunter', 4: 'rogue', 5: 'priest', 7: 'shaman', 8: 'mage', 9: 'warlock', 11: 'druid' };
 const clsIcon = p => CLASS_ICON[p.classId] ? icon('classicon_' + CLASS_ICON[p.classId]) : '';
-const avatar = p => p.avatar ? `<img class="ava" src="${esc(p.avatar)}"${clsIcon(p) ? ` data-fb="${clsIcon(p)}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
-  : CLASS_ICON[p.classId] ? `<img class="ava cls" src="${icon('classicon_' + CLASS_ICON[p.classId])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+const avatar = p => p.avatar ? `<img width="56" height="56" class="ava" src="${esc(p.avatar)}"${clsIcon(p) ? ` data-fb="${clsIcon(p)}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+  : CLASS_ICON[p.classId] ? `<img width="56" height="56" class="ava cls" src="${icon('classicon_' + CLASS_ICON[p.classId])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 const pkey = p => p.key || `${p.region || 'eu'}/${p.slug}`;
 const tri = p => {
   const w = v => (100 * v / (p.max || 2460)).toFixed(1) + '%';
@@ -839,7 +839,7 @@ function renderDashNow(box) {
     return DATA.players.filter(o => o !== p && (o.dropamine?.hunt || []).some(x => !x.drops && (LT?.idx.get(x.id) || []).some(y => keys.has(y.d.key)))).length; };
   const huntCard = `<section class="dcard"><h3>${t('dashHunt')}</h3>${hunts.length ? `<ul class="dhunt">${hunts.slice(0, 6).map(x => { const src = (LT?.idx.get(x.id) || []).sort((a, b) => (b.rate || 0) - (a.rate || 0))[0];
       const n = LT ? others(x.id) : 0;
-      return `<li><span class="ci" data-item="${x.id}" data-boss="${esc(src ? (L2(src.b.n) || src.b.n[0]) : '')}"${src?.rate ? ` data-rate="${src.rate}"` : ''} style="--q:${QCOL[ITEMS?.[x.id]?.q] || '#8a7a5a'}"><img src="${itemIcon(x.id)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>
+      return `<li><span class="ci" data-item="${x.id}" data-boss="${esc(src ? (L2(src.b.n) || src.b.n[0]) : '')}"${src?.rate ? ` data-rate="${src.rate}"` : ''} style="--q:${QCOL[ITEMS?.[x.id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(x.id)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>
         <span><b>${esc(x.name || itemName(x.id))}</b><small>${src ? esc(src.d.name) + (src.rate ? ` · ${fmt(src.rate)} %` : '') : ''}${x.tries ? ` · ${triesT(x.tries)}` : ''}${n ? ` · <i class="also">${t('dashAlso', { n })}</i>` : ''}</small></span></li>`; }).join('')}</ul>` : `<p class="note">${t('dashNoHunt')}</p>`}</section>`;
   // 4) collection log : où j'en suis, et les donjons presque finis
   const col = d.collection;
@@ -869,7 +869,7 @@ function renderDashNow(box) {
     ...(p.weaponList || []).filter(w => !w.est && (p.equipped || []).includes(w.id)).map(w => ({ n: L2(WPN[w.id]), v: w.rank, m: 5 * p.level, ic: WPN[w.id]?.[2] })),
     { n: t('defense'), v: p.defense || 0, m: 5 * p.level, ic: DEF_ICON }]
     .filter(x => x.v > 0 && x.v < x.m).sort((a, b) => (b.v / b.m) - (a.v / a.m)).slice(0, 4);
-  const stepCard = steps.length ? `<section class="dcard"><h3>${t('dashNext')}</h3><ul class="dsteps">${steps.map(x => `<li><img src="${icon(x.ic)}" alt="" decoding="async" referrerpolicy="no-referrer"><span>${esc(x.n)}</span><i class="lbar"><i style="width:${(100 * x.v / x.m).toFixed(1)}%"></i></i><b>${x.v} / ${x.m}</b><small>${t('dashLeft', { n: x.m - x.v })}</small></li>`).join('')}</ul></section>` : '';
+  const stepCard = steps.length ? `<section class="dcard"><h3>${t('dashNext')}</h3><ul class="dsteps">${steps.map(x => `<li><img width="56" height="56" src="${icon(x.ic)}" alt="" decoding="async" referrerpolicy="no-referrer"><span>${esc(x.n)}</span><i class="lbar"><i style="width:${(100 * x.v / x.m).toFixed(1)}%"></i></i><b>${x.v} / ${x.m}</b><small>${t('dashLeft', { n: x.m - x.v })}</small></li>`).join('')}</ul></section>` : '';
   const start = startCard(me);
   if (preview()) {
     const side = start + stepCard;
@@ -989,7 +989,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 const cxPct = (a, b, d = 0) => b ? (100 * a / b).toLocaleString(locale(), { maximumFractionDigits: d, minimumFractionDigits: d }) : '0';
 const cxNum = (v, d = 1) => (+v || 0).toLocaleString(locale(), { maximumFractionDigits: d, minimumFractionDigits: d });
 const cxK = n => n >= 1000 ? (n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + 'k' : fmt(n);   // case de grille : 1,5k
-const cxGi = (src, cls = '') => src ? `<img class="cx-gi${cls ? ' ' + cls : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+const cxGi = (src, cls = '') => src ? `<img width="56" height="56" class="cx-gi${cls ? ' ' + cls : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 const cxCls = id => cxGi(CLASS_ICON[id] ? icon('classicon_' + CLASS_ICON[id]) : '');
 const cxClsName = id => `<span class="cx-nm" style="color:${CLASS_COL[id] || 'var(--cream)'}">${esc(capF(L2(CLASS[id]) || '?'))}</span>`;
 // en-tête de chapitre : bandeau (capture du jeu floutée), numéro, titre, phrase-clé, icônes du jeu
@@ -1568,7 +1568,7 @@ function boardFilters({ sk, rs, cls, dg, dw, a }) {
         nav += `<div class="sg${open ? '' : ' shut'}"><button type="button" class="grp" data-sgt="${grp}" aria-expanded="${open}"><i class="dot" style="background:${GROUP_COLOR[grp]}"></i>${t('g.' + grp)}<span class="sgn">${n}</span><i class="chev" aria-hidden="true"></i></button>`; }
       else nav += '<div class="sg">';
     }
-    const ic = s.logo || s.id === 'total' ? '<i class="sic logo"></i>' : s.icon ? `<img class="sic" src="${icon(s.icon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sic none"></i>';
+    const ic = s.logo || s.id === 'total' ? '<i class="sic logo"></i>' : s.icon ? `<img width="56" height="56" class="sic" src="${icon(s.icon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sic none"></i>';
     nav += `<a href="?p=${a.view}&${a.q}=${s.id}" data-${a.skill}="${s.id}" class="${s.id === sk.id ? 'on' : ''}${s.preview ? ' prev' : ''}">${ic}<span class="lb">${s.label()}</span> <span>${s.preview ? '★' : s.max}</span></a>`;
   });
   if (a.view === 'rank' && preview()) nav += `</div><div class="sg pend-sg"><a href="?p=rank&s=pending" data-skill="pending" class="${sk.pending ? 'on' : ''}"><i class="sic hg">${HG_SVG}</i><span class="lb">${t('pendT')}</span> <span></span></a>`;
@@ -1579,7 +1579,7 @@ function boardFilters({ sk, rs, cls, dg, dw, a }) {
   const clsChips = `<span class="chip ${cls ? '' : 'on'}" data-${a.cls}="0">${t('allClasses')}</span>` +
     classes.map(c => `<span class="chip ${cls === c ? 'on' : ''}" data-${a.cls}="${c}">${esc(L2(CLASS[c]))}</span>`).join('');
   // téléphone : 3 boutons (compétence, type de royaume, classe) qui ouvrent un panneau du bas, au lieu de 3 rangées de pastilles
-  const skIc = sk.logo || sk.id === 'total' ? '<i class="sic logo"></i>' : sk.icon ? `<img class="sic" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : '';
+  const skIc = sk.logo || sk.id === 'total' ? '<i class="sic logo"></i>' : sk.icon ? `<img width="56" height="56" class="sic" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : '';
   const fbtn = (k, lbl, val, ic = '') => `<button type="button" class="fbtn" data-fs="${k}" aria-haspopup="dialog"><small>${lbl}</small><span>${ic}<b>${val}</b></span><i class="chev" aria-hidden="true"></i></button>`;
   const sheet = (k, title, body) => `<div class="fsheet" data-fsheet="${k}" hidden role="dialog" aria-label="${esc(title)}"><div class="fs-in"><div class="fs-h"><b>${title}</b><button type="button" class="fs-x" data-fsx aria-label="${t('close')}">✕</button></div>${body}</div></div>`;
   const fbar = `<div class="fbar">${fbtn('skill', t('fSkill'), esc(sk.label()), skIc)}${fbtn('rs', t('fMode'), esc(rsLabel(rs)) + (dg || dw ? ' ▲' : ''))}${fbtn('cls', t('fClass'), cls ? esc(L2(CLASS[cls])) : t('allC'))}</div>`
@@ -1681,7 +1681,7 @@ function renderPending(sk) {
   const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${(state.pfac || '') === f ? ' on' : ''}" data-pfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
   const rows = j.rows.map(x => { PEND.set(x.key, x); const g = pendGuild(x);
     return `<div class="row${x.r <= 3 ? ' top' : ''}" data-c="${esc(x.key)}" role="row"><span class="rk">${x.r}</span>`
-      + `<span class="nm">${clsIcon(x) ? `<img class="ava" src="${clsIcon(x)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)} ${esc(x.surname || '')}</b><small>${esc(L2(CLASS[x.classId]) || '')}${g ? ' · ' + g : ''}</small></span></span>`
+      + `<span class="nm">${clsIcon(x) ? `<img width="56" height="56" class="ava" src="${clsIcon(x)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)} ${esc(x.surname || '')}</b><small>${esc(L2(CLASS[x.classId]) || '')}${g ? ' · ' + g : ''}</small></span></span>`
       + `<span class="lv${x.level >= 60 ? ' max' : ''}">${x.level}</span><span class="c3"></span><span class="tot">${facTag(x.faction)}</span></div>`; }).join('');
   box.innerHTML = `<div class="pendl">
     <div class="head"><h2>${t('pendT')}${qtip(t('pendTip'))} ${admBadge()}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
@@ -1791,9 +1791,9 @@ const tipOf = it => `<b>${esc(it.name)}</b><span>${it.key === 'level' ? `${it.ra
   + (it.pend ? `<span class="est">${t('pendTip', { v: it.pend })}</span>` : '');
 // l'icône : le portrait du personnage pour le niveau, l'icône du jeu pour le reste
 const pic = it => it.key === 'level'
-  ? (it.ava ? `<img src="${esc(it.ava)}"${it.cls ? ` data-fb="${it.cls}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
-    : it.cls ? `<span class="emb" style="--cc:${it.cc || '#8a7a5a'}"><img src="${it.cls}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '<span class="logo"></span>')
-  : `<img src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  ? (it.ava ? `<img width="56" height="56" src="${esc(it.ava)}"${it.cls ? ` data-fb="${it.cls}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : it.cls ? `<span class="emb" style="--cc:${it.cc || '#8a7a5a'}"><img width="56" height="56" src="${it.cls}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '<span class="logo"></span>')
+  : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
 const tileOf = it => `<div class="tile g-${it.group}${it.est ? ' est' : ''}${it.spare ? ' spare' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}" aria-label="${esc(it.name)} ${it.rank} / ${it.max}">`
   + pic(it) + `<span class="num"><b${it.pend ? ' class="pend"' : ''}>${it.pend || it.rank}</b><small>/${it.max}</small></span></div>`;
 const lineOf = it => `<div class="sline g-${it.group}${it.est ? ' est' : ''}${it.spare ? ' spare' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}">
@@ -1913,7 +1913,7 @@ function renderChar() {
   const totalRank = p.ranks ? p.ranks.total?.r : DATA.partial ? null : rankBy(SKILLS[0], peers).find(x => x.p === p)?.r;
   const hist = p.history || [], gained = hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0;
   const nProf = p.professions?.length || 0;
-  const emb = clsIcon(p) ? `<div class="vial emb" style="--cc:${CLASS_COL[p.classId] || '#8a7a5a'}" role="img" aria-label="${esc(className(p))}"><img src="${clsIcon(p)}" alt="" decoding="async" referrerpolicy="no-referrer"></div>`
+  const emb = clsIcon(p) ? `<div class="vial emb" style="--cc:${CLASS_COL[p.classId] || '#8a7a5a'}" role="img" aria-label="${esc(className(p))}"><img width="56" height="56" src="${clsIcon(p)}" alt="" decoding="async" referrerpolicy="no-referrer"></div>`
     : `<div class="vial" role="img" aria-label="Dropamine"></div>`;
   const portrait = p.render
     ? `<div class="portrait" data-emb="${esc(emb)}"><div class="plinth"></div><div class="plinth2"></div><div class="fig" style="background-image:url('${esc(p.render)}')" role="img" aria-label="${full(p)}"></div><img hidden data-figprobe src="${esc(p.render)}" alt=""></div>`
@@ -2076,7 +2076,7 @@ const HsImage = (() => {
 const catHead = (id, title, src, extra = '') => `<div class="cathead"><h3 class="sub">${title}</h3><span class="src ${src}">${t(src === 'arm' ? 'srcArm' : 'srcDecl')}</span>${extra ? `<span class="cx2">${extra}</span>` : ''}</div>`;
 // tuile : icône du jeu, intitulé, grand chiffre, précision
 const tile = (ic, label, value, sub = '', cls = '') => value == null ? '' :
-  `<div class="stile ${cls}">${ic ? `<img class="sti" src="${icon(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sti logo"></i>'}<span class="stl">${label}</span><b class="stv">${typeof value === 'number' ? fmt(value) : value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  `<div class="stile ${cls}">${ic ? `<img width="56" height="56" class="sti" src="${icon(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sti logo"></i>'}<span class="stl">${label}</span><b class="stv">${typeof value === 'number' ? fmt(value) : value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 const kdOf = st => st.hk == null ? null : st.pvpDeaths ? st.hk / st.pvpDeaths : st.hk;
 function secNav(p) {
   const st = p.stats || {}, d = p.dropamine || {};
@@ -2217,7 +2217,7 @@ const huntName = (h, lc) => { const x = ITEMS?.[h.id], own = cleanName(h.name);
 const bestSrc = id => (LOOT?.idx?.get(id) || []).slice().sort((a, b) => (b.rate || 0) - (a.rate || 0))[0];
 const bossName = b => isTrash(b) ? t('runsTrash') : (L2(b.n) || b.n[0]);
 const rateTxt = r => r ? r.toLocaleString(locale(), { maximumFractionDigits: r < 10 ? 1 : 0 }) + ' %' : '';
-const itemChip = id => `<span class="ci lit" data-item="${id}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}"><img src="${itemIcon(id)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`;
+const itemChip = id => `<span class="ci lit" data-item="${id}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(id)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`;
 function wornBySlot(p) { const w = {}; for (const [s, id] of p.gear || []) { const k = GEAR_SLOT[s]; if (k) (w[k] ||= []).push(id); } return w; }
 // suggestions : objets de donjon utilisables, à ton niveau, meilleurs que ce que tu portes (niveau d'objet), ni obtenus ni déjà chassés
 function huntSuggest(p) {
@@ -2553,7 +2553,7 @@ function renderWeekNow(box) {
         ${you}
         <div class="wk-card wk-skiller"><p class="wk-lbl">${t('wkSkillerT')}</p><div class="chips wk-br" role="group" aria-label="${t('level')}">${chips}</div>${podium}</div>
         <div class="wk-card wk-hunter"><p class="wk-lbl">${t('wkHunterT')}</p>${b.hunters ? wkList(b.hunter, t('wkNoneHunter')) : `<p class="wk-empty">${t('wkNoHunters')}</p>`}<p class="wk-how">${t('wkHunterHow')}</p></div>
-        <div class="wk-card"><p class="wk-lbl">${t('wkSkillT')}</p>${sk ? `<p class="wk-skill">${sk.icon ? `<img src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<b>${esc(sk.label())}</b></p>` : ''}${wkList(b.skillTop, t('wkNoneSkill'))}
+        <div class="wk-card"><p class="wk-lbl">${t('wkSkillT')}</p>${sk ? `<p class="wk-skill">${sk.icon ? `<img width="56" height="56" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<b>${esc(sk.label())}</b></p>` : ''}${wkList(b.skillTop, t('wkNoneSkill'))}
           <p class="wk-lbl" style="margin-top:14px">${t('wkFighterT')}</p>${wkList(b.fighter, t('wkNoneHk'))}</div>
       </div>
     </div>
@@ -2778,7 +2778,7 @@ function renderGuild() {
     const clsBars = Object.entries(byCls).sort((a, b) => b[1] - a[1]).map(([id, n]) => `<li><span style="color:${CLASS_COL[id]}">${esc(L2(CLASS[id]) || '?')}</span><span class="st-bar"><i style="width:${Math.max(2, n / maxC * 100)}%;background:${CLASS_COL[id]}"></i></span><small>${fmt(n)} · ${Math.round(100 * n / everyone.length)} %</small></li>`).join('');
     // métiers : combien les ont, combien au maximum
     const profs = PROF_ORDER.map(id => { const w = members.filter(p => p.professions?.some(x => x.id === id)); return { id, n: w.length, max: w.filter(p => p.professions.find(x => x.id === id).skill >= 300).length }; }).filter(x => x.n);
-    const profList = profs.sort((a, b) => b.n - a.n).map(x => `<li>${PROF_ICON[x.id] ? `<img src="${icon(PROF_ICON[x.id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(profName(x.id))}</span><small>${fmt(x.n)} · ${fmt(x.max)} × 300</small></li>`).join('');
+    const profList = profs.sort((a, b) => b.n - a.n).map(x => `<li>${PROF_ICON[x.id] ? `<img width="56" height="56" src="${icon(PROF_ICON[x.id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(profName(x.id))}</span><small>${fmt(x.n)} · ${fmt(x.max)} × 300</small></li>`).join('');
     // JcJ
     const top = (k) => members.map(p => ({ p, v: armoryStat(p, k) || 0 })).filter(x => x.v > 0).sort((a, b) => b.v - a.v)[0];
     const tHk = top('hk'), tDuel = top('duelsWon'), tKb = top('killingBlows');
@@ -2880,7 +2880,7 @@ async function fillClog(p) {
   box.innerHTML = list.map((x, k) => `${head(x, k)}<details class="cdun"${k === 0 ? ' open' : ''}><summary><span class="cdn">${esc(x.d.name)}</span>
       <i class="lbar"><i style="width:${(100 * x.have / x.total).toFixed(1)}%"></i></i><b>${x.have} / ${x.total}</b></summary>
       <div class="cboss">${x.bosses.map(({ b, items }) => `<div class="cb"><span class="cbn">${esc(bossName(b))}</span><div class="cgrid">${items.map(i =>
-        `<span class="ci${got.has(i.id) ? ' got' : ''}" data-item="${i.id}" data-boss="${esc(bossName(b))}"${i.rate != null ? ` data-rate="${i.rate}"` : ''} style="--q:${QCOL[ITEMS?.[i.id]?.q] || '#8a7a5a'}"><img src="${itemIcon(i.id)}" alt="${esc(itemName(i.id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('')}</div></div>`).join('')}</div></details>`).join('')
+        `<span class="ci${got.has(i.id) ? ' got' : ''}" data-item="${i.id}" data-boss="${esc(bossName(b))}"${i.rate != null ? ` data-rate="${i.rate}"` : ''} style="--q:${QCOL[ITEMS?.[i.id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(i.id)}" alt="${esc(itemName(i.id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('')}</div></div>`).join('')}</div></details>`).join('')
     + `<p class="db-note">${t('clogSrc')}</p>`;
 }
 // infobulle d'objet, façon jeu. Ses lignes sont dans items-tips.json (60 % du poids des objets), chargé au premier survol
@@ -2973,7 +2973,7 @@ function suggestGroup(people) {
   const tank = pick('tank'), heal = pick('heal'), dps = pool.filter(x => !used.has(x)).slice(0, 3);
   return { tank, heal, dps };
 }
-const itemIcons = list => list.map(x => `<span class="ci got" data-item="${x.h.id}" data-boss="${esc(isTrash(x.boss) ? t('runsTrash') : (L2(x.boss.n) || x.boss.n[0]))}"${x.rate != null ? ` data-rate="${x.rate}"` : ''} style="--q:${QCOL[ITEMS?.[x.h.id]?.q] || '#8a7a5a'}"><img src="${itemIcon(x.h.id)}" alt="${esc(x.h.name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('');
+const itemIcons = list => list.map(x => `<span class="ci got" data-item="${x.h.id}" data-boss="${esc(isTrash(x.boss) ? t('runsTrash') : (L2(x.boss.n) || x.boss.n[0]))}"${x.rate != null ? ` data-rate="${x.rate}"` : ''} style="--q:${QCOL[ITEMS?.[x.h.id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(x.h.id)}" alt="${esc(x.h.name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('');
 const fitTag = f => f === 'ok' ? `<i class="fit ok">${t('fitOk')}</i>` : f === 'low' ? `<i class="fit low">${t('runsLow')}</i>` : `<i class="fit high">${t('fitHigh')}</i>`;
 const artStyle = key => ART?.[key] ? ` style="--art:url('https://render.worldofwarcraft.com/${ART[key]}')"` : '';
 const roleIcon = role => `<svg class="role ti ${role || 'dps'}" role="img" aria-label="${t('role.' + (role || 'dps'))}"><title>${t('role.' + (role || 'dps'))}</title><use href="#${ROLE_IC[role] || ROLE_IC.dps}"/></svg>`;
@@ -3212,10 +3212,10 @@ function exploreBlock(me) {
   const bossName = b => isTrash(b) ? t('runsTrash') : (L2(b.n) || b.n[0]);
   const detail = sel ? `<div class="xdet"${artStyle(sel.key)}><div class="xh"><h3>${esc(sel.name)}</h3>${dunFrom(sel) ? `<span class="lv">${t('runsLvl', { a: dunFrom(sel), b: (sel.lvl || [])[2] })}</span>` : ''}</div>
       ${sel.bosses.map(b => `<div class="cb"><span class="cbn">${esc(bossName(b))}</span><div class="cgrid">${b.i.map(e => { const id = Array.isArray(e) ? e[0] : e, rate = Array.isArray(e) ? e[1] : null, hn = hunt.get(id) || 0;
-        return `<button type="button" class="ci xi${dr.items.includes(id) ? ' pick' : ''}" data-xpick="${id}" data-item="${id}" data-boss="${esc(bossName(b))}"${rate != null ? ` data-rate="${rate}"` : ''} data-stat="${esc(stat(id))}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}" aria-pressed="${dr.items.includes(id)}"><img src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${hn ? `<em>${hn}</em>` : ''}</button>`; }).join('')}</div></div>`).join('')}</div>` : `<p class="note xpick">${t('xPickDun')}</p>`;
+        return `<button type="button" class="ci xi${dr.items.includes(id) ? ' pick' : ''}" data-xpick="${id}" data-item="${id}" data-boss="${esc(bossName(b))}"${rate != null ? ` data-rate="${rate}"` : ''} data-stat="${esc(stat(id))}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}" aria-pressed="${dr.items.includes(id)}"><img width="56" height="56" src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${hn ? `<em>${hn}</em>` : ''}</button>`; }).join('')}</div></div>`).join('')}</div>` : `<p class="note xpick">${t('xPickDun')}</p>`;
   // le formulaire : identique pour tous ; le personnage n'apparaît qu'une fois connecté
   const chars = Bnet.chars();
-  const picked = dr.items.length ? `<div class="cgrid xpicked">${dr.items.map(id => `<button type="button" class="ci got" data-xpick="${id}" data-item="${id}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}"><img src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>
+  const picked = dr.items.length ? `<div class="cgrid xpicked">${dr.items.map(id => `<button type="button" class="ci got" data-xpick="${id}" data-item="${id}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>
       <p class="note">${t('xPicked', { n: dr.items.length })} · <button type="button" class="lnk" data-xclear>${t('xClear')}</button></p>` : `<p class="note">${t('xPickHint')}</p>`;
   const draft = sel ? `<div class="xdraft"><p class="wk-lbl">${t('xDraftT')} · ${esc(sel.name)}</p>${picked}
       <div class="pform xform" data-dun="${esc(sel.key)}">
@@ -4000,7 +4000,10 @@ function render(push) {
 // /hs/status lu au plus une fois par minute, seulement sur ces pages. Date : début du blocage, sinon dernière mise à jour des Hiscores.
 const PAUSE_VIEWS = ['rank', 'guild', 'stats', 'char'];
 const Pause = (() => {
-  let st = null, at = 0, pend = false;
+  // dernier état connu (moins de 12 h) : le bandeau est là dès le premier dessin au lieu de pousser la page à l'arrivée de /hs/status (CLS)
+  const KEY = 'pauseSt';
+  let st = (() => { try { const j = JSON.parse(localStorage.getItem(KEY)); return j && Date.now() - j.t < 12 * 3600e3 ? j.st : null; } catch { return null; } })(), at = 0, pend = false;
+  const keep = j => { try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), st: { rate: j.rate, blizzard: j.blizzard ? { blocked: !!j.blizzard.blocked, blockedSince: j.blizzard.blockedSince || null } : null } })); } catch { /* rien */ } };
   function paint() {
     const el = $('#pausebar'); if (!el) return;
     const on = !!st && (st.rate === 0 || !!st.blizzard?.blocked) && PAUSE_VIEWS.includes(state.view);
@@ -4013,7 +4016,7 @@ const Pause = (() => {
     if (pend || !PAUSE_VIEWS.includes(state.view) || Date.now() - at < 60e3) return;
     pend = true;
     fetch(API + '/hs/status', { cache: 'no-store', ...tmo(6e3) }).then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(j => { if (j) st = j; at = Date.now(); pend = false; paint(); });
+      .then(j => { if (j) { st = j; keep(j); } at = Date.now(); pend = false; paint(); });
   }
   return { check, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
