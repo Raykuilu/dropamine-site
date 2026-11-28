@@ -182,7 +182,7 @@ export function computeScores(db) {
       for (const sk of SCORE_OPT) if (p.v[sk] != null) { const vs = by.get(sk); c[sk] = pctOf(vs, p.v[sk], 0, vs.length); }
       const pr = Object.keys(p.v).filter(k => /^p\d+$/.test(k)).map(k => note(k, by.get(k), p.v[k], n - by.get(k).length, n)).sort((a, b) => b - a);
       c.prof = ((pr[0] ?? 0) + (pr[1] ?? 0)) / 2;
-      const vals = Object.values(c), score = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
+      const vals = Object.values(c), score = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 100) / 100;   // 2 décimales : moins d'ex æquo
       rows.push([region, rs, score, key, p.cls, p.fac]);
       parts.push([key, JSON.stringify(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v)])))]);
     }
