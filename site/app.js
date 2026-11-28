@@ -101,6 +101,8 @@ const I18N = {
   stRecHk: ['Honorable kills', 'Victoires honorables'], stRecDuels: ['Duels won', 'Duels gagnés'], stRecQuests: ['Quests', 'Quêtes'], stRecKills: ['Creatures killed', 'Créatures tuées'],
   stRecFlights: ['Flights', 'Vols'], stRecDungeons: ['Dungeons', 'Donjons'], 
   'btn.download': ['Download', 'Télécharger'], 'search.ph': ['Find a character…', 'Chercher un personnage…'],
+  prefs: ['Settings: language, region, realm type', 'Réglages : langue, région, type de royaume'],
+  'search.open': ['Find a character', 'Chercher un personnage'], 'search.close': ['Close the search', 'Fermer la recherche'],
   'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
   'g.lvl': ['LEVEL', 'NIVEAU'], 'g.wpn': ['WEAPONS & DEFENSE', 'ARMES ET DÉFENSE'], 'g.prf': ['PROFESSIONS', 'MÉTIERS'], 'g.pvp': ['PVP', 'JCJ'], duelsWonT: ['Duels won', 'Duels gagnés'],
@@ -3657,6 +3659,7 @@ function rsSelect() {
   sel.innerHTML = RULESETS.map(([id]) => `<option value="${id}">${esc(rsLabel(id))}</option>`).join('');
   if (state.rs) sel.value = String(state.rs);
   else if (info && info.def) sel.value = String(info.def);
+  prefsSum();
 }
 // le serveur dit quel type il a utilisé (réponse « rs ») : le site s'aligne, sans l'imposer comme choix du joueur
 function rsFrom(j) { if (j?.rs && !state.rs) { state.rs = j.rs; rsSelect(); writeUrl(false); return true; } return false; }
@@ -4017,6 +4020,8 @@ const Pause = (() => {
 const PANEL = { rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
+  // une fiche choisie dans la recherche plein écran (téléphone) : on la referme
+  document.body.classList.remove('search-open'); $('#search-btn')?.setAttribute('aria-expanded', false);
   const changedView = patch.view && patch.view !== state.view;
   const newPage = changedView || ('c' in patch && patch.c !== state.c) || ('g' in patch && patch.g !== state.g);
   if ('g' in patch && patch.g !== state.g) Object.assign(state, { gq: '', gcl: 0, g60: false, gt: 'members' });
@@ -4035,7 +4040,8 @@ function fitNav() {
   const nav = $('.nav'), wrap = $('.nav .wrap'), tabs = $('.tabs'), tools = $('.tools'); if (!nav || !wrap) return;
   nav.classList.remove('rows2');
   if (!nav.contains(tools)) return;
-  const kids = [...tools.children].filter(e => !e.hidden && e.offsetWidth);
+  // le panneau des réglages est transparent à la mise en page (display:contents) hors téléphone : on compte ses sélecteurs
+  const kids = [...tools.children].flatMap(e => e.id === 'prefs' ? [...e.children] : [e]).filter(e => !e.hidden && e.offsetWidth);
   const need = tabs.scrollWidth + kids.reduce((n, e) => n + (e.classList.contains('search') ? 130 : e.offsetWidth), 0) + 8 * kids.length + 10;
   nav.classList.toggle('rows2', need > wrap.clientWidth);
 }
@@ -4155,7 +4161,35 @@ addEventListener('popstate', () => { readUrl(); render(false); Ribbon.swell(.6);
     else if (e.key === 'Escape') { box.classList.remove('on'); input.blur(); }
   });
   box.addEventListener('mousedown', e => { if (e.target.closest('a[data-lookup]')) { e.preventDefault(); const l = hits.find(h => h.lookup); if (l) pick(l); return; } const a = e.target.closest('a[data-key]'); if (a) { e.preventDefault(); const p = hits.find(h => pkey(h) === a.dataset.key) || DATA.players.find(h => pkey(h) === a.dataset.key); if (p) pick(p); } });
-  input.addEventListener('blur', () => setTimeout(() => { if (look !== 'wait') box.classList.remove('on'); }, 120));
+  // (recherche plein écran du téléphone : fermer le clavier laisse les résultats affichés)
+  input.addEventListener('blur', () => setTimeout(() => { if (look !== 'wait' && !document.body.classList.contains('search-open')) box.classList.remove('on'); }, 120));
+})();
+
+/* ---------- En-tête téléphone (audit point 4) : loupe 44 px → recherche plein écran, réglages groupés dans un seul bouton ---------- */
+function prefsSum() {
+  const el = $('#prefs-sum'); if (!el) return;
+  const txt = id => { const s = $('#' + id); return s?.selectedOptions?.[0]?.textContent || ''; };
+  el.textContent = [txt('lang'), txt('region'), txt('rs')].filter(Boolean).join(' · ');
+}
+(function phoneHead() {
+  const nav = $('.nav'), tools = $('.tools'), pb = $('#prefs-btn'), sb = $('#search-btn'), sx = $('#search-x'), q = $('#q');
+  if (!nav || !tools || !pb || !sb) return;
+  const setPrefs = on => { tools.classList.toggle('prefs-open', on); pb.setAttribute('aria-expanded', on); };
+  const setSearch = on => {
+    document.body.classList.toggle('search-open', on); sb.setAttribute('aria-expanded', on);
+    if (on) { setPrefs(false); q.focus(); } else { q.value = ''; q.dispatchEvent(new Event('input')); }
+  };
+  pb.addEventListener('click', e => { e.stopPropagation(); setPrefs(!tools.classList.contains('prefs-open')); });
+  sb.addEventListener('click', () => setSearch(true));
+  sx?.addEventListener('click', () => { setSearch(false); sb.focus(); });
+  document.addEventListener('click', e => { if (!e.target.closest('#prefs, #prefs-btn')) setPrefs(false); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (document.body.classList.contains('search-open')) { setSearch(false); sb.focus(); }
+    if (tools.classList.contains('prefs-open')) { setPrefs(false); pb.focus(); }
+  });
+  $$('#prefs select').forEach(s => s.addEventListener('change', () => { prefsSum(); setPrefs(false); }));
+  prefsSum();
 })();
 
 /* ---------- Démo (poste de développement seulement) : ?demo=1 ----------

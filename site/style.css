@@ -1929,3 +1929,35 @@ img.ava.cls{background:#0a0705}
 /* Règle commune (audit) : une pastille, une page ou un onglet actif a toujours le texte --ink sur fond or, même au survol
    (la couleur de classe des pastilles de la page guilde et le survol or des notifications le rendaient illisible) */
 .chip.on,.chip.on:hover,.gcl .chip.on,.npanel button.chip.on,.npanel button.chip.on:hover,.pg.on,.cx-chip.on,.cx-tab.on{color:var(--ink)}
+
+/* ---------- En-tête téléphone (audit point 4) : réglages groupés, loupe 44 px → recherche plein écran ---------- */
+.prefs{display:contents}
+.prefs-btn,.search-btn,.search-x{display:none}
+@media (max-width:560px){
+  .nav .tools,.nav.rows2 .tools{position:relative;gap:8px}
+  .prefs-btn,.search-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;min-width:44px;border:1px solid var(--line-2);border-radius:999px;background:rgba(0,0,0,.35);color:var(--muted);transition:color .25s,border-color .25s}
+  .prefs-btn{padding:0 14px 0 12px;font-family:var(--display);font-weight:600;letter-spacing:.06em;font-size:14px;color:var(--gold)}
+  .prefs-btn .ti{width:20px;height:20px;color:var(--muted)}
+  .prefs-btn:hover,.search-btn:hover,.prefs-btn[aria-expanded="true"]{color:var(--gold);border-color:var(--rim-lo)}
+  .search-btn{width:44px;padding:0}
+  .nav .tools .prefs{display:none}
+  .nav .tools.prefs-open .prefs{display:flex;flex-direction:column;gap:8px;position:absolute;top:calc(100% + 8px);right:0;z-index:60;width:min(260px,calc(100vw - 32px));padding:12px;border:1px solid var(--line-2);border-radius:6px;background:#16110c;box-shadow:0 18px 40px rgba(0,0,0,.7)}
+  .nav .tools.prefs-open .prefs .region{width:100%;max-width:none;height:44px;font-size:15px;letter-spacing:.06em;padding-left:14px;background-position:right 14px center}
+  .nav .tools>.search,.nav.rows2 .tools>.search{display:none}
+  .nav .tools .acct,.nav .tools .acct-out{width:44px;height:44px}
+  .nav .tools .btn.gold{margin-left:auto;padding:0 16px;height:44px;font-size:14px}
+  /* recherche ouverte : elle prend tout l'écran, le clavier et les résultats juste dessous */
+  body.search-open{overflow:hidden}
+  body.search-open .nav{-webkit-backdrop-filter:none;backdrop-filter:none;z-index:200}   /* le flou du menu ferait de lui le cadre du plein écran */
+  body.search-open .search input::-webkit-search-cancel-button{display:none}
+  body.search-open .nav .tools>.search{display:flex;flex-direction:column;align-items:stretch;position:fixed;inset:0;z-index:200;width:auto;height:auto;margin:0;padding:12px 16px;border:0;border-radius:0;background:var(--bg)}
+  body.search-open .search label{flex:none;height:48px;padding:0 52px 0 14px;border:1px solid var(--rim);border-radius:999px;background:rgba(0,0,0,.35)}
+  body.search-open .search input{font-size:16px}
+  body.search-open .search-x{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;position:absolute;top:14px;right:18px;width:44px;height:44px;color:var(--muted)}
+  body.search-open .search-x:hover{color:var(--gold)}
+  body.search-open .suggest{position:static;margin-top:10px;max-height:calc(100dvh - 90px);overflow:auto;box-shadow:none}
+  body.search-open .suggest a{min-height:44px;align-items:center}
+}
+@media (max-width:420px){ #prefs-sum{display:none} .prefs-btn{padding:0;width:44px} }
+/* Classements sous 560 px : la colonne Niveau disparaît (presque tous 60, déjà écrit sous le nom) ; le nom prend la place */
+@media (max-width:560px){ .rows.rk-lv .row{grid-template-columns:44px minmax(0,1fr) auto} .rows.rk-lv .lv{display:none} }

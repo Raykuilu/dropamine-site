@@ -78,6 +78,7 @@
   <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M7 4h10.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H7z"/><path d="M7 16V6"/><path d="M10 9h4.5M10 12h4.5"/></symbol>
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></symbol>
   <symbol id="i-codex" viewBox="0 0 24 24"><path d="M12 6.6C10 5.1 7.2 4.6 3.4 4.9v12.9c3.8-.3 6.6.2 8.6 1.7 2-1.5 4.8-2 8.6-1.7V4.9C16.8 4.6 14 5.1 12 6.6z"/><path d="M12 6.6v12.9"/><path d="M6 9.4h3.4M6 12.2h3.4"/><path d="M15 15v-2.6M17.8 15V9.6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/></symbol>
 </svg>
 <nav class="nav" aria-label="Navigation">
@@ -91,12 +92,17 @@
       <button role="tab" data-view="news" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-scroll"/></svg><span data-t="tab.news">What's new</span></button>
     </div>
     <div class="tools">
+      <button class="prefs-btn" id="prefs-btn" type="button" aria-expanded="false" aria-controls="prefs" data-t-title="prefs"><svg class="ti" aria-hidden="true"><use href="#i-sliders"/></svg><span id="prefs-sum"></span></button>
+      <div class="prefs" id="prefs">
       <select class="region lang-sel" id="lang" aria-label="Language / Langue / Sprache / Idioma / Lingua / Язык"><option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option><option value="es">ES</option><option value="it">IT</option><option value="pt">PT</option><option value="ru">RU</option></select>
       <select class="region" id="region" aria-label="Region"><option value="eu">EU</option><option value="us">US/OCE</option></select>
       <select class="region rs-sel" id="rs" aria-label="Realm type"></select>
+      </div>
+      <button class="search-btn" id="search-btn" type="button" aria-expanded="false" aria-controls="q" data-t-title="search.open"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       <div class="search" role="search">
         <label><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="q" type="search" autocomplete="off" data-t-ph="search.ph"></label>
+        <button class="search-x" id="search-x" type="button" data-t-title="search.close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <div class="suggest" id="suggest" role="listbox"></div>
       </div>
       <button class="acct install" id="install" type="button" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span data-t="install">Install the app</span></button>
