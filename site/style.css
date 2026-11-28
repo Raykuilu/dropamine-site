@@ -919,7 +919,7 @@ html.static .pulse .live{animation:none}
 .hlist .st{text-align:right;color:var(--cream);white-space:nowrap}
 .hlist li.got .st{color:#8cc472;font-weight:600}
 .hsug{margin-top:22px;padding-top:6px}
-.hsug-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
+.hsug-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;margin-top:10px}
 .hsg{padding:12px 14px;border-radius:var(--radius);border:1px solid var(--line-2);background:rgba(0,0,0,.14)}
 .hsg h4{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-family:var(--display);font-variant:small-caps;letter-spacing:.06em;color:var(--rim);font-size:16px}
 .hsg h4 small{display:flex;align-items:center;gap:6px;font-family:var(--serif);font-variant:normal;letter-spacing:0;font-style:italic;color:var(--faint);font-size:13px}
@@ -2224,3 +2224,43 @@ body.pv .skills a[data-gsk="score"] .sic,body.pv .skills a[data-gsk="total"] .si
 .rel-card{position:relative}
 .rel-rib{position:absolute;top:-1px;right:var(--sp-5);padding:2px var(--sp-3) 4px;border-radius:0 0 var(--r-icon) var(--r-icon);background:var(--gold);color:var(--ink);font-family:var(--display);font-weight:700;font-size:var(--fs-12);letter-spacing:.1em}
 .rel-t{margin:0;font-family:var(--display);font-weight:700;font-size:var(--fs-20);letter-spacing:.04em;color:var(--cream)}
+
+/* ---------- Fiche (aperçu) : aucune colonne ne déborde de sa carte, de 360 à 1920 px (scripts/check-layout.mjs) ---------- */
+.chv-2>.cx-card,.chv-total{container-type:inline-size;min-width:0}
+.sline.pvl{grid-template-columns:32px minmax(0,1.4fr) minmax(40px,1fr) auto minmax(36px,auto);gap:10px}
+.sline.pvl .sv{white-space:nowrap}
+.sline.pvl .spl{white-space:nowrap;text-align:right}
+ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
+@container (max-width:560px){ ul.chv-sc{grid-template-columns:minmax(0,1fr)} }
+@container (max-width:420px){ .sline.pvl{grid-template-columns:28px minmax(0,1fr) auto auto;column-gap:8px} .sline.pvl .sbar{grid-column:2/-1;grid-row:2} }
+@media (max-width:1099px){ .chv-2{grid-template-columns:minmax(0,1fr)} }
+
+/* ---------- Débordements trouvés par scripts/check-layout.mjs et signalés par le user ---------- */
+.lv-grid + .raidb,.dash .raidb{margin-top:16px}
+.raidb{max-width:100%;box-sizing:border-box}
+.raidb .rb-t{flex:1 1 280px;min-width:0}
+.rb-c{flex-wrap:wrap;min-width:0;max-width:100%}
+.codex{margin-left:0;margin-right:0}
+.pv-toc .chip{white-space:normal;max-width:100%;text-align:left}
+.steps code,.prose code,.fine code{overflow-wrap:anywhere;white-space:normal}
+/* Guildes (aperçu) : le nom et sa sous-ligne d'abord, la barre d'écart se contente du reste ; la valeur et son « −x » ne sont jamais coupés */
+.rows.rk-lv.gpv .row{grid-template-columns:48px minmax(0,1.7fr) 56px minmax(60px,1fr) auto}
+.gpv .nm small{white-space:normal;overflow:visible;text-overflow:clip}
+.gpv .nm b{white-space:normal}
+.gpv .row .tot{white-space:nowrap;text-align:right}
+@media (max-width:900px){ .rows.rk-lv.gpv .row{grid-template-columns:40px minmax(0,1.7fr) 48px minmax(50px,1fr) auto} }
+@media (max-width:560px){ .rows.rk-lv.gpv .row{grid-template-columns:44px minmax(0,1fr) auto} }
+/* rangs à 4, 5 ou 6 chiffres avec séparateur : plus petits, jamais sur l'avatar */
+.rk{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rk.rk4{font-size:19px}.rk.rk5{font-size:16px}.rk.rk6{font-size:14px}
+@media (max-width:720px){ .row,.row.g,.glist .row{grid-template-columns:44px minmax(0,1fr) auto} .rk.rk4{font-size:15px}.rk.rk5{font-size:13px}.rk.rk6{font-size:12px} }
+@media (max-width:560px){ .rows.rk-lv .row{grid-template-columns:44px minmax(0,1fr) auto} }
+/* « Où en es-tu ? » : la ligne des ex æquo a le même espace au-dessus que les autres intertitres */
+.hfan-l:first-child{margin-top:var(--sp-5)}
+#home-top .row{grid-template-columns:64px minmax(0,1fr) minmax(90px,160px) 96px!important}
+@media (max-width:720px){ #home-top .row{grid-template-columns:56px minmax(0,1fr) auto!important} #home-top .row .tri{display:none} }
+@media (max-width:900px) and (min-width:561px){ .rows.rk-lv .row{grid-template-columns:52px minmax(0,1fr) 44px 92px} .rows.rk-lv.gpv .row{grid-template-columns:52px minmax(0,1.7fr) 48px minmax(50px,1fr) auto} }
+/* lignes de classement, écran large : le nom et sa sous-ligne vont à la ligne plutôt que d'être abrégés ; entre 900 et 1180 px, la barre se fait plus petite */
+@media (min-width:561px){ .rows .row .nm b,.rows .row .nm small,#home-top .row .nm b,#home-top .row .nm small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere} }
+@media (min-width:901px) and (max-width:1180px){ .rows.rk-lv .row{grid-template-columns:56px minmax(0,1.6fr) 52px minmax(70px,1fr) 104px} .rows.rk-lv.gpv .row{grid-template-columns:52px minmax(0,1.7fr) 52px minmax(60px,1fr) auto} }
+.rows .row .tot .kdd{display:block;white-space:normal;font-size:12px;line-height:1.3}

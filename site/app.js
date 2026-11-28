@@ -107,6 +107,7 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  inRs: ['in {m}', 'en {m}'],
   rkKfTies: ['tied at the maximum', 'au niveau total max'], relLatest: ['Latest', 'Dernière'],
   pvKeepT: ['What we keep', 'Ce qu’on garde'], pvNeverT: ['What we never keep', 'Ce qu’on ne garde jamais'],
   pvKeep: ['The public armory pages, read once a day|One history point per day, 30 days at most|Your outing (character, role, date, note) until it ends', 'Les pages publiques de l’armurerie, lues une fois par jour|Un point par jour d’historique, 30 jours au plus|Ta sortie (personnage, rôle, date, note) jusqu’à sa fin'],
@@ -413,6 +414,8 @@ const loadingBox = (n = 6) => `<div class="skel" role="status" aria-busy="true">
 const LOCALES = { en: 'en-GB', fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', ru: 'ru-RU' };
 const locale = () => LOCALES[LANG] || 'en-GB';
 const fmt = n => Math.round(n).toLocaleString(locale());
+// rangs longs (« 12 052 ») : une taille plus petite pour tenir dans la colonne des rangs, jusqu'à 6 chiffres
+const rkC = r => r >= 100000 ? ' rk6' : r >= 10000 ? ' rk5' : r >= 1000 ? ' rk4' : '';
 const ord = n => LANG === 'fr' ? (n === 1 ? '1ᵉʳ' : n + 'ᵉ') : LANG === 'de' ? n + '.' : LANG === 'ru' ? n + '-й' : extra() ? n + 'º' : n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
 /* ---------- Référentiels (identifiants de l'API → noms dans les deux langues) ---------- */
@@ -982,10 +985,18 @@ function renderHome() {
   const tp = `/hs/rank?r=${state.region}&skill=total${state.rs ? '&rs=' + state.rs : ''}&pg=1&per=10`, tj = Hs.peek(tp);
   if (!tj && !DATA.loading) Hs.get(tp).then(j => { remember(j.rows.map(x => x.p)); if (state.view === 'home') renderHome(); }).catch(() => {});
   const all = tj ? tj.rows.map(x => ({ p: DATA.players.find(q => pkey(q) === pkey(x.p)) || x.p, v: x.v, r: x.r })) : rankBy(SKILLS[0], inRegion().filter(p => !state.rs || p.rulesetId === state.rs)), top = all.slice(0, 5);
-  const line = ({ p, v, r }, cls = '') => `<div class="row${r <= 3 ? ' top' : ''}${cls}" data-c="${esc(pkey(p))}" style="grid-template-columns:44px minmax(0,1fr) minmax(90px,160px) 96px"><span class="rk">${r}</span><span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p)}<small>${who(p)}</small></span></span>${tri(p)}<span class="tot">${fmt(v)}${estTag(p)}</span></div>`;
+  const line = ({ p, v, r }, cls = '') => `<div class="row${r <= 3 ? ' top' : ''}${cls}" data-c="${esc(pkey(p))}" style="grid-template-columns:minmax(44px,auto) minmax(0,1fr) minmax(90px,160px) 96px"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p)}<small>${who(p)}</small></span></span>${tri(p)}<span class="tot">${fmt(v)}${estTag(p)}</span></div>`;
   // connecté : ton meilleur personnage, sous le top 5 s'il n'y figure pas
-  const bk = Bnet.best(), md = MEDASH?.[bk], bp = md && DATA.players.find(q => pkey(q) === bk);
-  const me = all.find(x => pkey(x.p) === bk) || (bp && md.ranks?.total?.r && md.rs === (tj?.rs || state.rs) ? { p: bp, v: bp.total, r: md.ranks.total.r } : null);
+  // connecté : toujours ton meilleur personnage inscrit, même absent de la liste du site (bas niveau) ou d'un autre type de royaume
+  // (rang dans son propre type, avec la mention « en JcJ ») ; MEDASH arrive après le premier dessin : on redessine à son arrivée
+  if (Bnet.logged?.() && !MEDASH && (Bnet.chars?.() || []).length) loadMeDash().then(() => { if (state.view === 'home' && MEDASH) renderHome(); });
+  const shownRs = tj?.rs || state.rs;
+  const mdBest = MEDASH ? Object.entries(MEDASH).filter(([, c]) => c?.ranks?.total?.r && (c.p?.region || 'eu') === state.region)
+    .sort((a, b) => (b[1].ranks.total.v ?? b[1].p?.total ?? 0) - (a[1].ranks.total.v ?? a[1].p?.total ?? 0)) : [];
+  const bk = Bnet.best() || mdBest[0]?.[0] || '', md = MEDASH?.[bk];
+  const bp = DATA.players.find(q => pkey(q) === bk) || (md?.p ? { ...md.p, key: md.p.key || bk } : null);
+  const me = all.find(x => pkey(x.p) === bk)
+    || (bp && md?.ranks?.total?.r ? { p: bp, v: md.ranks.total.v ?? bp.total, r: md.ranks.total.r, rsNote: md.rs && md.rs !== shownRs ? rsLabel(md.rs) : '' } : null);
   const you = me && !top.includes(me) ? `<div class="you-sep">${t('youHere')}</div>${line(me, ' you')}` : '';
   if (tj && top.length && !DATA.loading && !DATA.failed) { homeFan(tj, line, me); return; }   // public : plus de liste de rangs 1 ex æquo (correctif)
   $('#home-top').innerHTML = DATA.loading ? loadingBox(5) : DATA.failed ? failed() : top.length
@@ -1030,7 +1041,7 @@ function homeFan(tj, line, me) {
   const n = Math.abs(f.ties), tieTxt = n > 1 ? t(f.ties < 0 ? 'hTiesMin' : 'hTies', { n: fmt(n), v: fmt(first.v) }) : t('hFirst');
   box.innerHTML = `<p class="hfan-l">${tieTxt}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
     + (f.median ? `<p class="hfan-l">${t('hMedian', { n: fmt(tj.total) })}</p>${line(f.median)}` : '')
-    + (me && pkey(me.p) !== pkey(first.p) ? `<p class="hfan-l">${t('youHere')}</p>${line(me, ' you')}` : '');
+    + (me && pkey(me.p) !== pkey(first.p) ? `<p class="hfan-l">${t('youHere')}${me.rsNote ? ` · ${t('inRs', { m: esc(me.rsNote) })}` : ''}</p>${line(me, ' you')}` : '');
 }
 // accueil visiteur (aperçu admin, maquette validée) : 4 chiffres clés réels sous le héros, les mêmes que l'en-tête du Codex
 // (une seule requête /hs/codex, partagée avec le Codex et gardée 10 min) + le dernier relevé
@@ -1791,7 +1802,7 @@ function renderRank() {
   if (decB != null) { const vs = j.rows.map(x => x.v), ds = tieDigits(vs, (v, d) => d ? decFmt(v, d) : decB === 1 ? v.toLocaleString(locale(), { maximumFractionDigits: 1 }) : decFmt(v, decB), () => decB); j.rows.forEach((x, i) => { if (ds[i]) decD.set(pkey(x.p), ds[i]); }); }
   const row = ({ p, v, r, g1, g7, est }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
-      <span class="rk">${r || '–'}</span>
+      <span class="rk${rkC(r)}">${r ? fmt(r) : '–'}</span>
       <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${who(p)}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
@@ -1881,7 +1892,7 @@ function renderPending(sk) {
   const { nav, rsChips, clsChips, fbar } = boardFilters({ sk, rs, cls: state.cls, dg: false, dw: false, a: RANK_A });
   const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${(state.pfac || '') === f ? ' on' : ''}" data-pfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
   const rows = j.rows.map(x => { PEND.set(x.key, x); const g = pendGuild(x);
-    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-c="${esc(x.key)}" role="row"><span class="rk">${x.r}</span>`
+    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-c="${esc(x.key)}" role="row"><span class="rk${rkC(x.r)}">${fmt(x.r)}</span>`
       + `<span class="nm">${clsIcon(x) ? `<img width="56" height="56" class="ava" src="${clsIcon(x)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)} ${esc(x.surname || '')}</b><small>${esc(L2(CLASS[x.classId]) || '')}${g ? ' · ' + g : ''}</small></span></span>`
       + `<span class="lv${x.level >= 60 ? ' max' : ''}">${x.level}</span><span class="c3"></span><span class="tot">${facTag(x.faction)}</span></div>`; }).join('');
   box.innerHTML = `<div class="pendl">
@@ -2909,7 +2920,7 @@ function renderGuildListOld() {
   const gmChips = `<div class="chips gm" role="group">${GM_KEYS.map(k => `<span class="chip${k === gm ? ' on' : ''}" data-gm="${k}" role="button" tabindex="0">${t('gm.' + k)}</span>`).join('')}</div>`;
   const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
   const rows = j.rows.map(x => { const f = x.faction;
-    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk">${x.r}</span><span class="nm"><span><b>${esc(x.name)}</b><small>${f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span> ` : ''}<span class="g-rs">${esc(rsLabel(x.rs || rs))} · </span>${t('gmSub', { n: x.l60 || 0 })}</small></span></span><span class="lv">${fmt(x.n)}</span><span class="mbar g"><i style="--w:${(100 * (x.v || 0) / maxV).toFixed(1)}%"></i></span><span class="tot">${fmt(x.v)}</span></div>`; }).join('');
+    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk${rkC(x.r)}">${fmt(x.r)}</span><span class="nm"><span><b>${esc(x.name)}</b><small>${f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span> ` : ''}<span class="g-rs">${esc(rsLabel(x.rs || rs))} · </span>${t('gmSub', { n: x.l60 || 0 })}</small></span></span><span class="lv">${fmt(x.n)}</span><span class="mbar g"><i style="--w:${(100 * (x.v || 0) / maxV).toFixed(1)}%"></i></span><span class="tot">${fmt(x.v)}</span></div>`; }).join('');
   // la recherche garde le focus et la position du curseur pendant que la liste se redessine
   const had = document.activeElement?.matches?.('[data-glq]'), pos = had ? document.activeElement.selectionStart : 0;
   box.innerHTML = `<div class="head"><h2>${t('guildsT')}</h2><span class="note">${t('guildsNote', { r: state.region.toUpperCase() })} · ${esc(rsLabel(rs))} · ${t('gCount', { n: fmt(j.total) })}</span></div>
@@ -2975,12 +2986,13 @@ function renderGuildListNew() {
   const gapTxt = x => best != null && x.r > 1 && typeof x.v === 'number' ? `<small class="rk-gap" title="${t('rkGapTip')}">−${gv(Math.max(0, best - x.v))}</small>` : '';
   const bar = x => { const v = val(x);
     if (best == null) return `<span class="mbar g"><i style="--w:${(100 * Math.abs(v || 0) / maxV).toFixed(1)}%"></i></span>`;
-    const span = Math.max(1e-9, best - Math.min(low, best)), w = x.r === 1 ? 0 : 100 * (best - v) / span;
-    return `<span class="mbar g gap" title="${t('rkGapTip')}"><i style="--w:${Math.max(2, w).toFixed(1)}%"></i></span>`; };
+    // se lit comme un classement : pleine pour la 1re, puis plus courte ; échelle du dernier de la page (8 %) à la 1re (100 %) pour voir les écarts
+    const lo = Math.min(low, best), span = Math.max(1e-9, best - lo), w = 8 + 92 * (Math.min(v, best) - lo) / span;
+    return `<span class="mbar g gap" title="${t('rkGapTip')}"><i style="--w:${Math.max(2, Math.min(100, w)).toFixed(1)}%"></i></span>`; };
   const podium = !gains && j.page === 1 && !state.glq && j.rows.filter(x => x.r >= 1 && x.r <= 3).length === 3 ? j.rows.slice(0, 3) : null;
   const list = podium ? j.rows.slice(3) : j.rows;
   const rows = list.map(x => { const v = val(x);
-    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk">${x.r}</span>`
+    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk${rkC(x.r)}">${fmt(x.r)}</span>`
       + `<span class="nm"><span><b>${esc(x.name)}</b><small>${subOf(x)}</small></span></span>`
       + `<span class="lv">${fmt(membersOf(x))}</span>${bar(x)}`
       + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v, x.slug)}${gapTxt(x)}</span></div>`; }).join('');
@@ -3086,7 +3098,7 @@ function renderGuild() {
       const bar = tot ? tri(p) : gsk.prof ? `<span class="mbar"><i style="--w:${(100 * v / (p.professions.find(x => x.id === gsk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : gsk.wpn ? `<span class="mbar w"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
         : gsk.ratio ? `<span class="mbar b"><i style="--w:${(100 * Math.min(1, gsk.ratio(v, p))).toFixed(1)}%"></i></span>` : '<span class="c3"></span>';
-      return `<div class="row${r <= 3 ? ' top' : ''}" data-c="${esc(pkey(p))}" role="row"><span class="rk">${r}</span><span class="nm">${avatar(p)}<span><b style="color:${CLASS_COL[p.classId] || 'inherit'}">${full(p)}</b><small>${esc(className(p))}${d > 0 ? ` · <span class="up">+${fmt(d)} ${t('d7s')}</span>` : ''}</small></span></span><span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>${bar}<span class="tot">${showVal(gsk, v, p)}</span></div>`;
+      return `<div class="row${r <= 3 ? ' top' : ''}" data-c="${esc(pkey(p))}" role="row"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b style="color:${CLASS_COL[p.classId] || 'inherit'}">${full(p)}</b><small>${esc(className(p))}${d > 0 ? ` · <span class="up">+${fmt(d)} ${t('d7s')}</span>` : ''}</small></span></span><span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>${bar}<span class="tot">${showVal(gsk, v, p)}</span></div>`;
     }).join('');
     const UNREAD_MAX = 150;
     const unreadBox = unreadShown.length ? `<section class="gunread"><h3>${t('gUnread', { n: fmt(unreadShown.length) })} <small>${t('gUnreadSub')}</small></h3>
@@ -4312,7 +4324,7 @@ function readUrl() {
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
-  state.gsk = q.get('gk') || 'total'; state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
+  state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
   if (state.view === 'runs') Object.assign(state, { rtab: ['ideas', 'planned', 'explore'].includes(q.get('tab')) ? q.get('tab') : undefined, hq: q.get('q') || '', hl: q.get('lv') || '', ht: q.get('ty') || '', hd: q.get('d') || '', hr: q.get('role') || '', hw: q.get('when') || '', pf: q.get('f') || state.pf || 'all' });
 }
 function writeUrl(push) {
@@ -4325,7 +4337,7 @@ function writeUrl(push) {
   if (state.rs && ['rank', 'guild', 'stats', 'runs'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
-  if (state.view === 'guild' && !state.g && preview()) { if (state.gsk && state.gsk !== 'total') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
+  if (state.view === 'guild' && !state.g && preview()) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
 }
