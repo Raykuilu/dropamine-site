@@ -65,6 +65,7 @@
    "metaChar": "Abilità, progressi e posizione negli Hiscores di Dropamine per WoW Forever {r}, verificati sull'armeria ufficiale.",
    "metaGuild": "{n}: membri, livelli e progressi della settimana negli Hiscores di Dropamine per WoW Forever {r}.",
    "metaRank": "Hiscores di WoW Forever {r}: ogni abilità in classifica, verificata sull'armeria ufficiale.",
+   "metaCodex": "Il Codex di WoW Forever {r}: chi gioca cosa, fin dove, e i record del server, letti nell'armeria ufficiale.",
   "tab.rank": "Hiscores",
   "tab.char": "Personaggio",
   "tab.mine": "Il mio personaggio",

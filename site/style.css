@@ -1726,7 +1726,7 @@ img.ava.cls{background:#0a0705}
 .cx-pill{font-size:13px;padding:2px 10px;border:1px solid var(--c-line2);border-radius:999px;background:rgba(11,8,6,.6)}
 .cx-cnts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0 18px}
 .cx-cnt{padding:12px 14px;border:1px solid var(--c-line2);border-radius:8px;background:rgba(11,8,6,.62);min-width:0}
-.cx-cnt b{display:block;font-size:30px;line-height:1;color:var(--gold);overflow:hidden;text-overflow:ellipsis}
+.cx-cnt b{display:block;font-size:clamp(22px,6.4vw,30px);font-variant-numeric:tabular-nums;line-height:1;color:var(--gold);overflow:hidden;text-overflow:ellipsis}
 .cx-cnt span{font:600 13px var(--display);letter-spacing:.1em;color:var(--muted)}
 .cx-chips{display:flex;gap:8px;flex-wrap:wrap}
 .cx-chip{all:unset;cursor:pointer;font:600 13px var(--display);letter-spacing:.08em;padding:6px 12px;border:1px solid var(--c-line2);border-radius:999px;color:var(--muted)}

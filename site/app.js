@@ -340,6 +340,7 @@ const I18N = {
   readingT: ['Reading in progress…', 'Lecture en cours…'], readingD: ['Not read from the armory yet. Try again in a few minutes.', 'Pas encore relevé dans l’armurerie. Réessaie dans quelques minutes.'],
   metaChar: ['Skills, progress and rank on the Dropamine Hiscores for WoW Forever {r}, checked against the official armory.', "Compétences, progression et rang sur les Hiscores Dropamine de WoW Forever {r}, vérifiés sur l'armurerie officielle."],
   metaGuild: ['{n}: members, levels and progress of the week on the Dropamine Hiscores for WoW Forever {r}.', '{n} : membres, niveaux et progression de la semaine sur les Hiscores Dropamine de WoW Forever {r}.'],
+  metaCodex: ['The WoW Forever {r} Codex: who plays what, how far, and the server records, read on the official armory.', 'Le Codex de WoW Forever {r} : qui joue quoi, jusqu’où, et les records du serveur, lus sur l’armurerie officielle.'],
   metaRank: ['WoW Forever {r} Hiscores: every skill ranked, checked against the official armory.', "Hiscores de WoW Forever {r} : chaque compétence classée, vérifiée sur l'armurerie officielle."],
   title: ['Dropamine — the WoW Forever addon that celebrates every +1', "Dropamine — l'addon WoW Forever qui fête chaque +1"],
   dgSort: ["Today's best gains", 'Meilleurs gains du jour'], dgTip: ['Who gained the most since yesterday, in this ranking', 'Qui a le plus progressé depuis hier, dans ce classement'],
@@ -1517,7 +1518,7 @@ function renderCodex() {
   const built = CX_BUILT.length;
   box.innerHTML = `<div class="codex">
     <section class="cx-cover" style="--img:url('img/codex/couverture.jpg')"><div class="cx-cv-in">
-      <span class="cx-eye">${t('cxEyebrow', { r: r.toUpperCase(), m: esc(m) })} ${admBadge()}</span><h1>${t('stTitle')}</h1>
+      <span class="cx-eye">${t('cxEyebrow', { r: r.toUpperCase(), m: esc(m) })}</span><h1>${t('stTitle')}</h1>
       <p class="cx-lede">${B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
       <div class="cx-meta"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
       <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${cnt(s.pvp?.hk || 0, t('stHk'))}</div>
@@ -3951,9 +3952,6 @@ const Bnet = (() => {
     sp.textContent = tag || t('acct.in');
     a.title = me ? t('foot.join') : t('acct.in');
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
-    // Codex (ancienne page Stats) : en bêta, administrateur seulement ; aucun bouton pour le public
-    const adm = !!me?.admin, cx = [...document.querySelectorAll('.tabs [data-view="stats"], .tabbar [data-go="stats"]')];
-    if (cx.some(b => b.hidden === adm)) { cx.forEach(b => { b.hidden = !adm; }); fitNav(); }
   }
   let done = false;
   async function init() { try { if (await probe()) await load(); } finally { done = true; } }
@@ -4013,6 +4011,7 @@ function setMeta() {
   if (state.view === 'char' && h2 && sub) { title = `${h2} · Hiscores · Dropamine`; desc = `${h2}${LANG === 'fr' ? ' : ' : ': '}${sub}. ${t('metaChar', { r })}`; }
   else if (state.view === 'guild' && state.g && h2) { title = `${h2} · ${t('tab.guild')} · Dropamine`; desc = t('metaGuild', { n: h2, r }); }
   else if (state.view === 'rank') desc = t('metaRank', { r });
+  else if (state.view === 'stats') desc = t('metaCodex', { r });
   document.title = title;
   setTag('link[rel="canonical"]', 'href', url); setTag('meta[property="og:url"]', 'content', url);
   setTag('meta[name="description"]', 'content', desc); setTag('meta[property="og:description"]', 'content', desc);
@@ -4103,12 +4102,6 @@ function hit(extra = {}) {
 const LIGHT_VIEWS = VIEWS;
 function render(push) {
   applyStatic();
-  // Codex (?p=stats) : bêta réservée à l'administrateur. Tant que /me n'a pas répondu, la goutte ; puis un non-admin
-  // repart sur l'accueil (adresse remplacée, pas d'entrée d'historique), sans aucune requête vers /hs/stats ni le Codex.
-  if (state.view === 'stats' && !preview()) {
-    if (!Bnet.ready()) { markNav(); const b = $('#stats-panel'); if (b) b.innerHTML = loadingBox(); return; }
-    state.view = 'home'; push = false;
-  }
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
   if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
   const wait = DATA.partial && !LIGHT_VIEWS.includes(state.view);

@@ -379,7 +379,7 @@ async function pool(items, n, fn) {
 export function sitemap(players, day) {
   const SITE = 'https://dropamine.app/';
   const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const urls = ['', '?p=rank', '?p=guild', '?p=news', '?p=get', '?p=join', '?p=privacy'].map(q => SITE + q);
+  const urls = ['', '?p=rank', '?p=guild', '?p=stats', '?p=news', '?p=get', '?p=join', '?p=privacy'].map(q => SITE + q);
   for (const p of players) urls.push(`${SITE}?p=char&c=${encodeURIComponent(p.key)}`);
   const guilds = new Set(players.filter(p => p.guild?.slug).map(p => `${p.region !== 'eu' ? `r=${p.region}&` : ''}g=${encodeURIComponent(p.guild.slug)}`));
   for (const g of guilds) urls.push(`${SITE}?p=guild&${g}`);
