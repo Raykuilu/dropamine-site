@@ -231,7 +231,12 @@ export function crawlCounts(db, today = dayOf()) {
 // ---------------------------------------------------------------------------------------------- moteur
 export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = console }) {
   mkdirSync(stateDir, { recursive: true });
+  // démarrage chronométré, étape par étape (status().boot) : pour savoir ce qui retient le relevé après un redémarrage
+  const boot = { startedAt: new Date().toISOString(), readyAt: null, ms: {} };
+  const timed = async (k, fn) => { const t = Date.now(); try { return await fn(); } finally { boot.ms[k] = Date.now() - t; } };
+  let t0 = Date.now();
   const db = openCrawlDb(join(stateDir, 'crawl.db'));
+  boot.ms.open = Date.now() - t0;
   let target = CRAWL.RATE, rate = CRAWL.RATE, last429 = 0, bucket = 0, lastFill = Date.now(), tok = null, tokExp = 0, stopped = false, busy = 0, errors = 0, lastErr = null, refused = 0, manualWaiting = 0;
   const manualMin = new Array(60).fill(0);   // appels faits pour des visiteurs, par minute
   const minutes = new Array(60).fill(0), minuteOf = () => Math.floor(Date.now() / 60e3);
@@ -457,12 +462,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
   (async () => {
-    await settings(); await seed(); purgeOld(db);
+    await timed('settings', settings); await timed('seed', seed); await timed('purge', () => purgeOld(db));
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
-    if (indexStale(db)) { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } }
-    try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); }
+    if (indexStale(db)) await timed('reindex', async () => { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } });
+    await timed('caps', () => { try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); } });
     probeBlizzard().catch(() => {}); watchForum();
-    await overlay(); guildsAgg();
+    await timed('overlay', overlay); await timed('guilds', guildsAgg);
+    boot.readyAt = new Date().toISOString();
+    log.info?.(`relevé prêt : ${JSON.stringify(boot.ms)}`);
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
@@ -480,7 +487,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light, lastReadAt,
         blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
-        etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
+        boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null };
     },
     active: days => activePlayers(db, days),
