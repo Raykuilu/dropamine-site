@@ -135,13 +135,13 @@ main{padding:clamp(40px,5vw,64px) 0 64px}
 .tot{text-align:right;font-family:var(--num);font-weight:700;font-size:clamp(20px,1.8vw,25px);color:var(--gold);white-space:nowrap}
 .tot em{display:block;font-style:italic;font-weight:600;font-size:13px;color:var(--muted);line-height:1}
 .tri{display:flex;height:8px;border-radius:99px;overflow:hidden;background:#0a0705;box-shadow:inset 0 0 0 1px #050302,0 0 0 1px var(--rim-dk)}
-.tri i{height:100%;width:0;transition:width 1.1s var(--ease)}
+.tri i{height:100%;width:var(--w,0);transition:width 1.1s var(--ease)}
 .tri .l{background:linear-gradient(var(--lvl-hi),var(--lvl))}
 .tri .w{background:linear-gradient(var(--wpn-hi),var(--wpn))}
 .tri .w.est{background:repeating-linear-gradient(135deg,var(--wpn) 0 4px,#33435f 4px 7px)}
 .tri .p{background:linear-gradient(var(--prf-hi),var(--prf))}
 .mbar{height:6px;border-radius:99px;background:#0a0705;box-shadow:0 0 0 1px var(--rim-dk);overflow:hidden}
-.mbar i{display:block;height:100%;width:0;background:linear-gradient(var(--prf-hi),var(--prf));transition:width 1.1s var(--ease)}
+.mbar i{display:block;height:100%;width:var(--w,0);background:linear-gradient(var(--prf-hi),var(--prf));transition:width 1.1s var(--ease)}
 .legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px;font-size:14px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:7px}
 .legend i{width:12px;height:12px;border-radius:3px}
@@ -179,7 +179,7 @@ main{padding:clamp(40px,5vw,64px) 0 64px}
 .sub span{font-family:var(--num);font-style:italic;font-weight:600;font-size:16px;color:var(--prf-hi);letter-spacing:0}
 .prof{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,150px) 46px 52px;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid var(--line)}
 .prof .bar{height:6px;border-radius:99px;background:#0a0705;box-shadow:0 0 0 1px var(--rim-dk);overflow:hidden}
-.prof .bar i{display:block;height:100%;width:0;background:linear-gradient(var(--prf-hi),var(--prf));transition:width 1.1s var(--ease)}
+.prof .bar i{display:block;height:100%;width:var(--w,0);background:linear-gradient(var(--prf-hi),var(--prf));transition:width 1.1s var(--ease)}
 .prof b{font-family:var(--num);font-weight:700;font-size:21px;color:var(--gold);text-align:right}
 .prof span{color:var(--rim);text-align:right;font-size:15px}
 .prof span:first-child{color:var(--cream);text-align:left;font-size:inherit}
