@@ -3240,6 +3240,7 @@ Object.assign(I18N, {
   bnSafe: ['The link between your account and your characters is encrypted on our server: nothing is stored in clear, and your Battle.net token is never kept.',
     'Le lien entre ton compte et tes personnages est chiffré sur notre serveur : rien n\'est stocké en clair, et ton jeton Battle.net n\'est jamais conservé.'],
   bnLogin: ['Sign in with Battle.net', 'Se connecter avec Battle.net'], bnLogout: ['Sign out', 'Se déconnecter'],
+  bnBlocked: ["Blizzard can’t be reached right now: your characters will show up as soon as it’s back.", "Blizzard est momentanément injoignable : tes personnages s’afficheront dès que ça revient."],
   bnNone: ['No Forever character on this account (level 10+, logged out at least once).', 'Aucun personnage Forever sur ce compte (niveau 10 minimum, déconnecté au moins une fois).'],
   bnListed: ['LISTED', 'INSCRIT'], bnPreview: ['GUILD PREVIEW', 'APERÇU'], bnHidden: ['HIDDEN', 'MASQUÉ'], bnLow: ['level 10 required', 'niveau 10 requis'],
   bnAdd: ['Register selected', 'Inscrire la sélection'], bnRemove: ['Remove selected', 'Retirer la sélection'],
@@ -3314,7 +3315,7 @@ const Bnet = (() => {
         <span><b>${esc(c.name || c.slug)} ${esc(c.surname || '')}</b><small>${esc(c.region.toUpperCase())} · ${esc(L2(CLASS[c.classId]) || '')} ${c.level}${c.level < 10 ? ' · ' + t('bnLow') : ''}</small></span>
         ${c.registered ? `<span class="tagged">${t('bnListed')}</span>` : previewed(c) ? `<span class="tagged pv">${t('bnPreview')}</span>` : c.optout ? `<span class="tagged off">${t('bnHidden')}</span>` : ''}</label>`).join('')}</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" data-bn="claim">${t('bnAdd')}</button><button class="btn ghost" data-bn="release">${t('bnRemove')}</button></div>`
-        : `<p class="msg">${t('bnNone')}</p>`}
+        : `<p class="msg">${t(me.charsBlocked ? 'bnBlocked' : 'bnNone')}</p>`}
       ${msg ? `<p class="msg">${msg}</p>` : ''}
       ${chars.length ? `<div class="paste"><h3>${t('upTitle')}</h3><p>${esc(t('upPitch')).replace('/drop hiscores', '<code>/drop hiscores</code>')}</p>
         <textarea id="hsline" spellcheck="false" placeholder="${t('upPh')}"></textarea>

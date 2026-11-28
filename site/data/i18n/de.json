@@ -583,6 +583,7 @@
   "bnPitch": "Melde dich bei Blizzard an: Deine Forever-Charaktere werden aufgelistet, hake die an, die angezeigt werden sollen. Wir sehen dein Passwort nie.",
   "bnLogin": "Mit Battle.net anmelden",
   "bnLogout": "Abmelden",
+  "bnBlocked": "Blizzard ist gerade nicht erreichbar: Deine Charaktere erscheinen, sobald es wieder geht.",
   "bnNone": "Kein Forever-Charakter auf diesem Account (Stufe 10+, mindestens einmal ausgeloggt).",
   "bnListed": "GELISTET",
   "bnPreview": "GILDENVORSCHAU",

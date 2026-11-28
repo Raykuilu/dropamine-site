@@ -583,6 +583,7 @@
   "bnPitch": "Accedi con Blizzard: vengono elencati i tuoi personaggi Forever, seleziona quelli da mostrare. Non vediamo mai la tua password.",
   "bnLogin": "Accedi con Battle.net",
   "bnLogout": "Esci",
+  "bnBlocked": "Blizzard non è raggiungibile al momento: i tuoi personaggi compariranno appena torna.",
   "bnNone": "Nessun personaggio Forever su questo account (livello 10+, disconnesso almeno una volta).",
   "bnListed": "ISCRITTO",
   "bnPreview": "ANTEPRIMA DI GILDA",

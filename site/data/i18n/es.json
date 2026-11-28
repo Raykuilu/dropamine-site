@@ -583,6 +583,7 @@
   "bnPitch": "Inicia sesión con Blizzard: aparecen tus personajes de Forever y marcas los que quieres mostrar. Nunca vemos tu contraseña.",
   "bnLogin": "Iniciar sesión con Battle.net",
   "bnLogout": "Cerrar sesión",
+  "bnBlocked": "Blizzard no responde por ahora: tus personajes aparecerán en cuanto vuelva.",
   "bnNone": "No hay ningún personaje de Forever en esta cuenta (nivel 10 o más, desconectado al menos una vez).",
   "bnListed": "INSCRITO",
   "bnPreview": "VISTA PREVIA",
