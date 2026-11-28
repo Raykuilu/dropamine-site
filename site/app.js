@@ -1093,7 +1093,142 @@ function stCompare(rs) {
     <tbody>${lines.map(([l, f]) => `<tr><th>${l}</th>${shown.map(([, c, id]) => `<td class="${on(id) ? 'on' : ''}">${f(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-stvs]'); if (!b) return; state.stvs = b.dataset.stvs; renderStats(); });
-function renderStats() {
+/* ---------- Codex (aperçu admin) : le grand livre du serveur, d'après la maquette validée ----------
+   Une seule requête (/hs/codex?r=&rs=), toujours un type de royaume (JcJ si aucun choix), jamais mélangé.
+   Graphiques en HTML et SVG simples ; valeur exacte au survol (data-tip), méthode dans le « ? » (qtip).
+   Chapitres : Population · Classes & races · Combat · Aventure · Métiers · Records · Le saviez-vous ? · Modes de jeu. */
+Object.assign(I18N, {
+  cxEyebrow: ['Codex · Forever {r} · {m} realms', 'Codex · Forever {r} · royaumes {m}'],
+  cxLede: ['The great book of the server: who plays, what and how, from {n} {m} characters of level 10 or more, read on the official armory.',
+    'Le grand livre du serveur : qui joue, quoi et comment, d’après {n} personnages {m} de niveau 10 ou plus, lus sur l’armurerie officielle.'],
+  cxUpdated: ['Updated {d}', 'Mis à jour le {d}'], cxPaused: ['Read paused', 'Relevé en pause'],
+  cxToc: ['Contents', 'Sommaire'], cxChN: ['Chapter {n}', 'Chapitre {n}'], cxLoading: ['Opening the book…', 'Ouverture du livre…'],
+  cxCh1: ['Population', 'Population'], cxCh2: ['Classes & races', 'Classes & races'], cxCh3: ['Combat', 'Combat'], cxCh4: ['Adventure', 'Aventure'],
+  cxCh5: ['Professions', 'Métiers'], cxCh6: ['Records', 'Records'], cxCh7: ['Did you know?', 'Le saviez-vous ?'], cxCh8: ['Game modes', 'Modes de jeu'],
+  cxPopS: ['{a} % Alliance, and {p} % of characters at level 60.', '{a} % d’Alliance, et {p} % des personnages au niveau 60.'],
+  cxFacT: ['Alliance and Horde', 'Alliance et Horde'],
+  cxFacQ: ['Characters of this realm type read on the armory ({n}). Characters are found through guilds, Scout and searches: a little-followed faction is under-represented.',
+    'Personnages de ce type de royaume lus sur l’armurerie ({n}). Ils sont découverts par les guildes, Scout et les recherches : une faction peu suivie est sous-représentée.'],
+  cxLvT: ['Characters by level', 'Répartition par niveau'],
+  cxLvQ: ['All known characters of this realm type ({n}), read or not: an unread character’s level comes from its guild roster. Levels 1 to 9 are never surveyed.',
+    'Tous les personnages connus de ce type de royaume ({n}), lus ou non : le niveau d’un personnage non lu vient de la liste de sa guilde. Les niveaux 1 à 9 ne sont jamais relevés.'],
+  cxLvNote: ['Level by level, {n} known characters. Levels 1 to 9 are not surveyed.', 'Niveau par niveau, {n} personnages connus. Les niveaux 1 à 9 ne sont pas relevés.'],
+  cxLvTip: ['Level {l}: {n} characters', 'Niveau {l} : {n} personnages'],
+  cxBrief: ['In short', 'En bref'], cxB60: ['of characters are level 60 <em>({n})</em>', 'des personnages sont niveau 60 <em>({n})</em>'],
+  cxBGuild: ['are in a guild, among {g} guilds', 'sont dans une guilde, parmi {g} guildes'], cxBFem: ['of characters are female <em>({n})</em>', 'de personnages féminins <em>({n})</em>'],
+  cxRankT: ['Your rank', 'Ton rang'], cxRankSub: ['{c} {l}{g} · compared with the {n} {m} characters', '{c} {l}{g} · comparé aux {n} personnages {m}'],
+  cxTop: ['Top {n} %', 'Top {n} %'], cxTopSub: ['total level · {r}', 'niveau total · {r}'], cxAhead: ['ahead of {n} %', 'devant {n} %'],
+  cxRankQ: ['Your rank in each ranking of this realm type; « ahead of » counts the characters you beat, missing counters counting as 0.',
+    'Ton rang dans chaque classement de ce type de royaume ; « devant » compte les personnages que tu dépasses, un compteur absent valant 0.'],
+  cxOffT: ['Where do you stand on Forever?', 'Où te places-tu sur Forever ?'],
+  cxOffP: ['Sign in with Battle.net: every stat of your characters, placed among all those of your realm type.', 'Connecte-toi avec Battle.net : chaque statistique de tes personnages, placée parmi tous ceux de ton type de royaume.'],
+  cxOffB: ['Sign in with Battle.net', 'Se connecter avec Battle.net'], cxNoChar: ['None of your characters plays in this realm type.', 'Aucun de tes personnages ne joue dans ce type de royaume.'],
+});
+const CX_CH = [['population', 'cxCh1'], ['classes', 'cxCh2'], ['combat', 'cxCh3'], ['aventure', 'cxCh4'], ['metiers', 'cxCh5'], ['records', 'cxCh6'], ['saviez', 'cxCh7'], ['modes', 'cxCh8']];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+const cxPct = (a, b, d = 0) => b ? (100 * a / b).toLocaleString(locale(), { maximumFractionDigits: d }) : '0';
+const cxGi = (src, cls = '') => src ? `<img class="cx-gi${cls ? ' ' + cls : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+const cxCls = id => cxGi(CLASS_ICON[id] ? icon('classicon_' + CLASS_ICON[id]) : '');
+// en-tête de chapitre : bandeau (capture du jeu floutée), numéro, titre, phrase-clé, icônes du jeu
+function cxHead(i, sentence, icons) {
+  const [id, key] = CX_CH[i];
+  return `<header class="cx-ch" id="cx-${id}" style="--img:url('img/codex/${id}.jpg')"><div class="cx-ch-in"><div>
+    <span class="cx-chn">${t('cxChN', { n: ROMAN[i] })}</span><h2>${t(key)}</h2><p class="cx-chs">${sentence}</p></div>
+    <div class="cx-chi">${icons.map(n => cxGi(n.includes('/') ? n : icon(n))).join('')}</div></div></header>`;
+}
+const cxCard = (title, body, { q = '', small = '', cls = '' } = {}) => `<div class="cx-card${cls ? ' ' + cls : ''}"><h3>${title}${q ? ' ' + qtip(q) : ''}${small ? ` <small>${small}</small>` : ''}</h3>${body}</div>`;
+
+// Ton rang : le meilleur personnage du joueur dans ce type de royaume, ses rangs exacts (/hs/me-dash, déjà chargé)
+const CX_RANK = [['quests', 'stQuests'], ['flights', 'stFlights'], ['killingBlows', 'qKb'], ['defense', 'defense'], ['hk', 'stHk'], ['dungeons', 'stDungeons'], ['kills', 'stKills'], ['kd', 'stColKd']];
+function cxRank(j) {
+  const s = j.stats, N = s.n, m = esc(rsLabel(j.rs));
+  if (!Bnet.logged()) return `<section class="cx-rank"><div class="cx-card cx-off">${cxGi(raceIcon(1), 'lg dim')}<span class="cx-eye">${t('cxRankT')}</span>
+    <h3 class="cx-hh">${t('cxOffT')}</h3><p class="cx-mut">${t('cxOffP')}</p><a class="btn gold" href="?p=join" data-view-link="join">${t('cxOffB')}</a></div></section>`;
+  const own = Object.values(MEDASH || {}).filter(c => c?.p && (c.p.region || 'eu') === j.region && c.rs === j.rs).sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0];
+  if (!own) return `<section class="cx-rank"><div class="cx-card cx-off"><span class="cx-eye">${t('cxRankT')}</span><p class="cx-mut">${t('cxNoChar')}</p></div></section>`;
+  const p = own.p, R = own.ranks || {};
+  const ahead = (sk) => { const r = R[sk]; if (!r) return null; const of = sk === 'kd' ? r.of : Math.max(N, r.of); return Math.max(0, Math.round(100 * (of - r.r) / of)); };
+  const rows = CX_RANK.map(([sk, lbl]) => ({ sk, lbl, v: R[sk]?.v, a: ahead(sk) })).filter(x => x.a != null).sort((a, b) => b.a - a.a);
+  const tot = R.total ? Math.max(1, Math.ceil(100 * R.total.r / Math.max(N, R.total.of))) : null;
+  const val = x => x.sk === 'kd' ? (+x.v).toLocaleString(locale(), { maximumFractionDigits: 2 }) : fmt(x.v);
+  return `<section class="cx-rank"><div class="cx-card cx-me"><div class="cx-me-h">${cxCls(p.classId).replace('cx-gi', 'cx-gi lg')}<div><span class="cx-eye">${t('cxRankT')} ${qtip(t('cxRankQ'))}</span>
+      <h3 class="cx-hh"><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></h3>
+      <p class="cx-mut">${t('cxRankSub', { c: esc(capF(className(p))), l: p.level, g: p.guild?.name ? ' · ' + esc(p.guild.name) : '', n: fmt(N), m })}</p></div>
+      ${tot ? `<div class="cx-top"><b class="num">${t('cxTop', { n: tot })}</b><small>${t('cxTopSub', { r: ord(R.total.r) })}</small></div>` : ''}</div>
+    <div class="cx-rib">${rows.map(x => `<div class="cx-rb"><span>${capF(t(x.lbl))}</span><span class="cx-track"><b style="width:${x.a}%"></b><i style="left:${x.a}%"></i></span>
+      <span class="num cx-rv">${val(x)}</span><span class="cx-rp${x.a >= 75 ? ' hi' : ''}" data-tip="${esc(`${ord(R[x.sk].r)} / ${fmt(x.sk === 'kd' ? R[x.sk].of : Math.max(N, R[x.sk].of))}`)}">${t('cxAhead', { n: x.a })}</span></div>`).join('')}</div></div></section>`;
+}
+
+// I. Population : Alliance et Horde, niveaux 1 à 60 (tous les connus), en bref
+function cxPopulation(j) {
+  const s = j.stats, N = s.n, A = s.factions?.ALLIANCE || 0, H = s.factions?.HORDE || 0, F = A + H || 1;
+  const fac = cxCard(t('cxFacT'), `<div class="cx-fac"><span class="cx-fs">${cxGi(icon('inv_bannerpvp_02'))}<b>Alliance</b><span class="num" data-tip="${fmt(A)}">${fmt(A)}</span></span>
+    <span class="cx-fbar"><i style="flex:${A};background:#4a7bd0" data-tip="Alliance : ${cxPct(A, F, 1)} %"><em>${cxPct(A, F)} %</em></i><i style="flex:${H};background:#c0392b" data-tip="Horde : ${cxPct(H, F, 1)} %"><em>${cxPct(H, F)} %</em></i></span>
+    <span class="cx-fs r"><span class="num" data-tip="${fmt(H)}">${fmt(H)}</span><b>Horde</b>${cxGi(icon('inv_bannerpvp_01'))}</span></div>`, { q: t('cxFacQ', { n: fmt(N) }) });
+  // histogramme : 60 barres (la case 0 du serveur est toujours vide) ; échelle linéaire, le 60 en or
+  const L = (j.levels || []).slice(1, 61), K = L.reduce((a, b) => a + b, 0), mx = Math.max(1, ...L), W = innerWidth < 600 ? 330 : 600, Hh = innerWidth < 600 ? 140 : 170, bw = W / 60;
+  const bars = L.map((n, i) => { const h = n ? Math.max(1.5, Hh * n / mx) : 0;
+    return `<rect class="${i === 59 ? 'top' : ''}" x="${(i * bw + 0.6).toFixed(1)}" y="${(Hh - h).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${h.toFixed(1)}" data-tip="${esc(t('cxLvTip', { l: i + 1, n: fmt(n) }))}"/>`; }).join('');
+  const ticks = [1, 10, 20, 30, 40, 50, 60].map(l => `<text x="${((l - 0.5) * bw).toFixed(1)}" y="${Hh + 16}" font-size="${W > 400 ? 18 : 13}">${l}</text>`).join('');
+  const histo = cxCard(t('cxLvT'), `<svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvT'))}">${bars}${ticks}</svg>
+    <p class="cx-note">${t('cxLvNote', { n: fmt(K) })}</p>`, { q: t('cxLvQ', { n: fmt(K) }) });
+  const brief = cxCard(t('cxBrief'), `<div class="cx-facts">
+    <div class="cx-fact"><b class="num">${cxPct(s.lvl60, N)} %</b><span>${t('cxB60', { n: fmt(s.lvl60) })}</span></div>
+    <div class="cx-fact"><b class="num">${cxPct(s.depth?.inGuild || 0, N)} %</b><span>${t('cxBGuild', { g: fmt(s.guilds?.n || 0) })}</span></div>
+    <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, N)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>`);
+  return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(s.lvl60, N) }), ['inv_bannerpvp_02', 'inv_bannerpvp_01', 'achievement_guildperk_everybodysfriend'])
+    + fac + `<div class="cx-g2">${histo}${brief}</div>`;
+}
+
+// chapitres déjà construits (les autres viennent à la suite) ; sommaire = ces chapitres
+const CX_BUILT = [cxPopulation];
+let cxIO = null;
+function renderCodex() {
+  const box = $('#stats-panel'); if (!box) return;
+  const r = state.region, rs = [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1, path = `/hs/codex?r=${r}&rs=${rs}`, j = Hs.peek(path);
+  if (!j) {
+    box.innerHTML = `<div class="codex">${loadingBox()}</div>`;
+    Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
+      .catch(() => { if (state.view === 'stats') box.innerHTML = failed(); });
+    return;
+  }
+  // Ton rang : les rangs du joueur arrivent avec /hs/me-dash (déjà demandé à la connexion) ; on redessine à leur arrivée
+  if (Bnet.logged() && !MEDASH) loadMeDash().then(() => { if (state.view === 'stats') renderStats(); });
+  const s = j.stats || {}, m = rsLabel(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const byRs = j.compare?.types || {};
+  const chips = [2, 1, 3, 15].filter(id => byRs[id]?.n).sort((a, b) => (a === 1 ? -1 : b === 1 ? 1 : 0))
+    .map(id => `<button type="button" class="cx-chip${id === j.rs ? ' on' : ''}" data-cxrs="${id}" aria-pressed="${id === j.rs}">${esc(rsLabel(id))}<span class="num">${fmt(byRs[id].n)}</span></button>`).join('');
+  const cnt = (n, l) => `<div class="cx-cnt"><b class="num" data-n="${n}">${fmt(n)}</b><span>${l}</span></div>`;
+  const built = CX_BUILT.length;
+  box.innerHTML = `<div class="codex">
+    <section class="cx-cover" style="--img:url('img/codex/couverture.jpg')"><div class="cx-cv-in">
+      <span class="cx-eye">${t('cxEyebrow', { r: r.toUpperCase(), m: esc(m) })} ${admBadge()}</span><h1>${t('stTitle')}</h1>
+      <p class="cx-lede">${t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
+      <div class="cx-meta"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
+      <div class="cx-cnts">${cnt(s.n || 0, t('stChars'))}${cnt(s.lvl60 || 0, t('stLvl60'))}${cnt(s.guilds?.n || 0, t('stGuilds'))}${cnt(s.pvp?.hk || 0, t('stHk'))}</div>
+      <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}</div></div></section>
+    <div class="cx-lay"><nav class="cx-toc" aria-label="${esc(t('cxToc'))}"><b>${t('cxToc')}</b>${CX_CH.slice(0, built).map(([id, k], i) =>
+      `<button type="button" data-cxgo="${id}"><i>${ROMAN[i]}</i>${t(k)}</button>`).join('')}</nav>
+      <main class="cx-main">${cxRank(j)}${CX_BUILT.map(f => f(j)).join('')}</main></div></div>`;
+  // sommaire : le chapitre visible est allumé (sous la barre du site, collante)
+  document.documentElement.style.setProperty('--navh', ($('.nav')?.offsetHeight || 0) + 'px');
+  cxIO?.disconnect();
+  if ('IntersectionObserver' in window) {
+    cxIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) $$('.cx-toc [data-cxgo]').forEach(b => b.classList.toggle('on', b.dataset.cxgo === e.target.id.slice(3))); },
+      { rootMargin: '-35% 0px -60% 0px' });
+    $$('.cx-ch').forEach(h => cxIO.observe(h));
+  }
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-cxgo]');
+  if (g) { const h = $('#cx-' + g.dataset.cxgo); if (h) scrollTo({ top: h.getBoundingClientRect().top + scrollY - (($('.nav')?.offsetHeight || 0) + ($('.cx-toc')?.offsetHeight || 0) * (matchMedia('(max-width:860px)').matches ? 1 : 0) + 12), behavior: reduce ? 'auto' : 'smooth' }); return; }
+  const c = e.target.closest('[data-cxrs]');
+  if (c) { const rs = +c.dataset.cxrs; try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs }); }
+});
+
+// la page Codex (?p=stats) : la nouvelle mise en page ; l'ancienne reste ci-dessous jusqu'au nettoyage
+function renderStats() { renderCodex(); }
+function renderStatsOld() {
   const box = $('#stats-panel'); if (!box) return;
   const r = state.region;
   // toujours un type de royaume : sans choix, le plus peuplé de la région (rsinfo). Sans type, l'API renvoie la région
@@ -3707,7 +3842,7 @@ const Pause = (() => {
     fetch(API + '/hs/status', { cache: 'no-store', ...tmo(6e3) }).then(r => r.ok ? r.json() : null).catch(() => null)
       .then(j => { if (j) st = j; at = Date.now(); pend = false; paint(); });
   }
-  return { check };
+  return { check, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
 const PANEL = { rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
