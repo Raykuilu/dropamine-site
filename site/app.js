@@ -103,6 +103,9 @@ const I18N = {
   'btn.download': ['Download', 'Télécharger'], 'search.ph': ['Find a character…', 'Chercher un personnage…'],
   prefs: ['Settings: language, region, realm type', 'Réglages : langue, région, type de royaume'],
   'search.open': ['Find a character', 'Chercher un personnage'], 'search.close': ['Close the search', 'Fermer la recherche'],
+  rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
+  rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
+  rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'], rkOrd1: ['1st', '1er'], rkOrd2: ['2nd', '2e'], rkOrd3: ['3rd', '3e'],
   'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
   'g.lvl': ['LEVEL', 'NIVEAU'], 'g.wpn': ['WEAPONS & DEFENSE', 'ARMES ET DÉFENSE'], 'g.prf': ['PROFESSIONS', 'MÉTIERS'], 'g.pvp': ['PVP', 'JCJ'], duelsWonT: ['Duels won', 'Duels gagnés'],
@@ -1543,6 +1546,8 @@ document.addEventListener('click', e => {
   }
   const me = e.target.closest('[data-pgmine]'); if (me) { state.rk = me.dataset.pgmine; renderRank(); }   // ma place : le serveur renvoie la page qui contient ce personnage
 });
+// podium (aperçu) : une carte se choisit aussi au clavier
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rk-pod[data-c]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('keydown', e => {
   const inp = e.target.closest?.('[data-pgrank]'); if (!inp || e.key !== 'Enter') return;
   const r = Math.max(1, Math.min(+inp.max || 1, Math.floor(+inp.value || 1)));
@@ -1635,10 +1640,32 @@ function renderRank() {
     if (!ej) Hs.get(ep).then(d => { remember(d.rows.map(x => x.p)); if (state.view === 'rank' && state.pgKey === sig) renderRank(); }).catch(() => {});
     else if (ej.rows.length) estRows = `<div class="you-sep est-sep">${t('estSep')}${ej.total > ej.rows.length ? ` · ${fmt(ej.total)}` : ''}</div>` + ej.rows.map(x => row({ ...x, r: 0, est: true })).join('');
   }
-  const rows = j.rows.length ? j.rows.map(row).join('') + estRows
+  // ---- aperçu admin (audit point 7) : bandeau à chiffres clés, podium des 3 premiers, écart au 1er sur chaque ligne ----
+  const pv = preview() && !state.dg && !state.dw && j.rows.length > 0;
+  const fmtV = sk.id === 'score' ? score2 : fmt;
+  const p1 = j.page === 1 ? j : Hs.peek(rankPath(sk, 1));
+  if (pv && !p1) Hs.get(rankPath(sk, 1)).then(() => { if (state.view === 'rank' && state.pgKey === sig) renderRank(); }).catch(() => {});
+  const best = p1?.rows?.[0]?.r === 1 ? p1.rows[0].v : null;
+  const gapOf = (r, v) => pv && best != null && r > 1 && typeof v === 'number' ? `<small class="rk-gap" title="${t('rkGapTip')}">−${fmtV(Math.max(0, best - v))}</small>` : '';
+  const podium = pv && j.page === 1 && j.rows.filter(x => x.r >= 1 && x.r <= 3).length === 3 ? j.rows.slice(0, 3) : null;
+  const listRows = podium ? j.rows.slice(3) : j.rows;
+  const rowPv = x => pv ? row(x).replace(/(<span class="tot">)([\s\S]*?)(<\/span>\s*<\/div>\s*)$/, (m, a, b, c) => a + b + gapOf(x.r, x.v) + c) : row(x);
+  const rows = j.rows.length ? listRows.map(rowPv).join('') + estRows
     : state.dg || state.dw ? `<div class="empty">${t(state.dw ? 'dwNone' : 'dgNone')}</div>` : sk.id === 'hpk' ? `<div class="empty">${t('hpkNone')}</div>` : nobody();
+  const tip = qtip(capF([sk.group === 'book' && !sk.armory ? t('trustShort') : '', sk.note ? sk.note() : ''].filter(Boolean).join(' · ')));
+  const readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
+  const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
+  const band = pv ? `<div class="rk-band">
+      <p class="rk-eye">${esc(t('tab.rank'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))} ${admBadge()}</p>
+      <h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2>
+      <p class="rk-sub">${t('rkBandSub')}</p>
+      <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
+    </div>` : '';
+  const pod = x => `<div class="rk-pod${x.r === 1 ? ' first' : ''}${mineK.has(pkey(x.p)) ? ' me' : ''}" data-c="${esc(pkey(x.p))}" role="link" tabindex="0" style="--cc:${CLASS_COL[x.p.classId] || 'var(--gold)'}">
+      <span class="rk-ord">${t('rkOrd' + x.r)}</span>${avatar(x.p)}<b>${full(x.p)}</b><small>${who(x.p)}</small><span class="rk-pv">${showVal(sk, x.v, x.p)}</span>${gapOf(x.r, x.v)}</div>`;
+  const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
   box.innerHTML = `
-    <div class="head"><h2>${sk.label()}${qtip(capF([sk.group === 'book' && !sk.armory ? t('trustShort') : '', sk.note ? sk.note() : ''].filter(Boolean).join(' · ')))}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
+    ${pv ? band : `<div class="head"><h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>`}
     ${fbar}
     ${state.dg || state.dw ? `<span class="dgon" ${state.dw ? 'data-dw' : 'data-dg'} role="button" tabindex="0" title="${t(state.dw ? 'dwTip' : 'dgTip')}">▲ ${t(state.dw ? 'dwSort' : 'dgSort')} <i aria-hidden="true">✕</i></span>` : ''}
     <div class="chips rk-rs" role="group">${rsChips}</div>
@@ -1646,6 +1673,7 @@ function renderRank() {
       <nav class="skills rk-sk">${nav}</div></nav>
       <div>
         <div class="chips rk-cls" role="group" style="margin:0 0 12px">${clsChips}</div>
+        ${podHtml}
         <div class="rows rk-lv" role="table">
           <div class="row th" role="row"><span>${t('rank')}</span><span>${t('character')}</span><span class="lv">${t('lvlH')}</span><span class="c3">${isTotal ? t('split') : ''}</span><span style="text-align:right">${isTotal ? t('totalH') : t('value')}</span></div>
           ${rows}
