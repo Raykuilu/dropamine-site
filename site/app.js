@@ -771,9 +771,8 @@ function startCard(me) {
   const done = steps.filter(x => x[0]).length;
   if (done === steps.length) return '';
   const next = steps.findIndex(x => !x[0]);
-  return `<section class="start"><div class="cathead"><h3 class="sub">${t('stT')}</h3><span class="cx2">${t('stN', { n: done, m: steps.length })}</span></div>
-    <p class="note">${t('stLead')}</p>
-    <ol>${steps.map(([ok, title, desc, act], i) => `<li class="${ok ? 'ok' : i === next ? 'now' : ''}"><i>${ok ? '✓' : i + 1}</i><div><b>${title}</b><small>${desc}</small></div>${!ok && i === next ? act : ''}</li>`).join('')}</ol></section>`;
+  return `<section class="start sm${state.stOpen ? ' open' : ''}" title="${esc(t('stLead'))}"><button type="button" class="st-tg" data-sttg aria-expanded="${!!state.stOpen}"><b>${t('stT')}</b><span class="st-n">${done} / ${steps.length}</span><i class="chev" aria-hidden="true"></i></button>
+    <ol>${steps.map(([ok, title, desc, act], i) => `<li class="${ok ? 'ok' : i === next ? 'now' : ''}" title="${esc(desc)}"><i>${ok ? '✓' : i + 1}</i><span>${title}</span>${!ok && i === next ? act : ''}</li>`).join('')}</ol></section>`;
 }
 
 // ---------- Accueil personnel (connecté) : tout ce qui sert au quotidien, en un coup d'œil ----------
@@ -829,7 +828,8 @@ function renderDashNow(box) {
       // compte connecté sans personnage affichable : serveur muet, ou personnages pas encore relevés → on le dit
       const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && acc.every(c => !MEDASH[c.key]);
       box.hidden = false; $('#home').classList.add('logged');
-      box.innerHTML = (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : '') + startCard(me); return true;
+      box.innerHTML = Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
+        : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : '') + startCard(me); return true;
     }
     box.hidden = true; return false;
   }
@@ -846,7 +846,7 @@ function renderDashNow(box) {
   const old = p.dropamineAt ? (Date.now() - Date.parse(p.dropamineAt)) / 864e5 : null;
   // 1) le personnage
   const hero = `<div class="dhero"${p.render ? ` style="--fig:url('${esc(p.render)}')"` : ''}>
-      <div class="dh-l"><h2>${t('dashHi', { n: esc(p.name) })}</h2><p>${esc(className(p))} · ${t('levelN', { n: p.level })}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
+      <div class="dh-l"><h2>${t('dashHi', { n: esc(p.name) })}${preview() ? ' ' + admBadge() : ''}</h2><p>${esc(className(p))} · ${t('levelN', { n: p.level })}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
         <div class="dh-n">${totalB(p)}<small> / ${fmt(p.max || 2460)}</small></div>
         <div class="dh-g">${rank ? `<span>${ord(rank)} · ${t('totalLevel')}</span>` : ''}${d1 > 0 ? `<span class="up">+${fmt(d1)} ${t('sinceY')}</span>` : ''}${d7 > 0 ? `<span class="up">+${fmt(d7)} ${t('in7')}</span>` : ''}</div>
         <div class="dh-a"><a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button><a class="btn ghost" href="?p=join" data-view-link="join">${t('dashSend')}</a></div>
@@ -895,12 +895,21 @@ function renderDashNow(box) {
     { n: t('defense'), v: p.defense || 0, m: 5 * p.level, ic: DEF_ICON }]
     .filter(x => x.v > 0 && x.v < x.m).sort((a, b) => (b.v / b.m) - (a.v / a.m)).slice(0, 4);
   const stepCard = steps.length ? `<section class="dcard"><h3>${t('dashNext')}</h3><ul class="dsteps">${steps.map(x => `<li><img src="${icon(x.ic)}" alt="" decoding="async" referrerpolicy="no-referrer"><span>${esc(x.n)}</span><i class="lbar"><i style="width:${(100 * x.v / x.m).toFixed(1)}%"></i></i><b>${x.v} / ${x.m}</b><small>${t('dashLeft', { n: x.m - x.v })}</small></li>`).join('')}</ul></section>` : '';
-  box.innerHTML = `${chooser}${hero}${startCard(me)}${syncCard(p, myRuns)}${raidBanner()}<div class="dgrid">${runsCard}${huntCard}${colCard}${stepCard}${guildCard}</div>
+  const start = startCard(me);
+  if (preview()) {
+    const side = start + stepCard;
+    box.innerHTML = `${chooser}<div class="dtop${side ? '' : ' solo'}">${hero}${side ? `<div class="dside">${side}</div>` : ''}</div>${raidBanner()}
+      <div class="dgrid d3">${runsCard}${huntCard}${colCard}${guildCard}${syncCard(p, myRuns).replace('class="dcard dsync"', `class="dcard dsync${guildCard ? '' : ' wide'}"`)}</div>
+      <p class="dash-more"><a class="lnk" data-dash-intro>${t('dashAbout')}</a></p>`;
+    return true;
+  }
+  box.innerHTML = `${chooser}${start ? `<div class="dtop">${hero}<div class="dside">${start}</div></div>` : hero}${syncCard(p, myRuns)}${raidBanner()}<div class="dgrid">${runsCard}${huntCard}${colCard}${stepCard}${guildCard}</div>
     <p class="dash-more"><a class="lnk" data-dash-intro>${t('dashAbout')}</a></p>`;
   return true;
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-dc]'); if (c) { state.dc = c.dataset.dc; renderDash(); return; }
+  const sg = e.target.closest('[data-sttg]'); if (sg) { state.stOpen = !state.stOpen; const st = sg.closest('.start'); st.classList.toggle('open', state.stOpen); sg.setAttribute('aria-expanded', state.stOpen); return; }
   const rl = e.target.closest('[data-runlink]'); if (rl) { e.preventDefault(); state.runFocus = rl.dataset.runlink; state.runFocused = false; go({ view: 'runs' }); return; }
   if (e.target.closest('[data-dash-intro]')) { $('#home').classList.toggle('show-intro'); }
 });
@@ -3300,6 +3309,11 @@ const Bnet = (() => {
       const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) });
       if (r.status >= 500) throw new Error(r.status);
       me = r.ok ? await r.json() : null;
+      // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
+      try {
+        if (me?.characters?.length) localStorage.setItem('dropChars', JSON.stringify({ bt: me.battletag, c: me.characters }));
+        else if (me?.charsBlocked) { const k = JSON.parse(localStorage.getItem('dropChars') || 'null'); if (k && k.bt === me.battletag && k.c?.length) me.characters = k.c; }
+      } catch {}
       if (msg === t('apiSlow')) msg = '';
     } catch { me = null; msg = t('apiSlow'); }
   }
@@ -3311,7 +3325,7 @@ const Bnet = (() => {
         <a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><p class="bnsafe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${t('bnSafe')}</p>${msg ? `<p class="msg">${msg}</p>` : ''}`;
       return;
     }
-    const chars = me.characters || [];
+    const chars = me.charsBlocked ? [] : me.characters || [];
     b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b><a data-bn="logout">${t('bnLogout')}</a></div>
       ${chars.length ? `<div class="list">${chars.map(c => `<label class="${c.level < 10 ? 'off' : ''}${shown(c) ? ' on' : ''}"><input type="checkbox" value="${esc(c.key)}" ${c.level < 10 ? 'disabled' : ''} ${shown(c) ? 'checked' : ''}>
         <span><b>${esc(c.name || c.slug)} ${esc(c.surname || '')}</b><small>${esc(c.region.toUpperCase())} · ${esc(L2(CLASS[c.classId]) || '')} ${c.level}${c.level < 10 ? ' · ' + t('bnLow') : ''}</small></span>
@@ -3341,7 +3355,7 @@ const Bnet = (() => {
   document.addEventListener('click', async e => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
-    if (act === 'logout') { await call('/logout', {}).catch(() => {}); me = null; msg = ''; upMsg = ''; draw(); header(); return; }
+    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
@@ -3386,7 +3400,7 @@ const Bnet = (() => {
   async function init() { if (await probe()) await load(); }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
-    await call('/logout', {}).catch(() => {}); me = null; msg = ''; upMsg = '';
+    await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); } catch {} me = null; msg = ''; upMsg = '';
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
@@ -3403,7 +3417,7 @@ const Bnet = (() => {
     return res;
   }
   const chars = () => (me?.characters || []).filter(c => c.level >= 10);
-  return { show, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin };
+  return { show, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)

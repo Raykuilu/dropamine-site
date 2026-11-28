@@ -1718,3 +1718,35 @@ img.ava.cls{background:#0a0705}
 .gpv .v small{font-size:.7em;font-weight:600;color:var(--muted)}
 /* membres d'une guilde : les classes passent à la ligne (jamais coupées à droite) */
 .gtools .chips.gcl{flex-wrap:wrap;overflow:visible;margin:0;min-width:0}
+
+/* Bien démarrer, compact : à côté du personnage (ordinateur), barre repliable en haut (téléphone) */
+.dtop{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,300px);gap:14px;align-items:start}
+.dtop.solo{grid-template-columns:minmax(0,1fr)}
+.dside{display:grid;gap:14px;min-width:0}
+.dside .start,.dside .dcard{margin:0}
+.start.sm{padding:12px 14px}
+.start.sm .st-tg{all:unset;display:flex;align-items:baseline;gap:10px;width:100%;box-sizing:border-box;cursor:default}
+.start.sm .st-tg b{font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.04em;color:var(--gold)}
+.start.sm .st-n{margin-left:auto;font-family:var(--num);font-style:italic;color:var(--muted);font-size:14px}
+.start.sm .st-tg .chev{display:none}
+.start.sm ol{gap:4px;margin-top:8px}
+.start.sm li{grid-template-columns:22px minmax(0,1fr);gap:8px;padding:5px 8px;border-radius:6px}
+.start.sm li>i{width:20px;height:20px;font-size:12px}
+.start.sm li>span{font-family:var(--display);font-size:14px;color:var(--cream);line-height:1.25}
+.start.sm li.ok>span{color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(140,196,114,.5)}
+.start.sm li .btn{grid-column:2;justify-self:start;padding:4px 12px;font-size:12px;margin-top:2px}
+@media (max-width:900px){
+  .dtop{grid-template-columns:minmax(0,1fr)}
+  .dtop .dside{order:-1}
+  .start.sm .st-tg{cursor:pointer}
+  .start.sm .st-tg .chev{display:inline-block;align-self:center;width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+  .start.sm.open .st-tg .chev{transform:rotate(-135deg)}
+  .start.sm:not(.open) ol{display:none}
+}
+/* aperçu admin : grille régulière de l'accueil connecté */
+.dgrid.d3{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.dgrid.d3 .dsync{margin:0;grid-column:span 2}
+.dgrid.d3 .dsync.wide{grid-column:1/-1}
+@media (max-width:1000px){.dgrid.d3{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid.d3 .dsync{grid-column:1/-1}}
+@media (max-width:640px){.dgrid.d3{grid-template-columns:minmax(0,1fr)}}
+.dtop .dside .dcard h3{margin-top:0}
