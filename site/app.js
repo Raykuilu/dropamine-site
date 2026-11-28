@@ -188,6 +188,14 @@ const I18N = {
   cmpL60: ["Share at level 60", "Part au niveau 60"],
   cmpMax: ["At the maximum", "Au maximum"],
   cmpAvg: ["Average total", "Total moyen"],
+  cmpMed: ["Median total", "Total médian"],
+  cmpG7Med: ["Median 7-day gain (active players)", "Gain médian sur 7 jours (joueurs actifs)"],
+  qAtMax: ["at the cap, like {n} %", "au maximum, comme {n} %"],
+  qFine2: ["Your values from the armory, compared with the {n} read characters of your realm type (your class when it has at least {m}). Missing counters count as 0.", "Tes valeurs de l’armurerie, comparées aux {n} personnages lus de ton type de royaume (ta classe quand elle en compte au moins {m}). Un compteur absent compte pour 0."],
+  qSmall: ["Small sample: these percentiles move a lot.", "Petit échantillon : ces centiles bougent beaucoup."],
+  wskPartial: ["The daily read started on {d}: gains are counted from that day, not from Monday.", "Le relevé quotidien a commencé le {d} : les gains comptent à partir de ce jour, pas depuis lundi."],
+  stPveMed: ["A typical level 60 (median)", "Un niveau 60 typique (médiane)"],
+  stDuelMin: ["Classes with at least {n} duelists (20 duels or more each).", "Classes comptant au moins {n} duellistes (20 duels ou plus chacun)."],
   cmpG7: ["Average gain in 7 days", "Gain moyen sur 7 jours"],
   cmpMovers: ["Progressed this week", "Ont progressé cette semaine"],
   cmpTopCls: ["Most played class", "Classe la plus jouée"],
@@ -1006,7 +1014,7 @@ function stWeekSkill(rs) {
     <div class="wsk-head">${ic}<div><b>${esc(sk.label())}</b><span>${j.daysLeft > 0 ? t('wskLeft', { n: j.daysLeft }) : t('wskLast')}</span></div>
       ${j.total > 0 ? `<div class="wsk-tot"><b>+${fmt(j.total)}</b><span>${t('wskTotal', { n: fmt(j.players || 0) })}</span></div>` : ''}</div>
     ${pod.length ? `<div class="wsk-pod">${top3}</div>${rest ? `<ol class="wsk-rest">${rest}</ol>` : ''}` : `<p class="note">${t('wskNone')}</p>`}
-    ${mine}<p class="st-fine">${t('wskFine')}</p></section>`;
+    ${mine}<p class="st-fine">${j.partial && j.from ? t('wskPartial', { d: day(j.from) }) + ' ' : ''}${t('wskFine')}</p></section>`;
 }
 
 // C. ta place dans le monde (connecté) : centiles dans ton type de royaume, et dans ta classe quand elle compte assez de joueurs
@@ -1021,15 +1029,18 @@ function stPlace(rs) {
   if (!j) return `<section class="st-sec st-place">${stWait(4)}</section>`;
   const rows = Q_KEYS.map(([k, get, lbl]) => {
     const s = j.skills?.[k], v = get(me); if (!s || v == null) return '';
-    const src = s.cls?.[me.classId] || s;   // la classe d'abord (20 joueurs au moins), sinon tout le type de royaume
-    let c = 0; j.points.forEach((pt, i) => { if (v >= src.q[i]) c = pt; });
-    const txt = c >= 95 ? t('qTop', { n: 100 - c }) : c ? t('qBetter', { n: c }) : t('qLow');
+    const src = s.cls?.[me.classId] || s;   // la classe d'abord (assez de joueurs, voir clsMin), sinon tout le type de royaume
+    // strictement au-dessus de la valeur du centile : « mieux que N % » est alors vrai (avec >=, un 60 parmi 55 % de 60 était « top 1 % »)
+    let c = 0; j.points.forEach((pt, i) => { if (v > src.q[i]) c = pt; });
+    const hi = src.q[src.q.length - 1], atMax = src.top >= 0.01 && v >= hi;   // au plafond, partagé par au moins 1 % des joueurs
+    if (atMax) c = Math.max(c, Math.round(100 * (1 - src.top)));
+    const txt = atMax ? t('qAtMax', { n: Math.round(100 * src.top) }) : c >= 95 ? t('qTop', { n: 100 - c }) : c ? t('qBetter', { n: c }) : t('qLow');
     return `<li class="${qTier(c)}"><span>${capF(typeof lbl === 'function' ? lbl() : t(lbl))}</span><i class="qbar"><i style="width:${Math.max(3, c)}%"></i></i><b>${fmt(v)}</b><em>${txt}</em></li>`;
   }).join('');
   if (!rows) return '';
-  const byCls = !!j.skills?.total?.cls?.[me.classId];
+  const byCls = !!j.skills?.total?.cls?.[me.classId], nRef = byCls ? j.skills.total.cls[me.classId].n : (j.n ?? j.skills?.total?.n ?? 0);
   return `<section class="st-sec st-place"><h3>${t('qT', { n: esc(full(me)) })} <small>${byCls ? t('qAmongC', { c: esc(className(me)), m: esc(rsLabel(rs)) }) : t('qAmong', { m: esc(rsLabel(rs)) })}</small></h3>
-    <ul class="qlist">${rows}</ul><p class="st-fine">${t('qFine')}</p></section>`;
+    <ul class="qlist">${rows}</ul><p class="st-fine">${nRef && nRef < 300 ? t('qSmall') + ' ' : ''}${j.n != null ? t('qFine2', { n: fmt(nRef), m: fmt(j.clsMin || 100) }) : t('qFine')}</p></section>`;
 }
 
 // Records de progression et Leveling (10–59) : petites listes tirées des classements (même rang pour une même valeur)
@@ -1063,8 +1074,8 @@ function stCompare(rs) {
     [capF(t('stChars')), c => fmt(c.n)],
     [t('cmpL60'), c => pc(c.l60, c.n)],
     [t('cmpMax'), c => `${fmt(c.atMax)} <small>${pc(c.atMax, c.n)}</small>`],
-    [t('cmpAvg'), c => fmt(Math.round(c.avgTotal))],
-    [t('cmpG7'), c => c.avgG7 ? '+' + c.avgG7.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—'],
+    [t(shown.every(([, c]) => c.medTotal != null) ? 'cmpMed' : 'cmpAvg'), c => fmt(Math.round(c.medTotal ?? c.avgTotal))],
+    [t(shown.every(([, c]) => c.medG7 != null) ? 'cmpG7Med' : 'cmpG7'), c => { const g = c.medG7 ?? c.avgG7; return g ? '+' + g.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—'; }],
     [t('cmpMovers'), c => pc(c.movers, c.n)],
     ['Alliance', c => pc(c.factions?.ALLIANCE || 0, c.n)],
     [t('cmpTopCls'), topCls],
@@ -1125,10 +1136,11 @@ function renderStats() {
   const profs = d.profs.map(x => `<li>${PROF_ICON[x.id] ? `<img src="${icon(PROF_ICON[x.id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(profName(x.id))}</span>${bar(x.n, maxProf, '#5f9a4a')}<small>${pct(x.share)} · ${fmt(x.max)} × 300 · ${num(x.avg)}</small></li>`).join('');
   const pairs = d.profPairs.slice(0, 6).map(x => `<li><span>${x.ids.map(id => esc(profName(id))).join(' + ')}</span><b>${fmt(x.n)}</b></li>`).join('');
   // meilleure classe en duel
-  const duelList = d.classes.filter(c => c.duelRate != null).sort((a, b) => b.duelRate - a.duelRate)
+  const DUEL_CLS_MIN = 10;   // aperçu : une classe à 3 duellistes ne dit rien de la classe
+  const duelList = d.classes.filter(c => c.duelRate != null && (!preview() || c.duelists >= DUEL_CLS_MIN)).sort((a, b) => b.duelRate - a.duelRate)
     .map(c => `<li>${cls(c.id)}${bar(c.duelRate, 1, CLASS_COL[c.id])}<small>${pct(c.duelRate)} · ${fmt(c.duels)}</small></li>`).join('');
   // JcE au niveau 60
-  const e = d.pve60;
+  const pveMed = preview() && d.pve60med?.n, e = pveMed ? d.pve60med : d.pve60;
   const pve = [[e.quests, 'stQuests'], [e.kills, 'stKills'], [e.deaths, 'stDeaths'], [e.dungeons, 'stDungeons'], [e.bosses, 'stBosses'], [e.flights, 'stFlights'], [e.fallDeaths, 'stFalls']]
     .filter(([v]) => v != null).map(([v, k]) => tile(num(v), t(k))).join('');
   // records et guildes
@@ -1145,13 +1157,13 @@ function renderStats() {
       <div class="st-scroll"><table class="st-table"><thead><tr><th>${t('stColClass')}</th><th>${t('stColShare')}</th><th>${t('stColLvl')}</th><th>${t('stCol60')}</th><th>${t('stColHk')}</th><th title="${esc(t('stKdTip'))}">${t('stColKd')}</th><th>${t('stColDuel')}</th></tr></thead><tbody>${classRows}</tbody></table></div></section>
     <div class="st-grid">
       ${preview() ? '' : `<section class="st-sec"><h3>${t('stByMode')}</h3>${byMode}</section>`}
-      <section class="st-sec"><h3>${t('stDuelBest')}</h3><ul class="st-list">${duelList}</ul></section>
+      <section class="st-sec"><h3>${t('stDuelBest')}</h3><ul class="st-list">${duelList}</ul>${preview() ? `<p class="st-fine">${t('stDuelMin', { n: DUEL_CLS_MIN })}</p>` : ''}</section>
       <section class="st-sec"><h3>${t('stFactions')}</h3>${facBar}<h3>${t('stRaces')}</h3><ul class="st-list">${races}</ul></section>
       <section class="st-sec"><h3>${t('stLevels')}</h3>${levels}</section>
     </div>
     <section class="st-sec"><h3>${t('stProfs')} <small>${t('stProfsSub')}</small></h3><ul class="st-list st-prof">${profs}</ul>
       <h3>${t('stPairs')}</h3><ul class="st-pairs">${pairs}</ul></section>
-    <section class="st-sec"><h3>${t('stPve')}</h3><div class="st-tiles small">${pve}</div></section>
+    <section class="st-sec"><h3>${t(pveMed ? 'stPveMed' : 'stPve')}${pveMed ? ' ' + admBadge() : ''}</h3><div class="st-tiles small">${pve}</div></section>
     <section class="st-sec"><h3>${t('stRecords')}</h3><div class="st-recs">${recs}</div></section>
     <section class="st-sec"><h3>${t('stTopGuilds')}</h3><ol class="st-guilds">${guilds}</ol></section>`;
 }
