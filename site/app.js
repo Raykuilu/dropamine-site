@@ -94,7 +94,6 @@ const I18N = {
   stNoteK: ['{n} characters level 10+ known (guild rosters), {r} read in detail from the public armory · updated {d}', '{n} personnages niveau 10+ connus (listes de guildes), dont {r} lus en détail dans l’armurerie publique · mis à jour {d}'],
   stRead: ['read in detail (PvP, professions, records)', 'lus en détail (JcJ, métiers, records)'],
   stProgress: ['Reading in progress: {r} detailed characters out of {n} known — PvP, professions and records grow every hour', 'Relevé en cours : {r} fiches détaillées sur {n} personnages connus. Le JcJ, les métiers et les records s’enrichissent chaque heure'],
-  stLink: ['Server stats: classes, PvP, professions', 'Stats du serveur : classes, JcJ, métiers'],
   stChars: ['characters', 'personnages'], stLvl60: ['level 60', 'niveau 60'], stGuilds: ['guilds', 'guildes'], stHk: ['honorable kills', 'victoires honorables'], stDuels: ['duels fought', 'duels disputés'],
   stClasses: ['Classes', 'Classes'], stClassesSub: ['share, average level, PvP and duels', 'part, niveau moyen, JcJ et duels'],
   stColClass: ['Class', 'Classe'], stColShare: ['Share', 'Part'], stColLvl: ['Avg level', 'Niv. moyen'], stCol60: ['Level 60', 'Niveau 60'], stColHk: ['HK / char.', 'VH / perso'],
@@ -1157,7 +1156,7 @@ function renderStats() {
     .filter(([k]) => d.tops[k]?.length).map(([k, l]) => `<div class="st-rec"><h4>${t(l)}</h4><ol>${d.tops[k].slice(0, 5).map(p => `<li><a href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}" style="--c:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname)}</a><b>${fmt(p.v)}</b></li>`).join('')}</ol></div>`).join('');
   const guilds = d.guilds.top.map(g => `<li><span>${esc(g.name)}</span><small>${t('stMembers', { n: fmt(g.n) })} · ${fmt(g.lvl60)} × 60</small></li>`).join('');
   box.innerHTML = `
-    <div class="head"><h2>${t('tab.stats')} · ${t('stTitle')}</h2><span class="note">${t(K ? 'stNoteK' : 'stNote', { n: fmt(kN), r: fmt(d.n), d: up.toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}</span></div>
+    <div class="head"><h2>${t('tab.stats')} · ${t('stTitle')} ${admBadge()}</h2><span class="note">${t(K ? 'stNoteK' : 'stNote', { n: fmt(kN), r: fmt(d.n), d: up.toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}</span></div>
     <div class="st-tiles">${tile(fmt(kN), t('stChars'))}${tile(fmt(K ? K.lvl60 : d.lvl60), t('stLvl60'))}${tile(fmt(K ? Math.max(K.guilds, d.guilds.n) : d.guilds.n), t('stGuilds'))}${K ? tile(fmt(d.n), t('stRead')) : ''}${tile(fmt(d.pvp.hk), t('stHk'))}${tile(fmt(duels), t('stDuels'))}</div>
     ${K && d.n < K.n ? `<div class="st-progress"><span>${t('stProgress', { r: fmt(d.n), n: fmt(K.n) })}</span><i style="--w:${(100 * d.n / K.n).toFixed(1)}%"></i></div>` : ''}
     <p class="st-bias">${t('stBias')}</p>
@@ -3501,8 +3500,12 @@ const Bnet = (() => {
     sp.textContent = tag || t('acct.in');
     a.title = me ? t('foot.join') : t('acct.in');
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
+    // Codex (ancienne page Stats) : en bêta, administrateur seulement ; aucun bouton pour le public
+    const adm = !!me?.admin, cx = [...document.querySelectorAll('.tabs [data-view="stats"], .tabbar [data-go="stats"]')];
+    if (cx.some(b => b.hidden === adm)) { cx.forEach(b => { b.hidden = !adm; }); fitNav(); }
   }
-  async function init() { if (await probe()) await load(); }
+  let done = false;
+  async function init() { try { if (await probe()) await load(); } finally { done = true; } }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
     await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); } catch {} me = null; msg = ''; upMsg = '';
@@ -3522,7 +3525,7 @@ const Bnet = (() => {
     return res;
   }
   const chars = () => (me?.characters || []).filter(c => c.level >= 10);
-  return { show, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin, blocked: () => !!me?.charsBlocked };
+  return { show, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
@@ -3634,6 +3637,12 @@ function hit(extra = {}) {
 const LIGHT_VIEWS = VIEWS;
 function render(push) {
   applyStatic();
+  // Codex (?p=stats) : bêta réservée à l'administrateur. Tant que /me n'a pas répondu, la goutte ; puis un non-admin
+  // repart sur l'accueil (adresse remplacée, pas d'entrée d'historique), sans aucune requête vers /hs/stats ni le Codex.
+  if (state.view === 'stats' && !preview()) {
+    if (!Bnet.ready()) { markNav(); const b = $('#stats-panel'); if (b) b.innerHTML = loadingBox(); return; }
+    state.view = 'home'; push = false;
+  }
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
   if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
   const wait = DATA.partial && !LIGHT_VIEWS.includes(state.view);

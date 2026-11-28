@@ -750,7 +750,6 @@
   "lookupLimit": "Demasiadas búsquedas, vuelve a intentarlo en una hora",
   "lvlH": "NIVEL",
   "stProgress": "Lectura en curso: {r} fichas detalladas de {n} personajes conocidos — JcJ, profesiones y récords crecen cada hora",
-  "stLink": "Estadísticas del servidor: clases, JcJ, profesiones",
   "tab.stats": "Codex",
   "gt.members": "Miembros",
   "gt.stats": "Estadísticas",
