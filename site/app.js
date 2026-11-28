@@ -444,7 +444,9 @@ const PROF = { 165: ['Leatherworking', 'Travail du cuir'], 393: ['Skinning', 'D�
 const CLASS = { 1: ['Warrior', 'Guerrier'], 2: ['Paladin', 'Paladin'], 3: ['Hunter', 'Chasseur'], 4: ['Rogue', 'Voleur'], 5: ['Priest', 'Prêtre'],
   7: ['Shaman', 'Chaman'], 8: ['Mage', 'Mage'], 9: ['Warlock', 'Démoniste'], 11: ['Druid', 'Druide'] };
 const RACE = { 1: ['Human', 'humain'], 2: ['Orc', 'orc'], 3: ['Dwarf', 'nain'], 4: ['Night Elf', 'elfe de la nuit'], 5: ['Undead', 'mort-vivant'],
-  6: ['Tauren', 'tauren'], 7: ['Gnome', 'gnome'], 8: ['Troll', 'troll'] };
+  6: ['Tauren', 'tauren'], 7: ['Gnome', 'gnome'], 8: ['Troll', 'troll'],
+  // races propres à WoW Forever (Éolides) : noms officiels (armurerie en français, Wowhead pour les autres langues)
+  95: ['High Order Skyborne', 'éolide de l’Ordre suprême'], 96: ['Windshaper Skyborne', 'éolide sculpte-vents'] };
 const RULESETS = [[2, ['Normal', 'Normal']], [1, ['PvP', 'JcJ']], [3, ['RP', 'Jeu de rôle']], [15, ['RP-PvP', 'Jeu de rôle JcJ']]];
 // [anglais, français] (ou les 7 langues) ; autre langue : la traduction du texte anglais, sinon l'anglais
 const L2 = pair => { if (!pair) return ''; if (LANG === 'fr') return pair[1] ?? pair[0]; if (LANG === 'en') return pair[0];
@@ -1129,7 +1131,7 @@ function renderStats() {
   const byMode = modes.map(([id, n]) => `<div class="st-mode"><h4>${esc(rsName(id))} <small>${fmt(n)}</small></h4><div class="st-stack">${d.classes.filter(c => c.rulesets[id]).sort((a, b) => b.rulesets[id] - a.rulesets[id])
     .map(c => `<i style="flex:${c.rulesets[id]};background:${CLASS_COL[c.id]}" title="${esc(L2(CLASS[c.id]))} : ${pct(c.rulesets[id] / n)}"></i>`).join('')}</div></div>`).join('');
   // races, factions, niveaux
-  const RACE_FAC = { 1: 'ALLIANCE', 3: 'ALLIANCE', 4: 'ALLIANCE', 7: 'ALLIANCE', 2: 'HORDE', 5: 'HORDE', 6: 'HORDE', 8: 'HORDE' };
+  const RACE_FAC = { 1: 'ALLIANCE', 3: 'ALLIANCE', 4: 'ALLIANCE', 7: 'ALLIANCE', 95: 'ALLIANCE', 2: 'HORDE', 5: 'HORDE', 6: 'HORDE', 8: 'HORDE', 96: 'HORDE' };
   const raceList = K ? Object.entries(K.races).map(([id, n]) => ({ id: +id, n, share: n / K.n, faction: RACE_FAC[id] })).sort((x, y) => y.n - x.n) : d.races;
   const maxRace = Math.max(...raceList.map(x => x.n));
   const races = raceList.filter(x => RACE[x.id]).map(x => `<li><span class="st-cap">${esc(L2(RACE[x.id]) || '?')}</span>${bar(x.n, maxRace, FACTION_COL[x.faction])}<small>${pct(x.share)} · ${fmt(x.n)}</small></li>`).join('');
