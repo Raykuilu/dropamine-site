@@ -42,7 +42,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;color:var(--gol
 /* ============ En-tête compact ============ */
 .hero{padding:clamp(18px,2.6vw,30px) 0 clamp(14px,2vw,22px)}
 .hero .wrap{display:flex;align-items:center;gap:clamp(14px,2vw,22px)}
-.brand-logo{width:clamp(52px,5.4vw,72px);aspect-ratio:1;background:url(Dropamine-Logo.png) center/contain no-repeat;
+.brand-logo{flex:none;width:clamp(52px,5.4vw,72px);aspect-ratio:1;background:url(Dropamine-Logo.png) center/contain no-repeat;
   filter:drop-shadow(0 8px 18px rgba(0,0,0,.7));animation:float 7s var(--ease) infinite alternate;cursor:pointer}
 @keyframes float{to{transform:translateY(-3px)}}
 .brand h1{font-family:var(--display);font-weight:700;font-size:clamp(30px,3.6vw,46px);letter-spacing:.07em;margin:0;line-height:.95;color:var(--gold);text-shadow:0 2px 0 #050302}
@@ -870,8 +870,9 @@ html.static .pulse .live{animation:none}
 .nav.rows2 .tools{order:2;width:100%;margin-left:0}
 /* outils dans l'en-tête (ordinateur large) */
 .hero.has-tools .tag{display:none}
-.hero.has-tools .tools{margin-left:auto;flex:none}
-.hero.has-tools .search{flex:0 0 230px}
+/* sélecteurs dans l'en-tête (≥ 1221 px) : la rangée fait au plus 1180 px ; c'est la recherche qui cède, jamais le logo (flex:none) */
+.hero.has-tools .tools{margin-left:auto;flex:0 1 auto;min-width:0}
+.hero.has-tools .search{flex:0 1 230px;min-width:120px}
 .hero.has-tools{position:relative;z-index:21}
 /* rangée d'outils sous les onglets : rien ne sort de l'écran, la recherche se partage la place */
 @media (max-width:1220px){ .nav .tools{flex-wrap:wrap;row-gap:8px} .nav .search{flex:1 1 160px;min-width:0} }
