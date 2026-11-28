@@ -1869,3 +1869,42 @@ img.ava.cls{background:#0a0705}
   .cx-fac{grid-template-columns:auto minmax(0,1fr) auto;gap:14px}.cx-fbar{grid-column:auto;grid-row:auto}
   .cx-fs b{font-size:16px}.cx-fs .num{font-size:22px}.cx-fs .cx-gi{width:40px;height:40px}
 }
+/* Codex : lignes de barres (icône, nom, barre, valeur, détail) */
+.cx-rows{display:flex;flex-direction:column;gap:9px}
+.cx-row{display:grid;grid-template-columns:24px 86px minmax(0,1fr) 54px;align-items:center;gap:10px}
+.cx-row .cx-gi{width:24px;height:24px}.cx-nm{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-v{text-align:right;font-size:17px;color:var(--cream)}.cx-sm{display:none;text-align:right;font-size:14px;color:var(--faint)}
+.cx-bar{position:relative;display:block;height:10px;border-radius:2px;background:var(--c-panel2);box-shadow:inset 0 0 0 1px var(--c-line);overflow:hidden}
+.cx-bar i{position:absolute;left:0;top:0;bottom:0;width:var(--w);border-radius:2px;opacity:.9;transform-origin:left;animation:cx-growx .9s var(--ease,ease-out) both}
+.cx-bar.mid b{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted);z-index:1}
+@keyframes cx-growx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+/* I : le 60 à part, puis 10 à 59 */
+.cx-lv{display:flex;flex-direction:column;gap:14px}
+.cx-l60{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.cx-l60 b{font-size:34px;line-height:1;color:var(--gold)}.cx-l60 span{color:var(--muted)}
+.cx-lvg{min-width:0}.cx-axis{display:block;margin-top:2px;font-size:13px;color:var(--faint);text-align:center}
+/* II : grille races × classes */
+.cx-hmw{overflow-x:auto;margin:0 -4px}
+.cx-hm{border-collapse:separate;border-spacing:3px;width:100%;font-size:13px}
+.cx-hm th{font-weight:400;color:var(--muted);text-align:left;white-space:nowrap}.cx-hm thead th{text-align:center}.cx-hm thead .cx-gi{width:22px;height:22px}
+.cx-rc{display:flex;align-items:center;gap:8px}.cx-rc .cx-gi{width:22px;height:22px}
+.cx-hm td{height:30px;min-width:40px;text-align:center;border-radius:3px;background:rgba(196,154,92,var(--a));color:#1a1208}
+.cx-hm td .num{font-size:13px}.cx-hm td.no{background:transparent;box-shadow:inset 0 0 0 1px var(--c-line)}
+.cx-hm .cx-tot{background:none;color:var(--muted);text-align:right;padding-left:8px}
+/* III */
+.cx-st{display:flex;flex-direction:column;gap:6px}.cx-st b{font-size:30px;line-height:1;color:var(--gold)}.cx-st span{color:var(--muted)}
+.cx-hero{display:flex;flex-direction:column;align-items:flex-start;gap:14px;border-color:var(--c-line2);background:linear-gradient(90deg,color-mix(in srgb,var(--c,#c49a5c) 10%,var(--c-panel)),var(--c-panel) 60%)}
+.cx-hero p{margin:0;color:var(--cream)}.cx-hero .num{color:var(--gold);font-size:19px}
+/* IV */
+.cx-sh-h{display:flex;gap:14px;align-items:center;margin-bottom:10px}.cx-sh-h p{margin:0}
+.cx-sr{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--c-line)}.cx-sr b{font-size:21px;color:var(--gold)}
+.cx-totl{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px}.cx-totl div{display:flex;flex-direction:column;min-width:0}.cx-totl b{font-size:22px;color:var(--cream)}.cx-totl span{font-size:14px;color:var(--muted)}
+@media (min-width:861px){
+  .cx-row{grid-template-columns:28px 104px minmax(0,1fr) 62px 54px;gap:12px}.cx-row .cx-gi{width:28px;height:28px}.cx-v{font-size:18px}.cx-sm{display:block}
+  .cx-g2 .cx-row{grid-template-columns:28px 92px minmax(0,1fr) 58px}
+  .cx-lv{flex-direction:row;align-items:flex-end}.cx-l60{flex-direction:column;gap:2px;flex:none;width:120px}.cx-lvg{flex:1}
+  .cx-hm td{min-width:44px}.cx-hm thead .cx-gi,.cx-rc .cx-gi{width:24px;height:24px}
+  .cx-hero{flex-direction:row;align-items:center;gap:20px}.cx-st b{font-size:34px}.cx-totl b{font-size:24px}
+}
+.cx-hm td.lo{color:var(--cream)}
+@media (max-width:860px){.cx-rn{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.cx-hm{border-spacing:2px}.cx-hm td{min-width:0;height:26px}.cx-hm td .num{font-size:11px}.cx-hm .cx-tot{font-size:11px;padding-left:4px}.cx-hm thead .cx-gi,.cx-rc .cx-gi{width:20px;height:20px}}
+@media (max-width:860px){.cx-st{flex-direction:row;align-items:baseline;justify-content:space-between;padding:12px 16px}.cx-st b{font-size:24px}.cx-g3{gap:10px}}

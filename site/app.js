@@ -1095,12 +1095,16 @@ function stCompare(rs) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-stvs]'); if (!b) return; state.stvs = b.dataset.stvs; renderStats(); });
 /* ---------- Codex (aperçu admin) : le grand livre du serveur, d'après la maquette validée ----------
    Une seule requête (/hs/codex?r=&rs=), toujours un type de royaume (JcJ si aucun choix), jamais mélangé.
-   Graphiques en HTML et SVG simples ; valeur exacte au survol (data-tip), méthode dans le « ? » (qtip).
+   Deux bases, toujours dites : la population (tous les personnages connus du type, lus ou non) pour la couverture,
+   la population et les classes ; les fiches lues en détail pour tout ce qui exige l'armurerie (combat, métiers,
+   records, compteurs). Graphiques en HTML et SVG simples ; valeur exacte au survol (data-tip), méthode dans le « ? ».
    Chapitres : Population · Classes & races · Combat · Aventure · Métiers · Records · Le saviez-vous ? · Modes de jeu. */
 Object.assign(I18N, {
   cxEyebrow: ['Codex · Forever {r} · {m} realms', 'Codex · Forever {r} · royaumes {m}'],
   cxLede: ['The great book of the server: who plays, what and how, from {n} {m} characters of level 10 or more, read on the official armory.',
     'Le grand livre du serveur : qui joue, quoi et comment, d’après {n} personnages {m} de niveau 10 ou plus, lus sur l’armurerie officielle.'],
+  cxLedeK: ['The great book of the server: who plays, what and how. {n} {m} characters known, {r} of them read in detail on the official armory.',
+    'Le grand livre du serveur : qui joue, quoi et comment. {n} personnages {m} connus, dont {r} lus en détail sur l’armurerie officielle.'],
   cxUpdated: ['Updated {d}', 'Mis à jour le {d}'], cxPaused: ['Read paused', 'Relevé en pause'],
   cxToc: ['Contents', 'Sommaire'], cxChN: ['Chapter {n}', 'Chapitre {n}'], cxLoading: ['Opening the book…', 'Ouverture du livre…'],
   cxCh1: ['Population', 'Population'], cxCh2: ['Classes & races', 'Classes & races'], cxCh3: ['Combat', 'Combat'], cxCh4: ['Adventure', 'Aventure'],
@@ -1109,26 +1113,61 @@ Object.assign(I18N, {
   cxFacT: ['Alliance and Horde', 'Alliance et Horde'],
   cxFacQ: ['Characters of this realm type read on the armory ({n}). Characters are found through guilds, Scout and searches: a little-followed faction is under-represented.',
     'Personnages de ce type de royaume lus sur l’armurerie ({n}). Ils sont découverts par les guildes, Scout et les recherches : une faction peu suivie est sous-représentée.'],
+  cxFacQk: ['All known characters of this realm type ({n}), read or not. Characters are found through guilds, Scout and searches: a little-followed faction is under-represented.',
+    'Tous les personnages connus de ce type de royaume ({n}), lus ou non. Ils sont découverts par les guildes, Scout et les recherches : une faction peu suivie est sous-représentée.'],
   cxLvT: ['Characters by level', 'Répartition par niveau'],
   cxLvQ: ['All known characters of this realm type ({n}), read or not: an unread character’s level comes from its guild roster. Levels 1 to 9 are never surveyed.',
     'Tous les personnages connus de ce type de royaume ({n}), lus ou non : le niveau d’un personnage non lu vient de la liste de sa guilde. Les niveaux 1 à 9 ne sont jamais relevés.'],
   cxLvNote: ['Level by level, {n} known characters. Levels 1 to 9 are not surveyed.', 'Niveau par niveau, {n} personnages connus. Les niveaux 1 à 9 ne sont pas relevés.'],
   cxLvTip: ['Level {l}: {n} characters', 'Niveau {l} : {n} personnages'],
+  cxLv60: ['at level 60 · {p} %', 'au niveau 60 · {p} %'], cxLvAxis: ['levels 10 to 59, at their own scale', 'niveaux 10 à 59, à leur propre échelle'],
   cxBrief: ['In short', 'En bref'], cxB60: ['of characters are level 60 <em>({n})</em>', 'des personnages sont niveau 60 <em>({n})</em>'],
   cxBGuild: ['are in a guild, among {g} guilds', 'sont dans une guilde, parmi {g} guildes'], cxBFem: ['of characters are female <em>({n})</em>', 'de personnages féminins <em>({n})</em>'],
+  cxBriefRead: ['Guild and gender: among the {n} characters read in detail.', 'Guilde et genre : parmi les {n} personnages lus en détail.'],
   cxRankT: ['Your rank', 'Ton rang'], cxRankSub: ['{c} {l}{g} · compared with the {n} {m} characters', '{c} {l}{g} · comparé aux {n} personnages {m}'],
   cxTop: ['Top {n} %', 'Top {n} %'], cxTopSub: ['total level · {r}', 'niveau total · {r}'], cxAhead: ['ahead of {n} %', 'devant {n} %'],
-  cxRankQ: ['Your rank in each ranking of this realm type; « ahead of » counts the characters you beat, missing counters counting as 0.',
-    'Ton rang dans chaque classement de ce type de royaume ; « devant » compte les personnages que tu dépasses, un compteur absent valant 0.'],
+  cxRankQ: ['Your rank in each ranking of this realm type, among the characters read in detail; « ahead of » counts the characters you beat, missing counters counting as 0.',
+    'Ton rang dans chaque classement de ce type de royaume, parmi les personnages lus en détail ; « devant » compte les personnages que tu dépasses, un compteur absent valant 0.'],
   cxOffT: ['Where do you stand on Forever?', 'Où te places-tu sur Forever ?'],
   cxOffP: ['Sign in with Battle.net: every stat of your characters, placed among all those of your realm type.', 'Connecte-toi avec Battle.net : chaque statistique de tes personnages, placée parmi tous ceux de ton type de royaume.'],
   cxOffB: ['Sign in with Battle.net', 'Se connecter avec Battle.net'], cxNoChar: ['None of your characters plays in this realm type.', 'Aucun de tes personnages ne joue dans ce type de royaume.'],
+  // II
+  cxClsS: ['{c} lead the way, {r} is the most played race.', '{c} en tête, {r} la race la plus jouée.'],
+  cxClsT: ['The classes', 'Les classes'], cxClsSm: ['share of the {n} characters', 'part des {n} personnages'],
+  cxClsQ: ['{src}. Class colours are the game’s.', '{src}. Couleurs de classe du jeu.'],
+  cxSrcK: ['All known characters of this realm type ({n}), read or not', 'Tous les personnages connus de ce type de royaume ({n}), lus ou non'],
+  cxSrcR: ['Characters of this realm type read in detail on the armory ({n})', 'Personnages de ce type de royaume lus en détail sur l’armurerie ({n})'],
+  cxHmT: ['Races and classes', 'Races et classes'], cxHmSm: ['each cell: number of characters', 'chaque case : nombre de personnages'],
+  cxHmQ: ['{src}. Colour intensity follows the square root of the count, so that small combinations stay visible.', '{src}. L’intensité suit la racine carrée du nombre, pour que les petites combinaisons restent visibles.'],
+  cxHmNote: ['Empty cell: impossible combination. The Skyborne are the two races unique to Forever.', 'Case vide : combinaison impossible. Les Éolides sont les deux races propres à Forever.'],
+  cxHmTip: ['{r} {c}: {n}', '{c} {r} : {n}'], cxTotal: ['Total', 'Total'],
+  // III
+  cxCbS: ['{hk} honorable kills, and an average PvP K/D of {kd}.', '{hk} victoires honorables, et un K/D moyen de {kd} en JcJ.'],
+  cxCbQ: ['Characters of this realm type read in detail ({n}).', 'Personnages de ce type de royaume lus en détail ({n}).'],
+  cxDuelHero: ['{p} of duels won out of {d} fought by {n} duellists.', '{p} de duels gagnés sur {d} disputés par {n} duellistes.'],
+  cxKdT: ['Kills / deaths in PvP', 'Rapport victimes / morts en JcJ'],
+  cxKdQ: ['Honorable kills divided by deaths in PvP, all characters of the class added up ({n} read).', 'Victoires honorables divisées par les morts en JcJ, tous les personnages de la classe additionnés ({n} lus).'],
+  cxDuT: ['Duels won', 'Duels gagnés'],
+  cxDuNote: ['The centre line marks 50 %. Only players with 20 duels or more count; a class needs at least 10 of them.', 'Le trait central marque 50 %. Seuls les joueurs à 20 duels ou plus comptent ; une classe en a besoin d’au moins 10.'],
+  cxDuTip: ['{p} won · {d} duels · {n} duellists', '{p} gagnés · {d} duels · {n} duellistes'],
+  // IV
+  cxAvS: ['A level-60 life, in numbers.', 'Une vie de niveau 60, en chiffres.'],
+  cxSheetE: ['Typical sheet', 'Fiche type'], cxSheetT: ['The median level 60', 'Le niveau 60 médian'],
+  cxSheetP: ['Half of the {n} level 60s read in detail do more, the other half less.', 'La moitié des {n} niveaux 60 lus en détail font plus, l’autre moitié moins.'],
+  cxFalls: ['of which falls', 'dont chutes'],
+  cxTotT: ['The whole server, since the beginning', 'Tout le serveur, depuis le début'],
+  cxTotQ: ['Sums over the {n} characters of this realm type read in detail. Drinks, meals, fish and hearthstones are only read since 26 November.',
+    'Sommes sur les {n} personnages de ce type de royaume lus en détail. Boissons, repas, poissons et pierres de foyer ne sont lus que depuis le 26 novembre.'],
+  cxTdrinks: ['drinks drunk', 'boissons bues'], cxTfood: ['meals eaten', 'repas mangés'], cxTfish: ['fish caught', 'poissons pêchés'], cxThearth: ['hearthstones used', 'pierres de foyer utilisées'],
 });
 const CX_CH = [['population', 'cxCh1'], ['classes', 'cxCh2'], ['combat', 'cxCh3'], ['aventure', 'cxCh4'], ['metiers', 'cxCh5'], ['records', 'cxCh6'], ['saviez', 'cxCh7'], ['modes', 'cxCh8']];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
-const cxPct = (a, b, d = 0) => b ? (100 * a / b).toLocaleString(locale(), { maximumFractionDigits: d }) : '0';
+const cxPct = (a, b, d = 0) => b ? (100 * a / b).toLocaleString(locale(), { maximumFractionDigits: d, minimumFractionDigits: d }) : '0';
+const cxNum = (v, d = 1) => (+v || 0).toLocaleString(locale(), { maximumFractionDigits: d, minimumFractionDigits: d });
+const cxK = n => n >= 1000 ? (n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + 'k' : fmt(n);   // case de grille : 1,5k
 const cxGi = (src, cls = '') => src ? `<img class="cx-gi${cls ? ' ' + cls : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 const cxCls = id => cxGi(CLASS_ICON[id] ? icon('classicon_' + CLASS_ICON[id]) : '');
+const cxClsName = id => `<span class="cx-nm" style="color:${CLASS_COL[id] || 'var(--cream)'}">${esc(capF(L2(CLASS[id]) || '?'))}</span>`;
 // en-tête de chapitre : bandeau (capture du jeu floutée), numéro, titre, phrase-clé, icônes du jeu
 function cxHead(i, sentence, icons) {
   const [id, key] = CX_CH[i];
@@ -1137,6 +1176,22 @@ function cxHead(i, sentence, icons) {
     <div class="cx-chi">${icons.map(n => cxGi(n.includes('/') ? n : icon(n))).join('')}</div></div></header>`;
 }
 const cxCard = (title, body, { q = '', small = '', cls = '' } = {}) => `<div class="cx-card${cls ? ' ' + cls : ''}"><h3>${title}${q ? ' ' + qtip(q) : ''}${small ? ` <small>${small}</small>` : ''}</h3>${body}</div>`;
+// ligne de barre : icône, nom, barre (largeur relative), valeur, détail
+const cxRow = (ic, name, w, val, { col = 'var(--rim)', tip = '', sm = '', mid = false } = {}) =>
+  `<div class="cx-row"${tip ? ` data-tip="${esc(tip)}"` : ''}>${ic}${name}<span class="cx-bar${mid ? ' mid' : ''}">${mid ? '<b></b>' : ''}<i style="--w:${Math.max(0.5, Math.min(100, w)).toFixed(1)}%;background:${col}"></i></span><span class="num cx-v">${val}</span>${sm ? `<span class="num cx-sm">${sm}</span>` : ''}</div>`;
+
+// Base « population » : tous les personnages connus du type (lus ou non), quand /hs/codex la donne (j.pop :
+// { n, lvl60, factions, classes, races, classRace, guilds, inGuild }) ; en attendant, repli : effectif connu et 60
+// (known.byRs, levels, déjà en ligne), factions, classes et races des seules fiches lues.
+function cxBase(j) {
+  const s = j.stats || {}, P = j.pop || null, k = j.known?.byRs?.[j.rs], L = j.levels || [];
+  return { n: P?.n ?? k?.n ?? s.n ?? 0, read: k?.read ?? s.n ?? 0, known: !!(P || k), full: !!P,
+    lvl60: P?.lvl60 ?? (k ? L[60] || 0 : s.lvl60 || 0),
+    factions: P?.factions ?? s.factions ?? {}, guilds: P?.guilds ?? s.guilds?.n ?? 0, inGuild: P?.inGuild ?? null,
+    classes: P?.classes ?? Object.fromEntries((s.classes || []).map(c => [c.id, c.n])),
+    races: P?.races ?? Object.fromEntries((s.races || []).map(r => [r.id, r.n])),
+    classRace: P?.classRace ?? s.depth?.classRace ?? {} };
+}
 
 // Ton rang : le meilleur personnage du joueur dans ce type de royaume, ses rangs exacts (/hs/me-dash, déjà chargé)
 const CX_RANK = [['quests', 'stQuests'], ['flights', 'stFlights'], ['killingBlows', 'qKb'], ['defense', 'defense'], ['hk', 'stHk'], ['dungeons', 'stDungeons'], ['kills', 'stKills'], ['kd', 'stColKd']];
@@ -1159,29 +1214,92 @@ function cxRank(j) {
       <span class="num cx-rv">${val(x)}</span><span class="cx-rp${x.a >= 75 ? ' hi' : ''}" data-tip="${esc(`${ord(R[x.sk].r)} / ${fmt(x.sk === 'kd' ? R[x.sk].of : Math.max(N, R[x.sk].of))}`)}">${t('cxAhead', { n: x.a })}</span></div>`).join('')}</div></div></section>`;
 }
 
-// I. Population : Alliance et Horde, niveaux 1 à 60 (tous les connus), en bref
+// I. Population : Alliance et Horde, niveaux (10 à 59 à leur échelle, le 60 à part), en bref — base « connus »
 function cxPopulation(j) {
-  const s = j.stats, N = s.n, A = s.factions?.ALLIANCE || 0, H = s.factions?.HORDE || 0, F = A + H || 1;
+  const s = j.stats, B = cxBase(j), A = B.factions.ALLIANCE || 0, H = B.factions.HORDE || 0, F = A + H || 1;
   const fac = cxCard(t('cxFacT'), `<div class="cx-fac"><span class="cx-fs">${cxGi(icon('inv_bannerpvp_02'))}<b>Alliance</b><span class="num" data-tip="${fmt(A)}">${fmt(A)}</span></span>
     <span class="cx-fbar"><i style="flex:${A};background:#4a7bd0" data-tip="Alliance : ${cxPct(A, F, 1)} %"><em>${cxPct(A, F)} %</em></i><i style="flex:${H};background:#c0392b" data-tip="Horde : ${cxPct(H, F, 1)} %"><em>${cxPct(H, F)} %</em></i></span>
-    <span class="cx-fs r"><span class="num" data-tip="${fmt(H)}">${fmt(H)}</span><b>Horde</b>${cxGi(icon('inv_bannerpvp_01'))}</span></div>`, { q: t('cxFacQ', { n: fmt(N) }) });
-  // histogramme : 60 barres (la case 0 du serveur est toujours vide) ; échelle linéaire, le 60 en or
-  const L = (j.levels || []).slice(1, 61), K = L.reduce((a, b) => a + b, 0), mx = Math.max(1, ...L), W = innerWidth < 600 ? 330 : 600, Hh = innerWidth < 600 ? 140 : 170, bw = W / 60;
-  const bars = L.map((n, i) => { const h = n ? Math.max(1.5, Hh * n / mx) : 0;
-    return `<rect class="${i === 59 ? 'top' : ''}" x="${(i * bw + 0.6).toFixed(1)}" y="${(Hh - h).toFixed(1)}" width="${(bw - 1.2).toFixed(1)}" height="${h.toFixed(1)}" data-tip="${esc(t('cxLvTip', { l: i + 1, n: fmt(n) }))}"/>`; }).join('');
-  const ticks = [1, 10, 20, 30, 40, 50, 60].map(l => `<text x="${((l - 0.5) * bw).toFixed(1)}" y="${Hh + 16}" font-size="${W > 400 ? 18 : 13}">${l}</text>`).join('');
-  const histo = cxCard(t('cxLvT'), `<svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvT'))}">${bars}${ticks}</svg>
+    <span class="cx-fs r"><span class="num" data-tip="${fmt(H)}">${fmt(H)}</span><b>Horde</b>${cxGi(icon('inv_bannerpvp_01'))}</span></div>`, { q: B.full ? t('cxFacQk', { n: fmt(B.n) }) : t('cxFacQ', { n: fmt(s.n) }) });
+  // histogramme : niveaux 10 à 59 à leur propre échelle (linéaire) ; le 60, qui écraserait tout, en gros chiffre à part
+  const L = j.levels || [], K = L.reduce((a, b) => a + b, 0), L60 = L[60] || 0, lo = L.slice(10, 60), mx = Math.max(1, ...lo);
+  const W = innerWidth < 600 ? 330 : 600, Hh = innerWidth < 600 ? 130 : 160, bw = W / 50;
+  const bars = lo.map((n, i) => { const h = n ? Math.max(1.5, Hh * n / mx) : 0;
+    return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${(Hh - h).toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${h.toFixed(1)}" data-tip="${esc(t('cxLvTip', { l: i + 10, n: fmt(n) }))}"/>`; }).join('');
+  const ticks = [10, 20, 30, 40, 50, 59].map(l => `<text x="${((l - 10 + 0.5) * bw).toFixed(1)}" y="${Hh + 16}" font-size="${W > 400 ? 24 : 13}">${l}</text>`).join('');
+  const histo = cxCard(t('cxLvT'), `<div class="cx-lv"><div class="cx-l60" data-tip="${esc(t('cxLvTip', { l: 60, n: fmt(L60) }))}"><b class="num">${fmt(L60)}</b><span>${t('cxLv60', { p: cxPct(L60, K) })}</span></div>
+    <div class="cx-lvg"><svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvAxis'))}">${bars}${ticks}</svg><span class="cx-axis">${t('cxLvAxis')}</span></div></div>
     <p class="cx-note">${t('cxLvNote', { n: fmt(K) })}</p>`, { q: t('cxLvQ', { n: fmt(K) }) });
+  const gIn = B.inGuild ?? s.depth?.inGuild ?? 0, gOf = B.inGuild != null ? B.n : s.n;
   const brief = cxCard(t('cxBrief'), `<div class="cx-facts">
-    <div class="cx-fact"><b class="num">${cxPct(s.lvl60, N)} %</b><span>${t('cxB60', { n: fmt(s.lvl60) })}</span></div>
-    <div class="cx-fact"><b class="num">${cxPct(s.depth?.inGuild || 0, N)} %</b><span>${t('cxBGuild', { g: fmt(s.guilds?.n || 0) })}</span></div>
-    <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, N)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>`);
-  return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(s.lvl60, N) }), ['inv_bannerpvp_02', 'inv_bannerpvp_01', 'achievement_guildperk_everybodysfriend'])
+    <div class="cx-fact"><b class="num">${cxPct(B.lvl60, B.n)} %</b><span>${t('cxB60', { n: fmt(B.lvl60) })}</span></div>
+    <div class="cx-fact"><b class="num">${cxPct(gIn, gOf)} %</b><span>${t('cxBGuild', { g: fmt(B.guilds) })}</span></div>
+    <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>
+    <p class="cx-note">${t('cxBriefRead', { n: fmt(s.n) })}</p>`);
+  return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(B.lvl60, B.n) }), ['inv_bannerpvp_02', 'inv_bannerpvp_01', 'achievement_guildperk_everybodysfriend'])
     + fac + `<div class="cx-g2">${histo}${brief}</div>`;
 }
 
-// chapitres déjà construits (les autres viennent à la suite) ; sommaire = ces chapitres
-const CX_BUILT = [cxPopulation];
+// II. Classes & races : parts des classes, grille races × classes (intensité en racine carrée)
+function cxClasses(j) {
+  const B = cxBase(j), src = B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }), tot = B.full ? B.n : j.stats.n;
+  const cls = Object.entries(B.classes).map(([id, n]) => [+id, n]).filter(([id, n]) => CLASS[id] && n).sort((a, b) => b[1] - a[1]);
+  const top = cls[0]?.[1] || 1;
+  const rowsHtml = cls.map(([id, n]) => cxRow(cxCls(id), cxClsName(id), 100 * n / top, `${cxPct(n, tot, 1)} %`, { col: CLASS_COL[id], sm: fmt(n), tip: `${capF(L2(CLASS[id]))} : ${fmt(n)}` })).join('');
+  const classes = cxCard(t('cxClsT'), `<div class="cx-rows">${rowsHtml}</div>`, { q: t('cxClsQ', { src }), small: t('cxClsSm', { n: fmt(tot) }) });
+  // grille : lignes = races (de la plus jouée à la moins jouée), colonnes = classes (même ordre que les barres)
+  const CR = B.classRace, rTot = {};
+  for (const [c, rs] of Object.entries(CR)) for (const [r, n] of Object.entries(rs)) rTot[r] = (rTot[r] || 0) + n;
+  const races = Object.entries(rTot).map(([r, n]) => [+r, n]).filter(([r]) => RACE[r]).sort((a, b) => b[1] - a[1]);
+  const cols = cls.map(([id]) => id), mx = Math.max(1, ...Object.values(CR).flatMap(o => Object.values(o)));
+  const head = `<tr><th></th>${cols.map(c => `<th title="${esc(capF(L2(CLASS[c])))}">${cxCls(c)}</th>`).join('')}<th class="cx-tot">${t('cxTotal')}</th></tr>`;
+  const body = races.map(([r, n]) => `<tr><th scope="row" title="${esc(capF(L2(RACE[r])))}" data-tip="${esc(capF(L2(RACE[r])))} : ${fmt(n)}"><span class="cx-rc">${cxGi(raceIcon(r))}<span class="cx-rn">${esc(capF(L2(RACE[r])))}</span></span></th>${cols.map(c => {
+    const v = CR[c]?.[r] || 0;
+    const al = 0.22 + 0.78 * Math.sqrt(v / mx);
+    return v ? `<td class="${al < 0.55 ? 'lo' : ''}" style="--a:${al.toFixed(2)}" data-tip="${esc(t('cxHmTip', { r: capF(L2(RACE[r])), c: L2(CLASS[c]), n: fmt(v) }))}"><span class="num">${cxK(v)}</span></td>` : '<td class="no"></td>';
+  }).join('')}<td class="cx-tot num">${fmt(n)}</td></tr>`).join('');
+  const grid = cxCard(t('cxHmT'), `<div class="cx-hmw"><table class="cx-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div><p class="cx-note">${t('cxHmNote')}</p>`,
+    { q: t('cxHmQ', { src: B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }) }), small: t('cxHmSm') });
+  const r0 = races[0]?.[0];
+  return cxHead(1, t('cxClsS', { c: cls[0] ? esc(capF(L2(CLASS[cls[0][0]]))) : '—', r: r0 ? esc(L2(RACE[r0])) : '—' }),
+    ['classicon_warrior', 'classicon_paladin', 'classicon_hunter', 'classicon_mage', 'classicon_druid']) + classes + grid;
+}
+
+// III. Combat (fiches lues) : grands totaux, meilleure classe en duel, K/D et duels par classe
+const CX_DUEL_MIN = 10;
+function cxCombat(j) {
+  const s = j.stats, N = s.n, pv = s.pvp || {}, q = t('cxCbQ', { n: fmt(N) }), duels = (pv.duelsWon || 0) + (pv.duelsLost || 0);
+  const big = (v, l, tip) => `<div class="cx-card cx-st"><b class="num" data-n="${v}" data-tip="${esc(tip || fmt(v))}">${fmt(v)}</b><span>${capF(l)}</span></div>`;
+  const stats = `<div class="cx-g3">${big(pv.hk || 0, t('stHk'))}${big(pv.kb || 0, t('qKb'))}${big(duels, t('stDuels'))}</div>`;
+  const C = (s.classes || []).filter(c => CLASS[c.id]);
+  const du = C.filter(c => c.duelRate != null && c.duelists >= CX_DUEL_MIN).sort((a, b) => b.duelRate - a.duelRate);
+  const best = du[0];
+  const hero = best ? `<div class="cx-card cx-hero" style="--c:${CLASS_COL[best.id]}">${cxCls(best.id).replace('cx-gi', 'cx-gi xl')}<div><span class="cx-eye">${t('stDuelBest')} ${qtip(q)}</span>
+    <h3 class="cx-hh">${esc(capF(L2(CLASS[best.id])))}</h3><p>${t('cxDuelHero', { p: `<span class="num">${cxPct(best.duelRate, 1, 1)} %</span>`, d: fmt(best.duels), n: fmt(best.duelists) })}</p></div></div>` : '';
+  const kd = C.filter(c => c.kd != null).sort((a, b) => b.kd - a.kd), kmx = kd[0]?.kd || 1;
+  const kdCard = cxCard(t('cxKdT'), `<div class="cx-rows">${kd.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.kd / kmx, cxNum(c.kd), { col: CLASS_COL[c.id], tip: `${capF(L2(CLASS[c.id]))} : ${cxNum(c.kd, 2)}` })).join('')}</div>`,
+    { q: t('cxKdQ', { n: fmt(N) }) });
+  const duCard = cxCard(t('cxDuT'), `<div class="cx-rows">${du.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.duelRate, `${cxPct(c.duelRate, 1, 1)} %`,
+    { col: CLASS_COL[c.id], mid: true, tip: t('cxDuTip', { p: `${cxPct(c.duelRate, 1, 1)} %`, d: fmt(c.duels), n: fmt(c.duelists) }) })).join('')}</div><p class="cx-note">${t('cxDuNote')}</p>`, { q });
+  return cxHead(2, t('cxCbS', { hk: fmt(pv.hk || 0), kd: cxNum(pv.kd || 0) }), ['inv_sword_27', 'ability_dualwield', 'ability_backstab']) + stats + hero + `<div class="cx-g2">${kdCard}${duCard}</div>`;
+}
+
+// IV. Aventure (fiches lues) : le niveau 60 médian en fiche, les grands totaux du serveur
+function cxAdventure(j) {
+  const s = j.stats, med = s.pve60med || {}, T = s.depth?.totals || {};
+  const sr = (ic, l, v) => `<div class="cx-sr">${cxGi(icon(ic))}<span>${l}</span><b class="num" data-tip="${esc(fmt(v ?? 0))}">${fmt(Math.round(v ?? 0))}</b></div>`;
+  const sheet = `<div class="cx-card cx-sheet"><div class="cx-sh-h">${cxGi(icon('inv_misc_book_09'), 'lg')}<div><span class="cx-eye">${t('cxSheetE')}</span><h3 class="cx-hh">${t('cxSheetT')}</h3>
+      <p class="cx-mut">${t('cxSheetP', { n: fmt(med.n || 0) })}</p></div></div>
+    ${sr('inv_misc_note_01', capF(t('stQuests')), med.quests)}${sr('ability_warrior_savageblow', capF(t('stKills')), med.kills)}${sr('inv_misc_key_10', capF(t('stDungeons')), med.dungeons)}
+    ${sr('inv_misc_head_dragon_01', capF(t('stBosses')), med.bosses)}${sr('ability_mount_gryphon_01', capF(t('stFlights')), med.flights)}${sr('spell_shadow_raisedead', capF(t('stDeaths')), med.deaths)}
+    ${sr('spell_magic_featherfall', t('cxFalls'), med.fallDeaths)}</div>`;
+  const tl = (v, l) => `<div><b class="num" data-tip="${esc(fmt(v || 0))}">${fmt(v || 0)}</b><span>${l}</span></div>`;
+  const totals = cxCard(t('cxTotT'), `<div class="cx-totl">${tl(T.kills, capF(t('stKills')))}${tl(T.quests, capF(t('stQuests')))}${tl(T.drinks, capF(t('cxTdrinks')))}${tl(T.food, capF(t('cxTfood')))}
+    ${tl(T.fish, capF(t('cxTfish')))}${tl(T.flights, capF(t('stFlights')))}${tl(T.deaths, capF(t('stDeaths')))}${tl(T.hearth, capF(t('cxThearth')))}</div>`, { q: t('cxTotQ', { n: fmt(s.n) }) });
+  return cxHead(3, t('cxAvS'), ['inv_misc_note_01', 'inv_misc_key_10', 'ability_mount_gryphon_01']) + `<div class="cx-g2">${sheet}${totals}</div>`;
+}
+
+// chapitres déjà construits (les autres viennent à la suite) ; le sommaire suit cette liste
+const CX_BUILT = [cxPopulation, cxClasses, cxCombat, cxAdventure];
 let cxIO = null;
 function renderCodex() {
   const box = $('#stats-panel'); if (!box) return;
@@ -1194,28 +1312,30 @@ function renderCodex() {
   }
   // Ton rang : les rangs du joueur arrivent avec /hs/me-dash (déjà demandé à la connexion) ; on redessine à leur arrivée
   if (Bnet.logged() && !MEDASH) loadMeDash().then(() => { if (state.view === 'stats') renderStats(); });
-  const s = j.stats || {}, m = rsLabel(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
-  const byRs = j.compare?.types || {};
-  const chips = [2, 1, 3, 15].filter(id => byRs[id]?.n).sort((a, b) => (a === 1 ? -1 : b === 1 ? 1 : 0))
-    .map(id => `<button type="button" class="cx-chip${id === j.rs ? ' on' : ''}" data-cxrs="${id}" aria-pressed="${id === j.rs}">${esc(rsLabel(id))}<span class="num">${fmt(byRs[id].n)}</span></button>`).join('');
+  const s = j.stats || {}, B = cxBase(j), m = rsLabel(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const byRs = j.compare?.types || {}, kBy = j.known?.byRs || {};
+  const chips = [1, 2, 3, 15].filter(id => byRs[id]?.n || kBy[id]?.n)
+    .map(id => `<button type="button" class="cx-chip${id === j.rs ? ' on' : ''}" data-cxrs="${id}" aria-pressed="${id === j.rs}">${esc(rsLabel(id))}<span class="num">${fmt(kBy[id]?.n ?? byRs[id].n)}</span></button>`).join('');
   const cnt = (n, l) => `<div class="cx-cnt"><b class="num" data-n="${n}">${fmt(n)}</b><span>${l}</span></div>`;
   const built = CX_BUILT.length;
   box.innerHTML = `<div class="codex">
     <section class="cx-cover" style="--img:url('img/codex/couverture.jpg')"><div class="cx-cv-in">
       <span class="cx-eye">${t('cxEyebrow', { r: r.toUpperCase(), m: esc(m) })} ${admBadge()}</span><h1>${t('stTitle')}</h1>
-      <p class="cx-lede">${t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
+      <p class="cx-lede">${B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
       <div class="cx-meta"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
-      <div class="cx-cnts">${cnt(s.n || 0, t('stChars'))}${cnt(s.lvl60 || 0, t('stLvl60'))}${cnt(s.guilds?.n || 0, t('stGuilds'))}${cnt(s.pvp?.hk || 0, t('stHk'))}</div>
+      <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${cnt(s.pvp?.hk || 0, t('stHk'))}</div>
       <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}</div></div></section>
     <div class="cx-lay"><nav class="cx-toc" aria-label="${esc(t('cxToc'))}"><b>${t('cxToc')}</b>${CX_CH.slice(0, built).map(([id, k], i) =>
       `<button type="button" data-cxgo="${id}"><i>${ROMAN[i]}</i>${t(k)}</button>`).join('')}</nav>
-      <main class="cx-main">${cxRank(j)}${CX_BUILT.map(f => f(j)).join('')}</main></div></div>`;
+      <main class="cx-main">${cxRank(j)}${CX_BUILT.map(f => { try { return f(j); } catch (e) { console.error(e); return ''; } }).join('')}</main></div></div>`;
   // sommaire : le chapitre visible est allumé (sous la barre du site, collante)
   document.documentElement.style.setProperty('--navh', ($('.nav')?.offsetHeight || 0) + 'px');
   cxIO?.disconnect();
   if ('IntersectionObserver' in window) {
-    cxIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) $$('.cx-toc [data-cxgo]').forEach(b => b.classList.toggle('on', b.dataset.cxgo === e.target.id.slice(3))); },
-      { rootMargin: '-35% 0px -60% 0px' });
+    cxIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) {
+      const id = e.target.id.slice(3), toc = $('.cx-toc');
+      $$('.cx-toc [data-cxgo]').forEach(b => { const on = b.dataset.cxgo === id; b.classList.toggle('on', on); if (on && toc && toc.scrollWidth > toc.clientWidth) toc.scrollTo({ left: b.offsetLeft - 12, behavior: reduce ? 'auto' : 'smooth' }); });
+    } }, { rootMargin: '-12% 0px -70% 0px' });
     $$('.cx-ch').forEach(h => cxIO.observe(h));
   }
 }
