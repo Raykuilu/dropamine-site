@@ -1707,3 +1707,7 @@ img.ava.cls{background:#0a0705}
 @media (max-width:560px){.sc-list li{grid-template-columns:minmax(0,1fr) auto}.sc-list b{display:block}}
 .skills a.prev{box-shadow:inset 2px 0 0 #d09a52}
 .sc-note{margin:4px 0 0;flex-basis:100%}
+
+/* relevé en pause : bandeau discret au-dessus des pages de données */
+.pausebar{margin:0 0 12px;padding:7px 12px;border:1px solid rgba(196,154,92,.28);border-radius:6px;background:rgba(196,154,92,.07);color:var(--muted);font-size:13px;line-height:1.4;text-align:center}
+.pausebar::before{content:'⏸';margin-right:.5em;color:var(--gold)}

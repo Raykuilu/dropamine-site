@@ -196,6 +196,8 @@ const I18N = {
   scoreT: ["Overall score", "Score global"],
   scoreNote: ["average of your marks in 11 stats, compared with the players of your realm type", "moyenne de tes notes dans 11 stats, comparé aux joueurs de ton type de royaume"],
   scoreMax: ["At the maximum of a skill (level 60, defense 300, profession 300, total 2,460), the mark is 100.", "Au maximum d’une compétence (niveau 60, défense 300, métier 300, total 2 460), la note est de 100."],
+  pauseT: ["Reading paused: data from {d}", "Relevé en pause : données du {d}"],
+  pauseNoD: ["Reading paused: the data shown is not the latest.", "Relevé en pause : les données affichées ne sont pas les plus récentes."],
   scoreNoKd: ["(K/D left out: fewer than 20 fights.)", "(K/D non compté : moins de 20 combats.)"],
   gNoMatchG: ['No guild matches these filters.', 'Aucune guilde ne correspond à ces filtres.'],
   gRanked: ['{n} ranked', '{n} classés'], gBest: ['best {v}', 'meilleur {v}'], gAvg: ['Average', 'Moyenne'],
@@ -476,7 +478,7 @@ const icon = name => `https://render.worldofwarcraft.com/eu/icons/56/${name}.jpg
 const wpnOf = (p, id) => p.weaponList?.find(w => w.id === id);
 const SKILLS = [
   { id: 'total', group: null, label: () => t('total'), max: '2 460', get: p => p.total },
-  { id: 'level', group: 'lvl', label: () => t('level'), max: '60', get: p => p.level, logo: true },
+  { id: 'level', group: 'lvl', label: () => t('level'), max: '60', get: p => p.level, icon: 'achievement_level_60' },
   ...WPN_ORDER.map(id => ({ id: 'w' + id, group: 'wpn', label: () => L2(WPN[id]), max: '300', wpn: id, icon: WPN[id][2],
     get: p => wpnOf(p, id)?.rank || null, est: p => !!wpnOf(p, id)?.est })),
   { id: 'defense', group: 'wpn', label: () => t('defense'), max: '300', get: p => p.defense || null, icon: DEF_ICON },
@@ -515,7 +517,7 @@ const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
 let DATA = { players: [], loading: true }, NEWS = null;
-const state = { view: 'home', region: 'eu', skill: 'total', cls: 0, rs: 0, c: '', g: '', gs: 'total', rscope: '' };
+const state = { view: 'home', region: 'eu', skill: 'score', cls: 0, rs: 0, c: '', g: '', gs: 'total', rscope: '' };
 // joueurs connus de la région et du type de royaume choisis (JcJ, Normal… ne se mélangent jamais : ce sont d'autres royaumes)
 const inRegion = () => DATA.players.filter(p => (p.region || 'eu') === state.region && (!state.rs || !p.rulesetId || p.rulesetId === state.rs));
 
@@ -609,11 +611,11 @@ const tri = p => {
   return `<span class="tri" title="${t('level')} ${p.parts.level} · ${t('weaponsDef')} ${p.parts.combat}${p.complete ? '' : t('estP')} · ${t('professions')} ${p.parts.professions}">` +
     `<i class="l" style="--w:${w(p.parts.level)}"></i><i class="w${p.complete ? '' : ' est'}" style="--w:${w(p.parts.combat)}"></i><i class="p" style="--w:${w(p.parts.professions)}"></i></span>`;
 };
-// Score global (aperçu admin) : moyenne des notes 0–100 dans 11 stats, comparé aux joueurs du même type de royaume.
-// Pas dans SKILLS : le public ne le voit nulle part et ne demande jamais skill=score.
-const SCORE_SK = { id: 'score', group: null, label: () => t('scoreT'), max: '100', logo: true, preview: true,
+// Score global (validé, public) : moyenne des notes 0–100 dans 11 stats, comparé aux joueurs du même type de royaume.
+// Classement par défaut de la page Classements ; hors de SKILLS (pas de colonne de fiche ni de groupe).
+const SCORE_SK = { id: 'score', group: null, label: () => t('scoreT'), max: '100', icon: 'inv_misc_trophy_argent',
   get: p => p.ranks?.score?.v ?? null, show: v => v == null ? '–' : v.toLocaleString(locale(), { maximumFractionDigits: 1 }), ratio: v => v / 100, note: () => t('scoreNote') };
-const skillById = id => id === 'score' && preview() ? SCORE_SK : SKILLS.find(s => s.id === id) || SKILLS[0];
+const skillById = id => id === 'score' ? SCORE_SK : SKILLS.find(s => s.id === id) || SKILLS[0];
 // classement : seules les vraies valeurs ont un rang (une arme estimée ne passe jamais devant une arme réelle)
 function rankBy(skill, list) {
   return list.map(p => ({ p, v: skill.get(p) })).filter(x => x.v != null && x.v > 0 && !(skill.est && skill.est(x.p)))
@@ -1200,7 +1202,7 @@ function boardFilters({ sk, rs, cls, dg, dw, a }) {
   let nav = '', grp;
   // comme la grille de l'addon : chaque compétence avec son icône ; groupes pliables (Armes, Métiers…) : le groupe de la
   // compétence affichée reste ouvert, les autres suivent le choix du joueur
-  (preview() ? [SCORE_SK, ...SKILLS] : SKILLS).forEach(s => {
+  [SCORE_SK, ...SKILLS].forEach(s => {
     if (s.group !== grp) {
       if (grp) nav += '</div>';
       grp = s.group;
@@ -1449,10 +1451,10 @@ const SCORE_PARTS = [['total', () => skillById('total').label()], ['level', () =
   ['kd', () => skillById('kd').label()], ['duels', () => skillById('duels').label()], ['killingBlows', () => t('qKb')], ['kills', () => t('stRecKills')],
   ['quests', () => t('stRecQuests')], ['dungeons', () => t('stRecDungeons')], ['flights', () => t('stRecFlights')], ['prof', () => t('professions')]];
 function scoreBlock(p) {
-  if (!preview() || !p.scoreParts) return '';
+  if (!p.scoreParts) return '';
   const sc = p.ranks?.score, parts = p.scoreParts;
   const rows = SCORE_PARTS.filter(([k]) => parts[k] != null).map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('');
-  return `<section class="scoreb"><h3>${t('scoreT')} ${admBadge()}</h3>
+  return `<section class="scoreb"><h3>${t('scoreT')}</h3>
     <div class="sc-top"><b>${sc ? SCORE_SK.show(sc.v) : '–'}<small> / 100</small></b>${sc?.r ? `<span>${ord(sc.r)} / ${fmt(sc.of)} · ${esc(rsLabel(p.rulesetId))}</span>` : ''}</div>
     <p class="note">${capF(t('scoreNote'))}. ${t('scoreMax')}${parts.kd == null ? ' ' + t('scoreNoKd') : ''}</p><ul class="qlist sc-list">${rows}</ul></section>`;
 }
@@ -2238,7 +2240,7 @@ function renderGuildListNew() {
   // la recherche garde le focus et la position du curseur pendant que la liste se redessine
   const had = document.activeElement?.matches?.('[data-glq]'), pos = had ? document.activeElement.selectionStart : 0;
   box.innerHTML = `
-    <div class="head"><h2>${t('guildsT')} · ${esc(sk.label())} ${admBadge()}</h2>${sk.preview ? `<p class="note sc-note">${t('scoreNote')}</p>` : ''}<span class="note">${t('gAvgNote', { top: j.top, min: j.min })} · ${t('gCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
+    <div class="head"><h2>${t('guildsT')} · ${esc(sk.label())} ${admBadge()}</h2>${sk.id === 'score' ? `<p class="note sc-note">${t('scoreNote')}</p>` : ''}<span class="note">${t('gAvgNote', { top: j.top, min: j.min })} · ${t('gCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
     ${fbar}
     ${gains ? `<span class="dgon" ${state.gdw ? 'data-gdw' : 'data-gdg'} role="button" tabindex="0" title="${t(state.gdw ? 'dwTip' : 'dgTip')}">▲ ${t(state.gdw ? 'dwSort' : 'dgSort')} <i aria-hidden="true">✕</i></span>` : ''}
     <div class="chips rk-rs" role="group">${rsChips}</div>
@@ -3430,7 +3432,7 @@ function setMeta() {
   if (state.region !== 'eu') q.set('r', state.region);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
-  if (state.view === 'rank' && state.skill !== 'total') q.set('s', state.skill);
+  if (state.view === 'rank' && state.skill !== 'score') q.set('s', state.skill);
   if (state.rs && ['rank', 'guild', 'stats'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
   const url = 'https://dropamine.app/' + (q.toString() ? '?' + q : ''), r = state.region.toUpperCase();
   const h2 = $('#' + state.view + '-panel h2')?.textContent.trim(), sub = $('#' + state.view + '-panel h2 + p')?.textContent.trim();
@@ -3468,7 +3470,7 @@ function readUrl() {
   const v = q.get('p');
   state.view = VIEWS.includes(v) ? v : (q.get('bnet') ? 'join' : q.get('c') ? 'char' : q.get('g') ? 'guild' : 'home');
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
-  state.skill = q.get('s') || 'total'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
+  state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   state.gsk = q.get('gk') || 'total'; state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
   if (state.view === 'runs') Object.assign(state, { rtab: ['ideas', 'planned', 'explore'].includes(q.get('tab')) ? q.get('tab') : undefined, hq: q.get('q') || '', hl: q.get('lv') || '', ht: q.get('ty') || '', hd: q.get('d') || '', hr: q.get('role') || '', hw: q.get('when') || '', pf: q.get('f') || state.pf || 'all' });
@@ -3479,7 +3481,7 @@ function writeUrl(push) {
   if (DEMO) q.set('demo', DEMO);
   if (state.view !== 'home') q.set('p', state.view);
   if (state.region !== 'eu') q.set('r', state.region);
-  if (state.view === 'rank') { if (state.pg > 1) q.set('pg', state.pg); if (state.dg) q.set('dg', '1'); if (state.dw) q.set('dw', '1'); if (state.skill !== 'total') q.set('s', state.skill); if (state.cls) q.set('cl', state.cls); }
+  if (state.view === 'rank') { if (state.pg > 1) q.set('pg', state.pg); if (state.dg) q.set('dg', '1'); if (state.dw) q.set('dw', '1'); if (state.skill !== 'score') q.set('s', state.skill); if (state.cls) q.set('cl', state.cls); }
   if (state.rs && ['rank', 'guild', 'stats', 'runs'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
@@ -3527,12 +3529,34 @@ function render(push) {
   animate($('#' + state.view));
   // dons : seulement sur les pages de l'addon, jamais à côté des données Blizzard (classements, fiches, guildes)
   $('#foot-coffee').hidden = !['home', 'get', 'news'].includes(state.view);
+  Pause.check();
   writeUrl(push);
   hit();
 }
 // changement de page : l'onglet est sélectionné et la page s'affiche tout de suite, avec la goutte de chargement ;
 // le contenu (classement, fiche…) est dessiné à l'image suivante, après que le navigateur a montré le bouton et la goutte
 // (avant : rien ne bougeait pendant le dessin, puis le bouton se sélectionnait d'un coup)
+// Relevé en pause (Blizzard bloque le serveur, ou rythme à 0) : bandeau discret au-dessus des pages de données.
+// /hs/status lu au plus une fois par minute, seulement sur ces pages. Date : début du blocage, sinon dernière mise à jour des Hiscores.
+const PAUSE_VIEWS = ['rank', 'guild', 'stats', 'char'];
+const Pause = (() => {
+  let st = null, at = 0, pend = false;
+  function paint() {
+    const el = $('#pausebar'); if (!el) return;
+    const on = !!st && (st.rate === 0 || !!st.blizzard?.blocked) && PAUSE_VIEWS.includes(state.view);
+    el.hidden = !on; if (!on) return;
+    const d = (st.blizzard?.blocked && st.blizzard.blockedSince) || DATA.updated, ms = d ? Date.parse(d) : NaN;
+    el.textContent = isNaN(ms) ? t('pauseNoD') : t('pauseT', { d: new Date(ms).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
+  }
+  function check() {
+    paint();
+    if (pend || !PAUSE_VIEWS.includes(state.view) || Date.now() - at < 60e3) return;
+    pend = true;
+    fetch(API + '/hs/status', { cache: 'no-store', ...tmo(6e3) }).then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(j => { if (j) st = j; at = Date.now(); pend = false; paint(); });
+  }
+  return { check };
+})();
 const PANEL = { rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
