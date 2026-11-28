@@ -108,9 +108,19 @@ test('historique du site : les jours manquants entrent dans hist, sans écraser 
     { key: 'eu/cc-dd', history: [pt(P('eu/cc-dd', 500))] }, { key: 'pas une clé', history: [] }, { key: 'eu/ee-ff' }];
   assert.equal(rankList(db, { region: 'eu', rs: 1, skill: 'total' }).rows[0].g1, 0, 'avant : un seul point, aucun gain');
   const r = await importHistory(db, site, { yieldFn: async () => {} });
-  assert.deepEqual(r, { points: 2, chars: 2, reindexed: 1 }, 'le 28 du relevé est gardé, la fiche non lue n’est pas recalculée');
+  assert.deepEqual(r, { points: 2, fiches: 0, chars: 2, reindexed: 1 }, 'le 28 du relevé est gardé, la fiche non lue n’est pas recalculée');
   assert.equal(db.prepare('SELECT t FROM hist WHERE key = ? AND d = ?').get('eu/aa-bb', D).t, 1100, 'le point du relevé n’est pas écrasé');
   const row = rankList(db, { region: 'eu', rs: 1, skill: 'total' }).rows[0];
   assert.equal(row.g1, 50); assert.equal(row.g7, 50);
-  assert.deepEqual(await importHistory(db, site, { yieldFn: async () => {} }), { points: 0, chars: 0, reindexed: 0 }, 'relancé : rien de nouveau');
+  assert.deepEqual(await importHistory(db, site, { yieldFn: async () => {} }), { points: 0, fiches: 0, chars: 0, reindexed: 0 }, 'relancé : rien de nouveau');
+  // fiche du site pour un joueur jamais lu par le relevé : reprise avec sa date ; trop vieille (plus de 30 jours) : ignorée ; déjà lue : jamais remplacée
+  const F = (key, total, fetched) => ({ ...P(key, total), fetched, history: [{ d: isoDay(D - 1), ...histPoint(P(key, total - 7)) }, { d: isoDay(D), ...histPoint(P(key, total)) }] });
+  const r2 = await importHistory(db, [F('eu/gg-hh', 1200, D), F('eu/ii-jj', 1300, D - 31), F('eu/aa-bb', 5, D)], { today: D, yieldFn: async () => {} });
+  assert.equal(r2.fiches, 1);
+  const g = db.prepare('SELECT fetched, data, active_at FROM chars WHERE key = ?').get('eu/gg-hh');
+  assert.equal(g.fetched, D); assert.equal(JSON.parse(g.data).fromSite, true); assert.equal(g.active_at, D, 'a progressé le 28 : actif');
+  assert.equal(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/ii-jj')?.data ?? null, null, 'plus de 30 jours : pas reprise');
+  assert.equal(JSON.parse(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/aa-bb').data).total, 1100, 'fiche du relevé gardée');
+  const top = rankList(db, { region: 'eu', rs: 1, skill: 'total', sort: 'g1' }).rows.map(x => [x.p.key, x.g1]);
+  assert.deepEqual(top, [['eu/aa-bb', 50], ['eu/gg-hh', 7]]);
 });

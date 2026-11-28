@@ -76,32 +76,53 @@ export function addGuild(db, region, slug, name, src) {
     .run(`${region}/${String(slug).toLowerCase()}`, region, String(slug).toLowerCase(), name ?? null, src);
 }
 
-// historique du site (hiscores.json, un point par jour et par personnage, tiré de data/history par la mise à jour quotidienne) :
-// les jours que le relevé n'a pas lui-même sont ajoutés à la table hist, jamais à la place d'un point du relevé. Puis les
-// gains (g1, g7) des fiches lues concernées sont recalculés. Le relevé n'a démarré que le 28/11 : sans cela, il n'avait
-// qu'un point par personnage et tous les gains étaient à 0, alors que le site gardait les +1 depuis le 26/11.
-export async function importHistory(db, players, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
+// historique et fiches du site (hiscores.json, tiré chaque jour par la mise à jour du site, data/history pour l'historique).
+// - historique : les jours que le relevé n'a pas lui-même entrent dans hist, jamais à la place d'un point du relevé ;
+// - fiches : un joueur lu par le site mais pas encore par le relevé reçoit la fiche du site, avec SA date de lecture
+//   (p.fetched) : la règle des 30 jours de Blizzard s'applique à cette date (purgeOld), et une fiche de plus de 30 jours
+//   n'est pas reprise. Une fiche déjà lue par le relevé n'est jamais remplacée.
+// Puis les gains (g1, g7) des fiches concernées sont recalculés. Le relevé n'a démarré que le 28/11 et ne lit pas les mêmes
+// joueurs que le site : sans cela, les +1 gardés par le site depuis le 26/11 n'apparaissaient nulle part sur le serveur.
+export async function importHistory(db, players, { today = dayOf(), batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
   const ins = db.prepare('INSERT INTO hist (key, d, t, s, hk) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key, d) DO NOTHING');
-  const touched = new Set(); let points = 0;
+  const fiche = db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, fetched, next_at, active_at, gone, fails, guild, nf, sf, total, data, name, surname, cls, race, faction, gname)
+      VALUES (?, ?, ?, 'site', 3, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET level = excluded.level, fetched = excluded.fetched, next_at = excluded.next_at, active_at = excluded.active_at,
+      gone = 0, fails = 0, guild = excluded.guild, nf = excluded.nf, sf = excluded.sf, total = excluded.total, data = excluded.data,
+      name = excluded.name, surname = excluded.surname, cls = excluded.cls, race = excluded.race, faction = excluded.faction, gname = excluded.gname
+    WHERE chars.data IS NULL`);
+  const touched = new Set(); let points = 0, fiches = 0;
   db.exec('BEGIN');
   try {
     for (const p of players ?? []) {
       if (!validCharKey(p?.key) || !Array.isArray(p.history)) continue;
+      let lastMove = null, prev = null;
       for (const h of p.history) {
         const t = Date.parse(h?.d); if (!Number.isFinite(t) || h.t == null || !h.s) continue;
-        if (ins.run(p.key, dayOf(t), h.t, JSON.stringify(h.s), h.hk ?? null).changes) { points++; touched.add(p.key); }
+        const d = dayOf(t), cur = { t: h.t, s: h.s, ...(h.hk != null ? { hk: h.hk } : {}) };
+        if (prev && moved(prev, cur)) lastMove = d; prev = cur;
+        if (ins.run(p.key, d, h.t, JSON.stringify(h.s), h.hk ?? null).changes) { points++; touched.add(p.key); }
+      }
+      // fiche du site, seulement si le relevé ne l'a pas et si elle a moins de 30 jours
+      const f = Number(p.fetched);
+      if (Number.isInteger(f) && today - f <= CRAWL.KEEP_DAYS && p.total != null) {
+        const { history, ...data } = p;
+        const gkey = p.guild?.slug ? `${p.region}/${String(p.guild.slug).toLowerCase()}` : null;
+        if (fiche.run(p.key, p.region || 'eu', p.slug ?? p.key.split('/')[1], p.level ?? 0, f, f, nextVisit(today, lastMove, false), lastMove, gkey,
+          fold(p.name), fold(p.surname), p.total, JSON.stringify({ ...data, via: data.via ?? 'site', fromSite: true }),
+          p.name ?? null, p.surname ?? null, p.classId ?? null, p.raceId ?? null, p.faction ?? null, p.guild?.name ?? null).changes) { fiches++; touched.add(p.key); }
       }
     }
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
-  // gains des fiches lues : par lots, le fil reste disponible entre deux lots
+  // index et gains des fiches concernées : par lots, le fil reste disponible entre deux lots
   const read = [...touched].filter(k => db.prepare('SELECT 1 FROM chars WHERE key = ? AND data IS NOT NULL').get(k));
   for (let i = 0; i < read.length; i += batch) {
     db.exec('BEGIN');
     try { for (const k of read.slice(i, i + batch)) indexChar(db, k); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
     await yieldFn();
   }
-  return { points, chars: touched.size, reindexed: read.length };
+  return { points, fiches, chars: touched.size, reindexed: read.length };
 }
 
 // enregistre une fiche lue : point d'historique du jour, « actif » s'il a progressé, prochain passage
@@ -428,7 +449,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         db.exec('BEGIN');
         try { for (const p of site.players) if (p.guild?.slug) addGuild(db, p.region || 'eu', p.guild.slug, p.guild.name, 'site'); db.exec('COMMIT'); }
         catch (err) { db.exec('ROLLBACK'); throw err; }
-        try { const r = await importHistory(db, site.players); if (r.points) log.info?.(`historique du site : ${r.points} points, ${r.reindexed} fiches recalculées`); }
+        const stamp = String(site.updated ?? '');
+        if (!stamp || db.prepare("SELECT v FROM meta WHERE k = 'siteImport'").get()?.v !== stamp) try {
+          const r = await importHistory(db, site.players);
+          log.info?.(`site : ${r.points} points d'historique, ${r.fiches} fiches, ${r.reindexed} recalculées`);
+          if (stamp) db.prepare("INSERT INTO meta (k, v) VALUES ('siteImport', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(stamp);
+        }
         catch (err) { log.warn('historique du site :', err.message); }
       }
       db.prepare("INSERT INTO meta (k, v) VALUES ('seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(new Date().toISOString());
