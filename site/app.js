@@ -1035,12 +1035,13 @@ function stPlace(rs) {
     const hi = src.q[src.q.length - 1], atMax = src.top >= 0.01 && v >= hi;   // au plafond, partagé par au moins 1 % des joueurs
     if (atMax) c = Math.max(c, Math.round(100 * (1 - src.top)));
     const txt = atMax ? t('qAtMax', { n: Math.round(100 * src.top) }) : c >= 95 ? t('qTop', { n: 100 - c }) : c ? t('qBetter', { n: c }) : t('qLow');
-    return `<li class="${qTier(c)}"><span>${capF(typeof lbl === 'function' ? lbl() : t(lbl))}</span><i class="qbar"><i style="width:${Math.max(3, c)}%"></i></i><b>${fmt(v)}</b><em>${txt}</em></li>`;
+    // au plafond : barre pleine (c'est le maximum), couleur « bien » ; le texte dit combien le partagent
+    return `<li class="${atMax ? 'q2' : qTier(c)}"><span>${capF(typeof lbl === 'function' ? lbl() : t(lbl))}</span><i class="qbar"><i style="width:${atMax ? 100 : Math.max(3, c)}%"></i></i><b>${fmt(v)}</b><em>${txt}</em></li>`;
   }).join('');
   if (!rows) return '';
   const byCls = !!j.skills?.total?.cls?.[me.classId], nRef = byCls ? j.skills.total.cls[me.classId].n : (j.n ?? j.skills?.total?.n ?? 0);
   return `<section class="st-sec st-place"><h3>${t('qT', { n: esc(full(me)) })} <small>${byCls ? t('qAmongC', { c: esc(className(me)), m: esc(rsLabel(rs)) }) : t('qAmong', { m: esc(rsLabel(rs)) })}</small></h3>
-    <ul class="qlist">${rows}</ul><p class="st-fine">${nRef && nRef < 300 ? t('qSmall') + ' ' : ''}${j.n != null ? t('qFine2', { n: fmt(nRef), m: fmt(j.clsMin || 100) }) : t('qFine')}</p></section>`;
+    <ul class="qlist">${rows}</ul><p class="st-fine">${nRef && nRef < 300 ? t('qSmall') + ' ' : ''}${j.n != null ? t('qFine2', { n: fmt(j.n), m: fmt(j.clsMin || 100) }) : t('qFine')}</p></section>`;
 }
 
 // Records de progression et Leveling (10–59) : petites listes tirées des classements (même rang pour une même valeur)
@@ -1087,16 +1088,24 @@ function stCompare(rs) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-stvs]'); if (!b) return; state.stvs = b.dataset.stvs; renderStats(); });
 function renderStats() {
   const box = $('#stats-panel'); if (!box) return;
-  const r = state.region, sk = r + '/' + (state.rs || ''), d = STATS[sk];   // par région et type de royaume (jamais mélangés)
+  const r = state.region;
+  // toujours un type de royaume : sans choix, le plus peuplé de la région (rsinfo). Sans type, l'API renvoie la région
+  // entière, tous types mélangés (ancien format, pour l'admin) : le visiteur voyait 15 756 « JcJ » au lieu de 10 183.
+  let rs = state.rs;
+  if (!rs) {
+    const info = RSINFO[r];
+    if (info === undefined || info instanceof Promise) { box.innerHTML = loadingBox(); Promise.resolve(loadRsInfo(r)).then(() => { if (state.view === 'stats' && state.region === r) renderStats(); }); return; }
+    rs = info?.def || 1;
+  }
+  const sk = r + '/' + rs, d = STATS[sk];   // par région et type de royaume (jamais mélangés)
   if (d === undefined) {
     box.innerHTML = loadingBox();
-    STATS[sk] = Hs.get(`/hs/stats?r=${r}${state.rs ? '&rs=' + state.rs : ''}`, 30 * 60e3).catch(() => null)
-      .then(j => { STATS[sk] = j; if (j?.rs && !state.rs) { rsFrom(j); STATS[r + '/' + j.rs] = j; } if (state.view === 'stats' && state.region === r) { renderStats(); animate($('#stats')); } });
+    STATS[sk] = Hs.get(`/hs/stats?r=${r}&rs=${rs}`, 30 * 60e3).catch(() => null)
+      .then(j => { STATS[sk] = j; if (state.view === 'stats' && state.region === r) { renderStats(); animate($('#stats')); } });
     return;
   }
   if (d instanceof Promise) { box.innerHTML = loadingBox(); return; }
   if (!d || !d.n) {   // grands chiffres indisponibles (serveur lent) : les blocs à part (mur, semaine, ta place…) s'affichent quand même
-    const rs = state.rs;
     box.innerHTML = `<div class="empty">${t('stNone')}</div>${stNew(rs)}`; return;
   }
   const pct = x => x == null ? '—' : `${(x * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %`;
