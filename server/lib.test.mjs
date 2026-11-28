@@ -239,4 +239,6 @@ test('connexion Battle.net : une seule adresse (oauth.battle.net), aucun repli v
   assert.equal(seen.length, 1, '403 : un seul essai, pas d’autre adresse');
   assert.ok(!seen.some(x => /eu\.battle\.net|us\.battle\.net/.test(x.url)));
   await assert.rejects(makeOauthFetch({ fetchImpl: async () => { throw new Error('ECONNRESET'); } })('/userinfo'), e => e.bnetDown);
+  await assert.rejects(makeOauthFetch({ fetchImpl: fake(429) })('/token'), e => e.bnetDown && e.status === 429, '429 : injoignable aussi (retour ?bnet=blocked)');
+  assert.equal((await makeOauthFetch({ fetchImpl: fake(400) })('/token')).status, 400, 'autre refus : rendu tel quel (retour ?bnet=error)');
 });

@@ -721,7 +721,7 @@ const server = createServer(async (req, res) => {
   } catch (err) {
     console.error(new Date().toISOString(), req.method, url.pathname, err.message);
     ERRORS.record('error', 'http', err, { route: url.pathname, method: req.method });
-    if (url.pathname === '/auth/callback') return send(res, 302, '', { Location: back('error') });
+    if (url.pathname === '/auth/callback') return send(res, 302, '', { Location: back(err.bnetDown ? 'blocked' : 'error') });   // Blizzard refuse (403, 429, réseau) : message dédié sur le site
     return send(res, 500, { error: 'erreur du service' }, cors);
   }
 });
