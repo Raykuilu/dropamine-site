@@ -4155,7 +4155,7 @@ const Bnet = (() => {
     const b = box(); b.hidden = false;
     if (!alive) { b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div><p class="lead">${t('bnDown')}</p>`; return; }
     if (!me) {
-      b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div><p class="lead">${t('bnPitch')}</p>
+      b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}<p class="lead">${t('bnPitch')}</p>
         <a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><p class="bnsafe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${t('bnSafe')}</p>${msg ? `<p class="msg">${msg}</p>` : ''}`;
       return;
     }
@@ -4177,6 +4177,8 @@ const Bnet = (() => {
   async function show() {
     // goutte de chargement pendant la réponse du serveur (seulement au premier affichage, pas de clignotement ensuite)
     { const b = box(); if (b.hidden) { b.hidden = false; b.innerHTML = loadingBox(); } }
+    // Blizzard a refusé la connexion (le serveur renvoie ?bnet=blocked) : le message clair, pas l'échec générique ; connecté ou non
+    if (BNET_RET === 'blocked') msg = t('bnBlocked');
     if (!(await probe())) { draw(); return; }
     if (BNET_RET === 'error') msg = t('bnAuthError');
     await load(); draw(); header();
