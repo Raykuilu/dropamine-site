@@ -71,7 +71,7 @@ export function computeStats(players, region) {
     tops: { total: [], hk: [], killingBlows: [], duelsWon: [], quests: [], kills: [], deaths: [], flights: [], fish: [], dungeons: [] },
     tops24: {},   // Codex : un top 10 pour chacune des 24 stats gardées (FACT_KEYS)
   };
-  const guilds = new Map(), pveVals = Object.fromEntries(PVE_KEYS.map(f => [f, []]));
+  const guilds = new Map(), pveVals = Object.fromEntries(PVE_KEYS.map(f => [f, []])), kds = [];
   for (const p of ps) {
     const st = p.stats ?? {}, c = p.classId ?? 0, l60 = p.level >= 60;
     if (l60) out.lvl60++;
@@ -82,6 +82,7 @@ export function computeStats(players, region) {
     k.n++; k.level += p.level; k.total += p.total ?? 0; add(k.rulesets, p.rulesetId ?? 0); add(k.factions, p.faction ?? '?');
     if (l60) { k.lvl60++; k.n60++; k.deaths60 += st.deaths ?? 0; }
     k.hk += st.hk ?? 0; k.kb += st.killingBlows ?? 0; k.pvpDeaths += st.pvpDeaths ?? 0;
+    { const hk = st.hk ?? 0, d = st.pvpDeaths; if (hk && d != null && hk + d >= 20) kds.push(d ? hk / d : hk); }   // K/D, même règle que l'index
     const dw = st.duelsWon ?? 0, dl = st.duelsLost ?? 0;
     if (dw + dl >= DUEL_MIN) { k.duelsWon += dw; k.duelsLost += dl; k.duelists++; }
     // races
@@ -109,7 +110,7 @@ export function computeStats(players, region) {
   // moyennes et taux, en tableaux triés (plus simples à dessiner)
   out.classes = Object.entries(out.classes).map(([id, k]) => ({
     id: +id, n: k.n, share: ratio(k.n, out.n), lvl60: k.lvl60, avgLevel: mean(k.level, k.n), avgTotal: mean(k.total, k.n),
-    rulesets: k.rulesets, factions: k.factions, hk: k.hk, hkPer: mean(k.hk, k.n), kd: ratio(k.hk, k.pvpDeaths),   // victoires honorables par mort en JcJ (les « coups fatals » comptent aussi les monstres)
+    rulesets: k.rulesets, factions: k.factions, hk: k.hk, hkPer: mean(k.hk, k.n), kb: k.kb, kbPer: mean(k.kb, k.n), kd: ratio(k.hk, k.pvpDeaths),   // victoires honorables par mort en JcJ (les « coups fatals » comptent aussi les monstres)
     duelRate: ratio(k.duelsWon, k.duelsWon + k.duelsLost), duels: k.duelsWon + k.duelsLost, duelists: k.duelists, deaths60: mean(k.deaths60, k.n60),
   })).sort((a, b) => b.n - a.n);
   out.races = Object.entries(out.races).map(([id, r]) => ({ id: +id, n: r.n, share: ratio(r.n, out.n), faction: r.faction, classes: r.classes })).sort((a, b) => b.n - a.n);
@@ -120,6 +121,7 @@ export function computeStats(players, region) {
   out.pve60med = { n: e.n, ...Object.fromEntries(PVE_KEYS.map(f => [f, medianOf(pveVals[f])])) };
   out.pvp.kd = ratio(out.pvp.hk, out.pvp.pvpDeaths); out.pvp.duelRate = ratio(out.pvp.duelsWon, out.pvp.duelsWon + out.pvp.duelsLost);
   out.depth = computeDepth(ps);
+  out.kdMed = kds.length ? Math.round(medianOf(kds) * 100) / 100 : null;   // Codex : K/D médian (20 combats au moins)
   out.classMed = classMedians(ps);   // Codex : médianes par classe (tous niveaux 10+, et 60)
   out.codex = codexRead(ps);         // Codex : ajouts du 28/11 (base « read »)
   out.guilds = { n: guilds.size, top: [...guilds.values()].sort((a, b) => b.n - a.n).slice(0, TOP).map(g => ({ ...g, avgTotal: mean(g.total, g.n) })) };

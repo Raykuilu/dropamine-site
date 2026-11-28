@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { classMedians, levelCounts, codexOf, addOverlayAvatars, knownAgg, codexRead } from './codex-lib.mjs';
+import { classMedians, levelCounts, codexOf, addOverlayAvatars, knownAgg, codexRead, enrichCompare } from './codex-lib.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { STAT_IDS } from '../scripts/build.mjs';
 
@@ -117,4 +117,14 @@ test('records : un top pour chacune des 24 stats gardées', () => {
   assert.deepEqual(s.tops24.cheers.map(x => [x.key, x.v]), [['eu/b', 9], ['eu/a', 5]]);
   assert.equal(s.tops24.fallDeaths.length, 1); assert.equal(Object.keys(s.tops24).length, 24);
   assert.ok(s.codex && s.codex.n === 2);
+});
+
+test('Modes de jeu : K/D médian et morts médianes des 60 dans compare.types ; coups fatals dans classes[]', () => {
+  const s = computeStats([P({ key: 'eu/a', stats: { hk: 30, pvpDeaths: 10, killingBlows: 40, deaths: 100 } }), P({ key: 'eu/b', stats: { hk: 10, pvpDeaths: 5, deaths: 50 } }),
+    P({ key: 'eu/c', stats: { hk: 50, pvpDeaths: 10, deaths: 70 } })], 'eu');
+  assert.equal(s.kdMed, 4, 'eu/b exclu : moins de 20 combats ; médiane de 3 et 5');
+  assert.equal(s.classes[0].kb, 40); assert.equal(s.classes[0].kbPer, 13.3);
+  const c = enrichCompare({ x: { compare: { eu: { types: { 1: { n: 3 }, 2: { n: 1 } } } } }, by: { 'eu/1': s } });
+  assert.equal(c.x.compare.eu.types[1].kd, 4); assert.equal(c.x.compare.eu.types[1].deaths60med, 70);
+  assert.equal(c.x.compare.eu.types[2].kd, null);
 });

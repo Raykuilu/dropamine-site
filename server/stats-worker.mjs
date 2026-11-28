@@ -11,7 +11,7 @@ import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
-import { levelCounts, addOverlayAvatars, knownAgg } from './codex-lib.mjs';
+import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -45,7 +45,7 @@ function rebuild() {
     // page Stats (mur, semaine, centiles, face-à-face) : quelques secondes, envoyée d'abord ; puis les grands chiffres (≈ 1 min)
     const x = buildExtras(base(), { regions: REGIONS, today: dayOf() });
     cache = cache ? { ...cache, x } : null; publish();
-    cache = { ...buildStats(base()), x }; publish();
+    cache = { ...buildStats(base()), x }; enrichCompare(cache); publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
   } catch (err) { console.warn('statistiques :', err.message); }
   finally { busy = false; }

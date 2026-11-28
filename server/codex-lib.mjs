@@ -133,6 +133,13 @@ export function codexRead(ps) {
   };
 }
 
+// Codex, chapitre « Modes de jeu » : K/D médian et morts médianes des 60, par type, dans compare.types
+export function enrichCompare(c) {
+  for (const [region, cmp] of Object.entries(c.x?.compare ?? {})) for (const [rs, t] of Object.entries(cmp.types ?? {})) {
+    const s = c.by?.[region + '/' + rs]; t.kd = s?.kdMed ?? null; t.deaths60med = s?.pve60med?.deaths ?? null;
+  }
+  return c;
+}
 // avatars des inscrits (table ov, publiée chaque jour par la mise à jour du site) pour les fiches qui n'en ont pas :
 // l'armurerie ne donne les médias que des personnages actifs ; les inscrits ont souvent le leur
 export function addOverlayAvatars(db, players) {
