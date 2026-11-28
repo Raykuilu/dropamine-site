@@ -107,6 +107,7 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  rkKfTies: ['tied at the maximum', 'au niveau total max'], relLatest: ['Latest', 'Dernière'],
   pvKeepT: ['What we keep', 'Ce qu’on garde'], pvNeverT: ['What we never keep', 'Ce qu’on ne garde jamais'],
   pvKeep: ['The public armory pages, read once a day|One history point per day, 30 days at most|Your outing (character, role, date, note) until it ends', 'Les pages publiques de l’armurerie, lues une fois par jour|Un point par jour d’historique, 30 jours au plus|Ta sortie (personnage, rôle, date, note) jusqu’à sa fin'],
   pvNever: ['Your password, your Battle.net token|Your IP address, advertising cookies|No tracker, no Google', 'Ton mot de passe, ton jeton Battle.net|Ton adresse IP, des cookies publicitaires|Aucun traceur, pas de Google'],
@@ -966,19 +967,30 @@ function renderHome() {
 // ---- « Où en es-tu ? » en éventail (public, audit point 10), plus de liste de rangs ex æquo ----
 // N ex æquo au sommet (compté dans l'API, par pages de 100, jusqu'au premier rang > 1), puis le joueur médian, puis toi.
 const HOME_FAN = {};
+const TIES = {};
+function tiesAt(base, onDone) {
+  const c = TIES[base] ??= { n: null, busy: false };
+  if (c.n == null && !c.busy) {
+    c.busy = true;
+    (async () => {
+      let n = 0, done = false;
+      for (let pg = 1; pg <= 5 && !done; pg++) {
+        const j = await Hs.get(`${base}&pg=${pg}&per=100`).catch(() => null); if (!j) break;
+        const off = j.rows.findIndex(x => x.r !== 1);
+        if (off >= 0) { n += off; done = true; } else { n += j.rows.length; if (pg >= j.pages) done = true; }
+      }
+      c.n = done ? n : -n; c.busy = false; onDone?.();
+    })();
+  }
+  return c.n;
+}
 function homeFan(tj, line, me) {
   const base = `/hs/rank?r=${state.region}&skill=total${tj.rs ? '&rs=' + tj.rs : ''}`, k = base;
   const f = HOME_FAN[k] ??= { ties: null, median: null, busy: false };
   if (!f.busy && (f.ties == null || f.median == null)) {
     f.busy = true;
     (async () => {
-      let ties = 0, done = false;
-      for (let pg = 1; pg <= 5 && !done; pg++) {
-        const j = await Hs.get(`${base}&pg=${pg}&per=100`).catch(() => null); if (!j) break;
-        const firstOff = j.rows.findIndex(x => x.r !== 1);
-        if (firstOff >= 0) { ties += firstOff; done = true; } else { ties += j.rows.length; if (pg >= j.pages) done = true; }
-      }
-      f.ties = done ? ties : -ties;   // négatif : « au moins »
+      f.ties = await new Promise(res => { const n = tiesAt(base, () => res(TIES[base].n)); if (n != null) res(n); });   // négatif : « au moins »
       const mr = Math.ceil(tj.total / 2), mj = await Hs.get(`${base}&pg=${Math.ceil(mr / 50)}&per=50`).catch(() => null);
       f.median = mj?.rows?.length ? mj.rows.reduce((a, b) => Math.abs(b.r - mr) < Math.abs(a.r - mr) ? b : a) : 0;
       if (f.median) remember([f.median.p]);
@@ -1773,16 +1785,24 @@ function renderRank() {
   const podium = pv && j.page === 1 && j.rows.filter(x => x.r >= 1 && x.r <= 3).length === 3 ? j.rows.slice(0, 3) : null;
   const listRows = podium ? j.rows.slice(3) : j.rows;
   const rowPv = x => pv ? row(x).replace(/(<span class="tot">)([\s\S]*?)(<\/span>\s*<\/div>\s*)$/, (m, a, b, c) => a + b + gapOf(x.r, x.v) + c) : row(x);
-  const rows = j.rows.length ? listRows.map(rowPv).join('') + estRows
+  let youRow = '';
+  if (pv && Bnet.logged() && !MEDASH) loadMeDash().then(() => { if (state.view === 'rank' && state.pgKey === sig && MEDASH) renderRank(); });
+  if (pv) {
+    const onPage = new Set(j.rows.map(x => pkey(x.p)));
+    const meB = mine.filter(p => MEDASH?.[pkey(p)]?.rs === rs && MEDASH[pkey(p)].ranks?.[sk.id]?.r).sort((a, b) => MEDASH[pkey(a)].ranks[sk.id].r - MEDASH[pkey(b)].ranks[sk.id].r)[0];
+    if (meB && !onPage.has(pkey(meB)) && !state.cls) { const rk = MEDASH[pkey(meB)].ranks[sk.id]; youRow = `<div class="you-sep">${t('youHere')}</div>` + rowPv({ p: meB, v: rk.v, r: rk.r }); }
+  }
+  const rows = j.rows.length ? listRows.map(rowPv).join('') + youRow + estRows
     : state.dg || state.dw ? `<div class="empty">${t(state.dw ? 'dwNone' : 'dgNone')}</div>` : sk.id === 'hpk' ? `<div class="empty">${t('hpkNone')}</div>` : nobody();
   const tip = qtip(capF([sk.group === 'book' && !sk.armory ? t('trustShort') : '', sk.note ? sk.note() : ''].filter(Boolean).join(' · ')));
   const readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
+  const tiesK = pv && sk.id === 'total' && !state.cls ? tiesAt(`/hs/rank?r=${state.region}&skill=total${rs ? '&rs=' + rs : ''}`, () => { if (state.view === 'rank' && state.pgKey === sig) renderRank(); }) : null;
   const band = pv ? `<div class="rk-band">
       <p class="rk-eye">${esc(t('tab.rank'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))} ${admBadge()}</p>
       <h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2>
       <p class="rk-sub">${t('rkBandSub')}</p>
-      <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
+      <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${tiesK != null && Math.abs(tiesK) > 1 ? kpi((tiesK < 0 ? '≥ ' : '') + fmt(Math.abs(tiesK)), t('rkKfTies')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
     </div>` : '';
   const pod = x => `<div class="rk-pod${x.r === 1 ? ' first' : ''}${mineK.has(pkey(x.p)) ? ' me' : ''}" data-c="${esc(pkey(x.p))}" role="link" tabindex="0" style="--cc:${CLASS_COL[x.p.classId] || 'var(--gold)'}">
       <span class="rk-ord">${t('rkOrd' + x.r)}</span>${avatar(x.p)}<b>${full(x.p)}</b><small>${who(x.p)}</small><span class="rk-pv">${showVal(sk, x.v, x.p)}</span>${gapOf(x.r, x.v)}</div>`;
@@ -3717,7 +3737,7 @@ function renderRuns() {
   const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : (filtered.length ? 'planned' : 'ideas');
   const pvR = preview();
   const headR = pvR ? `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''} ${admBadge()}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
-      <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div><div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div></div></div>`
+      <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`
     : `<div class="head"><h2>${t('runsT')}</h2><span class="note">${t('runsNote')} · Forever ${state.region.toUpperCase()}</span></div>`;
   box.innerHTML = `${headR}
     <div class="rtabs${pvR ? ' seg' : ''}" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
@@ -3840,12 +3860,17 @@ function renderNews() {
   if (!NEWS.versions?.length) { box.innerHTML = `<div class="empty"><b>${t('newsFailT')}</b>${t('newsFail')}</div>`; return; }
   const fr = LANG === 'fr' ? new Map((NEWS.versionsFr || []).map(v => [v.version, v])) : null;
   const list = NEWS.versions.map(v0 => fr?.get(v0.version) || (fr ? { ...v0, enOnly: true } : v0));
-  // aperçu admin (audit point 9) : une carte par version, pastille de version, rubriques en clair
+  // un point du journal coupé à sa première phrase (170 signes au plus) ; le texte entier reste dans l'infobulle
+const relShort = html => { const plain = html.replace(/<[^>]+>/g, ''), first = (plain.match(/^.*?[.!?](\s|$)/)?.[0] || plain).trim();
+  if (first.length >= plain.trim().length && first.length <= 170) return html;
+  const cut = first.length > 170 ? first.slice(0, 169).replace(/\s+\S*$/, '') + '…' : first + ' …';
+  return `<span title="${esc(plain)}">${esc(cut)}</span>`; };
+// aperçu admin (audit point 9) : une carte par version, pastille de version, rubriques en clair
   if (preview()) {
     box.innerHTML = `<p class="rel-pv">${admBadge()}</p>` + list.map((v, i) => `
     <article class="rel-card release${i > 1 ? ' folded' : ''}">
-      <header><span class="ver-pill">${esc(v.version)}</span>${i === 0 ? `<small>${t('latest')}</small>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</header>
-      ${v.sections.map(s => `${s.title ? `<h4>${esc(capF(s.title.toLowerCase()))}</h4>` : ''}<ul>${s.items.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}
+      ${i === 0 ? `<span class="rel-rib">${t('relLatest')}</span>` : ''}<header><span class="ver-pill">${esc(v.version)}</span>${v.title ? `<h3 class="rel-t">${esc(v.title)}</h3>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</header>
+      ${v.sections.map(s => `${s.title ? `<h4>${esc(capF(s.title.toLowerCase()))}</h4>` : ''}<ul>${s.items.map(x => `<li>${relShort(x)}</li>`).join('')}</ul>`).join('')}
       ${i > 1 ? `<span class="toggle" role="button" tabindex="0">${t('showMore')}</span>` : ''}
     </article>`).join('') +
       `<p class="rel-more">${t('fullHistory')} <a href="https://github.com/Raykuilu/Dropamine/blob/main/${LANG === 'fr' ? 'CHANGELOG.fr.md' : 'CHANGELOG.md'}" rel="noopener">GitHub</a>.</p>`;

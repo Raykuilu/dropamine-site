@@ -2217,3 +2217,10 @@ body.pv .empty.oops .btn{color:var(--ink);background:linear-gradient(180deg,#f1d
 body.pv .pausebar{padding:var(--sp-3) var(--sp-4);border:1px solid var(--line-2);background:var(--ink);color:var(--muted);font-size:var(--fs-14);border-radius:var(--r-card)}
 body.pv .empty.oops:has(> b){display:flex;flex-direction:column;align-items:center}
 body.pv .empty.oops:has(> b)::before{margin-bottom:var(--sp-1)}
+
+/* ---------- Retouches GRAPHIC DESIGNER (PARTAGE.md), aperçu admin ---------- */
+body.pv .skills a[data-skill="score"] .sic,body.pv .skills a[data-skill="total"] .sic,body.pv .skills a[data-skill="level"] .sic,
+body.pv .skills a[data-gsk="score"] .sic,body.pv .skills a[data-gsk="total"] .sic,body.pv .skills a[data-gsk="level"] .sic{visibility:hidden;width:0;margin:0}
+.rel-card{position:relative}
+.rel-rib{position:absolute;top:-1px;right:var(--sp-5);padding:2px var(--sp-3) 4px;border-radius:0 0 var(--r-icon) var(--r-icon);background:var(--gold);color:var(--ink);font-family:var(--display);font-weight:700;font-size:var(--fs-12);letter-spacing:.1em}
+.rel-t{margin:0;font-family:var(--display);font-weight:700;font-size:var(--fs-20);letter-spacing:.04em;color:var(--cream)}
