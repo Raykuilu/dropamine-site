@@ -89,7 +89,7 @@ const I18N = {
   runsEmpty: ['In game, add the items you want (Hunt tab), type /drop hiscores and paste the line on the Join page: you then show up here with everyone who needs the same dungeons.', 'En jeu, ajoute les objets que tu veux (onglet Chasse), tape /drop hiscores et colle la ligne sur la page Inscription : tu apparais alors ici avec tous ceux qui ont besoin des mêmes donjons.'],
   runsNoGuild: ['Nobody in your guild has shared yet: showing all players.', 'Personne de ta guilde n’a encore partagé : tous les joueurs sont affichés.'],
   runsSrc: ['Loot tables: AtlasLoot Forever (GPL-2.0).', 'Tables de butin : AtlasLoot Forever (GPL-2.0).'],
-  'tab.news': ["What's new", 'Nouveautés'], 'tab.stats': ['Stats', 'Stats'],
+  'tab.news': ["What's new", 'Nouveautés'], 'tab.stats': ['Codex', 'Codex'],
   stTitle: ['Forever in numbers', 'Forever en chiffres'], stNote: ['{n} characters level 10+ read from the public armory · updated {d}', '{n} personnages niveau 10+ relevés dans l’armurerie publique · mis à jour {d}'],
   stNoteK: ['{n} characters level 10+ known (guild rosters), {r} read in detail from the public armory · updated {d}', '{n} personnages niveau 10+ connus (listes de guildes), dont {r} lus en détail dans l’armurerie publique · mis à jour {d}'],
   stRead: ['read in detail (PvP, professions, records)', 'lus en détail (JcJ, métiers, records)'],
@@ -1157,7 +1157,7 @@ function renderStats() {
     .filter(([k]) => d.tops[k]?.length).map(([k, l]) => `<div class="st-rec"><h4>${t(l)}</h4><ol>${d.tops[k].slice(0, 5).map(p => `<li><a href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}" style="--c:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname)}</a><b>${fmt(p.v)}</b></li>`).join('')}</ol></div>`).join('');
   const guilds = d.guilds.top.map(g => `<li><span>${esc(g.name)}</span><small>${t('stMembers', { n: fmt(g.n) })} · ${fmt(g.lvl60)} × 60</small></li>`).join('');
   box.innerHTML = `
-    <div class="head"><h2>${t('stTitle')}</h2><span class="note">${t(K ? 'stNoteK' : 'stNote', { n: fmt(kN), r: fmt(d.n), d: up.toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}</span></div>
+    <div class="head"><h2>${t('tab.stats')} · ${t('stTitle')}</h2><span class="note">${t(K ? 'stNoteK' : 'stNote', { n: fmt(kN), r: fmt(d.n), d: up.toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })}</span></div>
     <div class="st-tiles">${tile(fmt(kN), t('stChars'))}${tile(fmt(K ? K.lvl60 : d.lvl60), t('stLvl60'))}${tile(fmt(K ? Math.max(K.guilds, d.guilds.n) : d.guilds.n), t('stGuilds'))}${K ? tile(fmt(d.n), t('stRead')) : ''}${tile(fmt(d.pvp.hk), t('stHk'))}${tile(fmt(duels), t('stDuels'))}</div>
     ${K && d.n < K.n ? `<div class="st-progress"><span>${t('stProgress', { r: fmt(d.n), n: fmt(K.n) })}</span><i style="--w:${(100 * d.n / K.n).toFixed(1)}%"></i></div>` : ''}
     <p class="st-bias">${t('stBias')}</p>
