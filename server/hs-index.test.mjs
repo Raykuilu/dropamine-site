@@ -166,3 +166,14 @@ test('ex æquo : même valeur, même rang, partout', () => {
   assert.equal(ranksOf(db, 'eu/cc-x').total.r, 1);
   assert.equal(ranksOf(db, 'eu/dd-x').total.r, 4);
 });
+
+test('guildes, moyenne par membre : valeur exacte et ordre exact (plus de division entière)', async () => {
+  const { openCrawlDb } = await import('./crawl.mjs');
+  const { guildList } = await import('./hs-index.mjs');
+  const db = openCrawlDb(':memory:');
+  const ins = db.prepare('INSERT INTO gagg (key, region, rs, slug, name, faction, n, l60, total, hk, prof, g7, nf) VALUES (?, ?, 1, ?, ?, ?, ?, 0, ?, 0, 0, 0, ?)');
+  ins.run('eu/a', 'eu', 'a', 'A', 'HORDE', 10, 15001, 'a');      // 1500,1 — total plus grand
+  ins.run('eu/b', 'eu', 'b', 'B', 'HORDE', 3, 4502, 'b');        // 1500,67 — meilleure moyenne
+  const r = guildList(db, { region: 'eu', rs: 1, m: 'avg' });
+  assert.deepEqual(r.rows.map(g => [g.key, g.r, g.avg]), [['eu/b', 1, 1500.666667], ['eu/a', 2, 1500.1]]);
+});

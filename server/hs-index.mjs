@@ -263,7 +263,7 @@ export function ranksOf(db, key, skills = null) {
   return out;
 }
 
-export const GUILD_MODES = { total: 'total', avg: 'CASE WHEN n >= 3 THEN total / n END', l60: 'l60', hk: 'hk', prof: 'prof', members: 'n', g7: 'g7' };
+export const GUILD_MODES = { total: 'total', avg: 'CASE WHEN n >= 3 THEN CAST(total AS REAL) / n END', l60: 'l60', hk: 'hk', prof: 'prof', members: 'n', g7: 'g7' };
 export function guildList(db, { region, rs, m = 'total', q = '', fac = null, page = 1, per = 50 }) {
   rs = pickRs(db, region, rs);
   const expr = GUILD_MODES[m] ?? GUILD_MODES.total;
@@ -274,7 +274,8 @@ export function guildList(db, { region, rs, m = 'total', q = '', fac = null, pag
   const ranked = all.map((g, i) => ({ ...g, r: i + 1 })).filter(g => !qf || g.nf.includes(qf));
   const total = ranked.length, pages = Math.ceil(total / per);
   page = Math.max(1, Math.min(page, Math.max(1, pages)));
-  return { region, rs, m, total, page, per, pages, rows: ranked.slice((page - 1) * per, page * per).map(({ nf, ...g }) => ({ ...g, avg: g.n ? Math.round(g.total / g.n) : 0 })) };
+  return { region, rs, m, total, page, per, pages, rows: ranked.slice((page - 1) * per, page * per).map(({ nf, ...g }) => ({ ...g, v: typeof g.v === 'number' ? Math.round(g.v * 1e6) / 1e6 : g.v,
+    avg: g.n ? Math.round(g.total / g.n * 1e6) / 1e6 : 0 })) };   // moyenne exacte : avant, total / n entre entiers (SQL) tronquait et faussait l'ordre
 }
 
 // Classement des guildes dans une compétence, façon classement des personnages : score = moyenne de ses TOP meilleurs
