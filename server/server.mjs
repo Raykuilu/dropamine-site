@@ -86,8 +86,23 @@ function limited(req, max = 40, bucket = '') {   // 40 requêtes par minute et p
 setInterval(() => hits.clear(), 10 * 60e3).unref();
 
 // ---------------------------------------------------------------- Battle.net
+// 28/11 : quand oauth.battle.net refuse l'adresse du serveur (403), les anciennes adresses régionales répondent encore
+// (même cas chez d'autres sites en 2024) : on les essaie dans l'ordre. Le serveur se nomme (User-Agent) auprès de Blizzard.
+const BNET_UA = 'Dropamine/1.0 (+https://dropamine.app)';
+const OAUTH_BASES = ['https://oauth.battle.net', 'https://eu.battle.net/oauth', 'https://us.battle.net/oauth'];
+async function oauthFetch(path, init) {
+  let last = null;
+  for (const base of OAUTH_BASES) {
+    let res;
+    try { res = await fetch(base + path, { ...init, headers: { 'User-Agent': BNET_UA, ...(init?.headers || {}) }, signal: AbortSignal.timeout(15e3) }); }
+    catch (err) { last = err; continue; }
+    if (res.status === 403) { last = new Error(`${base} refuse (403)`); continue; }   // adresse bloquée : hôte suivant
+    return res;
+  }
+  throw last ?? new Error('Battle.net injoignable');
+}
 async function bnetToken(code) {
-  const res = await fetch('https://oauth.battle.net/token', {
+  const res = await oauthFetch('/token', {
     method: 'POST',
     headers: { Authorization: 'Basic ' + Buffer.from(`${CFG.clientId}:${CFG.clientSecret}`).toString('base64') },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: `${CFG.publicUrl}/auth/callback` }),
@@ -95,16 +110,22 @@ async function bnetToken(code) {
   if (!res.ok) throw new Error(`échange du code refusé (${res.status})`);
   return (await res.json()).access_token;
 }
-async function bnetJson(url, tok) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}` } });
-  if (res.status === 404 || res.status === 403) return null;     // pas de personnage dans cette région
+async function bnetUser(tok) {
+  const res = await oauthFetch('/userinfo', { headers: { Authorization: `Bearer ${tok}` } });
+  return res.ok ? res.json() : null;
+}
+async function bnetJson(url, tok, info = null) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }, signal: AbortSignal.timeout(15e3) });
+  if (res.status === 403 && info) info.blocked = true;
+  if (res.status === 404 || res.status === 403) return null;     // pas de personnage dans cette région (ou passerelle bloquée)
   if (!res.ok) throw new Error(`${new URL(url).pathname} → ${res.status}`);
   return res.json();
 }
-async function accountCharacters(tok) {
+// info.blocked : la passerelle d'API refuse le serveur (403) : la connexion aboutit, mais sans la liste des personnages
+async function accountCharacters(tok, info = {}) {
   const all = [];
   await Promise.all(REGIONS.map(async r => {
-    const j = await bnetJson(`https://${r}.api.blizzard.com/profile/user/wow?namespace=profile-forever-${r}&locale=en_US`, tok).catch(() => null);
+    const j = await bnetJson(`https://${r}.api.blizzard.com/profile/user/wow?namespace=profile-forever-${r}&locale=en_US`, tok, info).catch(() => null);
     if (j) all.push(...charactersFromAccount(j, r));
   }));
   return all;
@@ -465,10 +486,12 @@ const server = createServer(async (req, res) => {
       const expected = unseal(parseCookies(req.headers.cookie).dstate);
       if (!expected || expected !== url.searchParams.get('state') || !url.searchParams.get('code')) return send(res, 302, '', { Location: back('error') });
       const tok = await bnetToken(url.searchParams.get('code'));
-      const [user, characters] = await Promise.all([bnetJson('https://oauth.battle.net/userinfo', tok), accountCharacters(tok)]);
+      const charInfo = {};
+      const [user, characters] = await Promise.all([bnetUser(tok), accountCharacters(tok, charInfo)]);
+      if (!user?.id && !user?.sub) throw new Error('compte Battle.net illisible');
       const id = randomBytes(24).toString('base64url');
       sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: String(user?.id ?? user?.sub ?? ''), battletag: user?.battletag ?? '',
-        characters: new Map(characters.map(c => [c.key, c])) });
+        characters: new Map(characters.map(c => [c.key, c])), charsBlocked: !!charInfo.blocked && !characters.length });
       AUDIT.log('login', user?.battletag ?? '', `${characters.length} personnage(s)`);
       rememberAdmin(sessions.get(id));
       // le jeton Battle.net n'est pas gardé : seule la liste des personnages l'est, pour la durée de la session
@@ -491,7 +514,7 @@ const server = createServer(async (req, res) => {
         const reg = new Set((registry.characters ?? []).map(k => String(k).toLowerCase()));
         const out = new Set((registry.optout ?? []).map(k => String(k).toLowerCase()));
         const list = [...s.characters.values()].sort((a, b) => b.level - a.level).map(c => ({ ...c, registered: reg.has(c.key), optout: out.has(c.key) }));
-        return send(res, 200, { battletag: s.battletag, characters: list, ...(isAdmin(s) ? { admin: true } : {}) }, cors);
+        return send(res, 200, { battletag: s.battletag, characters: list, ...(s.charsBlocked ? { charsBlocked: true } : {}), ...(isAdmin(s) ? { admin: true } : {}) }, cors);   // charsBlocked : Blizzard injoignable, liste vide
       }
       if ((url.pathname === '/claim' || url.pathname === '/release') && req.method === 'POST') {
         const body = await readBody(req);

@@ -5,6 +5,7 @@ import { score, pickStats, skillSnapshot } from '../scripts/build.mjs';
 export const DAY = 864e5;
 export const CRAWL = {
   RATE: 5,              // appels Blizzard par seconde (≈ 18 000 / h) : loin de la limite Blizzard (36 000 / h) ; 28/11 : 9/s a mené à un blocage
+  WORKERS: 4,           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
   RATE_MAX: 6,          // plafond du réglage admin (≈ 21 600 / h, le plafond horaire ci-dessous coupe de toute façon à 20 000)
   CALLS_CHAR: 5,        // profil, métiers, équipement, statistiques, statistiques de hauts faits
   MIN_LEVEL: 10,        // l'armurerie ne montre rien en dessous

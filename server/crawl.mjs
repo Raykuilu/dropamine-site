@@ -252,11 +252,22 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const brk = makeBreaker();
   const probe = { at: null, status: null, unblockedAt: null };
   const pauseUntil = () => Math.max(tokWait, brk.until);
+  const UA = 'Dropamine/1.0 (+https://dropamine.app)';   // le relevé se nomme auprès de Blizzard
+  const TOKEN_URLS = ['https://oauth.battle.net/token', 'https://eu.battle.net/oauth/token', 'https://us.battle.net/oauth/token'];
+  async function tokenFetch() {
+    let res = null;
+    for (const u of TOKEN_URLS) {
+      try { res = await fetch(u, { method: 'POST', signal: AbortSignal.timeout(20e3), headers: { 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') },
+        body: new URLSearchParams({ grant_type: 'client_credentials' }) }); }
+      catch { continue; }
+      if (res.status !== 403) return res;   // adresse refusée : la suivante
+    }
+    return res ?? { ok: false, status: 0 };
+  }
   async function token() {
     if (tok && Date.now() < tokExp) return tok;
     if (Date.now() < tokWait) throw tokenPause('jeton Blizzard en pause');
-    const res = await fetch('https://oauth.battle.net/token', { method: 'POST',
-      headers: { Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }, body: new URLSearchParams({ grant_type: 'client_credentials' }) });
+    const res = await tokenFetch();
     if (!res.ok) {
       tokFails++; tokWait = Date.now() + Math.min(30 * 60e3, 30e3 * 2 ** Math.min(tokFails - 1, 6));
       brk.fail(res.status);
@@ -274,7 +285,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const url = `https://${region}.api.blizzard.com${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     for (let attempt = 0; attempt < 3; attempt++) {
       let res;
-      try { res = await fetch(url, { headers: { Authorization: `Bearer ${await token()}` }, signal: AbortSignal.timeout(20e3) }); }
+      try { res = await fetch(url, { headers: { Authorization: `Bearer ${await token()}`, 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) }); }
       catch (err) { if (!err.tokenPause) brk.fail(0); throw err; }   // réseau, délai dépassé (le jeton compte déjà de son côté)
       if (res.status === 404) { brk.ok(); return null; }
       if (res.status === 401) { tok = null; continue; }
@@ -374,22 +385,25 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // Score global : refait pour tout le monde toutes les 30 min (quelques secondes ; seul le relevé attend, jamais le site)
   function scores() { try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); } }
+  // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
+  // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   async function probeBlizzard() {
     if (!(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) return;
     const was = brk.blocked || tokFails > 0;
     probe.at = new Date().toISOString();
     try {
-      const res = await fetch('https://oauth.battle.net/token', { method: 'POST', signal: AbortSignal.timeout(20e3),
-        headers: { Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }, body: new URLSearchParams({ grant_type: 'client_credentials' }) });
-      probe.status = res.status;
-      if (res.ok) {
-        const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
-        tokFails = 0; tokWait = 0; brk.ok();
-        if (was) { probe.unblockedAt = new Date().toISOString(); log.info?.('Blizzard : accès rétabli'); note({ type: 'blizzard', state: 'ok' }); }
-      } else {
-        if (res.status === 403 && !brk.blocked) { brk.blocked = true; brk.blockedSince = Date.now(); note({ type: 'blizzard', state: 'blocked', status: 403 }); }
-        log.warn(`Blizzard : sonde refusée (${res.status})`);
+      const gw = await fetch('https://eu.api.blizzard.com/data/wow/token/index', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) });
+      probe.status = gw.status;
+      if (gw.status === 403) {
+        if (!brk.blocked) { brk.blocked = true; brk.blockedSince = Date.now(); note({ type: 'blizzard', state: 'blocked', status: 403 }); }
+        log.warn('Blizzard : la passerelle refuse toujours le serveur (403)');
+        return;
       }
+      const res = await tokenFetch();
+      if (!res.ok) { probe.status = 'jeton ' + res.status; return; }
+      const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
+      tokFails = 0; tokWait = 0; brk.ok();
+      if (was) { probe.unblockedAt = new Date().toISOString(); log.info?.('Blizzard : accès rétabli'); note({ type: 'blizzard', state: 'ok' }); }
     } catch (err) { probe.status = 'réseau'; }
   }
   function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
@@ -403,7 +417,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
     timers.push(setInterval(() => { rate = speedUp(rate, target, Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
-    for (let i = 0; i < 12; i++) worker();
+    for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
   })();
   return {
     db,

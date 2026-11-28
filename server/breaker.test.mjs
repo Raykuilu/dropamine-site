@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeBreaker, CRAWL, HOUR_CAP } from './crawl-lib.mjs';
 
 test('limites prudentes : 5 / s par défaut, plafond horaire loin des 36 000 de Blizzard', () => {
-  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 6); assert.ok(HOUR_CAP <= 20000);
+  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 6); assert.ok(HOUR_CAP <= 20000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle');
 });
 
 test('disjoncteur : 20 échecs d\'affilée → pause 15 min, un seul essai, pause doublée, succès = remise à zéro', () => {
