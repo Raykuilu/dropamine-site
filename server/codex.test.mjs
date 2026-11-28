@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { classMedians, levelCounts, codexOf } from './codex-lib.mjs';
+import { classMedians, levelCounts, codexOf, addOverlayAvatars } from './codex-lib.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { STAT_IDS } from '../scripts/build.mjs';
 
@@ -55,4 +55,15 @@ test('/hs/codex : un seul type, jamais mélangé ; type par défaut ; null avant
 test('stats amusantes : les identifiants sont gardés par le relevé (boissons, chutes, nourriture, tchin)', () => {
   const v = Object.values(STAT_IDS);
   for (const k of ['drinks', 'fallDeaths', 'food', 'cheers', 'hearth', 'fish', 'fatigueDeaths', 'critters', 'healthPotions', 'manaPotions']) assert.ok(v.includes(k), k);
+});
+
+test('avatars : repris de la fiche d’inscrit (ov) seulement quand la fiche n’en a pas ; base sans ov sans erreur', () => {
+  const db = new DatabaseSync(':memory:');
+  assert.equal(addOverlayAvatars(db, [P({ key: 'eu/a' })]), 0);
+  db.exec('CREATE TABLE ov (key TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER)');
+  const ins = db.prepare('INSERT INTO ov VALUES (?, ?, 0)');
+  ins.run('eu/a', JSON.stringify({ avatar: 'https://render.worldofwarcraft.com/ov-a.jpg' })); ins.run('eu/b', JSON.stringify({ avatar: 'https://render.worldofwarcraft.com/ov-b.jpg' })); ins.run('eu/c', '{}');
+  const ps = [P({ key: 'eu/a' }), P({ key: 'eu/b', avatar: 'https://render.worldofwarcraft.com/own.jpg' }), P({ key: 'eu/c' })];
+  assert.equal(addOverlayAvatars(db, ps), 1);
+  assert.equal(ps[0].avatar, 'https://render.worldofwarcraft.com/ov-a.jpg'); assert.equal(ps[1].avatar, 'https://render.worldofwarcraft.com/own.jpg'); assert.equal(ps[2].avatar, undefined);
 });

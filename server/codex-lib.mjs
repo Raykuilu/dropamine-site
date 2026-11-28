@@ -41,6 +41,15 @@ export function levelCounts(db, players, region) {
   return { levels: { byRs, unknown }, known };
 }
 
+// avatars des inscrits (table ov, publiée chaque jour par la mise à jour du site) pour les fiches qui n'en ont pas :
+// l'armurerie ne donne les médias que des personnages actifs ; les inscrits ont souvent le leur
+export function addOverlayAvatars(db, players) {
+  let rows; try { rows = db.prepare("SELECT key, json_extract(data, '$.avatar') AS a FROM ov WHERE json_extract(data, '$.avatar') IS NOT NULL").all(); } catch { return 0; }
+  const av = new Map(rows.map(r => [r.key, r.a])); let n = 0;
+  for (const p of players) if (!p.avatar && av.has(p.key)) { p.avatar = av.get(p.key); n++; }
+  return n;
+}
+
 // réponse de /hs/codex pour une région et un type (jamais mélangés) ; null tant que le premier calcul n'est pas fini
 export function codexOf(cache, region, rs) {
   if (!cache) return null;

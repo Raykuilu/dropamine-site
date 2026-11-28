@@ -11,7 +11,7 @@ import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
-import { levelCounts } from './codex-lib.mjs';
+import { levelCounts, addOverlayAvatars } from './codex-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -28,6 +28,7 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
   const all = allPlayers(d), by = {}, codex = {};
+  addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
   for (const x of REGIONS) {
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
     codex[x] = levelCounts(d, all, x);   // Codex : niveaux 1 à 60 et personnages connus par type
