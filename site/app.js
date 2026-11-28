@@ -1552,7 +1552,7 @@ document.addEventListener('click', e => {
   const me = e.target.closest('[data-pgmine]'); if (me) { state.rk = me.dataset.pgmine; renderRank(); }   // ma place : le serveur renvoie la page qui contient ce personnage
 });
 // podium (aperçu) : une carte se choisit aussi au clavier
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rk-pod[data-c]')) { e.preventDefault(); e.target.click(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rk-pod[data-c], .rel-card .toggle')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('keydown', e => {
   const inp = e.target.closest?.('[data-pgrank]'); if (!inp || e.key !== 'Enter') return;
   const r = Math.max(1, Math.min(+inp.max || 1, Math.floor(+inp.value || 1)));
@@ -3551,7 +3551,19 @@ function renderNews() {
   if (!NEWS) { box.innerHTML = loadingBox(); return; }
   if (!NEWS.versions?.length) { box.innerHTML = `<div class="empty"><b>${t('newsFailT')}</b>${t('newsFail')}</div>`; return; }
   const fr = LANG === 'fr' ? new Map((NEWS.versionsFr || []).map(v => [v.version, v])) : null;
-  box.innerHTML = NEWS.versions.map(v0 => fr?.get(v0.version) || (fr ? { ...v0, enOnly: true } : v0)).map((v, i) => `
+  const list = NEWS.versions.map(v0 => fr?.get(v0.version) || (fr ? { ...v0, enOnly: true } : v0));
+  // aperçu admin (audit point 9) : une carte par version, pastille de version, rubriques en clair
+  if (preview()) {
+    box.innerHTML = `<p class="rel-pv">${admBadge()}</p>` + list.map((v, i) => `
+    <article class="rel-card release${i > 1 ? ' folded' : ''}">
+      <header><span class="ver-pill">${esc(v.version)}</span>${i === 0 ? `<small>${t('latest')}</small>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</header>
+      ${v.sections.map(s => `${s.title ? `<h4>${esc(capF(s.title.toLowerCase()))}</h4>` : ''}<ul>${s.items.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}
+      ${i > 1 ? `<span class="toggle" role="button" tabindex="0">${t('showMore')}</span>` : ''}
+    </article>`).join('') +
+      `<p class="rel-more">${t('fullHistory')} <a href="https://github.com/Raykuilu/Dropamine/blob/main/${LANG === 'fr' ? 'CHANGELOG.fr.md' : 'CHANGELOG.md'}" rel="noopener">GitHub</a>.</p>`;
+    return;
+  }
+  box.innerHTML = list.map((v, i) => `
     <div class="release${i > 1 ? ' folded' : ''}">
       <div class="ver">${esc(v.version)}${i === 0 ? `<small>${t('latest')}</small>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</div>
       <div>${v.sections.map(s => `${s.title ? `<h4>${esc(s.title.toUpperCase())}</h4>` : ''}<ul>${s.items.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}
@@ -4024,6 +4036,7 @@ function render(push) {
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
   markNav();
   Bnet.header();
+  document.body.classList.toggle('pv', preview());   // aperçu admin : pages de texte à largeur de lecture (audit point 9)
   $('#sub').textContent = `${t('tab.rank').toUpperCase()} · FOREVER ${state.region.toUpperCase()}`;   // un seul mot pour les classements, le même que l'onglet (audit T9)
   $('#region').value = state.region;
   rsSelect(); if (!RSINFO[state.region]) loadRsInfo(state.region).then(rsSelect);
