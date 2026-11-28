@@ -2294,7 +2294,7 @@ function huntPanel(p) {
   const found = hunt.filter(h => h.drops > 0).length, tries = hunt.reduce((n, h) => n + (h.tries || 0), 0), slots = Object.keys(bySlot).length;
   const doll = `<div class="hdoll">
       <div class="hcol">${DOLL_L.map(k => tile(k, 'l')).join('')}</div>
-      <div class="hmid"><img src="Dropamine-Logo.png" alt="" width="64" height="64"><div class="hbig"><b>${found}</b> / ${hunt.length}</div><p>${t('hsFound')}</p>
+      <div class="hmid"><img src="img/dropamine-logo.svg" alt="" width="64" height="64"><div class="hbig"><b>${found}</b> / ${hunt.length}</div><p>${t('hsFound')}</p>
         <p class="hsm">${t('hsTries', { n: fmt(tries) })} · ${t('hsSlots', { n: slots })}</p>
         <a class="btn gold" href="?p=runs" data-view-link="runs">${t('hsOrganise')}</a></div>
       <div class="hcol r">${DOLL_R.map(k => tile(k, 'r')).join('')}</div>

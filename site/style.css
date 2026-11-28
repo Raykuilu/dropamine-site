@@ -42,7 +42,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;color:var(--gol
 /* ============ En-tête compact ============ */
 .hero{padding:clamp(18px,2.6vw,30px) 0 clamp(14px,2vw,22px)}
 .hero .wrap{display:flex;align-items:center;gap:clamp(14px,2vw,22px)}
-.brand-logo{flex:none;width:clamp(52px,5.4vw,72px);aspect-ratio:1;background:url(Dropamine-Logo.png) center/contain no-repeat;
+.brand-logo{flex:none;width:clamp(52px,5.4vw,72px);aspect-ratio:1;background:url(img/dropamine-logo.svg) center/contain no-repeat;
   filter:drop-shadow(0 8px 18px rgba(0,0,0,.7));animation:float 7s var(--ease) infinite alternate;cursor:pointer}
 @keyframes float{to{transform:translateY(-3px)}}
 .brand h1{font-family:var(--display);font-weight:700;font-size:clamp(30px,3.6vw,46px);letter-spacing:.07em;margin:0;line-height:.95;color:var(--gold);text-shadow:0 2px 0 #050302}
@@ -149,7 +149,7 @@ main{padding:clamp(40px,5vw,64px) 0 64px;min-height:100vh}   /* le pied de page 
 /* Personnage */
 .who{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(16px,3vw,36px);align-items:center}
 .who.has-render{grid-template-columns:clamp(190px,20vw,260px) minmax(0,1fr) auto;align-items:end}
-.vial{width:clamp(110px,13vw,170px);aspect-ratio:1;background:url(Dropamine-Logo.png) center/contain no-repeat;filter:drop-shadow(0 12px 22px rgba(0,0,0,.75))}
+.vial{width:clamp(110px,13vw,170px);aspect-ratio:1;background:url(img/dropamine-logo.svg) center/contain no-repeat;filter:drop-shadow(0 12px 22px rgba(0,0,0,.75))}
 .portrait{position:relative;height:clamp(260px,28vw,360px);margin:-10px 0 -6px}
 .portrait:before{content:'';position:absolute;inset:8% 4% 14%;border-radius:50%;background:radial-gradient(closest-side,rgba(232,200,138,.28),rgba(196,154,92,.10) 55%,transparent 75%);filter:blur(6px)}
 .portrait .plinth{position:absolute;left:12%;right:12%;bottom:5%;height:22px;border-radius:50%;background:conic-gradient(from 200deg,var(--lvl),var(--wpn),var(--prf),var(--lvl));opacity:.55;filter:blur(7px)}
@@ -388,7 +388,7 @@ html:not([data-lang=fr]) [lang=fr],html[data-lang=fr] [lang=en]{display:none!imp
 .tile{position:relative;aspect-ratio:1;max-width:76px;border-radius:5px;background:#0a0806;border:2px solid #4a3a22;box-shadow:inset 0 0 0 1px #000,0 2px 0 #000,0 0 0 1px rgba(232,200,138,.08);overflow:hidden;cursor:default;outline:none;transition:transform .15s var(--ease),border-color .15s}
 .tile img,.tile .logo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tile .logo{background:radial-gradient(circle at 50% 45%,#2a2016,#0a0806) ;}
-.tile .logo::after{content:"";position:absolute;inset:12%;background:url(Dropamine-Logo.png) center/contain no-repeat}
+.tile .logo::after{content:"";position:absolute;inset:12%;background:url(img/dropamine-logo.svg) center/contain no-repeat}
 .tile::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px}
 .tile.g-lvl::after{background:var(--lvl)}.tile.g-wpn::after{background:var(--wpn)}.tile.g-prf::after{background:var(--prf)}
 .tile:hover,.tile:focus-visible{border-color:var(--rim);transform:translateY(-1px)}
@@ -400,7 +400,7 @@ html:not([data-lang=fr]) [lang=fr],html[data-lang=fr] [lang=en]{display:none!imp
 .tile .num small{font-size:clamp(11px,1vw,13px);color:#f1ecdf}
 .tile.est .num b{color:#cfdcf5;font-style:italic}
 .dbar{display:flex;align-items:center;gap:14px;margin-top:16px;padding-top:12px;border-top:1px solid rgba(196,154,92,.22)}
-.dbar .logo{width:34px;height:42px;flex:none;background:url(Dropamine-Logo.png) center/contain no-repeat;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.dbar .logo{width:34px;height:42px;flex:none;background:url(img/dropamine-logo.svg) center/contain no-repeat;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .dbar .dn{font-family:"Arial Narrow",Arial,sans-serif;font-weight:700;color:#fff;font-size:22px;white-space:nowrap;text-shadow:0 1px 2px #000}
 .dbar .dn small{font-size:15px;color:#bdb6a3;font-weight:600}
 .dbar .tri{flex:1;height:14px;border-radius:2px;background:#0a0806;box-shadow:inset 0 0 0 1px #000,0 0 0 1px rgba(196,154,92,.3)}
@@ -416,7 +416,7 @@ html:not([data-lang=fr]) [lang=fr],html[data-lang=fr] [lang=en]{display:none!imp
 .skills a{align-items:center;gap:10px}
 .skills a .lb{flex:1;color:inherit;font-size:inherit}
 .skills .sic{width:22px;height:22px;flex:none;border-radius:3px;border:1px solid #4a3a22;box-shadow:0 0 0 1px #000;object-fit:cover;background:#0a0806}
-.skills .sic.logo{background:url(Dropamine-Logo.png) center/70% no-repeat #0a0806}
+.skills .sic.logo{background:url(img/dropamine-logo.svg) center/70% no-repeat #0a0806}
 .skills .sic.none{background:radial-gradient(circle,rgba(196,154,92,.35) 0 3px,transparent 4px) #0a0806}
 .mbar.w i{background:linear-gradient(var(--wpn-hi),var(--wpn))}
 .mbar.w.est i{background:repeating-linear-gradient(135deg,var(--wpn) 0 4px,#33435f 4px 7px)}
@@ -443,7 +443,7 @@ html:not([data-lang=fr]) [lang=fr],html[data-lang=fr] [lang=en]{display:none!imp
 .sline:hover,.sline:focus-visible{background:rgba(232,200,138,.06)}
 .sic2{position:relative;width:40px;height:40px;border-radius:4px;overflow:hidden;border:2px solid #4a3a22;box-shadow:inset 0 0 0 1px #000,0 1px 0 #000;background:#0a0806}
 .sic2 img,.sic2 .logo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.sic2 .logo{background:url(Dropamine-Logo.png) center/70% no-repeat #0a0806}
+.sic2 .logo{background:url(img/dropamine-logo.svg) center/70% no-repeat #0a0806}
 .snm{min-width:0}
 .snm b{display:block;font-weight:500;color:var(--cream);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .snm small{display:block;font-size:13px;font-style:italic;color:#7fbf63;line-height:1.1}
@@ -579,7 +579,7 @@ html.static .pulse .live{animation:none}
 .stiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .stile{display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto auto;column-gap:10px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:linear-gradient(180deg,rgba(196,154,92,.07),transparent)}
 .stile .sti{grid-row:1/4;width:34px;height:34px;border-radius:6px;border:1px solid #000;box-shadow:0 0 0 1px rgba(196,154,92,.35)}
-.stile .sti.logo{background:url(Dropamine-Logo.png) center/contain no-repeat;border:0;box-shadow:none}
+.stile .sti.logo{background:url(img/dropamine-logo.svg) center/contain no-repeat;border:0;box-shadow:none}
 .stile .stl{font-family:var(--display);font-variant:small-caps;letter-spacing:.05em;color:var(--muted);font-size:13px;line-height:1.2}
 .stile .stv{font-family:var(--num);font-weight:700;font-size:24px;color:var(--gold);line-height:1.15}
 .stile small{color:var(--faint);font-style:italic;font-size:13px}
@@ -1246,7 +1246,7 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
   .fbtn span{display:flex;align-items:center;gap:6px;min-width:0}
   .fbtn b{font-weight:600;color:var(--cream);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .fbtn .sic{width:18px;height:18px;flex:none;border-radius:3px;border:1px solid #4a3a22;object-fit:cover;background:#0a0806}
-  .fbtn .sic.logo{background:url(Dropamine-Logo.png) center/70% no-repeat #0a0806}
+  .fbtn .sic.logo{background:url(img/dropamine-logo.svg) center/70% no-repeat #0a0806}
   .fbtn .chev{width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg) translateY(-2px)}
   .fbtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .fsheet:not([hidden]){display:flex;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);align-items:flex-end;animation:fs-fade .2s ease both}
