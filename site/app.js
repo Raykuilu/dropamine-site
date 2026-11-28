@@ -107,6 +107,9 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  pvKeepT: ['What we keep', 'Ce qu’on garde'], pvNeverT: ['What we never keep', 'Ce qu’on ne garde jamais'],
+  pvKeep: ['The public armory pages, read once a day|One history point per day, 30 days at most|Your outing (character, role, date, note) until it ends', 'Les pages publiques de l’armurerie, lues une fois par jour|Un point par jour d’historique, 30 jours au plus|Ta sortie (personnage, rôle, date, note) jusqu’à sa fin'],
+  pvNever: ['Your password, your Battle.net token|Your IP address, advertising cookies|No tracker, no Google', 'Ton mot de passe, ton jeton Battle.net|Ton adresse IP, des cookies publicitaires|Aucun traceur, pas de Google'],
   dashBack: ['Welcome back', 'Bon retour'], dashToMax: ['points to the maximum', 'points avant le maximum'], dashInGuild: ['in your guild ({n} read)', 'dans ta guilde ({n} lus)'],
   dashProg: ['Your progress', 'Ta progression'], dash30: ['30 days', '30 jours'], dash30Gain: ['in 30 days', 'en 30 jours'], dash30None: ['No gain in 30 days.', 'Aucun gain en 30 jours.'], dashLastVer: ['Latest version of the addon', 'Dernière version de l’addon'],
   gLv60: ['Level 60', 'Niveau 60'], gLvRange: ['Level {r}', 'Niveau {r}'], gLevels: ['Levels', 'Niveaux'], gTotalOf: ['guild total', 'total de la guilde'],
@@ -1001,6 +1004,20 @@ function homeKpis() {
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
   el.innerHTML = kpi(fmt(B.n), t('stChars')) + kpi(fmt(B.lvl60), t('stLvl60')) + kpi(fmt(B.guilds), t('stGuilds'))
     + (readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : '') + `<span class="home-kpis-b">${admBadge()}</span>`;
+}
+// Confidentialité (aperçu admin, maquette validée) : « Ce qu'on garde / Ce qu'on ne garde jamais » (repris du texte de la page)
+// et un sommaire en pastilles vers chaque rubrique, en tête de page
+function privacyPv() {
+  $$('#privacy .pv-sum').forEach(e => e.remove());
+  if (!preview()) return;
+  const panel = [...$$('#privacy .panel')].find(p => p.offsetParent !== null) || $('#privacy .panel'); if (!panel) return;
+  const h3 = [...panel.querySelectorAll('h3')];
+  h3.forEach((h, i) => { h.id = 'pv-' + i; });
+  const li = k => t(k).split('|').map(x => `<li>${esc(x)}</li>`).join('');
+  const box = document.createElement('div'); box.className = 'pv-sum';
+  box.innerHTML = `<p class="pv-sum-b">${admBadge()}</p><div class="pv-keep"><section class="keep"><h4>${t('pvKeepT')}</h4><ul>${li('pvKeep')}</ul></section><section class="never"><h4>${t('pvNeverT')}</h4><ul>${li('pvNever')}</ul></section></div>
+    <nav class="pv-toc">${h3.map((h, i) => `<a class="chip" href="#pv-${i}" data-sec="pv-${i}">${esc(h.textContent)}</a>`).join('')}</nav>`;
+  panel.querySelector('.head')?.after(box);
 }
 // « Et aussi » replié à 4 cartes + « Tout voir » (aperçu admin)
 function foldAlso() {
@@ -4302,6 +4319,7 @@ function render(push) {
   markNav();
   Bnet.header();
   document.body.classList.toggle('pv', preview());   // aperçu admin : pages de texte à largeur de lecture (audit point 9)
+  if (state.view === 'privacy') privacyPv();
   $('#sub').textContent = `${t('tab.rank').toUpperCase()} · FOREVER ${state.region.toUpperCase()}`;   // un seul mot pour les classements, le même que l'onglet (audit T9)
   $('#region').value = state.region;
   rsSelect(); if (!RSINFO[state.region]) loadRsInfo(state.region).then(rsSelect);
