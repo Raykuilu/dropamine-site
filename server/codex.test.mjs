@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { classMedians, levelCounts, codexOf, addOverlayAvatars } from './codex-lib.mjs';
+import { classMedians, levelCounts, codexOf, addOverlayAvatars, knownAgg } from './codex-lib.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { STAT_IDS } from '../scripts/build.mjs';
 
@@ -66,4 +66,19 @@ test('avatars : repris de la fiche d’inscrit (ov) seulement quand la fiche n�
   const ps = [P({ key: 'eu/a' }), P({ key: 'eu/b', avatar: 'https://render.worldofwarcraft.com/own.jpg' }), P({ key: 'eu/c' })];
   assert.equal(addOverlayAvatars(db, ps), 1);
   assert.equal(ps[0].avatar, 'https://render.worldofwarcraft.com/ov-a.jpg'); assert.equal(ps[1].avatar, 'https://render.worldofwarcraft.com/own.jpg'); assert.equal(ps[2].avatar, undefined);
+});
+
+test('agrégats « connus » : lus par leur type, non lus par celui de la guilde, sinon unknown ; guildes distinctes', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE chars (key TEXT, region TEXT, level INTEGER, data TEXT, gone INTEGER DEFAULT 0, prs INTEGER, cls INTEGER, race INTEGER, faction TEXT, guild TEXT)');
+  const ins = db.prepare('INSERT INTO chars (key, region, level, data, gone, prs, cls, race, faction, guild) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)');
+  ins.run('eu/a', 'eu', 60, 0, 1, 1, 1, 'HORDE', 'eu/fer'); ins.run('eu/b', 'eu', 20, 0, 1, 8, 2, 'ALLIANCE', 'eu/fer');
+  ins.run('eu/c', 'eu', 30, 0, null, 8, 2, 'ALLIANCE', null); ins.run('eu/d', 'eu', 60, 1, 1, 1, 1, 'HORDE', 'eu/x');
+  const ps = [P({ key: 'eu/r', raceId: 2, faction: 'HORDE', guild: { slug: 'Fer' } }), P({ key: 'eu/s', level: 40, raceId: 1, faction: 'ALLIANCE', guild: { slug: 'autre' } }), P({ key: 'us/t', region: 'us' })];
+  const a = knownAgg(db, ps, 'eu');
+  assert.equal(a[1].n, 4); assert.equal(a[1].l60, 2); assert.equal(a[1].share60, 0.5);
+  assert.deepEqual(a[1].classes, { 1: 3, 8: 1 }); assert.deepEqual(a[1].factions, { HORDE: 2, ALLIANCE: 2 });
+  assert.equal(a[1].raceClass[2][8], 1); assert.equal(a[1].raceClass[1][1], 2);
+  assert.equal(a[1].guilds, 2, 'eu/fer (lu + non lu) et eu/autre'); assert.equal(a[1].inGuild, 4); assert.equal(a[1].shareGuild, 1);
+  assert.equal(a.unknown.n, 1); assert.equal(a.unknown.inGuild, 0); assert.equal(a.unknown.shareGuild, 0);
 });

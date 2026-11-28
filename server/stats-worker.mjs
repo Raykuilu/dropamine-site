@@ -11,7 +11,7 @@ import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
-import { levelCounts, addOverlayAvatars } from './codex-lib.mjs';
+import { levelCounts, addOverlayAvatars, knownAgg } from './codex-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -31,7 +31,7 @@ export function buildStats(d) {
   addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
   for (const x of REGIONS) {
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
-    codex[x] = levelCounts(d, all, x);   // Codex : niveaux 1 à 60 et personnages connus par type
+    codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };   // Codex : niveaux 1 à 60 et personnages connus par type
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null };
