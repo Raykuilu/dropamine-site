@@ -225,6 +225,7 @@
   "cxLv60": "al livello 60 · {p} %",
   "cxLvAxis": "livelli da 10 a 59, in scala propria",
   "cxBriefRead": "Gilda e genere: tra i {n} personaggi letti in dettaglio.",
+  "cxBriefReadG": "Genere: tra i {n} personaggi letti in dettaglio.",
   "cxClsS": "{c} in testa, {r} la razza più giocata.",
   "cxClsT": "Le classi",
   "cxClsSm": "quota dei {n} personaggi",

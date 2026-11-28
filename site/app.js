@@ -1124,6 +1124,7 @@ Object.assign(I18N, {
   cxBrief: ['In short', 'En bref'], cxB60: ['of characters are level 60 <em>({n})</em>', 'des personnages sont niveau 60 <em>({n})</em>'],
   cxBGuild: ['are in a guild, among {g} guilds', 'sont dans une guilde, parmi {g} guildes'], cxBFem: ['of characters are female <em>({n})</em>', 'de personnages féminins <em>({n})</em>'],
   cxBriefRead: ['Guild and gender: among the {n} characters read in detail.', 'Guilde et genre : parmi les {n} personnages lus en détail.'],
+  cxBriefReadG: ['Gender: among the {n} characters read in detail.', 'Genre : parmi les {n} personnages lus en détail.'],
   cxRankT: ['Your rank', 'Ton rang'], cxRankSub: ['{c} {l}{g} · compared with the {n} {m} characters', '{c} {l}{g} · comparé aux {n} personnages {m}'],
   cxTop: ['Top {n} %', 'Top {n} %'], cxTopSub: ['total level · {r}', 'niveau total · {r}'], cxAhead: ['ahead of {n} %', 'devant {n} %'],
   cxRankQ: ['Your rank in each ranking of this realm type, among the characters read in detail; « ahead of » counts the characters you beat, missing counters counting as 0.',
@@ -1180,17 +1181,20 @@ const cxCard = (title, body, { q = '', small = '', cls = '' } = {}) => `<div cla
 const cxRow = (ic, name, w, val, { col = 'var(--rim)', tip = '', sm = '', mid = false } = {}) =>
   `<div class="cx-row"${tip ? ` data-tip="${esc(tip)}"` : ''}>${ic}${name}<span class="cx-bar${mid ? ' mid' : ''}">${mid ? '<b></b>' : ''}<i style="--w:${Math.max(0.5, Math.min(100, w)).toFixed(1)}%;background:${col}"></i></span><span class="num cx-v">${val}</span>${sm ? `<span class="num cx-sm">${sm}</span>` : ''}</div>`;
 
-// Base « population » : tous les personnages connus du type (lus ou non), quand /hs/codex la donne (j.pop :
-// { n, lvl60, factions, classes, races, classRace, guilds, inGuild }) ; en attendant, repli : effectif connu et 60
-// (known.byRs, levels, déjà en ligne), factions, classes et races des seules fiches lues.
+// Base « population » : tous les personnages connus du type (lus ou non), depuis /hs/codex → knownAgg
+// ({ n, l60, share60, classes, races, factions, raceClass, guilds, inGuild, shareGuild }, raceClass = race → classe).
+// Sans lui (premier calcul, ancienne réponse en cache) : repli sur l'effectif connu et le 60 (known.byRs, levels),
+// et sur les factions, classes et races des seules fiches lues.
 function cxBase(j) {
-  const s = j.stats || {}, P = j.pop || null, k = j.known?.byRs?.[j.rs], L = j.levels || [];
+  const s = j.stats || {}, P = j.knownAgg || j.pop || null, k = j.known?.byRs?.[j.rs], L = j.levels || [];
+  let classRace = s.depth?.classRace ?? {};
+  if (P?.raceClass) { classRace = {}; for (const [r, cs] of Object.entries(P.raceClass)) for (const [c, n] of Object.entries(cs)) (classRace[c] ??= {})[r] = n; }
+  else if (P?.classRace) classRace = P.classRace;
   return { n: P?.n ?? k?.n ?? s.n ?? 0, read: k?.read ?? s.n ?? 0, known: !!(P || k), full: !!P,
-    lvl60: P?.lvl60 ?? (k ? L[60] || 0 : s.lvl60 || 0),
+    lvl60: P?.l60 ?? P?.lvl60 ?? (k ? L[60] || 0 : s.lvl60 || 0),
     factions: P?.factions ?? s.factions ?? {}, guilds: P?.guilds ?? s.guilds?.n ?? 0, inGuild: P?.inGuild ?? null,
     classes: P?.classes ?? Object.fromEntries((s.classes || []).map(c => [c.id, c.n])),
-    races: P?.races ?? Object.fromEntries((s.races || []).map(r => [r.id, r.n])),
-    classRace: P?.classRace ?? s.depth?.classRace ?? {} };
+    races: P?.races ?? Object.fromEntries((s.races || []).map(r => [r.id, r.n])), classRace };
 }
 
 // Ton rang : le meilleur personnage du joueur dans ce type de royaume, ses rangs exacts (/hs/me-dash, déjà chargé)
@@ -1234,14 +1238,14 @@ function cxPopulation(j) {
     <div class="cx-fact"><b class="num">${cxPct(B.lvl60, B.n)} %</b><span>${t('cxB60', { n: fmt(B.lvl60) })}</span></div>
     <div class="cx-fact"><b class="num">${cxPct(gIn, gOf)} %</b><span>${t('cxBGuild', { g: fmt(B.guilds) })}</span></div>
     <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>
-    <p class="cx-note">${t('cxBriefRead', { n: fmt(s.n) })}</p>`);
+    <p class="cx-note">${t(B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>`);
   return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(B.lvl60, B.n) }), ['inv_bannerpvp_02', 'inv_bannerpvp_01', 'achievement_guildperk_everybodysfriend'])
     + fac + `<div class="cx-g2">${histo}${brief}</div>`;
 }
 
 // II. Classes & races : parts des classes, grille races × classes (intensité en racine carrée)
 function cxClasses(j) {
-  const B = cxBase(j), src = B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }), tot = B.full ? B.n : j.stats.n;
+  const B = cxBase(j), src = B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }), tot = B.full ? Object.values(B.classes).reduce((a, b) => a + b, 0) || B.n : j.stats.n;   // connus : une classe absente de la liste de guilde n'est pas comptée
   const cls = Object.entries(B.classes).map(([id, n]) => [+id, n]).filter(([id, n]) => CLASS[id] && n).sort((a, b) => b[1] - a[1]);
   const top = cls[0]?.[1] || 1;
   const rowsHtml = cls.map(([id, n]) => cxRow(cxCls(id), cxClsName(id), 100 * n / top, `${cxPct(n, tot, 1)} %`, { col: CLASS_COL[id], sm: fmt(n), tip: `${capF(L2(CLASS[id]))} : ${fmt(n)}` })).join('');

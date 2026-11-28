@@ -225,6 +225,7 @@
   "cxLv60": "no nível 60 · {p} %",
   "cxLvAxis": "níveis 10 a 59, em escala própria",
   "cxBriefRead": "Guilda e gênero: entre os {n} personagens lidos em detalhe.",
+  "cxBriefReadG": "Gênero: entre os {n} personagens lidos em detalhe.",
   "cxClsS": "{c} na frente, {r} a raça mais jogada.",
   "cxClsT": "As classes",
   "cxClsSm": "parte dos {n} personagens",

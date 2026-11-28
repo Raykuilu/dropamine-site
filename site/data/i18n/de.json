@@ -225,6 +225,7 @@
   "cxLv60": "auf Stufe 60 · {p} %",
   "cxLvAxis": "Stufen 10 bis 59, in eigenem Maßstab",
   "cxBriefRead": "Gilde und Geschlecht: unter den {n} im Detail gelesenen Charakteren.",
+  "cxBriefReadG": "Geschlecht: unter den {n} im Detail gelesenen Charakteren.",
   "cxClsS": "{c} vorn, {r} ist das meistgespielte Volk.",
   "cxClsT": "Die Klassen",
   "cxClsSm": "Anteil der {n} Charaktere",
