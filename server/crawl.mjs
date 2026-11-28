@@ -395,7 +395,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const site = await fetch('https://dropamine.app/data/hiscores.json').then(r => r.ok ? r.json() : null).catch(() => null);
       if (site?.players) {
         addChars(db, site.players.map(p => ({ key: p.key, level: p.level })), 'site');
-        for (const p of site.players) if (p.guild?.slug) addGuild(db, p.region || 'eu', p.guild.slug, p.guild.name, 'site');
+        // une seule transaction : hors transaction, chaque guilde était validée une par une sur le disque réseau
+        // (28/11 : 421 s de démarrage, le relevé ne répondait pas pendant ce temps)
+        db.exec('BEGIN');
+        try { for (const p of site.players) if (p.guild?.slug) addGuild(db, p.region || 'eu', p.guild.slug, p.guild.name, 'site'); db.exec('COMMIT'); }
+        catch (err) { db.exec('ROLLBACK'); throw err; }
       }
       db.prepare("INSERT INTO meta (k, v) VALUES ('seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(new Date().toISOString());
       if (!db.prepare("SELECT v FROM meta WHERE k = 'since'").get()) db.prepare("INSERT INTO meta (k, v) VALUES ('since', ?)").run(String(dayOf()));
