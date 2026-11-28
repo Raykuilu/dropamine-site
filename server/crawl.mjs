@@ -41,6 +41,7 @@ export function openCrawlDb(file) {
     try { db.exec(`ALTER TABLE chars ADD COLUMN ${col}`); } catch { /* déjà là */ }
   }
   db.exec('CREATE INDEX IF NOT EXISTS chars_known ON chars (region, cls)');
+  db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
@@ -133,7 +134,12 @@ export function pickWork(db, n, skip, today = dayOf()) {
   const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key)) out.push(r); };
   const lim = n + skip.size;
   take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ORDER BY prio, next_at LIMIT ?').all(today, today - CRAWL.ACTIVE_DAYS, lim));
-  const fresh = () => take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ORDER BY prio, level DESC LIMIT ?').all(lim));
+  // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
+  // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
+  const fresh = () => {
+    take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ORDER BY prio, level DESC LIMIT ?').all(lim));
+    if (out.length < n) take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ORDER BY level DESC, prio LIMIT ?').all(lim));
+  };
   const due = () => take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ORDER BY next_at LIMIT ?').all(today, lim));
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;

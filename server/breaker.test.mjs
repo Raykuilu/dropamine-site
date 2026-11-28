@@ -48,3 +48,11 @@ test('ordre de lecture : relectures des inscrits/actifs d\'abord, puis découver
   const firsts = [pickWork(db, 1, new Set(['eu/reg-a']), today)[0].key, pickWork(db, 1, new Set(['eu/reg-a']), today)[0].key];
   assert.ok(firsts.includes('eu/old-b') && firsts.some(k => k.startsWith('eu/new-')), 'découverte et relecture alternent : ' + firsts);
 });
+test('découverte : inscrits d\'abord, puis les plus hauts niveaux quelle que soit la source', () => {
+  const db = openCrawlDb(':memory:'), today = 20800;
+  addChars(db, Array.from({ length: 5 }, (_, i) => ({ key: `eu/bas-${i}`, level: 20 })), 'follow');
+  addChars(db, [{ key: 'eu/haut-x', level: 60 }], 'guild');
+  addChars(db, [{ key: 'eu/inscrit-y', level: 15 }], 'reg');
+  assert.equal(pickWork(db, 1, new Set(), today)[0].key, 'eu/inscrit-y', 'inscrit d\'abord');
+  assert.equal(pickWork(db, 1, new Set(['eu/inscrit-y']), today)[0].key, 'eu/haut-x', 'puis le niveau 60, même d\'une autre guilde');
+});
