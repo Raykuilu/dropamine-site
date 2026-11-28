@@ -1,0 +1,181 @@
+// Contrôle automatique de mise en page, à lancer avant chaque push :  node scripts/check-layout.mjs
+// Charge chaque page du site (admin et visiteur, FR et EN) dans Edge/Chrome sans fenêtre, aux largeurs
+// 360 390 768 900 1024 1180 1280 1440 1600 1920, et échoue (code 1) si :
+//   - la page défile à l'horizontale ;
+//   - un élément visible dépasse à droite de sa carte ou de son conteneur (sauf zone qui défile exprès) ;
+//   - un texte est coupé sans « … ».
+// Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
+// Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
+// lectures publiques à l'API de production (GET seulement, rien n'est écrit).
+// Options : --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { join, normalize, extname, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
+const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=');
+const WIDTHS = (arg('widths') || '360,390,768,900,1024,1180,1280,1440,1600,1920').split(',').map(Number);
+const PROD = arg('api') || 'https://api.dropamine.app';
+const OUT = join(tmpdir(), 'dropamine-check-layout');
+const PAGES = {
+  home: '/', rank: '/?p=rank', 'rank-total': '/?p=rank&s=total', 'rank-kd': '/?p=rank&s=kd',
+  guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
+  'guilds-prof': '/?p=guild&gk=g.prof', 'guilds-members': '/?p=guild&gk=g.members', 'guilds-skill': '/?p=guild&gk=defense', 'guilds-alltotal': '/?p=guild&gk=total',
+  guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
+  char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
+  codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
+};
+const pages = arg('pages') ? arg('pages').split(',') : Object.keys(PAGES);
+const MODES = (arg('modes') || 'visitor-fr,visitor-en,admin-fr,admin-en').split(',');
+
+// ---------- serveurs : site statique + API locale (admin / visiteur) ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const listen = srv => new Promise(r => srv.listen(0, () => r(srv.address().port)));   // « localhost » : le site n'accepte une API locale que sur ce nom
+const site = createServer(async (req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html';
+  const f = normalize(join(ROOT, p));
+  if (!f.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }
+  try { const b = await readFile(f); res.writeHead(200, { 'Content-Type': MIME[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(b); }
+  catch { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(await readFile(join(ROOT, '404.html')).catch(() => '404')); }
+});
+const ME = { battletag: 'Test#0000', characters: [{ key: 'eu/gue-rrier', region: 'eu', slug: 'gue-rrier', name: 'Gue', surname: 'Rrier', classId: 1, level: 60, registered: true }] };
+const cache = new Map();
+const api = admin => createServer(async (req, res) => {
+  const origin = req.headers.origin || '*';
+  const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': '*', Vary: 'Origin' };
+  const url = new URL(req.url, 'http://x');
+  if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+  if (url.pathname === '/me') { if (!admin) { res.writeHead(401, { ...cors, 'Content-Type': 'application/json' }); return res.end('{"error":"non connecté"}'); }
+    res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: true })); }
+  if (req.method !== 'GET') { res.writeHead(204, cors); return res.end(); }
+  try {
+    const k = url.pathname + url.search;
+    if (!cache.has(k)) cache.set(k, fetch(PROD + k, { signal: AbortSignal.timeout(20e3) }).then(async r => ({ st: r.status, ct: r.headers.get('content-type') || 'application/json', b: Buffer.from(await r.arrayBuffer()) })));
+    const r = await cache.get(k);
+    res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
+  } catch { res.writeHead(502, cors); res.end(); }
+});
+
+// ---------- navigateur sans fenêtre (protocole DevTools, sans dépendance) ----------
+function findBrowser() {
+  const c = [arg('browser'), process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
+  const f = c.find(p => existsSync(p)); if (!f) throw new Error('Aucun Chrome/Edge trouvé : --browser=<chemin>');
+  return f;
+}
+async function cdp(wsUrl) {
+  const ws = new WebSocket(wsUrl); let id = 0; const wait = new Map(), on = new Map();
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { const { r, j } = wait.get(d.id); wait.delete(d.id); d.error ? j(new Error(d.error.message)) : r(d.result); } else if (d.method) (on.get(d.method) || []).forEach(f => f(d.params)); };
+  const send = (method, params = {}) => new Promise((r, j) => { const i = ++id; wait.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params })); });
+  const once = method => new Promise(r => { const l = on.get(method) || []; const f = p => { on.set(method, (on.get(method) || []).filter(x => x !== f)); r(p); }; l.push(f); on.set(method, l); });
+  return { send, once, close: () => ws.close() };
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- contrôle dans la page ----------
+const CHECK = `(() => {
+  const CARDS = '.raidb,.dhero,.dtop,.cx-card,.rk-band,.rk-kpi,.rk-pod,.dcard,.panel,.rel-card,.lempty,.pv-keep section,.empty,.chv,.gpv-head,.mini,.feature,.wrap,.nav .tools,.tabbar,.board>div,.skills';
+  const W = document.documentElement.clientWidth, out = [];
+  const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase()) + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
+  const path = e => { const p = []; for (let x = e; x && x !== document.body && p.length < 4; x = x.parentElement) p.unshift(name(x)); return p.join(' > '); };
+  const visible = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null; const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.opacity === '0') return null; return r; };
+  const scrolls = cs => /auto|scroll/.test(cs.overflowX);
+  if (document.documentElement.scrollWidth > W + 1) out.push({ kind: 'défilement horizontal', el: 'page', detail: document.documentElement.scrollWidth + ' > ' + W, rect: null });
+  const view = document.querySelector('.view.on') || document.body;
+  const all = [...view.querySelectorAll('*'), ...document.querySelectorAll('.nav *, .tabbar *')];
+  const seen = new Set(), rep = new Set();
+  for (const e of all) {
+    if (e.closest('[hidden], .sr, .qt, .fsheet, .suggest, svg defs, #qpop, .gtip, dialog:not([open])')) continue;
+    const r = visible(e); if (!r) continue;
+    const cs = getComputedStyle(e); if (cs.position === 'fixed' || cs.position === 'absolute') continue;
+    // dépasse de sa carte : on remonte jusqu'à la première carte ; une zone qui défile entre les deux rend le débordement volontaire
+    let ok = false;
+    for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+      const acs = getComputedStyle(a);
+      if (scrolls(acs)) { ok = true; break; }
+      if (a.matches(CARDS)) {
+        const ar = a.getBoundingClientRect();
+        const padR = parseFloat(acs.borderRightWidth) || 0;
+        if (r.right > ar.right - padR + 1.5 && !ok && e.parentElement && rep.has(e.parentElement)) { rep.add(e); break; }
+        if (r.right > ar.right - padR + 1.5 && !ok) { rep.add(e); const k = path(e) + '|' + name(a); if (!seen.has(k)) { seen.add(k); out.push({ kind: 'dépasse de sa carte', el: path(e), detail: name(a) + ' (+' + Math.round(r.right - ar.right) + ' px)', rect: [r.left, r.top + scrollY, r.width, r.height] }); } }
+        break;
+      }
+    }
+    // coupé par un conteneur qui masque (overflow hidden/clip) : un élément porteur de texte dont le bord droit sort du conteneur
+    if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || e.matches('img,button,a,input,select')) {
+      for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+        const acs = getComputedStyle(a);
+        if (scrolls(acs)) break;
+        if (/hidden|clip/.test(acs.overflowX)) { const ar = a.getBoundingClientRect(); if (r.right > ar.right + 1.5 || r.left < ar.left - 1.5) { const k = 'clip|' + path(e); if (!seen.has(k)) { seen.add(k); out.push({ kind: 'coupé par son conteneur', el: path(e), detail: name(a) + ' (+' + Math.round(Math.max(r.right - ar.right, ar.left - r.left)) + ' px)', rect: [r.left, r.top + scrollY, r.width, r.height] }); } } break; }
+      }
+    }
+    // texte abrégé par « … » sur un écran large (≥ 900 px), dans les lignes de classement et les podiums : la place existe, le nom doit tenir en entier
+    if (W >= 900 && e.closest('.row .nm, .rk-pod, #home-top') && cs.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1 && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) {
+      out.push({ kind: 'texte abrégé (…) sur grand écran', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
+    }
+    // texte coupé sans « … »
+    if (/hidden|clip/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) {
+      out.push({ kind: 'texte coupé sans …', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
+    }
+  }
+  return out;
+})()`;
+
+// ---------- boucle ----------
+const sitePort = await listen(site), adminPort = await listen(api(true)), visitorPort = await listen(api(false));
+await mkdir(OUT, { recursive: true });
+const browserPath = findBrowser(), dbg = 9300 + Math.floor(Math.random() * 600);
+const prof = join(tmpdir(), 'dropamine-check-layout-profile-' + dbg);
+const br = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+let ver = null; for (let i = 0; i < 60 && !ver; i++) { await sleep(250); ver = await fetch(`http://127.0.0.1:${dbg}/json/version`).then(r => r.json()).catch(() => null); }
+if (!ver) { br.kill(); throw new Error('Le navigateur ne répond pas'); }
+const target = await fetch(`http://127.0.0.1:${dbg}/json/new?about:blank`, { method: 'PUT' }).then(r => r.json());
+const c = await cdp(target.webSocketDebuggerUrl);
+await c.send('Page.enable'); await c.send('Runtime.enable');
+const faults = []; let shots = 0, checks = 0;
+const t0 = Date.now();
+for (const mode of MODES) {
+  const [who, lang] = mode.split('-'), apiPort = who === 'admin' ? adminPort : visitorPort;
+  const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('lang', '${lang}'); localStorage.setItem('dropApi', 'http://localhost:${apiPort}'); } catch (e) {}` });
+  for (const pg of pages) {
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    const loaded = c.once('Page.loadEventFired');
+    const [pUrl, pClick] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]];
+    await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
+    await Promise.race([loaded, sleep(15e3)]); await sleep(3500);   // données de l'API (production) et rendu
+    if (pClick) { await c.send('Runtime.evaluate', { expression: `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }
+    for (const w of WIDTHS) {
+      await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
+      await sleep(450);
+      const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
+      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
+      checks++;
+      for (const f of result.value || []) {
+        let shot = '';
+        if (f.rect && shots < 200) {
+          const [x, y, wd, h] = f.rect;
+          const img = await c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: Math.max(0, x - 40), y: Math.max(0, y - 40), width: Math.min(w, wd + 80), height: Math.min(600, h + 80), scale: 1 } }).catch(() => null);
+          if (img) { shot = join(OUT, `${String(++shots).padStart(3, '0')}-${pg}-${mode}-${w}.png`); await writeFile(shot, Buffer.from(img.data, 'base64')); }
+        }
+        faults.push({ pg, mode, w, ...f, shot });
+      }
+    }
+    process.stdout.write('.');
+  }
+  await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+}
+c.close(); br.kill(); site.close();
+console.log(`\n${checks} contrôles (${pages.length} pages × ${MODES.length} modes × ${WIDTHS.length} largeurs) en ${Math.round((Date.now() - t0) / 1000)} s`);
+if (!faults.length) { console.log('OK : aucun défilement horizontal, aucun débordement, aucun texte coupé.'); process.exit(0); }
+const byKey = new Map();
+for (const f of faults) { const k = `${f.pg} | ${f.kind} | ${f.el} | ${f.detail.replace(/\(\+\d+ px\)/, '')}`; const e = byKey.get(k) || { ...f, ws: new Set(), modes: new Set() }; e.ws.add(f.w); e.modes.add(f.mode); byKey.set(k, e); }
+console.log(`ÉCHEC : ${faults.length} faute(s), ${byKey.size} distincte(s)\n`);
+for (const e of byKey.values()) console.log(`- ${e.pg} · ${e.kind} · ${e.el} · ${e.detail}\n    largeurs ${[...e.ws].join(', ')} · ${[...e.modes].join(', ')}${e.shot ? `\n    capture ${e.shot}` : ''}`);
+console.log(`\nCaptures : ${OUT}`);
+process.exit(1);
