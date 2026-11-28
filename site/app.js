@@ -326,7 +326,7 @@ const I18N = {
   dbHunt: ['Wanted items', 'Objets recherchés'], dbPvp: ['PvP', 'JcJ'], hk: ['Honorable kills', 'Victoires honorables'],
   recSession: ['Best session', 'Meilleure session'], recHour: ['Best hour', 'Meilleure heure'], recDay: ['Best day', 'Meilleur jour'],
   recCombo: ['Longest combo', 'Plus long combo'], recSessions: ['Sessions', 'Sessions'], recGoals: ['Goals reached', 'Objectifs atteints'],
-  recTime: ['Time tracked', 'Temps suivi'], huTries: ['{n} tries', '{n} essais'], huFound: ['found', 'trouvé'],
+  recTime: ['Time tracked', 'Temps suivi'], huTries: ['{n} tries', '{n} essais'], huTry1: ['1 try', '1 essai'], huFound: ['found', 'trouvé'],
   pvHkWeek: ['HK this week', 'VH cette semaine'], pvHonorWeek: ['Honor this week', 'Honneur cette semaine'], pvHonor: ['Honor points', "Points d'honneur"],
   pvDk: ['Dishonorable kills', 'Victoires déshonorantes'], pvHighest: ['Highest rank', 'Rang le plus haut'], playedN: ['{t} played', '{t} de jeu'], playedTip: ['/played, sent by the player with their Dropamine export', '/played, envoyé par le joueur avec sa ligne Dropamine'],
   rank: ['RANK', 'RANG'], character: ['CHARACTER', 'PERSONNAGE'], split: ['BREAKDOWN', 'RÉPARTITION'], value: ['VALUE', 'VALEUR'], totalH: ['TOTAL', 'TOTAL'],
@@ -868,7 +868,7 @@ function renderDashNow(box) {
   const huntCard = `<section class="dcard"><h3>${t('dashHunt')}</h3>${hunts.length ? `<ul class="dhunt">${hunts.slice(0, 6).map(x => { const src = (LT?.idx.get(x.id) || []).sort((a, b) => (b.rate || 0) - (a.rate || 0))[0];
       const n = LT ? others(x.id) : 0;
       return `<li><span class="ci" data-item="${x.id}" data-boss="${esc(src ? (L2(src.b.n) || src.b.n[0]) : '')}"${src?.rate ? ` data-rate="${src.rate}"` : ''} style="--q:${QCOL[ITEMS?.[x.id]?.q] || '#8a7a5a'}"><img src="${itemIcon(x.id)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>
-        <span><b>${esc(x.name)}</b><small>${src ? esc(src.d.name) + (src.rate ? ` · ${fmt(src.rate)} %` : '') : ''}${x.tries ? ` · ${t('huTries', { n: fmt(x.tries) })}` : ''}${n ? ` · <i class="also">${t('dashAlso', { n })}</i>` : ''}</small></span></li>`; }).join('')}</ul>` : `<p class="note">${t('dashNoHunt')}</p>`}</section>`;
+        <span><b>${esc(x.name || itemName(x.id))}</b><small>${src ? esc(src.d.name) + (src.rate ? ` · ${fmt(src.rate)} %` : '') : ''}${x.tries ? ` · ${triesT(x.tries)}` : ''}${n ? ` · <i class="also">${t('dashAlso', { n })}</i>` : ''}</small></span></li>`; }).join('')}</ul>` : `<p class="note">${t('dashNoHunt')}</p>`}</section>`;
   // 4) collection log : où j'en suis, et les donjons presque finis
   const col = d.collection;
   let near = '';
@@ -1458,6 +1458,7 @@ function loadServerChar(k) {
       const v = p && p.key === k ? Object.assign(p, { _full: true, _server: true }) : null; SERVER_CHARS.set(k, v); return v; });
 }
 const SERVER_FAIL = new Set();
+const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
 const qtip = txt => txt ? `<button type="button" class="qtip" aria-label="${esc(t('qtipL'))} : ${esc(txt)}"><span aria-hidden="true">?</span><span class="qt" role="tooltip" aria-hidden="true">${esc(txt)}</span></button>` : '';
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.querySelectorAll('.qtip.on').forEach(b => b.classList.remove('on')); if (document.activeElement?.classList?.contains('qtip')) document.activeElement.blur(); } });
 // toucher (iPhone : un bouton touché ne prend pas toujours le focus) : le « ? » ouvre et ferme ; toucher ailleurs ferme
@@ -1858,7 +1859,7 @@ function huntPanel(p) {
   const rows = hunt.map(h => { const s = bestSrc(h.id);
     return `<li class="${h.drops ? 'got' : ''}">${itemChip(h.id)}<b style="color:${QCOL[ITEMS[h.id]?.q] || 'var(--cream)'}">${esc(huntName(h, p.dropamine?.lc))}</b>
       <span class="src">${s ? `${esc(bossName(s.b))} · ${esc(s.d.name)}` : ''}</span><span class="rt">${s?.rate ? t('hsRate', { r: rateTxt(s.rate) }) : t('hsRateNo')}</span>
-      <span class="st">${h.drops ? '✓ ' + t('huFound') : h.tries ? t('huTries', { n: fmt(h.tries) }) : t('hsToTry')}${mine ? `<button class="hdel" type="button" data-hdel="${h.id}" title="${t('hsDel')}" aria-label="${t('hsDel')}">×</button>` : ''}</span></li>`; }).join('');
+      <span class="st">${h.drops ? '✓ ' + t('huFound') : h.tries ? triesT(h.tries) : t('hsToTry')}${mine ? `<button class="hdel" type="button" data-hdel="${h.id}" title="${t('hsDel')}" aria-label="${t('hsDel')}">×</button>` : ''}</span></li>`; }).join('');
   const list = hunt.length ? `<ul class="hlist">${rows}</ul>` : `<p class="note">${t('hsEmpty')}</p>`;
   const msg = state.huntMsgFor === pkey(p) ? state.huntMsg : '';
   const siteNote = mine && (p.dropamine?.huntSite || msg) ? `<div class="hsite">${msg ? `<p class="msg">${msg}</p>` : ''}${p.dropamine?.huntSite && hunt.length
@@ -1936,7 +1937,7 @@ function dropBook(p) {
     parts.push(`<section class="db-card db-wide"><h4>${t('dbRec')}</h4><div class="ledger">${L}<div>${t('recTime')}<b>${playedText(r.playtime)}</b></div></div></section>`);
   }
   if (false) {
-    const rows = d.hunt.map(h => `<li><span>${esc(h.name)}</span><em>${h.tries ? t('huTries', { n: fmt(h.tries) }) : ''}</em><b class="${h.drops ? 'ok' : ''}">${h.drops ? '✓ ' + (h.drops > 1 ? '×' + h.drops : t('huFound')) : '—'}</b></li>`).join('');
+    const rows = d.hunt.map(h => `<li><span>${esc(h.name)}</span><em>${h.tries ? triesT(h.tries) : ''}</em><b class="${h.drops ? 'ok' : ''}">${h.drops ? '✓ ' + (h.drops > 1 ? '×' + h.drops : t('huFound')) : '—'}</b></li>`).join('');
     parts.push(`<section class="db-card"><h4>${t('dbHunt')}</h4><ul class="db-list hunt">${rows}</ul></section>`);
   }
   if (!parts.length) return '';
