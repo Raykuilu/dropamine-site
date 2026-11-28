@@ -110,6 +110,8 @@ const I18N = {
   runsNoneLive: ['{n} dungeons already have interested players. Propose the first outing: the others get a reminder in game.', '{n} donjons ont déjà des joueurs intéressés. Propose la première sortie : les autres reçoivent un rappel en jeu.'],
   runsNoneLive0: ['Propose the first outing: everyone who needs the same dungeon gets a reminder in game.', 'Propose la première sortie : tous ceux qui ont besoin du même donjon reçoivent un rappel en jeu.'],
   runsJoinBtn: ['Register my character', 'Inscrire mon personnage'], runsSeeIdeas: ['See the same dungeons', 'Voir les mêmes donjons'],
+  hTies: ['{n} characters tied at the top, {v}', '{n} personnages ex æquo au sommet, à {v}'], hTiesMin: ['At least {n} characters tied at the top, {v}', 'Au moins {n} personnages ex æquo au sommet, à {v}'],
+  hFirst: ['The 1st', 'Le 1er'], hMedian: ['Halfway down the {n} ranked: the median character', 'À mi-chemin des {n} classés : le personnage médian'], alsoAll: ['See all {n}', 'Tout voir ({n})'],
   runsKfPlanned: ['planned outings', 'sorties prévues'], runsKfShared: ['dungeons in common', 'donjons en commun'], rkOrd1: ['1st', '1er'], rkOrd2: ['2nd', '2e'], rkOrd3: ['3rd', '3e'],
   'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
@@ -899,6 +901,7 @@ document.addEventListener('click', e => {
 
 function renderHome() {
   renderDash();
+  foldAlso();
   renderWeek();
   loadCf();
   renderLive();
@@ -912,10 +915,54 @@ function renderHome() {
   const bk = Bnet.best(), md = MEDASH?.[bk], bp = md && DATA.players.find(q => pkey(q) === bk);
   const me = all.find(x => pkey(x.p) === bk) || (bp && md.ranks?.total?.r && md.rs === (tj?.rs || state.rs) ? { p: bp, v: bp.total, r: md.ranks.total.r } : null);
   const you = me && !top.includes(me) ? `<div class="you-sep">${t('youHere')}</div>${line(me, ' you')}` : '';
+  if (preview() && tj && top.length && !DATA.loading && !DATA.failed) { homeFan(tj, line, me); return; }
   $('#home-top').innerHTML = DATA.loading ? loadingBox(5) : DATA.failed ? failed() : top.length
     ? top.map(x => line(x, pkey(x.p) === Bnet.best() ? ' you' : '')).join('') + you
     : nobody();
 }
+// ---- aperçu admin (audit point 10) : « Où en es-tu ? » en éventail, plus de liste de rangs ex æquo ----
+// N ex æquo au sommet (compté dans l'API, par pages de 100, jusqu'au premier rang > 1), puis le joueur médian, puis toi.
+const HOME_FAN = {};
+function homeFan(tj, line, me) {
+  const base = `/hs/rank?r=${state.region}&skill=total${tj.rs ? '&rs=' + tj.rs : ''}`, k = base;
+  const f = HOME_FAN[k] ??= { ties: null, median: null, busy: false };
+  if (!f.busy && (f.ties == null || f.median == null)) {
+    f.busy = true;
+    (async () => {
+      let ties = 0, done = false;
+      for (let pg = 1; pg <= 5 && !done; pg++) {
+        const j = await Hs.get(`${base}&pg=${pg}&per=100`).catch(() => null); if (!j) break;
+        const firstOff = j.rows.findIndex(x => x.r !== 1);
+        if (firstOff >= 0) { ties += firstOff; done = true; } else { ties += j.rows.length; if (pg >= j.pages) done = true; }
+      }
+      f.ties = done ? ties : -ties;   // négatif : « au moins »
+      const mr = Math.ceil(tj.total / 2), mj = await Hs.get(`${base}&pg=${Math.ceil(mr / 50)}&per=50`).catch(() => null);
+      f.median = mj?.rows?.length ? mj.rows.reduce((a, b) => Math.abs(b.r - mr) < Math.abs(a.r - mr) ? b : a) : 0;
+      if (f.median) remember([f.median.p]);
+      f.busy = false; if (state.view === 'home') renderHome();
+    })();
+  }
+  const first = tj.rows[0], box = $('#home-top');
+  if (f.ties == null || f.median == null) { box.innerHTML = loadingBox(3); return; }
+  const n = Math.abs(f.ties), tieTxt = n > 1 ? t(f.ties < 0 ? 'hTiesMin' : 'hTies', { n: fmt(n), v: fmt(first.v) }) : t('hFirst');
+  box.innerHTML = `<p class="hfan-l">${admBadge()} ${tieTxt}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
+    + (f.median ? `<p class="hfan-l">${t('hMedian', { n: fmt(tj.total) })}</p>${line(f.median)}` : '')
+    + (me && pkey(me.p) !== pkey(first.p) ? `<p class="hfan-l">${t('youHere')}</p>${line(me, ' you')}` : '');
+}
+// « Et aussi » replié à 4 cartes + « Tout voir » (aperçu admin)
+function foldAlso() {
+  $$('.also .minis').forEach(m => {
+    const cards = [...m.querySelectorAll('.mini')];
+    m.querySelector('.also-more')?.remove();
+    cards.forEach(c => { if (c.dataset.fold) { c.hidden = false; delete c.dataset.fold; } });
+    if (!preview() || m.dataset.open) return;
+    const vis = cards.filter(c => !c.hidden);
+    if (vis.length <= 4) return;
+    vis.slice(4).forEach(c => { c.hidden = true; c.dataset.fold = '1'; });
+    m.insertAdjacentHTML('beforeend', `<button type="button" class="btn ghost also-more">${t('alsoAll', { n: vis.length })}</button>`);
+  });
+}
+document.addEventListener('click', e => { const b = e.target.closest('.also-more'); if (!b) return; const m = b.closest('.minis'); m.dataset.open = '1'; foldAlso(); });
 
 /* ---------- Couleurs des classes (Codex, classements) ---------- */
 const CLASS_COL = { 1: '#c79c6e', 2: '#f58cba', 3: '#abd473', 4: '#fff569', 5: '#ffffff', 7: '#3f9dff', 8: '#69ccf0', 9: '#a796e6', 11: '#ff7d0a' };   // Chaman et Démoniste éclaircis : lisibles sur le fond sombre

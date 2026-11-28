@@ -2051,3 +2051,8 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .rel-card.folded .toggle{display:inline-flex;align-items:center;min-height:44px;margin:0;color:var(--muted);font-style:italic;cursor:pointer}
 .rel-card.folded .toggle::after{content:' ›'}
 .rel-more{margin:18px 0 0;color:var(--faint);font-style:italic}
+
+/* ---------- Accueil, aperçu admin (audit point 10) : « Où en es-tu ? » en éventail, « Et aussi » replié ---------- */
+.hfan-l{margin:14px 0 4px;font-family:var(--display);font-weight:600;font-size:14px;letter-spacing:.08em;color:var(--muted)}
+.hfan-l:first-child{margin-top:0}
+.also-more{grid-column:1/-1;justify-self:center}
