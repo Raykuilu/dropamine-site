@@ -229,6 +229,7 @@ export function parseChangelog(md, keep = 6) {
   for (const line of md.split(/\r?\n/)) {
     let m;
     if ((m = line.match(/^##\s+(.+)/)) && !line.startsWith('###')) { v = { version: m[1].trim(), sections: [] }; versions.push(v); sec = null; }
+    else if (v && !sec && (m = line.match(/^>\s+(.+)/))) { v.title = inline(m[1]).trim(); }   // titre court de la version (« > Titre » sous « ## X.Y.Z »)
     else if (v && (m = line.match(/^###\s+(.+)/))) { sec = { title: m[1].trim(), items: [] }; v.sections.push(sec); }
     else if (v && (m = line.match(/^-\s+(.+)/))) { if (!sec) { sec = { title: '', items: [] }; v.sections.push(sec); } sec.items.push(inline(m[1])); }
     else if (v && sec && (m = line.match(/^\s{2,}-\s+(.+)/))) { sec.items[sec.items.length - 1] += ' — ' + inline(m[1]); }

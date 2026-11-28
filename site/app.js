@@ -923,7 +923,7 @@ function renderDashNow(box) {
     const v0 = (LANG === 'fr' ? NEWS?.versionsFr?.[0] : null) || NEWS?.versions?.[0], li = v0?.sections?.[0]?.items?.[0] || '';
     const plain = li.replace(/<[^>]+>/g, ''), first = (plain.match(/^.*?[.!?](\s|$)/)?.[0] || plain).trim();
     const short = first.length > 170 ? first.slice(0, 169).replace(/\s+\S*$/, '') + '…' : first;
-    const verCard = v0 ? `<section class="dcard dpv-ver"><h3><span class="ver-pill">${esc(v0.title ? v0.title : v0.version)}</span>${v0.title ? `<small>${esc(v0.version)}</small>` : ''} ${t('dashLastVer')}</h3><p>${esc(short)}</p><a class="btn ghost" href="?p=news" data-view-link="news">${t('tab.news')}</a></section>` : '';
+    const verCard = v0 ? `<section class="dcard dpv-ver"><h3><span class="ver-pill">${esc(v0.version)}</span>${v0.title ? `<b class="rel-t">${v0.title}</b>` : ''} ${t('dashLastVer')}</h3><p>${esc(short)}</p><a class="btn ghost" href="?p=news" data-view-link="news">${t('tab.news')}</a></section>` : '';
     box.innerHTML = `${chooser}${band}${raidBanner()}
       <div class="dgrid d3">${progCard}${guildCard}${runsCard}</div>
       ${verCard}
@@ -3869,7 +3869,7 @@ const relShort = html => { const plain = html.replace(/<[^>]+>/g, ''), first = (
   if (preview()) {
     box.innerHTML = `<p class="rel-pv">${admBadge()}</p>` + list.map((v, i) => `
     <article class="rel-card release${i > 1 ? ' folded' : ''}">
-      ${i === 0 ? `<span class="rel-rib">${t('relLatest')}</span>` : ''}<header><span class="ver-pill">${esc(v.version)}</span>${v.title ? `<h3 class="rel-t">${esc(v.title)}</h3>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</header>
+      ${i === 0 ? `<span class="rel-rib">${t('relLatest')}</span>` : ''}<header><span class="ver-pill">${esc(v.version)}</span>${v.title ? `<h3 class="rel-t">${v.title}</h3>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</header>
       ${v.sections.map(s => `${s.title ? `<h4>${esc(capF(s.title.toLowerCase()))}</h4>` : ''}<ul>${s.items.map(x => `<li>${relShort(x)}</li>`).join('')}</ul>`).join('')}
       ${i > 1 ? `<span class="toggle" role="button" tabindex="0">${t('showMore')}</span>` : ''}
     </article>`).join('') +
@@ -3913,6 +3913,7 @@ function parseChangelogMd(md, keep = 6) {
   for (const line of md.split(/\r?\n/)) {
     let m;
     if ((m = line.match(/^##\s+(.+)/)) && !line.startsWith('###')) { v = { version: m[1].trim(), sections: [] }; out.push(v); sec = null; }
+    else if (v && !sec && (m = line.match(/^>\s+(.+)/))) { v.title = inline(m[1]).trim(); }   // titre court de la version (« > Titre » sous « ## X.Y.Z »)
     else if (v && (m = line.match(/^###\s+(.+)/))) { sec = { title: m[1].trim(), items: [] }; v.sections.push(sec); }
     else if (v && (m = line.match(/^-\s+(.+)/))) { if (!sec) { sec = { title: '', items: [] }; v.sections.push(sec); } sec.items.push(inline(m[1])); }
     else if (v && sec && (m = line.match(/^\s{2,}-\s+(.+)/))) { sec.items[sec.items.length - 1] += ' — ' + inline(m[1]); }
