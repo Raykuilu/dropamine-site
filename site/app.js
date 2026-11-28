@@ -1704,7 +1704,8 @@ function hsRows(p) {
   const prim = (p.professions || []).filter(x => !SECONDARY_PROFS.includes(x.id)).sort((a, b) => b.skill - a.skill).slice(0, 2);
   for (const x of [...prim, ...SECONDARY_PROFS.map(id => p.professions?.find(y => y.id === id)).filter(Boolean)])
     rows.push(row(profName(x.id, x.name), icon(PROF_ICON[x.id] || 'inv_misc_note_01'), x.skill, x.max || 300, 'prf', 'p' + x.id, 'p' + x.id));
-  for (const id of p.equipped || []) { const w = wpnOf(p, id); if (w && WPN[id]) rows.push(row(L2(WPN[id]) + (w.est ? ` (${t('est')})` : ''), icon(WPN[id][2]), w.rank, 5 * p.level, 'wpn', 'w' + id, 'w' + id)); }
+  // arme estimée : jamais de rang (comme sur la fiche), seulement la mention « est. »
+  for (const id of p.equipped || []) { const w = wpnOf(p, id); if (w && WPN[id]) rows.push({ ...row(L2(WPN[id]) + (w.est ? ` (${t('est')})` : ''), icon(WPN[id][2]), w.rank, 5 * p.level, 'wpn', 'w' + id, 'w' + id), ...(w.est ? { rank: null } : {}) }); }
   if (p.defense) rows.push(row(t('defense'), icon(DEF_ICON), p.defense, 5 * p.level, 'wpn', 'defense', 'd'));
   rows.forEach(r => { r.rankText = r.rank ? fmt(r.rank) : ''; });
   return rows;
