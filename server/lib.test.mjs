@@ -227,3 +227,16 @@ test('chiffrement : registre public sans lien visible entre personnages d’un m
   const { _enc, ...r2 } = back; delete r2.owners['eu/c-d'];
   assert.deepEqual(Object.keys(sealRegistry(key, { ...r2, _enc }).ownersEnc), ['eu/a-b'], 'retrait : son entrée chiffrée disparaît');
 });
+
+import { makeOauthFetch, OAUTH_BASE } from './lib.mjs';
+test('connexion Battle.net : une seule adresse (oauth.battle.net), aucun repli vers les adresses régionales', async () => {
+  assert.equal(OAUTH_BASE, 'https://oauth.battle.net');
+  const seen = [], fake = status => async (url, init) => { seen.push({ url, ua: init.headers['User-Agent'] }); return { status, ok: status === 200 }; };
+  const ok = await makeOauthFetch({ fetchImpl: fake(200), ua: 'UA' })('/token', { method: 'POST' });
+  assert.equal(ok.status, 200); assert.deepEqual(seen, [{ url: 'https://oauth.battle.net/token', ua: 'UA' }]);
+  seen.length = 0;
+  await assert.rejects(makeOauthFetch({ fetchImpl: fake(403) })('/token'), e => e.bnetDown && e.status === 403 && /injoignable/.test(e.message));
+  assert.equal(seen.length, 1, '403 : un seul essai, pas d’autre adresse');
+  assert.ok(!seen.some(x => /eu\.battle\.net|us\.battle\.net/.test(x.url)));
+  await assert.rejects(makeOauthFetch({ fetchImpl: async () => { throw new Error('ECONNRESET'); } })('/userinfo'), e => e.bnetDown);
+});

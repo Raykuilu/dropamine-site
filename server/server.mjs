@@ -28,7 +28,7 @@ import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -84,21 +84,9 @@ const LIMITER = createLimiter();
 setInterval(() => LIMITER.clear(), 10 * 60e3).unref();
 
 // ---------------------------------------------------------------- Battle.net
-// 28/11 : quand oauth.battle.net refuse l'adresse du serveur (403), les anciennes adresses régionales répondent encore
-// (même cas chez d'autres sites en 2024) : on les essaie dans l'ordre. Le serveur se nomme (User-Agent) auprès de Blizzard.
+// Une seule adresse OAuth (oauth.battle.net), sans repli : voir lib.makeOauthFetch. Le serveur se nomme (User-Agent) auprès de Blizzard.
 const BNET_UA = 'Dropamine/1.0 (+https://dropamine.app)';
-const OAUTH_BASES = ['https://oauth.battle.net', 'https://eu.battle.net/oauth', 'https://us.battle.net/oauth'];
-async function oauthFetch(path, init) {
-  let last = null;
-  for (const base of OAUTH_BASES) {
-    let res;
-    try { res = await fetch(base + path, { ...init, headers: { 'User-Agent': BNET_UA, ...(init?.headers || {}) }, signal: AbortSignal.timeout(15e3) }); }
-    catch (err) { last = err; continue; }
-    if (res.status === 403) { last = new Error(`${base} refuse (403)`); continue; }   // adresse bloquée : hôte suivant
-    return res;
-  }
-  throw last ?? new Error('Battle.net injoignable');
-}
+const oauthFetch = makeOauthFetch({ ua: BNET_UA });
 async function bnetToken(code) {
   const res = await oauthFetch('/token', {
     method: 'POST',

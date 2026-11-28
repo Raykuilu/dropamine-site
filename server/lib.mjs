@@ -366,3 +366,17 @@ export function keepSiteHunt(entry, prev) {
   if (entry.hunt || !prev?.huntSite || !prev.hunt) return entry;
   return { ...entry, hunt: prev.hunt, huntSite: prev.huntSite };
 }
+
+// Connexion Battle.net des visiteurs : une seule adresse, oauth.battle.net (29/11, décision du user). Plus de repli vers les
+// anciennes adresses régionales quand Blizzard refuse le serveur : ce serait contourner son blocage. Un refus (403) ou un
+// réseau en panne donne l'erreur « Battle.net injoignable » (le site affiche alors son message d'échec de connexion).
+export const OAUTH_BASE = 'https://oauth.battle.net';
+export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1.0 (+https://dropamine.app)', timeout = 15e3 } = {}) {
+  return async (path, init = {}) => {
+    let res;
+    try { res = await fetchImpl(OAUTH_BASE + path, { ...init, headers: { 'User-Agent': ua, ...(init.headers || {}) }, signal: AbortSignal.timeout(timeout) }); }
+    catch { throw Object.assign(new Error('Battle.net injoignable (réseau)'), { bnetDown: true }); }
+    if (res.status === 403) throw Object.assign(new Error('Battle.net injoignable (403)'), { bnetDown: true, status: 403 });
+    return res;
+  };
+}
