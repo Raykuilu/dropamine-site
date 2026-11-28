@@ -7,7 +7,7 @@ export const CRAWL = {
   RATE: 5,              // appels Blizzard par seconde (≈ 18 000 / h) : loin de la limite Blizzard (36 000 / h) ; 28/11 : 9/s a mené à un blocage
   WORKERS: 4,
   SOFT_RATE: 2,         // reprise en douceur après un blocage : 2 appels / s pendant 2 h           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
-  RATE_MAX: 6,          // plafond du réglage admin (≈ 21 600 / h, le plafond horaire ci-dessous coupe de toute façon à 20 000)
+  RATE_MAX: 5,          // plafond du réglage admin = plafond dur GUARD.PER_SEC (29/11)
   CALLS_CHAR: 5,        // profil, métiers, équipement, statistiques, statistiques de hauts faits
   MIN_LEVEL: 10,        // l'armurerie ne montre rien en dessous
   REFRESH_ACTIVE: 1,    // jours entre deux relectures d'un personnage actif
@@ -95,7 +95,37 @@ export function discoverOrder(a, b) {
 // Régulateur du débit, recalculé chaque minute (comme la difficulté de Bitcoin, en très simple) :
 // un refus de Blizzard divise le débit par deux, chaque minute sans refus le remonte d'un demi-cran jusqu'au réglage ;
 // au-delà de HOUR_CAP appels sur l'heure glissante, le relevé de fond s'arrête (les visiteurs gardent leur marge jusqu'à HOUR_MAX).
-export const HOUR_CAP = 20000, HOUR_MAX = 22000;   // 28/11 : large marge sous les 36 000 / h de Blizzard
+export const HOUR_CAP = 14000, HOUR_MAX = 15000;   // 29/11 : relevé de fond / total avec les visiteurs, deux régions comprises (Blizzard : 36 000 / h)
+// Garde-fous durs (29/11, après le blocage du 28/11 : voir blizzard-blocage.md). Appliqués par le code, aucun réglage ne les dépasse.
+//   PER_SEC     : appels par seconde au plus, toutes régions (Blizzard : 100 / s)
+//   HOUR / DAY  : appels par heure glissante et par jour UTC, toutes régions, visiteurs compris
+//   INFLIGHT    : requêtes Blizzard en cours au même moment
+//   JITTER      : aléa de 0 à +40 % sur l'écart entre deux appels (régulier, jamais en rafale, jamais plus vite que PER_SEC)
+//   TOKEN_GAP   : au plus une demande de jeton par heure ; le jeton (24 h) est gardé sur disque et réutilisé après un redémarrage
+//   LOOKUP_*    : recherches de visiteurs inconnues (5 appels chacune) par minute et par heure ; un nom introuvable n'est pas redemandé avant 24 h
+export const GUARD = { PER_SEC: 5, HOUR: HOUR_MAX, DAY: 200000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
+// écart entre deux appels pour un rythme donné (borné par PER_SEC) : jamais moins de 1/rate s, plus un aléa de 0 à +40 %
+export function paceGap(rate, rnd = Math.random) {
+  const r = Math.min(GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;
+  return Math.round(1000 / r * (1 + GUARD.JITTER * rnd()));
+}
+// budget : peut-on faire n appels de plus ? (heure glissante, jour UTC) — le fond s'arrête à HOUR_CAP, les visiteurs à HOUR
+export function budgetAllows({ hour, day }, n = 1, manual = false) {
+  if (day + n > GUARD.DAY) return 'jour';
+  if (hour + n > (manual ? GUARD.HOUR : HOUR_CAP)) return 'heure';
+  return null;
+}
+// recherches de visiteurs : fenêtre glissante de dates (ms) ; renvoie la raison du refus ou null
+export function lookupAllowed(times, now = Date.now()) {
+  const m = times.filter(t => now - t < 60e3).length, h = times.filter(t => now - t < 3600e3).length;
+  return m >= GUARD.LOOKUP_MIN ? 'minute' : h >= GUARD.LOOKUP_HOUR ? 'heure' : null;
+}
+// jeton : réutilisé tant qu'il est valable ; nouvelle demande seulement s'il a expiré et que la dernière date d'au moins TOKEN_GAP
+export function tokenDecision({ tok, exp, lastReq }, now = Date.now()) {
+  if (tok && now < exp) return 'reuse';
+  if (Number.isFinite(lastReq) && now - lastReq < GUARD.TOKEN_GAP) return 'wait';
+  return 'request';
+}
 export const slowDown = rate => Math.max(1, rate / 2);
 export const speedUp = (rate, target, since429) => (since429 > 60e3 && rate < target ? Math.min(target, rate + 0.5) : Math.min(rate, target));
 export function regMode({ rate, target, hourCalls, manualLastMin }) {
@@ -196,6 +226,8 @@ export function makeBreaker({ threshold = 3, ...opts } = {}) {
   b.fail = (status, now = Date.now(), retryAfter = 0) => {
     b.fails++; b.probing = false;
     if (status === 403 && !b.blocked) { b.blocked = true; b.blockedSince = now; }
+    if ((status === 403 || status === 429) && b.fails < threshold) b.fails = threshold;   // 29/11 : arrêt net au premier 403 ou 429
+    if (now < b.until && b.fails > threshold) { if (retryAfter > 0) b.until = Math.max(b.until, now + retryAfter); return true; }   // déjà ouvert : les réponses encore en route ne doublent pas l'attente
     if (b.fails >= threshold) { b.trips++; b.until = now + Math.max(backoffDelay(b.trips, opts), retryAfter || 0); return true; }   // disjoncte
     if (retryAfter > 0) { b.until = Math.max(b.until, now + retryAfter); return true; }
     return false;

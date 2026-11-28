@@ -37,7 +37,11 @@ test('disjoncteur du relevé : 3 échecs d’affilée → pause progressive, un 
   assert.equal(b.until, t0 + 5 * 60e3 + 10 * 60e3, 'pause doublée (10 min)');
   b.ok();
   assert.ok(!b.blocked && b.fails === 0 && b.allow(t0), 'succès : tout repart');
-  assert.equal(b.fail(429, t0, 120e3), true, 'Retry-After : pause tout de suite'); assert.equal(b.until, t0 + 120e3);
+  assert.equal(b.fail(429, t0, 120e3), true, '429 : arrêt net au premier'); assert.equal(b.until, t0 + 5 * 60e3, 'au moins 5 min, même si Retry-After est plus court');
+  b.ok(); assert.equal(b.fail(429, t0, 2 * 3600e3), true); assert.equal(b.until, t0 + 2 * 3600e3, 'Retry-After plus long : respecté');
+  b.ok(); assert.equal(b.fail(403, t0), true, '403 : arrêt net au premier'); assert.equal(b.allow(t0 + 60e3), false);
+  b.ok(); assert.equal(b.fail(500, t0), false, '5xx : on tolère 2 échecs isolés');
+  b.ok(); b.fail(403, t0); const u = b.until; b.fail(403, t0 + 1000); b.fail(403, t0 + 2000); assert.equal(b.until, u, 'réponses encore en route : l’attente ne double pas');
   b.ok(); for (let k = 0; k < 40; k++) b.fail(403, t0);
   assert.ok(b.until - t0 <= 6 * 3600e3, 'jamais plus de 6 h');
 });
@@ -116,4 +120,53 @@ test('reprise automatique : refus pendant la montée → pause, sonde 6 h plus t
   assert.equal(q.phase, 'paused'); assert.ok(q.reopenedAt); assert.equal(pauseRate(q), 0);
   assert.equal(pauseNextProbe(q), t0 + 18 * H, 'les sondes continuent');
   assert.equal(pauseRate({ phase: 'resuming', full: 3, step: 1 }), 0.75);
+});
+
+import { GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, HOUR_MAX } from './crawl-lib.mjs';
+test('garde-fous durs : plafonds bien sous les limites de Blizzard (100 / s, 36 000 / h)', () => {
+  assert.ok(GUARD.PER_SEC <= 5 && GUARD.PER_SEC < 100);
+  assert.ok(GUARD.HOUR <= 15000 && GUARD.HOUR < 36000 / 2, 'moins de la moitié de la limite horaire');
+  assert.ok(HOUR_CAP < GUARD.HOUR && GUARD.HOUR === HOUR_MAX, 'marge réservée aux visiteurs');
+  assert.ok(GUARD.DAY <= 200000 && GUARD.DAY < GUARD.HOUR * 24);
+  assert.ok(GUARD.INFLIGHT <= 4); assert.ok(CRAWL.RATE_MAX <= GUARD.PER_SEC, 'aucun réglage au-dessus du plafond dur');
+  assert.ok(GUARD.TOKEN_GAP >= 3600e3);
+});
+test('étalement : un appel toutes les 1/rate s au moins, plus 0 à 40 % d’aléa, jamais plus vite que PER_SEC', () => {
+  assert.equal(paceGap(5, () => 0), 200, 'jamais moins de 200 ms à 5 / s'); assert.equal(paceGap(5, () => 1), 280); assert.equal(paceGap(5, () => 0.5), 240);
+  assert.equal(paceGap(50, () => 0), 200, 'réglage trop haut : borné à 5 / s');
+  assert.equal(paceGap(1.25, () => 0), 800);
+  assert.equal(paceGap(0), Infinity, 'en pause : aucun appel');
+});
+test('budget heure / jour : le fond s’arrête avant les visiteurs, la journée est un plafond pour tous', () => {
+  assert.equal(budgetAllows({ hour: HOUR_CAP - 1, day: 0 }), null);
+  assert.equal(budgetAllows({ hour: HOUR_CAP, day: 0 }), 'heure', 'fond arrêté');
+  assert.equal(budgetAllows({ hour: HOUR_CAP, day: 0 }, 1, true), null, 'les visiteurs gardent leur marge');
+  assert.equal(budgetAllows({ hour: GUARD.HOUR, day: 0 }, 1, true), 'heure');
+  assert.equal(budgetAllows({ hour: 0, day: GUARD.DAY }, 1, true), 'jour');
+});
+test('recherches des visiteurs : au plus LOOKUP_MIN par minute et LOOKUP_HOUR par heure', () => {
+  const now = 10 * 3600e3;
+  assert.equal(lookupAllowed([], now), null);
+  assert.equal(lookupAllowed(Array(GUARD.LOOKUP_MIN).fill(now - 1000), now), 'minute');
+  assert.equal(lookupAllowed(Array(GUARD.LOOKUP_HOUR).fill(now - 30 * 60e3), now), 'heure');
+  assert.equal(lookupAllowed(Array(GUARD.LOOKUP_HOUR).fill(now - 61 * 60e3), now), null, 'fenêtre glissante');
+});
+test('jeton : réutilisé tant qu’il vaut, une demande par heure au plus, même après un redémarrage', () => {
+  const now = 50 * 3600e3;
+  assert.equal(tokenDecision({ tok: 'x', exp: now + 1 }, now), 'reuse');
+  assert.equal(tokenDecision({ tok: null, exp: 0, lastReq: now - 10 * 60e3 }, now), 'wait', 'refusé il y a 10 min : on attend');
+  assert.equal(tokenDecision({ tok: 'x', exp: now - 1, lastReq: now - 24 * 3600e3 }, now), 'request', 'expiré : une nouvelle demande');
+  assert.equal(tokenDecision({}, now), 'request', 'premier démarrage');
+});
+
+import { dueGuild, regionSql } from './crawl.mjs';
+test('pause région par région : seules les régions ouvertes donnent du travail', () => {
+  const db = openCrawlDb(':memory:');
+  addChars(db, [{ key: 'eu/aa-bb', level: 50 }, { key: 'us/cc-dd', level: 40 }], 'scout');
+  const keys = r => pickWork(db, 5, new Set(), undefined, r).map(w => w.key).sort();
+  assert.deepEqual(keys(null), ['eu/aa-bb', 'us/cc-dd']);
+  assert.deepEqual(keys(['us']), ['us/cc-dd'], 'seule l’US a rouvert');
+  assert.deepEqual(keys([]), [], 'tout en pause');
+  assert.equal(regionSql(["eu'; DROP TABLE chars; --", 'us']), "AND region IN ('us')", 'liste fermée');
+  assert.equal(dueGuild(db, undefined, []), null);
 });

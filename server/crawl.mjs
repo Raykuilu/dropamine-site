@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -178,23 +178,25 @@ export function purgeOld(db, today = dayOf()) {
 // nouveaux personnages (sources sûres et niveaux hauts d'abord) et les autres relectures dues. Avant, la découverte passait
 // toujours devant : avec des centaines de milliers d'inconnus, plus aucune relecture ne passait.
 let pickTurn = 0;
-export function pickWork(db, n, skip, today = dayOf()) {
-  const out = [];
-  const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key)) out.push(r); };
+// régions ouvertes (pause région par région) : fragment SQL construit sur la liste fermée eu / us
+export const regionSql = regions => (regions ? `AND region IN (${regions.filter(r => r === 'eu' || r === 'us').map(r => `'${r}'`).join(',') || "''"})` : '');
+export function pickWork(db, n, skip, today = dayOf(), regions = null) {
+  const out = [], R = regionSql(regions);
+  const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key) && !out.some(o => o.key === r.key)) out.push(r); };
   const lim = n + skip.size;
-  take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ORDER BY prio, next_at LIMIT ?').all(today, today - CRAWL.ACTIVE_DAYS, lim));
+  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim));
   // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
   // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
   const fresh = () => {
-    take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ORDER BY prio, level DESC LIMIT ?').all(lim));
-    if (out.length < n) take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ORDER BY level DESC, prio LIMIT ?').all(lim));
+    take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim));
+    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim));
   };
-  const due = () => take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ORDER BY next_at LIMIT ?').all(today, lim));
+  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim));
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
-export function dueGuild(db, today = dayOf()) {
-  return db.prepare('SELECT key, region, slug, src FROM guilds WHERE roster_at IS NULL OR roster_at <= ? ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1').get(today - CRAWL.ROSTER_DAYS) ?? null;
+export function dueGuild(db, today = dayOf(), regions = null) {
+  return db.prepare(`SELECT key, region, slug, src FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
 }
 
 // lectures pour le site
@@ -295,23 +297,40 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const callsLastHour = () => { count(0); return minutes.reduce((a, b) => a + b, 0); };
   const callsLast10 = () => { count(0); let n = 0; for (let i = 1; i <= 10; i++) n += minutes[(curMin - i + 60) % 60]; return n; };
   const inflight = new Set();
+  // lectures demandées par les visiteurs (recherche d'un nom inconnu, fiche à jour) : limitées (GUARD.LOOKUP_*), noms introuvables gardés 24 h
+  const lookTimes = [], misses = new Map(); let lookupRefused = 0;
+  const visitorRead = () => {
+    const now = Date.now(); while (lookTimes.length && now - lookTimes[0] >= 3600e3) lookTimes.shift();
+    if (lookupAllowed(lookTimes, now)) { lookupRefused++; return false; }
+    lookTimes.push(now); return true;
+  };
   const feed = []; let feedId = 0;
   const note = ev => { feed.push({ id: ++feedId, t: Date.now(), ...ev }); if (feed.length > 200) feed.shift(); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  // seau de jetons : `rate` appels par seconde au plus. Un visiteur (recherche, fiche demandée) passe avant le relevé de fond,
-  // qui lui cède la place tant qu'un appel de visiteur attend ; au-delà de HOUR_CAP sur l'heure, le fond s'arrête.
+  // garde-fous durs (crawl-lib.GUARD, 29/11) : un appel toutes les 1/rate s avec ±20 % d'aléa (jamais de rafale, jamais plus de
+  // PER_SEC), budget par heure et par jour pour les deux régions ensemble, visiteurs compris, et au plus INFLIGHT requêtes en cours.
+  // Un visiteur (recherche, fiche demandée) passe avant le relevé de fond, qui lui cède la place tant qu'il attend.
+  let nextSlot = 0, running = 0; const gateQ = [];
   async function take(n, manual = false) {
     if (manual) manualWaiting++;
     try {
       for (;;) {
         if (stopped) throw new Error('arrêté');
-        if (!manual && (manualWaiting > 0 || callsLastHour() >= HOUR_CAP)) { await sleep(manualWaiting > 0 ? 100 : 5000); continue; }
-        if (manual && callsLastHour() >= HOUR_MAX) throw new Error('limite Blizzard de l\'heure atteinte');
-        const now = Date.now(); bucket = Math.min(rate * 2, bucket + (now - lastFill) / 1000 * rate); lastFill = now;
-        if (rate > 0 && bucket >= n) { bucket -= n; count(n, manual); return; }
-        await sleep(rate > 0 ? Math.max(50, (n - bucket) / rate * 1000) : 5000);
+        const why = budgetAllows({ hour: callsLastHour(), day: daily.calls }, n, manual);
+        if (why) { if (manual) throw tokenPause(`garde-fou : budget de l'${why === 'jour' ? 'a journée' : 'heure'} atteint`); await sleep(why === 'jour' ? 10 * 60e3 : 30e3); continue; }
+        if (!manual && manualWaiting > 0) { await sleep(100); continue; }
+        if (rate <= 0) { if (manual) throw tokenPause('relevé en pause'); await sleep(5000); continue; }
+        const now = Date.now();
+        if (now < nextSlot) { await sleep(Math.min(nextSlot - now, 5000)); continue; }
+        nextSlot = now + paceGap(rate) * n;
+        count(n, manual); return;
       }
     } finally { if (manual) manualWaiting--; }
+  }
+  async function gate(fn) {
+    while (running >= GUARD.INFLIGHT) await new Promise(r => gateQ.push(r));
+    running++;
+    try { return await fn(); } finally { running--; gateQ.shift()?.(); }
   }
   // jeton refusé (Blizzard bloque, panne…) : pause qui double à chaque refus (30 s → 30 min), sans redemander entre-temps ;
   // les ouvriers attendent la fin de la pause au lieu de frapper à la porte en boucle
@@ -325,87 +344,116 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const BLOCK_FILE = join(stateDir, 'blizzard.json');
   try { const b = JSON.parse(readFileSync(BLOCK_FILE, 'utf8')); if (b?.since) { brk.blocked = true; brk.blockedSince = b.since; } } catch { /* pas de blocage noté */ }
   const saveBlock = () => { try { if (brk.blocked && brk.blockedSince) writeFileSync(BLOCK_FILE, JSON.stringify({ since: brk.blockedSince })); else rmSync(BLOCK_FILE, { force: true }); } catch { /* disque */ } };
-  const probe = { at: null, status: null, unblockedAt: null };
+  const probe = { at: null, status: null, unblockedAt: null, regions: {} };
   const probeB = makeBackoff();   // sonde : 5 min, 10, 20… jusqu'à 6 h tant que Blizzard refuse ; 15 min quand tout va bien
   // pause décidée dans l'admin (crawlRate = 0) : tout est arrêté sauf une sonde 6 h après, puis toutes les 12 h.
   // Si elle passe : « accès rouvert » ; avec la reprise automatique (settings.autoResume, active sauf 0), le relevé repart
   // à 25 % du rythme d'avant (settings.resumeRate, sinon le dernier rythme non nul), +25 % par heure sans refus ;
-  // au premier refus, retour en pause. États purs dans crawl-lib (pauseStart…), gardés d'un redémarrage à l'autre.
+  // au premier refus, retour en pause. États purs dans crawl-lib (pauseStart…), un par région (eu, us) : la sonde teste
+  // les deux régions l'une après l'autre et seule une région rouverte repart. Gardés d'un redémarrage à l'autre.
+  const REGIONS = ['eu', 'us'];
   const PAUSE_FILE = join(stateDir, 'pause.json');
-  let pause = null;
-  try { const p = JSON.parse(readFileSync(PAUSE_FILE, 'utf8')); if (Number.isFinite(p?.since)) pause = { phase: 'paused', ...p }; } catch { /* pas de pause notée */ }
+  let pause = null;   // { eu: état, us: état }
+  try {
+    const p = JSON.parse(readFileSync(PAUSE_FILE, 'utf8'));
+    if (Number.isFinite(p?.since)) pause = Object.fromEntries(REGIONS.map(r => [r, { phase: 'paused', ...p }]));   // ancien format (une seule pause)
+    else if (p && REGIONS.every(r => Number.isFinite(p[r]?.since))) pause = p;
+  } catch { /* pas de pause notée */ }
   const savePause = () => { try { if (pause) writeFileSync(PAUSE_FILE, JSON.stringify(pause)); else rmSync(PAUSE_FILE, { force: true }); } catch { /* disque */ } };
   let adminRate = CRAWL.RATE, lastAdminRate = null, autoResume = true, resumeRate = null;
-  const fullRate = () => resumeRate || pause?.full || lastAdminRate || CRAWL.RATE;
-  // refus de Blizzard pendant la reprise automatique : retour immédiat en pause (sonde 6 h plus tard)
-  function refusal(status) {
-    if (pause?.phase !== 'resuming' && pause?.phase !== 'running') return;
-    pause = pauseRefused(pause, { now: Date.now(), status }); savePause(); applyTarget();
-    log.warn(`Blizzard refuse (${status}) pendant la reprise automatique : relevé remis en pause, sonde le ${new Date(pauseNextProbe(pause)).toISOString()}`);
-    note({ type: 'blizzard', state: 'repaused', status });
-    scheduleProbe(pauseNextProbe(pause) - Date.now());
+  const fullRate = () => Math.min(GUARD.PER_SEC, resumeRate || pause?.eu?.full || lastAdminRate || CRAWL.RATE);
+  const regionOpen = r => REGIONS.includes(r) && (!pause || pause[r]?.phase !== 'paused');
+  const openRegions = () => REGIONS.filter(regionOpen);
+  // refus de Blizzard pendant la reprise automatique : retour immédiat en pause de la région (toutes pour le jeton), sonde 6 h plus tard
+  function refusal(region, status) {
+    if (!pause) return;
+    const hit = (region === 'all' ? REGIONS : [region]).filter(r => pause[r] && pause[r].phase !== 'paused');
+    if (!hit.length) return;
+    const now = Date.now();
+    for (const r of hit) pause[r] = pauseRefused(pause[r], { now, status });
+    savePause(); applyTarget();
+    log.warn(`Blizzard refuse (${status}) pendant la reprise automatique : relevé ${hit.join(' et ')} remis en pause, sonde le ${new Date(now + PAUSE_PROBE.FIRST).toISOString()}`);
+    note({ type: 'blizzard', state: 'repaused', status, regions: hit });
+    scheduleProbe(nextPausedProbe() - now);
   }
   // compteurs du jour (UTC) : appels, refus 429, échecs (403, 5xx, réseau, jeton), sondes — pour voir l'effet de l'attente
-  const daily = { day: dayOf(), calls: 0, refused: 0, fails: 0, probes: 0 };
-  const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0 }); daily[k] += n; };
+  // gardés sur disque : un redémarrage ne remet pas le budget du jour à zéro
+  const DAILY_FILE = join(stateDir, 'daily.json');
+  const daily = { day: dayOf(), calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0 };
+  try { const d = JSON.parse(readFileSync(DAILY_FILE, 'utf8')); if (d?.day === daily.day) for (const k of ['calls', 'refused', 'fails', 'probes', 'tokens']) daily[k] = Number(d[k]) || 0; } catch { /* premier jour */ }
+  let dailyDirty = false;
+  const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0 }); daily[k] += n; dailyDirty = true; };
+  const saveDaily = () => { if (!dailyDirty) return; dailyDirty = false; try { writeFileSync(DAILY_FILE, JSON.stringify(daily)); } catch { /* disque */ } };
   const pauseUntil = () => Math.max(tokWait, brk.until);
   const UA = 'Dropamine/1.0 (+https://dropamine.app)';   // le relevé se nomme auprès de Blizzard
-  const TOKEN_URLS = ['https://oauth.battle.net/token', 'https://eu.battle.net/oauth/token', 'https://us.battle.net/oauth/token'];
+  // jeton du relevé : une seule adresse (oauth.battle.net, plus d'essai sur d'autres adresses après un refus), une seule demande
+  // à la fois, au plus une par heure (GUARD.TOKEN_GAP) ; le jeton (24 h) est gardé sur disque et resservi après un redémarrage.
+  // 28/11 : sans jeton gardé ni demande partagée, chaque appel en redemandait un → ~10 000 demandes refusées en une heure.
+  const TOKEN_URL = 'https://oauth.battle.net/token';
+  const TOKEN_FILE = join(stateDir, 'token.json');
+  let tokReq = null, tokLastReq = null;
+  try { const t = JSON.parse(readFileSync(TOKEN_FILE, 'utf8')); if (t?.tok && t.exp > Date.now()) { tok = t.tok; tokExp = t.exp; } if (Number.isFinite(t?.lastReq)) tokLastReq = t.lastReq; } catch { /* pas de jeton gardé */ }
+  const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq }), { mode: 0o600 }); } catch { /* disque */ } };
   async function tokenFetch() {
-    let res = null;
-    for (const u of TOKEN_URLS) {
-      try { res = await fetch(u, { method: 'POST', signal: AbortSignal.timeout(20e3), headers: { 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') },
-        body: new URLSearchParams({ grant_type: 'client_credentials' }) }); }
-      catch { continue; }
-      if (res.status !== 403) return res;   // adresse refusée : la suivante
-    }
-    return res ?? { ok: false, status: 0 };
+    tokLastReq = Date.now(); saveToken(); tally('tokens');
+    try { return await fetch(TOKEN_URL, { method: 'POST', signal: AbortSignal.timeout(20e3), headers: { 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') },
+      body: new URLSearchParams({ grant_type: 'client_credentials' }) }); }
+    catch { return { ok: false, status: 0 }; }
   }
   async function token() {
-    if (tok && Date.now() < tokExp) return tok;
-    if (Date.now() < tokWait) throw tokenPause('jeton Blizzard en pause');
-    const res = await tokenFetch();
-    if (!res.ok) {
-      tokFails++; tally('fails');
-      const ra = retryAfterMs(res.headers?.get?.('retry-after'));
-      tokWait = Date.now() + Math.max(backoffDelay(tokFails), ra);
-      brk.fail(res.status, Date.now(), ra); refusal(`jeton ${res.status}`);
-      log.warn(`jeton Blizzard refusé (${res.status}), nouvel essai dans ${Math.round((tokWait - Date.now()) / 1000)} s`);
-      throw tokenPause(`jeton Blizzard refusé (${res.status})`);
-    }
-    tokFails = 0;
-    const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
-    return tok;
+    const d = tokenDecision({ tok, exp: tokExp, lastReq: tokLastReq });
+    if (d === 'reuse') return tok;
+    if (tokReq) return tokReq;   // une seule demande à la fois, partagée par tous les appels
+    if (d === 'wait' || Date.now() < tokWait) throw tokenPause('jeton Blizzard : une demande par heure au plus');
+    tokReq = (async () => {
+      const res = await tokenFetch();
+      if (!res.ok) {
+        tokFails++; tally('fails'); tok = null; saveToken();
+        const ra = retryAfterMs(res.headers?.get?.('retry-after'));
+        tokWait = Date.now() + Math.max(GUARD.TOKEN_GAP, backoffDelay(tokFails), ra);
+        brk.fail(res.status, Date.now(), ra); refusal('all', `jeton ${res.status}`);
+        log.warn(`jeton Blizzard refusé (${res.status}), pas de nouvelle demande avant ${new Date(tokWait).toISOString()}`);
+        throw tokenPause(`jeton Blizzard refusé (${res.status})`);
+      }
+      tokFails = 0;
+      const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 86400) - 300) * 1000; saveToken();
+      return tok;
+    })();
+    try { return await tokReq; } finally { tokReq = null; }
   }
+  // un appel Blizzard : jamais de réessai. Arrêt net de tout le relevé au premier 403 ou 429 (disjoncteur ouvert, et retour
+  // en pause si la reprise automatique était en cours) ; 401 : jeton oublié, le prochain appel en redemande un (une fois par heure au plus).
   async function get(region, path, manual = false) {
     if (!brk.allow()) throw tokenPause('Blizzard en pause (disjoncteur)');
+    if (!regionOpen(region)) throw tokenPause(`relevé ${region} en pause`);
     await take(1, manual);
     const sep = path.includes('?') ? '&' : '?';
     const url = `https://${region}.api.blizzard.com${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    return gate(async () => {
+      if (Date.now() < brk.until || !regionOpen(region)) throw tokenPause("Blizzard en pause (refus arrivé pendant l’attente)");   // refus arrivé entre-temps : rien n’est envoyé
       let res;
       try { res = await fetch(url, { headers: { Authorization: `Bearer ${await token()}`, 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) }); }
-      catch (err) { if (!err.tokenPause) { brk.fail(0); tally('fails'); refusal('réseau'); } throw err; }   // réseau, délai dépassé (le jeton compte déjà de son côté)
+      catch (err) { if (!err.tokenPause) { brk.fail(0); tally('fails'); refusal(region, 'réseau'); } throw err; }   // réseau, délai dépassé (le jeton compte déjà de son côté)
       if (res.status === 404) { brk.ok(); return null; }
-      if (res.status === 401) { tok = null; continue; }
-      if (res.status === 429) {
-        refused++; tally('refused'); last429 = Date.now(); refusal(429); note({ type: 'refused', rate: slowDown(rate) }); rate = slowDown(rate);   // Blizzard freine : débit divisé par deux
+      if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
+      if (res.status === 403 || res.status === 429) {
+        if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
+        tally('fails');
         const ra = retryAfterMs(res.headers.get('retry-after'));
-        if (ra > 10e3) { brk.fail(429, Date.now(), ra); throw tokenPause(`${region}${path} → 429, Retry-After ${Math.round(ra / 1000)} s`); }   // longue attente demandée : pause de tout le relevé
-        await sleep(Math.max(ra, 2000 * (attempt + 1))); continue;
-      }   // Blizzard freine : débit divisé par deux
-      if (!res.ok) {
-        if (res.status === 403 || res.status >= 500) {
-          tally('fails'); refusal(res.status);
-          if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
-          throw tokenPause(`${region}${path} → ${res.status}`);
-        }
-        throw new Error(`${region}${path} → ${res.status}`);
+        brk.fail(res.status, Date.now(), ra); refusal(region, res.status);
+        log.warn(`Blizzard : ${res.status} sur ${region}${path}, arrêt net du relevé jusqu'à ${new Date(brk.until).toISOString()}${ra ? ` (Retry-After ${Math.round(ra / 1000)} s)` : ''}`);
+        note({ type: 'blizzard', state: 'pause', status: res.status });
+        throw tokenPause(`${region}${path} → ${res.status}`);
       }
+      if (res.status >= 500) {
+        tally('fails'); refusal(region, res.status);
+        if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
+        throw tokenPause(`${region}${path} → ${res.status}`);
+      }
+      if (!res.ok) throw new Error(`${region}${path} → ${res.status}`);
       brk.ok();
       return res.json();
-    }
-    throw new Error(`${region}${path} → trop de requêtes`);
+    });
   }
   async function readChar(w, manual = false) {
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
@@ -440,12 +488,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   let turn = 0;
   async function worker() {
     while (!stopped) {
-      if (rate <= 0) { await sleep(10e3); continue; }
+      const open = openRegions();
+      if (rate <= 0 || !open.length) { await sleep(10e3); continue; }
       try {
-        const g = turn++ % 2 === 0 ? dueGuild(db) : null;
+        const g = turn++ % 2 === 0 ? dueGuild(db, dayOf(), open) : null;
         if (g && !inflight.has(g.key)) { inflight.add(g.key); busy++; try { await readGuild(g); } finally { inflight.delete(g.key); busy--; } continue; }
-        const [w] = pickWork(db, 1, inflight);
-        if (!w) { const g2 = dueGuild(db); if (g2 && !inflight.has(g2.key)) { inflight.add(g2.key); busy++; try { await readGuild(g2); } finally { inflight.delete(g2.key); busy--; } } else await sleep(30e3); continue; }
+        const [w] = pickWork(db, 1, inflight, dayOf(), open);
+        if (!w) { const g2 = dueGuild(db, dayOf(), open); if (g2 && !inflight.has(g2.key)) { inflight.add(g2.key); busy++; try { await readGuild(g2); } finally { inflight.delete(g2.key); busy--; } } else await sleep(30e3); continue; }
         inflight.add(w.key); busy++;
         try { await readChar(w); }
         catch (err) {
@@ -533,82 +582,108 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     } catch { /* forum injoignable : on garde la dernière lecture */ }
   }
   let probing = false;
-  async function probeBlizzard(force = false) {
-    if (probing) return;   // jamais deux sondes en même temps
-    if (!force && !(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) { probeB.ok(); return; }
+  // sonde légère, région par région (l'une après l'autre, jamais en même temps) : un appel sans jeton à la passerelle de la région
+  // (403 = adresse bloquée), puis le jeton — resservi s'il est valable, sinon une demande (une par heure au plus).
+  // Renvoie { eu: { status, ok }, us: … } pour les régions testées, ou null si rien n'a été testé.
+  async function probeBlizzard(force = false, regions = REGIONS) {
+    if (probing) return null;   // jamais deux sondes en même temps
+    if (!force && !(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) { probeB.ok(); return null; }
     const was = brk.blocked || tokFails > 0;
-    probing = true; probe.at = new Date().toISOString(); tally('probes');
+    probing = true; probe.at = new Date().toISOString();
+    const out = {};
     try {
-      const gw = await fetch('https://eu.api.blizzard.com/data/wow/token/index', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) });
-      probe.status = gw.status;
-      if (gw.status === 429 || gw.status >= 500) { tally('fails'); probeB.fail(gw.status, Date.now(), retryAfterMs(gw.headers.get('retry-after'))); return; }
-      if (gw.status === 403) {
-        tally('fails'); probeB.fail(403, Date.now(), retryAfterMs(gw.headers.get('retry-after')));
-        if (!brk.blocked) { brk.blocked = true; brk.blockedSince = Date.now(); note({ type: 'blizzard', state: 'blocked', status: 403 }); }
-        saveBlock();
-        log.warn('Blizzard : la passerelle refuse toujours le serveur (403)');
-        return;
+      let worst = null, worstRa = 0;
+      for (const r of regions) {
+        if (budgetAllows({ hour: callsLastHour(), day: daily.calls }, 1, true)) { out[r] = { status: 'budget', ok: false }; continue; }
+        tally('probes'); count(1);
+        let st, ra = 0;
+        try { const gw = await fetch(`https://${r}.api.blizzard.com/data/wow/token/index`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) }); st = gw.status; ra = retryAfterMs(gw.headers.get('retry-after')); }
+        catch { st = 'réseau'; }
+        const bad = st === 403 || st === 429 || st === 'réseau' || st >= 500;
+        out[r] = { status: st, ok: !bad };
+        probe.regions[r] = { status: st, at: new Date().toISOString() };
+        if (bad) { tally('fails'); if (worst == null || st === 403) { worst = st; worstRa = ra; } }
       }
-      const res = await tokenFetch();
-      if (!res.ok) { probe.status = 'jeton ' + res.status; tally('fails'); probeB.fail(res.status, Date.now(), retryAfterMs(res.headers?.get?.('retry-after'))); return; }
-      const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
-      tokFails = 0; tokWait = 0; brk.ok(); probeB.ok(); saveBlock();
-      if (was) { probe.unblockedAt = new Date().toISOString(); rate = Math.min(rate, softTarget()); log.info?.('Blizzard : accès rétabli (reprise à 2 / s pendant 2 h)'); note({ type: 'blizzard', state: 'ok' }); }
-      return true;
-    } catch (err) { probe.status = 'réseau'; tally('fails'); probeB.fail(0); }
-    finally { probing = false; }
+      probe.status = regions.map(r => `${r} ${out[r].status}`).join(', ');
+      if (Object.values(out).some(o => o.ok)) {
+        try { await token(); } catch (err) { for (const r of regions) if (out[r].ok) out[r] = { status: 'jeton', ok: false }; probe.status += ` ; ${err.message}`; worst ??= 'jeton'; }
+      }
+      if (worst === 403 && !brk.blocked) { brk.blocked = true; brk.blockedSince = Date.now(); note({ type: 'blizzard', state: 'blocked', status: 403 }); log.warn('Blizzard : la passerelle refuse le serveur (403)'); }
+      const allOk = regions.every(r => out[r].ok);
+      if (allOk) {
+        tokFails = 0; tokWait = 0; brk.ok(); probeB.ok();
+        if (was) { probe.unblockedAt = new Date().toISOString(); rate = Math.min(rate, softTarget()); log.warn('Blizzard : accès rétabli (reprise douce à 2 / s pendant 2 h)'); note({ type: 'blizzard', state: 'ok' }); }
+      } else probeB.fail(typeof worst === 'number' ? worst : 0, Date.now(), worstRa);
+      saveBlock();
+      return out;
+    } finally { probing = false; }
   }
-  // prochaine sonde : en pause, à l'heure fixée (6 h puis 12 h) ; sinon à la fin de l'attente progressive si Blizzard refuse,
-  // ou dans 15 min. Un seul minuteur, recalculé quand la pause commence ou finit.
+  // prochaine sonde : en pause, à l'heure fixée par région (6 h puis 12 h) ; sinon à la fin de l'attente progressive si Blizzard
+  // refuse, ou dans 15 min. Un seul minuteur, recalculé quand la pause commence ou finit.
   let probeTimer = null, probeStarted = false;
-  const nextPausedProbe = () => pauseNextProbe(pause);
-  const paused = () => pause?.phase === 'paused';
+  const pausedRegions = () => (pause ? REGIONS.filter(r => pause[r].phase === 'paused') : []);
+  const nextPausedProbe = () => { const t = pausedRegions().map(r => pauseNextProbe(pause[r])).filter(Number.isFinite); return t.length ? Math.min(...t) : null; };
   function scheduleProbe(wait) {
     if (!probeStarted) return;
     if (probeTimer) clearTimeout(probeTimer);
-    probeTimer = setTimeout(probeLoop, Math.max(0, wait)); probeTimer.unref?.();
+    probeTimer = setTimeout(probeLoop, Math.max(0, Math.min(wait, 2 ** 31 - 1))); probeTimer.unref?.();
   }
   function probeLoop() {
     probeTimer = null; probeStarted = true;
-    if (paused()) {
-      const at = nextPausedProbe();
-      if (Date.now() < at) return scheduleProbe(at - Date.now());
-      let ok = false;
-      return probeBlizzard(true).then(r => { ok = r === true; }, () => {}).finally(() => {
-        if (!paused()) return scheduleProbe(0);   // pause levée pendant la sonde
-        pause = pauseProbed({ ...pause, full: fullRate() }, { ok, status: probe.status, now: Date.now(), auto: autoResume });
-        if (ok) {
-          note({ type: 'blizzard', state: 'reopened' });
-          if (pause.phase === 'resuming') { applyTarget(); log.warn(`Blizzard : accès rouvert, reprise automatique à ${pauseRate(pause)} / s (palier 1, rythme visé ${pause.full} / s)`); note({ type: 'blizzard', state: 'resumed', rate: pauseRate(pause) }); }
-          else log.warn('Blizzard : accès rouvert pendant la pause ; reprise automatique coupée, le relevé attend l\'admin');
-        } else log.warn(`Blizzard : sonde de la pause refusée (${probe.status}), prochaine le ${new Date(nextPausedProbe()).toISOString()}`);
-        savePause();
-        scheduleProbe(paused() ? nextPausedProbe() - Date.now() : 15 * 60e3);
+    if (pausedRegions().length) {
+      const now0 = Date.now(), due = pausedRegions().filter(r => pauseNextProbe(pause[r]) <= now0);
+      if (!due.length) return scheduleProbe(nextPausedProbe() - now0);
+      let out = null;
+      return probeBlizzard(true, due).then(r => { out = r; }, () => {}).finally(() => {
+        if (!pause) return scheduleProbe(0);   // pause levée pendant la sonde
+        const now = Date.now(), full = fullRate();
+        for (const r of due) {
+          if (pause[r].phase !== 'paused') continue;
+          const res = out?.[r] ?? { status: 'non testée', ok: false };
+          pause[r] = pauseProbed({ ...pause[r], full }, { ok: res.ok, status: res.status, now, auto: autoResume });
+          if (res.ok) {
+            note({ type: 'blizzard', state: 'reopened', region: r });
+            if (pause[r].phase === 'resuming') { log.warn(`Blizzard : accès rouvert en ${r}, reprise automatique de ${r} (palier 1, ${pauseRate(pause[r])} / s, rythme visé ${full} / s)`); note({ type: 'blizzard', state: 'resumed', region: r, rate: pauseRate(pause[r]) }); }
+            else log.warn(`Blizzard : accès rouvert en ${r} ; reprise automatique coupée, le relevé attend l'admin`);
+          } else log.warn(`Blizzard : sonde ${r} refusée (${res.status}), prochaine le ${new Date(pauseNextProbe(pause[r])).toISOString()}`);
+        }
+        savePause(); applyTarget();
+        const next = nextPausedProbe();
+        scheduleProbe(next != null ? next - now : 15 * 60e3);
       });
     }
     probeBlizzard().catch(() => {}).finally(() => {
-      if (paused()) return scheduleProbe(nextPausedProbe() - Date.now());
+      if (pausedRegions().length) return scheduleProbe(nextPausedProbe() - Date.now());
       scheduleProbe(probeB.fails ? Math.max(60e3, probeB.until - Date.now()) : 15 * 60e3);
     });
   }
-  // rythme visé : celui de l'admin, ou celui de la pause / reprise automatique tant que l'admin laisse 0
+  // rythme visé : celui de l'admin, ou la somme des régions en reprise automatique (bornée au rythme visé) tant que l'admin laisse 0 ;
+  // jamais plus que le plafond dur GUARD.PER_SEC
   function applyTarget() {
-    target = pause ? pauseRate(pause) : adminRate;
+    target = Math.min(GUARD.PER_SEC, pause ? Math.min(fullRate(), REGIONS.reduce((a, r) => a + pauseRate(pause[r]), 0)) : adminRate);
     rate = Date.now() - last429 > 10 * 60e3 ? softTarget() : Math.min(rate, softTarget());
     if (target <= 0) rate = 0;
   }
   // réglage lu (démarrage, puis toutes les 10 min) : début ou fin de la pause, reprise automatique coupée
   function syncPause() {
     const now = Date.now();
-    if (adminRate <= 0 && !pause) { pause = pauseStart(now, fullRate()); savePause(); log.warn(`relevé en pause (admin) : sonde le ${new Date(nextPausedProbe()).toISOString()}`); scheduleProbe(nextPausedProbe() - now); }
+    if (adminRate <= 0 && !pause) { const full = fullRate(); pause = Object.fromEntries(REGIONS.map(r => [r, pauseStart(now, full)])); savePause(); log.warn(`relevé en pause (admin) : sonde eu puis us le ${new Date(nextPausedProbe()).toISOString()}`); scheduleProbe(nextPausedProbe() - now); }
     else if (adminRate > 0 && pause) { pause = null; savePause(); log.warn('relevé repris par l\'admin (fin de la pause)'); scheduleProbe(0); }
-    else if (pause && !paused() && !autoResume) { pause = pauseStart(now, pause.full, pause); savePause(); log.warn('reprise automatique coupée dans l\'admin : relevé remis en pause'); scheduleProbe(nextPausedProbe() - now); }
+    else if (pause && !autoResume && REGIONS.some(r => pause[r].phase !== 'paused')) {
+      for (const r of REGIONS) if (pause[r].phase !== 'paused') pause[r] = pauseStart(now, pause[r].full, pause[r]);
+      savePause(); log.warn('reprise automatique coupée dans l\'admin : relevé remis en pause'); scheduleProbe(nextPausedProbe() - now);
+    }
   }
-  // palier de la reprise : +25 % par heure sans refus
+  // palier de la reprise, par région : +25 % par heure sans refus
   function resumeTick() {
-    if (pause?.phase !== 'resuming') return;
-    const step = pause.step; pause = pauseTick(pause, Date.now());
-    if (pause.step !== step) { savePause(); applyTarget(); log.warn(`reprise automatique : palier ${pause.step}, ${pauseRate(pause)} / s${pause.phase === 'running' ? ' (rythme d\'avant atteint)' : ''}`); }
+    if (!pause) return;
+    let changed = false;
+    for (const r of REGIONS) {
+      if (pause[r].phase !== 'resuming') continue;
+      const step = pause[r].step; pause[r] = pauseTick(pause[r], Date.now());
+      if (pause[r].step !== step) { changed = true; log.warn(`reprise automatique ${r} : palier ${pause[r].step}, ${pauseRate(pause[r])} / s${pause[r].phase === 'running' ? ' (rythme visé atteint)' : ''}`); }
+    }
+    if (changed) { savePause(); applyTarget(); }
   }
   function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
   (async () => {
@@ -623,7 +698,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
   })();
@@ -637,11 +712,17 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light, lastReadAt,
         blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt,
           probeBackoff: probeB.state(), tokenBackoff: { fails: tokFails, nextAt: tokWait > Date.now() ? new Date(tokWait).toISOString() : null },
-          pause: pause ? { phase: pause.phase, since: new Date(pause.since).toISOString(), nextProbeAt: paused() ? new Date(nextPausedProbe()).toISOString() : null,
-            lastProbeAt: pause.lastProbe ? new Date(pause.lastProbe).toISOString() : null, lastStatus: pause.lastStatus, reopenedAt: pause.reopenedAt,
-            resumedAt: pause.resumedAt, step: pause.step, rate: pauseRate(pause), full: pause.full, nextStepAt: pause.nextStepAt ? new Date(pause.nextStepAt).toISOString() : null,
-            refusedAt: pause.refusedAt, refusedStatus: pause.refusedStatus, cycles: pause.cycles ?? 0, autoResume } : null },
+          probeRegions: probe.regions,
+          pause: pause ? { autoResume, full: fullRate(), rate: target, steps: Math.round(1 / RESUME.SHARE),
+            nextProbeAt: nextPausedProbe() != null ? new Date(nextPausedProbe()).toISOString() : null,
+            regions: Object.fromEntries(REGIONS.map(r => { const p = pause[r]; const iso = t => (Number.isFinite(t) ? new Date(t).toISOString() : null); return [r, {
+              phase: p.phase, since: iso(p.since), nextProbeAt: p.phase === 'paused' ? iso(pauseNextProbe(p)) : null, lastProbeAt: iso(p.lastProbe), lastStatus: p.lastStatus,
+              reopenedAt: p.reopenedAt, resumedAt: p.resumedAt, step: p.step, rate: pauseRate(p), nextStepAt: iso(p.nextStepAt),
+              refusedAt: p.refusedAt, refusedStatus: p.refusedStatus, cycles: p.cycles ?? 0 }]; })) } : null },
         today: { ...daily, day: isoDay(daily.day) },
+        guard: { perSec: GUARD.PER_SEC, hour: GUARD.HOUR, hourBackground: HOUR_CAP, day: GUARD.DAY, dayLeft: Math.max(0, GUARD.DAY - daily.calls), inflight: GUARD.INFLIGHT, running,
+          lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused,
+          tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null };
@@ -670,7 +751,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     async readNow(key) {
       const known = charByKey(db, key); if (known) return known;
       const row = db.prepare('SELECT region, slug FROM chars WHERE key = ? AND gone = 0').get(key);
-      if (!row || rate <= 0 || inflight.has(key)) return null;
+      if (!row || rate <= 0 || !regionOpen(row.region) || inflight.has(key) || !visitorRead()) return null;
       inflight.add(key);
       try { await readChar({ key, region: row.region, slug: row.slug }, true); } finally { inflight.delete(key); }
       return charByKey(db, key);
@@ -678,17 +759,22 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     known: region => knownCounts(db, region),
     guild: gkey => guildMembers(db, gkey),
     feed: since => feed.filter(x => x.id > (since || 0)),
-    // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels)
+    // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).
+    // Garde-fous : base locale d'abord (cache), nom introuvable pas redemandé avant 24 h, LOOKUP_MIN / LOOKUP_HOUR lectures au plus.
     async lookup(region, name) {
-      const slug = lookupSlug(name); if (!slug || rate <= 0) return null;   // relevé coupé dans l'admin : pas d'appel Blizzard
+      const slug = lookupSlug(name); if (!slug || rate <= 0 || !regionOpen(region)) return null;   // relevé coupé : pas d'appel Blizzard
       const key = charKey(region, slug);
       const known = charByKey(db, key); if (known) return known;
+      const miss = misses.get(key); if (miss && Date.now() - miss < GUARD.LOOKUP_MISS_TTL) return null;
       if (inflight.has(key)) { for (let i = 0; i < 40 && inflight.has(key); i++) await sleep(500); return charByKey(db, key); }
+      if (!visitorRead()) return null;
       addChars(db, [{ key }], 'scout');
       inflight.add(key);
       try { await readChar({ key, region, slug }, true); } finally { inflight.delete(key); }
-      return charByKey(db, key);
+      const found = charByKey(db, key);
+      if (!found) { misses.set(key, Date.now()); if (misses.size > 5000) misses.delete(misses.keys().next().value); }
+      return found;
     },
-    stop() { stopped = true; timers.forEach(clearInterval); },
+    stop() { stopped = true; timers.forEach(clearInterval); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
   };
 }
