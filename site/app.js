@@ -882,13 +882,8 @@ function renderDashNow(box) {
   const chooser = me.length > 1 ? `<div class="chips">${me.map(x => `<span class="chip ${x === p ? 'on' : ''}" data-dc="${esc(pkey(x))}">${full(x)} <small>${x.level}</small></span>`).join('')}</div>` : '';
   const d = p.dropamine || {};
   const old = p.dropamineAt ? (Date.now() - Date.parse(p.dropamineAt)) / 864e5 : null;
-  // 1) le personnage
-  const hero = `<div class="dhero"${p.render ? ` style="--fig:url('${esc(p.render)}')"` : ''}>
-      <div class="dh-l"><h2>${t('dashHi', { n: esc(p.name) })}${preview() ? ' ' + admBadge() : ''}</h2><p>${esc(className(p))} · ${t('levelN', { n: p.level })}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
-        <div class="dh-n">${totalB(p)}<small> / ${fmt(p.max || 2460)}</small></div>
-        <div class="dh-g">${rank ? `<span>${ord(rank)} · ${t('totalLevel')}</span>` : ''}${d1 > 0 ? `<span class="up">+${fmt(d1)} ${t('sinceY')}</span>` : ''}${d7 > 0 ? `<span class="up">+${fmt(d7)} ${t('in7')}</span>` : ''}</div>
-        <div class="dh-a"><a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button><a class="btn ghost" href="?p=join" data-view-link="join">${t('dashSend')}</a></div>
-        ${old == null ? '' : old > 7 ? `<p class="dh-warn">${t('dashOldLine', { n: Math.floor(old) })}</p>` : `<p class="dh-last">${[d.collection && t('dbLog'), d.hunt && t('dbHunt'), d.achievements && t('dbAch'), d.records && t('dbRec'), p.played && t('played')].filter(Boolean).join(', ')} · ${t('dashLast', { d: dayAgo(Date.parse(p.dropamineAt)) })}</p>`}</div></div>`;
+  // ligne d'export Dropamine : trop ancienne (> 7 jours) ou ce qu'elle contient
+  const oldLine = old == null ? '' : old > 7 ? `<p class="dh-warn">${t('dashOldLine', { n: Math.floor(old) })}</p>` : `<p class="dh-last">${[d.collection && t('dbLog'), d.hunt && t('dbHunt'), d.achievements && t('dbAch'), d.records && t('dbRec'), p.played && t('played')].filter(Boolean).join(', ')} · ${t('dashLast', { d: dayAgo(Date.parse(p.dropamineAt)) })}</p>`;
   // 2) mes runs, et ceux à ma portée
   const mineKeys = new Set(me.map(pkey));
   const myRuns = (RUNS || []).filter(r => (r.members || []).some(m => mineKeys.has(m.key)));
@@ -943,7 +938,7 @@ function renderDashNow(box) {
     const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
       <p class="rk-sub">${full(p)} · ${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
       <div class="rk-kpis">${kpi(fmt(p.total), t('total') + (rank ? ' · ' + ord(rank) : ''), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) : '')) : ''}${kpi(fmt(left), t('dashToMax'))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
-      <div class="dh-a">${`<a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button>`}</div></section>`;
+      <div class="dh-a">${`<a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button>`}</div>${oldLine}</section>`;
     // progression : les 30 derniers jours de l'historique (courbe or, dernier point mis en valeur, comme dans le Codex)
     const h = p.history || [], cut = h.length ? new Date(new Date(h[h.length - 1].d) - 30 * 864e5).toISOString().slice(0, 10) : '';
     const h30 = h.filter(x => x.d >= cut), g30 = h30.length > 1 ? h30[h30.length - 1].t - h30[0].t : 0;
@@ -962,9 +957,6 @@ function renderDashNow(box) {
       <p class="dash-more"><a class="lnk" data-dash-intro>${t('dashAbout')}</a></p>`;
     return true;
   }
-  box.innerHTML = `${chooser}${start ? `<div class="dtop">${hero}<div class="dside">${start}</div></div>` : hero}${syncCard(p, myRuns)}${raidBanner()}<div class="dgrid">${runsCard}${huntCard}${colCard}${stepCard}${guildCard}</div>
-    <p class="dash-more"><a class="lnk" data-dash-intro>${t('dashAbout')}</a></p>`;
-  return true;
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-dc]'); if (c) { state.dc = c.dataset.dc; renderDash(); return; }
@@ -1978,7 +1970,6 @@ function pendDelta(p) {
   return skillItems(p, []).filter(it => it.pend && !it.spare).reduce((n, it) => n + it.pend - it.rank, 0);
 }
 // Total affiché : simulé et discret s'il y a une ligne en attente
-const totalB = (p, d = pendDelta(p)) => `<b${d > 0 ? ` class="pend" title="${esc(t('pendTotal2', { o: fmt(p.total), n: fmt(d) }))}"` : ''} data-n="${p.total + d}">${fmt(p.total + d)}</b>`;
 function skillItems0(p, peers) {
   const place = sk => p.ranks ? p.ranks[sk.id]?.r || null : DATA.partial ? null : rankBy(sk, peers).find(x => x.p === p)?.r;
   const items = [{ key: 'level', ava: p.avatar, cls: clsIcon(p), cc: CLASS_COL[p.classId], name: t('level'), rank: p.level, max: 60, group: 'lvl', r: place(skillById('level')) }];
@@ -1999,46 +1990,6 @@ const tipOf = it => `<b>${esc(it.name)}</b><span>${it.key === 'level' ? `${it.ra
   + (it.tier ? `<span class="tier">${esc(it.tier)}</span>` : '') + (it.r ? `<span class="rk">${t('tipPlace', { r: ord(it.r) })}</span>` : '')
   + (it.est ? `<span class="est">${t('tipEst')}</span>` : '') + (it.spare ? `<span class="est">${t('tipSpare')}</span>` : '')
   + (it.pend ? `<span class="est">${t('pendTip', { v: it.pend })}</span>` : '');
-// l'icône : le portrait du personnage pour le niveau, l'icône du jeu pour le reste
-const pic = it => it.key === 'level'
-  ? (it.ava ? `<img width="56" height="56" src="${esc(it.ava)}"${it.cls ? ` data-fb="${it.cls}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
-    : it.cls ? `<span class="emb" style="--cc:${it.cc || '#8a7a5a'}"><img width="56" height="56" src="${it.cls}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : '<span class="logo"></span>')
-  : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
-const tileOf = it => `<div class="tile g-${it.group}${it.est ? ' est' : ''}${it.spare ? ' spare' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}" aria-label="${esc(it.name)} ${it.rank} / ${it.max}">`
-  + pic(it) + `<span class="num"><b${it.pend ? ' class="pend"' : ''}>${it.pend || it.rank}</b><small>/${it.max}</small></span></div>`;
-const lineOf = it => `<div class="sline g-${it.group}${it.est ? ' est' : ''}${it.spare ? ' spare' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}">
-  <span class="sic2">${pic(it)}</span>
-  <span class="snm"><b>${esc(it.name)}</b>${it.tier ? `<small>${esc(it.tier)}</small>` : it.est ? `<small>${t('est')}</small>` : ''}</span>
-  <span class="sbar"><i style="--w:${Math.min(100, 100 * it.rank / it.max).toFixed(1)}%"></i>${it.pend ? `<i class="pend" style="--w:${Math.min(100, 100 * it.pend / it.max).toFixed(1)}%"></i>` : ''}</span>
-  <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span>
-  <span class="spl">${it.r ? ord(it.r) : ''}</span></div>`;
-let SKVIEW = (() => { try { return localStorage.getItem('skview') === 'grid' ? 'grid' : 'list'; } catch (e) { return 'list'; } })();
-let SHOW_SPARE = false;
-function skillsBlock(p, peers) {
-  const items = skillItems(p, peers), spare = items.filter(i => i.spare);
-  const shown = SHOW_SPARE ? items : items.filter(i => !i.spare);
-  const body = SKVIEW === 'grid' ? `<div class="tiles">${shown.map(tileOf).join('')}</div>` : `<div class="slist">${shown.map(lineOf).join('')}</div>`;
-  const more = spare.length ? `<button class="more" type="button" data-sk="spare">${SHOW_SPARE ? t('lessW') : t('moreW', { n: spare.length })}</button>` : '';
-  return `<div class="dpanel">
-      <div class="dhead"><h3 class="sub">${t('skillsT')}</h3>
-        <div class="vsw" role="group" aria-label="${t('viewT')}">
-          <button type="button" data-sk="list" aria-pressed="${SKVIEW === 'list'}" title="${t('viewList')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><rect x="3" y="4" width="3" height="4" rx=".5"/><rect x="3" y="10" width="3" height="4" rx=".5"/><rect x="3" y="16" width="3" height="4" rx=".5"/></svg></button>
-          <button type="button" data-sk="grid" aria-pressed="${SKVIEW === 'grid'}" title="${t('viewGrid')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
-        </div></div>
-      ${p.complete ? '' : `<p class="estnote">${t('tilesEst')}</p>`}
-      ${body}${more}
-      ${dropBar(p)}
-    </div>`;
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-sk]'); if (!b) return;
-  const v = b.dataset.sk;
-  if (v === 'spare') SHOW_SPARE = !SHOW_SPARE;
-  else { SKVIEW = v; try { localStorage.setItem('skview', v); } catch (err) { /* choix gardé pour cette visite */ } }
-  Tip.hide(); renderChar(); animate($('#char')); Ribbon.swell(.35);   // animate : remplit à nouveau la barre du total
-});
-// barre du bas du panneau : la goutte, le niveau total, la barre trois couleurs
-const dropBar = p => `<div class="dbar"><span class="logo"></span><span class="dn">${totalB(p)}<small> / ${fmt(p.max || 2460)}</small></span>${tri(p)}</div>`;
 
 /* Infobulle façon jeu, partagée par toutes les tuiles (survol, focus clavier, toucher) */
 const Tip = (() => {
@@ -2062,9 +2013,6 @@ const Tip = (() => {
   return { hide };
 })();
 
-// fraîcheur : quand l'armurerie a été relue, et l'âge de l'export du jeu (sans lui, le site ne sait pas ce qu'il te manque)
-const hoursAgo = at => { const h = (Date.now() - at) / 36e5; return h < 1 ? t('agoLt1h') : h < 24 ? t('agoH', { n: Math.round(h) }) : dayAgo(at); };
-const freshLine = p => `<p class="fresh">${DATA.updated ? t('freshArm', { d: hoursAgo(Date.parse(DATA.updated)) }) : ''}${p.preview ? '' : ' · ' + (p.dropamineAt ? t('freshExp', { d: dayAgo(Date.parse(p.dropamineAt)) }) : t('freshNoExp'))}</p>`;
 // personnages connus du relevé serveur mais pas publiés sur le site (pas actifs) : fiche demandée à l'API, gardée en mémoire
 const SERVER_CHARS = new Map();
 function loadServerChar(k) {
@@ -2117,14 +2065,6 @@ const QPop = (() => {
 const SCORE_PARTS = [['total', () => skillById('total').label()], ['level', () => t('level')], ['defense', () => t('defense')], ['hk', () => t('stRecHk')],
   ['kd', () => skillById('kd').label()], ['duels', () => skillById('duels').label()], ['killingBlows', () => t('qKb')], ['kills', () => t('stRecKills')],
   ['quests', () => t('stRecQuests')], ['dungeons', () => t('stRecDungeons')], ['flights', () => t('stRecFlights')], ['prof', () => t('professions')]];
-function scoreBlock(p) {
-  if (!p.scoreParts) return '';
-  const sc = p.ranks?.score, parts = p.scoreParts;
-  const rows = SCORE_PARTS.filter(([k]) => parts[k] != null).map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('');
-  return `<section class="scoreb"><h3>${t('scoreT')}</h3>
-    <div class="sc-top"><b>${sc ? SCORE_SK.show(sc.v) : '–'}<small> / 100</small></b>${sc?.r ? `<span>${ord(sc.r)} / ${fmt(sc.of)} · ${esc(rsLabel(p.rulesetId))}</span>` : ''}</div>
-    <p class="note">${capF(t('scoreNote'))}. ${t('scoreMax')}${parts.kd == null ? ' ' + t('scoreNoKd') : ''}</p><ul class="qlist sc-list">${rows}</ul></section>`;
-}
 const isMyChar = k => (Bnet.chars?.() || []).some(c => c.key === k);
 // ---------- Fiche personnage, maquette du site complet validée (aperçu admin) ----------
 // En-tête de chapitre : rendu 3D Blizzard s'il existe (p.render), sinon grandes icônes de classe et de race ; 4 chiffres clés avec leur rang ;
@@ -2212,40 +2152,11 @@ function renderChar() {
   const totalRank = p.ranks ? p.ranks.total?.r : DATA.partial ? null : rankBy(SKILLS[0], peers).find(x => x.p === p)?.r;
   const hist = p.history || [], gained = hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0;
   const nProf = p.professions?.length || 0;
-  const emb = clsIcon(p) ? `<div class="vial emb" style="--cc:${CLASS_COL[p.classId] || '#8a7a5a'}" role="img" aria-label="${esc(className(p))}"><img width="56" height="56" src="${clsIcon(p)}" alt="" decoding="async" referrerpolicy="no-referrer"></div>`
-    : `<div class="vial" role="img" aria-label="Dropamine"></div>`;
-  const portrait = p.render
-    ? `<div class="portrait" data-emb="${esc(emb)}"><div class="plinth"></div><div class="plinth2"></div><div class="fig" style="background-image:url('${esc(p.render)}')" role="img" aria-label="${full(p)}"></div><img hidden data-figprobe src="${esc(p.render)}" alt=""></div>`
-    : emb;
   const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `${esc(className(p))} ${esc(raceName(p))}` : `${esc(raceName(p))} ${esc(className(p))}`;
   const mine = Bnet.mine();
   const picker = mine.length > 1 && mine.includes(p)
     ? `<div class="mine-pick"><span>${t('myChars')}</span>${mine.map(m => `<span class="chip ${m === p ? 'on' : ''}" data-c="${esc(pkey(m))}">${full(m)} <small>${m.level}</small></span>`).join('')}</div>` : '';
-  { $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, totalRank, hist }); if (p.dropamine?.collection?.items?.length) fillClog(p); return; }
-  $('#char-panel').innerHTML = `${picker}
-    <div class="who${p.render ? ' has-render' : ''}">
-      ${portrait}
-      <div><h2>${full(p)}</h2><p>${desc} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''} · ${esc((p.region || 'eu').toUpperCase())}${rulesetName(p) ? ' ' + esc(rulesetName(p)) : ''}</p>
-        ${p.preview ? `<span class="seal pv">${t('sealPreview')}</span><p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`}
-        ${weekBadges(p)}
-        <button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>${freshLine(p)}</div>
-      ${(() => {
-        // ligne collée en attente : le total simulé en grand, discret ; l'officiel (armurerie) dessous.
-        // Ne comptent que ce qui compte dans le total : niveau, Défense, les 2 armes en main, les métiers.
-        const d = pendDelta(p);
-        const shown = p.total + d;
-        return `<div class="score">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<div class="n${d > 0 ? ' pend' : ''}" data-n="${shown}"${d > 0 ? ` title="${esc(t('pendTitle'))}"` : ''}>${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></div><div class="r">${totalRank ? ord(totalRank) + ' · ' : ''}${t('totalLevel')}</div>${d > 0 ? `<div class="pendnote">${t('pendTotal2', { o: fmt(p.total), n: fmt(d) })}</div>` : ''}</div>`;
-      })()}
-    </div>
-    ${scoreBlock(p)}
-    ${secNav(p)}
-    <div id="sec-skills">${skillsBlock(p, peers)}</div>
-    ${dropBook(p)}
-    ${huntPanel(p)}
-    ${pvpPanel(p)}
-    ${advPanel(p, hist, gained)}
-    ${repsPanel(p)}
-    ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
+  $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, totalRank, hist });
   if (p.dropamine?.collection?.items?.length) fillClog(p);
 }
 
@@ -2899,37 +2810,8 @@ function gain7(p) {
 }
 const GUILD_KNOWN = new Map();   // membres connus du relevé serveur, par guilde (« région/slug »)
 const foldTxt = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-// Public : la liste des guildes d'avant (critère total, moyenne, 60, VH, métiers, membres). Le classement par compétence
-// ci-dessous reste un aperçu réservé à l'administrateur jusqu'à validation (preview()).
-// Liste des guildes : une page demandée au serveur (/hs/guilds), par région et type de royaume ; le rang reste le rang
-// complet même quand on cherche un nom ou une faction. Type d'une guilde = type de la majorité de ses membres.
+// Les 6 critères de l'ancienne liste, repris dans la colonne « La guilde » du classement des guildes
 const GM_KEYS = ['total', 'avg', 'l60', 'hk', 'prof', 'members'];
-const guildsPathOld = () => `/hs/guilds?r=${state.region}${state.rs ? '&rs=' + state.rs : ''}&m=${GM_KEYS.includes(state.gm) ? state.gm : 'total'}${state.glq ? '&q=' + encodeURIComponent(state.glq) : ''}${state.gfac ? '&fac=' + state.gfac : ''}&pg=${state.gpg || 1}&per=${RANK_PER}`;
-function renderGuildListOld() {
-  const box = $('#guild-panel'), path = guildsPathOld(), j = Hs.peek(path), gm = GM_KEYS.includes(state.gm) ? state.gm : 'total', gf = state.gfac || '';
-  if (!j) {
-    if (!box.querySelector('.skel') && !box.querySelector('[data-glq]')) box.innerHTML = loadingBox();
-    Hs.get(path).then(d => { rsFrom(d); if (state.view === 'guild' && !state.g) { if (!Hs.peek(guildsPathOld())) Hs.seed(guildsPathOld(), d); renderGuildList(); animate($('#guild')); } })
-      .catch(() => { if (state.view === 'guild' && !state.g) box.innerHTML = failed(); });
-    return;
-  }
-  state.gpg = j.page;
-  const maxV = Math.max(1, ...j.rows.map(x => x.v || 0)), rs = j.rs || state.rs;
-  const gmChips = `<div class="chips gm" role="group">${GM_KEYS.map(k => `<span class="chip${k === gm ? ' on' : ''}" data-gm="${k}" role="button" tabindex="0">${t('gm.' + k)}</span>`).join('')}</div>`;
-  const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
-  const rows = j.rows.map(x => { const f = x.faction;
-    return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk${rkC(x.r)}">${fmt(x.r)}</span><span class="nm"><span><b>${esc(x.name)}</b><small>${f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span> ` : ''}<span class="g-rs">${esc(rsLabel(x.rs || rs))} · </span>${t('gmSub', { n: x.l60 || 0 })}</small></span></span><span class="lv">${fmt(x.n)}</span><span class="mbar g"><i style="--w:${(100 * (x.v || 0) / maxV).toFixed(1)}%"></i></span><span class="tot">${fmt(x.v)}</span></div>`; }).join('');
-  // la recherche garde le focus et la position du curseur pendant que la liste se redessine
-  const had = document.activeElement?.matches?.('[data-glq]'), pos = had ? document.activeElement.selectionStart : 0;
-  box.innerHTML = `<div class="head"><h2>${t('guildsT')}</h2><span class="note">${t('guildsNote', { r: state.region.toUpperCase() })} · ${esc(rsLabel(rs))} · ${t('gCount', { n: fmt(j.total) })}</span></div>
-    <div class="gtools"><label class="gq"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-glq value="${esc(state.glq || '')}" placeholder="${esc(t('glq'))}" aria-label="${esc(t('glq'))}"></label>${facChips}</div>
-    ${gmChips}
-    <div class="rows rk-lv glist2" role="table">${j.rows.length ? `<div class="row th" role="row"><span>${t('rank')}</span><span>${t('guildH')}</span><span class="lv">${t('members')}</span><span class="c3"></span><span style="text-align:right">${t('gm.' + gm)}</span></div>` + rows
-      : `<div class="empty"><b>${t('noGuildT')}</b>${t(state.glq || gf ? 'gNoMatch' : 'noGuild')}</div>`}</div>${pagerNav('guild', j.page, j.pages, j.total)}`;
-  if (had) { const i = box.querySelector('[data-glq]'); i.focus(); i.setSelectionRange(pos, pos); }
-  if (j.page < j.pages && !navigator.connection?.saveData) { const nx = guildsPathOld().replace(/&pg=\d+/, '&pg=' + (j.page + 1)); Hs.get(nx).catch(() => {}); }
-}
-document.addEventListener('click', e => { const c = e.target.closest('[data-gm]'); if (c) { state.gm = c.dataset.gm; state.gpg = 1; renderGuild(); } });
 function renderGuildList() { return renderGuildListNew(); }
 // Classement des guildes, comme celui des personnages : par région, type de royaume, compétence, classe et faction.
 // Score d'une guilde = moyenne de ses 10 meilleurs membres lus dans la compétence (une petite guilde d'élite peut battre
@@ -3106,35 +2988,6 @@ function renderGuild() {
         <div class="row th" role="row"><span>${t('rank')}</span><span>${t('member')}</span><span class="lv">${t('lvlH')}</span><span class="c3">${gsk.id === 'total' ? t('split') : ''}</span><span style="text-align:right">${gsk.id === 'total' ? t('totalH') : esc(gsk.label())}</span></div>
         ${rows || `<div class="empty">${t(members.length ? 'gNoMatch' : 'gNoneRead')}</div>`}
       </div>${pagerNav('gmem', state.gmpg, Math.ceil(ranked.length / RANK_PER), ranked.length)}${unreadBox}`;
-  } else if (tab === 'stats') {
-    // la guilde comme un seul grand personnage : sa barre trois couleurs, et le meilleur de chaque métier
-    const sum = k => members.reduce((a, p) => a + (p.parts?.[k] || 0), 0);
-    const gp = { total: g.total, max: members.length * 2460, parts: { level: sum('level'), combat: sum('combat'), professions: sum('professions') }, complete: members.every(p => p.complete) };
-    const bestOf = [];
-    for (const id of PROF_ORDER) {
-      let b = null; members.forEach(p => { const pr = p.professions?.find(x => x.id === id); if (pr && (!b || pr.skill > b.pr.skill)) b = { p, pr }; });
-      if (b) bestOf.push({ key: 'p' + id, img: PROF_ICON[id], name: profName(id, b.pr.name), rank: b.pr.skill, max: b.pr.max || 300, group: 'prf', tier: `${b.p.name} ${b.p.surname}` });
-    }
-    const bd = members.reduce((b, p) => (p.defense || 0) > (b?.defense || 0) ? p : b, null);
-    if (bd?.defense) bestOf.unshift({ key: 'defense', img: DEF_ICON, name: t('defense'), rank: bd.defense, max: 5 * bd.level, group: 'wpn', tier: `${bd.name} ${bd.surname}` });
-    // classes de tous les membres connus
-    const byCls = {}; everyone.forEach(p => { if (p.classId) byCls[p.classId] = (byCls[p.classId] || 0) + 1; });
-    const maxC = Math.max(1, ...Object.values(byCls));
-    const clsBars = Object.entries(byCls).sort((a, b) => b[1] - a[1]).map(([id, n]) => `<li><span style="color:${CLASS_COL[id]}">${esc(L2(CLASS[id]) || '?')}</span><span class="st-bar"><i style="width:${Math.max(2, n / maxC * 100)}%;background:${CLASS_COL[id]}"></i></span><small>${fmt(n)} · ${Math.round(100 * n / everyone.length)} %</small></li>`).join('');
-    // métiers : combien les ont, combien au maximum
-    const profs = PROF_ORDER.map(id => { const w = members.filter(p => p.professions?.some(x => x.id === id)); return { id, n: w.length, max: w.filter(p => p.professions.find(x => x.id === id).skill >= 300).length }; }).filter(x => x.n);
-    const profList = profs.sort((a, b) => b.n - a.n).map(x => `<li>${PROF_ICON[x.id] ? `<img width="56" height="56" src="${icon(PROF_ICON[x.id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'}<span>${esc(profName(x.id))}</span><small>${fmt(x.n)} · ${fmt(x.max)} × 300</small></li>`).join('');
-    // JcJ
-    const top = (k) => members.map(p => ({ p, v: armoryStat(p, k) || 0 })).filter(x => x.v > 0).sort((a, b) => b.v - a.v)[0];
-    const tHk = top('hk'), tDuel = top('duelsWon'), tKb = top('killingBlows');
-    const pvp = [[t('stRecHk'), tHk], [t('stRecDuels'), tDuel], [t('gKb'), tKb]].filter(([, x]) => x)
-      .map(([l, x]) => `<div class="feat gpv"><div class="k">${l}</div><div class="v" title="${full(x.p)}"><b>${esc(x.p.name)}</b>${x.p.surname ? `<small>${esc(x.p.surname)}</small>` : ""}</div><div class="s">${fmt(x.v)}</div></div>`).join('');
-    body = `<div class="gstats">
-      <section class="dpanel guildp"><div class="dhead"><h3 class="sub">${t('bestByProf')}</h3></div><div class="slist">${bestOf.map(lineOf).join('')}</div>${dropBar(gp)}</section>
-      <section class="dpanel"><div class="dhead"><h3 class="sub">${t('stClasses')}</h3><span class="note">${t('gOnKnown', { n: fmt(everyone.length) })}</span></div><ul class="st-list">${clsBars}</ul></section>
-      <section class="dpanel"><div class="dhead"><h3 class="sub">${t('stProfs')}</h3><span class="note">${t('gOnRead', { n: fmt(members.length) })}</span></div><ul class="st-list st-prof gprof">${profList}</ul></section>
-      ${pvp ? `<section class="dpanel"><div class="dhead"><h3 class="sub">${t('gPvp')}</h3><span class="note">${fmt(hk)} ${t('stHk')}</span></div><div class="feats">${pvp}</div></section>` : ''}
-    </div>`;
   } else {
     let best = null; members.forEach(p => p.professions?.forEach(pr => { if (!best || pr.skill > best.pr.skill) best = { p, pr }; }));
     const gains = members.map(p => ({ p, d: gain7(p) })).filter(x => x.d > 0).sort((a, b) => b.d - a.d);
@@ -3185,17 +3038,7 @@ function renderGuild() {
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
-    return;
   }
-  $('#guild-panel').innerHTML = `
-    <span class="back" data-g="">${t('allGuilds')}</span>
-    <div class="who gh">
-      <div><h2>${esc(g.name)}</h2><p>${faction ? `<span class="gfac ${faction === 'HORDE' ? 'h' : 'a'}">${faction === 'HORDE' ? 'Horde' : 'Alliance'}</span> · ` : ''}${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + t('guildTotal', { r: ord(rank) }) : ''}</p><button class="share gshare" type="button" data-gshare="${esc(g.slug)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button></div>
-      <div class="score"><div class="n" data-n="${g.total}">${fmt(g.total)}</div><div class="r">${t('totalH')}</div></div>
-    </div>
-    <div class="st-tiles gtiles">${tile(fmt(everyone.length), t('gKnown'))}${tile(fmt(n60), t('stLvl60'))}${tile(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${tile(fmt(hk), t('stHk'))}</div>
-    ${tabs}
-    <div class="gbody">${body}</div>`;
 }
 
 /* ---------- Runs : les joueurs qui chassent dans le même donjon ---------- */
@@ -3778,14 +3621,12 @@ function renderRuns() {
       <div class="rf"><span class="glabel">${t('runsGroup')}</span>${gp('tank', g.tank)}${gp('heal', g.heal)}${g.dps.map(p => gp('dps', p)).join('')}${form}</div></div>`;
   };
   const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : (filtered.length ? 'planned' : 'ideas');
-  const pvR = true;
-  const headR = pvR ? `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
-      <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`
-    : `<div class="head"><h2>${t('runsT')}</h2><span class="note">${t('runsNote')} · Forever ${state.region.toUpperCase()}</span></div>`;
+  const headR = `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
+      <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`;
   box.innerHTML = `${headR}
-    <div class="rtabs${pvR ? ' seg' : ''}" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
+    <div class="rtabs seg" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
     ${Notif.panel()}${rtab === 'explore' ? '' : chips}${pfilters}${note}${rtab === 'explore' ? exploreBlock(me) : rtab === 'planned' ? plannedBlock : `<p class="note rideas-n">${t('runsIdeasNote')}</p>
-    ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : true ? liveEmpty(t('runsEmptyT'), t('runsEmpty'), me.length ? '' : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`) : `<div class="empty"><b>${t('runsEmptyT')}</b>${t('runsEmpty')}</div>`}
+    ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : liveEmpty(t('runsEmptyT'), t('runsEmpty'), me.length ? '' : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`)}
     `}<p class="runs-src">${t('runsSrc')}</p>`;
   { let g = document.getElementById('xgate-root');
     if (!g) { g = document.createElement('div'); g.id = 'xgate-root'; document.body.append(g); }
@@ -3917,15 +3758,7 @@ const relShort = html => { const plain = html.replace(/<[^>]+>/g, ''), first = (
       ${i > 1 ? `<span class="toggle" role="button" tabindex="0">${t('showMore')}</span>` : ''}
     </article>`).join('') +
       `<p class="rel-more">${t('fullHistory')} <a href="https://github.com/Raykuilu/Dropamine/blob/main/${LANG === 'fr' ? 'CHANGELOG.fr.md' : 'CHANGELOG.md'}" rel="noopener">GitHub</a>.</p>`;
-    return;
   }
-  box.innerHTML = list.map((v, i) => `
-    <div class="release${i > 1 ? ' folded' : ''}">
-      <div class="ver">${esc(v.version)}${i === 0 ? `<small>${t('latest')}</small>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</div>
-      <div>${v.sections.map(s => `${s.title ? `<h4>${esc(s.title.toUpperCase())}</h4>` : ''}<ul>${s.items.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}
-        ${i > 1 ? `<span class="toggle">${t('showMore')}</span>` : ''}</div>
-    </div>`).join('') +
-    `<p style="margin:18px 0 0;color:var(--faint);font-style:italic">${t('fullHistory')} <a href="https://github.com/Raykuilu/Dropamine/blob/main/${LANG === 'fr' ? 'CHANGELOG.fr.md' : 'CHANGELOG.md'}" rel="noopener">GitHub</a>.</p>`;
 }
 document.addEventListener('click', e => { const a = e.target.closest('[data-sec]'); if (!a) return; e.preventDefault(); document.getElementById(a.dataset.sec)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); });
 document.addEventListener('click', e => {
