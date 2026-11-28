@@ -491,13 +491,13 @@ const SKILLS = [
   { id: 'kd', group: 'pvp', label: () => t('kd'), max: '', icon: 'ability_dualwield',
     note: () => t('kdMin'),
     get: p => { const k = armoryStat(p, 'hk'), d = p.stats?.pvpDeaths; return k && d != null && k + d >= 20 ? (d ? k / d : k) : null; },
-    show: (v, p) => `${v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small class="kdd"> · ${fmt(armoryStat(p, 'hk'))} / ${fmt(p.stats.pvpDeaths)}</small>`,
+    show: (v, p, d) => `${decFmt(v, d ?? 2)}<small class="kdd"> · ${fmt(armoryStat(p, 'hk'))} / ${fmt(p.stats.pvpDeaths)}</small>`,
     ratio: (v, p) => armoryStat(p, 'hk') / (armoryStat(p, 'hk') + p.stats.pvpDeaths) },
   { id: 'duels', group: 'pvp', label: () => t('duelsWonT'), max: '', icon: 'ability_warrior_challange', note: () => t('duelsNote'),
     get: p => p.stats?.duelsWon ?? null, show: (v, p) => `${fmt(v)}<small> – ${fmt(p.stats.duelsLost || 0)}</small>`,
     ratio: (v, p) => v / ((v + (p.stats.duelsLost || 0)) || 1) },
   { id: 'hpk', group: 'pvp', with: 'kd', label: () => t('hpkT'), max: '', icon: 'spell_holy_sealofwrath', note: () => t('hpkNote'), get: hpkOf,
-    show: (v, p) => `${v.toLocaleString(locale(), { maximumFractionDigits: 1 })}<small class="kdd"> · ${fmt(p.dropamine.pvp.honorWeek)} / ${fmt(p.dropamine.pvp.hkWeek)}</small>${hpkBadge(p)}` },
+    show: (v, p, d) => `${d ? decFmt(v, d) : v.toLocaleString(locale(), { maximumFractionDigits: 1 })}<small class="kdd"> · ${fmt(p.dropamine.pvp.honorWeek)} / ${fmt(p.dropamine.pvp.hkWeek)}</small>${hpkBadge(p)}` },
   { id: 'pvprank', group: 'pvp', label: () => t('pvpRank'), max: '', icon: 'inv_misc_tabardpvp_01', get: p => p.pvpArmory?.rank || null },
   ...STAT_KEYS.map(k => ({ id: k, group: 'stat', label: () => t(k), max: '', icon: STAT_ICON[k], get: p => armoryStat(p, k) })),
   // carnet Dropamine : déclaré par le joueur avec sa ligne /drop hiscores (sur la confiance), sauf les VH (armurerie)
@@ -511,7 +511,35 @@ const SKILLS = [
   { id: 'rhour', group: 'book', label: () => t('recHour'), max: '', icon: 'inv_misc_note_01', get: p => p.dropamine?.records?.bestHour ?? null },
   { id: 'rcombo', group: 'book', label: () => t('recCombo'), max: '', icon: 'inv_misc_note_01', get: p => p.dropamine?.records?.longestCombo ?? null, show: v => 'x' + v },
 ];
-const showVal = (sk, v, p) => sk.show ? sk.show(v, p) : fmt(v);
+const showVal = (sk, v, p, d) => sk.show ? sk.show(v, p, d) : fmt(v);
+// départage à l'affichage (demande du user) : deux lignes voisines aux valeurs réellement différentes mais affichées pareil
+// reçoivent une décimale de plus, jusqu'à 3, et seulement elles ; les vrais ex æquo (même valeur) restent identiques.
+// vals : dans l'ordre du classement ; fmtD(v, d) : l'affichage avec d décimales (d nul = affichage habituel) ; base(v) : décimales habituelles
+const decFmt = (v, d) => v.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
+function tieDigits(vals, fmtD, base) {
+  const d = vals.map(() => null);
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = false;
+    for (let i = 0; i + 1 < vals.length; i++) {
+      const a = vals[i], b = vals[i + 1];
+      if (typeof a !== 'number' || typeof b !== 'number' || Math.abs(a - b) < 1e-9) continue;
+      if (fmtD(a, d[i]) !== fmtD(b, d[i + 1])) continue;
+      const n = Math.max(d[i] ?? base(a), d[i + 1] ?? base(b)) + 1;
+      if (n > 3) continue;
+      d[i] = d[i + 1] = n; changed = true;
+    }
+    // les vrais ex æquo restent identiques : une suite de valeurs égales prend toutes la même précision
+    for (let i = 1; i < vals.length; i++) if (typeof vals[i] === 'number' && Math.abs(vals[i] - vals[i - 1]) < 1e-9 && d[i] !== d[i - 1]) {
+      let a = i - 1; while (a > 0 && Math.abs(vals[a - 1] - vals[i]) < 1e-9) a--;
+      let b = i; while (b + 1 < vals.length && Math.abs(vals[b + 1] - vals[i]) < 1e-9) b++;
+      const m = Math.max(...d.slice(a, b + 1).map(x => x ?? 0)) || null;
+      for (let k = a; k <= b; k++) d[k] = m; changed = true;
+    }
+    if (!changed) break;
+  }
+  return d;
+}
+const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
 const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about'];
 
@@ -614,9 +642,9 @@ const tri = p => {
 // Score global (validé, public) : moyenne des notes 0–100 dans 11 stats, comparé aux joueurs du même type de royaume.
 // Classement par défaut de la page Classements ; hors de SKILLS (pas de colonne de fiche ni de groupe).
 // Score global : toujours 2 décimales (format local), pour départager les nombreux ex æquo
-const score2 = v => v == null ? '–' : v.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const score2 = (v, d) => v == null ? '–' : v.toLocaleString(locale(), { minimumFractionDigits: Math.max(2, d || 2), maximumFractionDigits: Math.max(2, d || 2) });
 const SCORE_SK = { id: 'score', group: null, label: () => t('scoreT'), max: '100', icon: 'inv_misc_trophy_argent',
-  get: p => p.ranks?.score?.v ?? null, show: v => score2(v), ratio: v => v / 100, note: () => t('scoreNote') };
+  get: p => p.ranks?.score?.v ?? null, show: (v, p, d) => score2(v, d), ratio: v => v / 100, note: () => t('scoreNote') };
 // En attente d'armurerie (aperçu admin) : personnages connus par les listes de guilde, jamais lus en détail (pas de compétences).
 // Liste à part (/hs/pending), classée par niveau ; jamais mêlée aux classements ni au Score global.
 const PENDING_SK = { id: 'pending', group: null, pending: true, label: () => t('pendT'), max: '' };
@@ -1759,6 +1787,8 @@ function renderRank() {
   const pager = pagerNav('rank', j.page, j.pages, j.total,
     (j.total > RANK_PER ? `<label class="pg-go">${t('pgGo')}<input type="number" min="1" max="${j.total}" inputmode="numeric" data-pgrank aria-label="${t('pgGo')}"></label>` : '')
     + (mine.length && !state.dg && !state.dw ? `<button type="button" class="btn ghost pg-me" data-pgmine="${esc(pkey([...mine].sort((a, b) => b.total - a.total)[0]))}">${t('pgMine')}</button>` : ''));
+  const decB = DEC_BASE[sk.id], decD = new Map();
+  if (decB != null) { const vs = j.rows.map(x => x.v), ds = tieDigits(vs, (v, d) => d ? decFmt(v, d) : decB === 1 ? v.toLocaleString(locale(), { maximumFractionDigits: 1 }) : decFmt(v, decB), () => decB); j.rows.forEach((x, i) => { if (ds[i]) decD.set(pkey(x.p), ds[i]); }); }
   const row = ({ p, v, r, g1, g7, est }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk">${r || '–'}</span>
@@ -1767,7 +1797,7 @@ function renderRank() {
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
         : sk.ratio ? `<span class="mbar b"><i style="--w:${(100 * Math.min(1, sk.ratio(v, p) || 0)).toFixed(1)}%"></i></span>` : '<span class="c3"></span>'}
-      <span class="tot">${showVal(sk, v, p)}${isTotal ? estTag(p) : est ? `<em>${t('est')}</em>` : ''}</span>
+      <span class="tot">${showVal(sk, v, p, decD.get(pkey(p)))}${isTotal ? estTag(p) : est ? `<em>${t('est')}</em>` : ''}</span>
     </div>`;
   let estRows = '';
   if (sk.wpn && j.page >= j.pages && !state.dg && !state.dw) {
@@ -1805,7 +1835,7 @@ function renderRank() {
       <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${tiesK != null && Math.abs(tiesK) > 1 ? kpi((tiesK < 0 ? '≥ ' : '') + fmt(Math.abs(tiesK)), t('rkKfTies')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
     </div>` : '';
   const pod = x => `<div class="rk-pod${x.r === 1 ? ' first' : ''}${mineK.has(pkey(x.p)) ? ' me' : ''}" data-c="${esc(pkey(x.p))}" role="link" tabindex="0" style="--cc:${CLASS_COL[x.p.classId] || 'var(--gold)'}">
-      <span class="rk-ord">${t('rkOrd' + x.r)}</span>${avatar(x.p)}<b>${full(x.p)}</b><small>${who(x.p)}</small><span class="rk-pv">${showVal(sk, x.v, x.p)}</span>${gapOf(x.r, x.v)}</div>`;
+      <span class="rk-ord">${t('rkOrd' + x.r)}</span>${avatar(x.p)}<b>${full(x.p)}</b><small>${who(x.p)}</small><span class="rk-pv">${showVal(sk, x.v, x.p, decD.get(pkey(x.p)))}</span>${gapOf(x.r, x.v)}</div>`;
   const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
   box.innerHTML = `
     ${pv ? band : `<div class="head"><h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>`}
@@ -2898,7 +2928,7 @@ function renderGuildList() { return preview() ? renderGuildListNew() : renderGui
 const guildsPath = (pg = state.gpg || 1) => `/hs/guilds?r=${state.region}${state.rs ? '&rs=' + state.rs : ''}&skill=${encodeURIComponent(skillById(state.gsk).id)}`
   + `${state.gcls ? '&cls=' + state.gcls : ''}${state.gfac ? '&fac=' + state.gfac : ''}${state.glq ? '&q=' + encodeURIComponent(state.glq) : ''}`
   + `${state.gdg ? '&sort=g1' : state.gdw ? '&sort=g7' : ''}&pg=${pg}&per=${RANK_PER}`;
-const gVal = v => v == null ? '–' : (v % 1 ? v.toLocaleString(locale(), { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 1 }) : fmt(v));
+const gVal = (v, d) => v == null ? '–' : d ? decFmt(v, d) : (v % 1 ? v.toLocaleString(locale(), { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 1 }) : fmt(v));
 const gSig = () => [state.region, state.gsk || 'total', state.rs, state.gcls, state.gfac, state.glq, state.gdg, state.gdw].join('|');
 // Présentation commune Personnages / Guildes (aperçu admin, audit point 7 bis) : colonne en deux groupes,
 // « La guilde » (les 6 critères de l'ancienne liste, servis par /hs/guilds?m=) puis « Ses 10 meilleurs membres »
@@ -2928,7 +2958,10 @@ function renderGuildListNew() {
   const pre = `<div class="sg gm-sg"><p class="sg-t">${t('gGrpGuild')}</p>${GM_KEYS.map(k => `<a href="?p=guild&gk=g.${k}" data-gsk="g.${k}" class="${gm === k ? 'on' : ''}"><i class="sic none"></i><span class="lb">${gmLabel(k)}</span> <span></span></a>`).join('')}</div><p class="sg-t">${t('gGrpTop')}</p>`;
   const { nav, rsChips, clsChips, fbar } = boardFilters({ sk: navSk, rs, cls: state.gcls || 0, dg: state.gdg, dw: state.gdw, a: GUILD_A, pre, noCls: !!gm });
   const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v;
-  const gv = v => gm ? fmt(v) : sk.id === 'score' ? score2(v) : gVal(v);
+  const gBase = v => sk.id === 'score' ? 2 : v % 1 ? (Math.abs(v) < 10 ? 2 : 1) : 0;
+  const gDig = gm || gains ? [] : tieDigits(j.rows.map(x => x.v), (v, d) => sk.id === 'score' ? score2(v, d) : gVal(v, d), gBase);
+  const gDec = new Map(j.rows.map((x, i) => [x.slug, gDig[i] || null]));
+  const gv = (v, slug) => gm ? fmt(v) : sk.id === 'score' ? score2(v, slug ? gDec.get(slug) : null) : gVal(v, slug ? gDec.get(slug) : null);
   const facDot = f => f ? `<i class="cdot" style="background:${f === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
   const subOf = x => gm ? `${facDot(x.faction)}${t('gmSub', { n: x.l60 || 0 })}`
     : `${facDot(x.faction)}${t('gRanked', { n: fmt(x.n) })}${x.best != null ? ` · ${t('gBest', { v: sk.id === 'score' ? score2(x.best) : gVal(x.best) })}` : ''}`;
@@ -2950,9 +2983,9 @@ function renderGuildListNew() {
     return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk">${x.r}</span>`
       + `<span class="nm"><span><b>${esc(x.name)}</b><small>${subOf(x)}</small></span></span>`
       + `<span class="lv">${fmt(membersOf(x))}</span>${bar(x)}`
-      + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v)}${gapTxt(x)}</span></div>`; }).join('');
+      + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v, x.slug)}${gapTxt(x)}</span></div>`; }).join('');
   const pod = x => `<div class="rk-pod g${x.r === 1 ? ' first' : ''}" data-g="${esc(x.slug)}" role="link" tabindex="0" style="--cc:${x.faction === 'HORDE' ? '#e0675a' : x.faction === 'ALLIANCE' ? '#7fa6e6' : 'var(--gold)'}">
-      <span class="rk-ord">${t('rkOrd' + x.r)}</span><b>${esc(x.name)}</b><small>${subOf(x)}</small><span class="rk-pv">${gv(x.v)}</span>${gapTxt(x)}</div>`;
+      <span class="rk-ord">${t('rkOrd' + x.r)}</span><b>${esc(x.name)}</b><small>${subOf(x)}</small><span class="rk-pv">${gv(x.v, x.slug)}</span>${gapTxt(x)}</div>`;
   const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
   const facChips = `<div class="chips gfacs seg" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('gFacAll')}</span>`).join('')}</div>`;
   const empty = `<div class="empty"><b>${t('noGuildT')}</b>${t(gains ? (state.gdw ? 'dwNone' : 'dgNone') : state.glq || gf ? 'gNoMatchG' : gm ? 'noGuild' : 'gNoRanked', { n: j.min })}</div>`;
