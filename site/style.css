@@ -1927,3 +1927,6 @@ img.ava.cls{background:#0a0705}
 .cx-row .cx-nm{text-align:left}
 .cx-t10{scroll-margin-top:calc(var(--navh,0px) + 64px)}
 @media (max-width:860px){.cx-favs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cx-fav{grid-template-columns:minmax(0,1fr);padding:10px}.cx-fav>.cx-gi{display:none}.cx-fp{font-size:13px}}
+/* Règle commune (audit) : une pastille, une page ou un onglet actif a toujours le texte --ink sur fond or, même au survol
+   (la couleur de classe des pastilles de la page guilde et le survol or des notifications le rendaient illisible) */
+.chip.on,.chip.on:hover,.gcl .chip.on,.npanel button.chip.on,.npanel button.chip.on:hover,.pg.on,.cx-chip.on,.cx-tab.on{color:var(--ink)}
