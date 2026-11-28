@@ -107,6 +107,8 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  dashBack: ['Welcome back', 'Bon retour'], dashToMax: ['points to the maximum', 'points avant le maximum'], dashInGuild: ['in your guild ({n} read)', 'dans ta guilde ({n} lus)'],
+  dashProg: ['Your progress', 'Ta progression'], dash30: ['30 days', '30 jours'], dash30Gain: ['in 30 days', 'en 30 jours'], dash30None: ['No gain in 30 days.', 'Aucun gain en 30 jours.'], dashLastVer: ['Latest version of the addon', 'Dernière version de l’addon'],
   gLv60: ['Level 60', 'Niveau 60'], gLvRange: ['Level {r}', 'Niveau {r}'], gLevels: ['Levels', 'Niveaux'], gTotalOf: ['guild total', 'total de la guilde'],
   gProfNote: ['{n} professions at the maximum in the guild. Total of professions: {t}.', '{n} métiers au maximum dans la guilde. Total des métiers : {t}.'],
   gWeekNoneT: ['No gain yet this week', 'Aucun gain cette semaine'], gWeekNone: ['The week runs from {a} to {b}; nobody in the guild has gained a point yet.', 'La semaine va du {a} au {b} ; personne dans la guilde n’a encore gagné de point.'], gWeekPaused: ['The reading has been paused since {d}.', 'Le relevé est en pause depuis le {d}.'],
@@ -898,9 +900,30 @@ function renderDashNow(box) {
   const stepCard = steps.length ? `<section class="dcard"><h3>${t('dashNext')}</h3><ul class="dsteps">${steps.map(x => `<li><img width="56" height="56" src="${icon(x.ic)}" alt="" decoding="async" referrerpolicy="no-referrer"><span>${esc(x.n)}</span><i class="lbar"><i style="width:${(100 * x.v / x.m).toFixed(1)}%"></i></i><b>${x.v} / ${x.m}</b><small>${t('dashLeft', { n: x.m - x.v })}</small></li>`).join('')}</ul></section>` : '';
   const start = startCard(me);
   if (preview()) {
-    const side = start + stepCard;
-    box.innerHTML = `${chooser}<div class="dtop${side ? '' : ' solo'}">${hero}${side ? `<div class="dside">${side}</div>` : ''}</div>${raidBanner()}
-      <div class="dgrid d3">${runsCard}${huntCard}${colCard}${guildCard}${syncCard(p, myRuns).replace('class="dcard dsync"', `class="dcard dsync${guildCard ? '' : ' wide'}"`)}</div>
+    // maquette du site complet validée (aperçu admin) : bandeau « Salut » à 4 chiffres clés, progression 30 jours, guilde, sorties,
+    // dernière version de l'addon ; les autres cartes (chasse, carnet, marches, synchronisation) suivent, rien n'est perdu
+    const R = md?.ranks || p.ranks || {}, sc = R.score, left = Math.max(0, (p.max || 2460) - p.total);
+    const mg = md?.guild, gRank = mg?.rank, gN = mg?.members;
+    const kpi = (v, l, small = '') => `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}</span></div>`;
+    const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')} ${admBadge()}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
+      <p class="rk-sub">${full(p)} · ${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
+      <div class="rk-kpis">${kpi(fmt(p.total), t('total') + (rank ? ' · ' + ord(rank) : ''), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) : '')) : ''}${kpi(fmt(left), t('dashToMax'))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
+      <div class="dh-a">${`<a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button>`}</div></section>`;
+    // progression : les 30 derniers jours de l'historique (courbe or, dernier point mis en valeur, comme dans le Codex)
+    const h = p.history || [], cut = h.length ? new Date(new Date(h[h.length - 1].d) - 30 * 864e5).toISOString().slice(0, 10) : '';
+    const h30 = h.filter(x => x.d >= cut), g30 = h30.length > 1 ? h30[h30.length - 1].t - h30[0].t : 0;
+    const progCard = `<section class="dcard"><h3>${t('dashProg')}<small>${t('dash30')}</small></h3>${h30.length > 1
+      ? `${chartSvg(h30)}<p class="dpv-g">${g30 > 0 ? `<span class="up">+${fmt(g30)}</span> ${t('dash30Gain')}` : t('dash30None')}</p>`
+      : `<p class="chv-info">${t('chOnePoint', { d: h[0] ? new Date(h[0].d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '–' })}</p>`}</section>`;
+    // dernière version de l'addon : la première ligne, coupée à sa première phrase (170 signes au plus)
+    const v0 = (LANG === 'fr' ? NEWS?.versionsFr?.[0] : null) || NEWS?.versions?.[0], li = v0?.sections?.[0]?.items?.[0] || '';
+    const plain = li.replace(/<[^>]+>/g, ''), first = (plain.match(/^.*?[.!?](\s|$)/)?.[0] || plain).trim();
+    const short = first.length > 170 ? first.slice(0, 169).replace(/\s+\S*$/, '') + '…' : first;
+    const verCard = v0 ? `<section class="dcard dpv-ver"><h3><span class="ver-pill">${esc(v0.title ? v0.title : v0.version)}</span>${v0.title ? `<small>${esc(v0.version)}</small>` : ''} ${t('dashLastVer')}</h3><p>${esc(short)}</p><a class="btn ghost" href="?p=news" data-view-link="news">${t('tab.news')}</a></section>` : '';
+    box.innerHTML = `${chooser}${band}${raidBanner()}
+      <div class="dgrid d3">${progCard}${guildCard}${runsCard}</div>
+      ${verCard}
+      <div class="dgrid d3">${huntCard}${colCard}${stepCard}${syncCard(p, myRuns)}${start}</div>
       <p class="dash-more"><a class="lnk" data-dash-intro>${t('dashAbout')}</a></p>`;
     return true;
   }
@@ -918,6 +941,7 @@ document.addEventListener('click', e => {
 function renderHome() {
   renderDash();
   foldAlso();
+  homeKpis();
   renderWeek();
   loadCf();
   renderLive();
@@ -964,6 +988,19 @@ function homeFan(tj, line, me) {
   box.innerHTML = `<p class="hfan-l">${tieTxt}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
     + (f.median ? `<p class="hfan-l">${t('hMedian', { n: fmt(tj.total) })}</p>${line(f.median)}` : '')
     + (me && pkey(me.p) !== pkey(first.p) ? `<p class="hfan-l">${t('youHere')}</p>${line(me, ' you')}` : '');
+}
+// accueil visiteur (aperçu admin, maquette validée) : 4 chiffres clés réels sous le héros, les mêmes que l'en-tête du Codex
+// (une seule requête /hs/codex, partagée avec le Codex et gardée 10 min) + le dernier relevé
+function homeKpis() {
+  let el = $('#home-kpis');
+  if (!preview()) { el?.remove(); return; }
+  const rs = [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1, path = `/hs/codex?r=${state.region}&rs=${rs}`, j = Hs.peek(path);
+  if (!el) { el = document.createElement('div'); el.id = 'home-kpis'; el.className = 'rk-kpis home-kpis'; $('#home .intro')?.after(el); }
+  if (!j) { el.innerHTML = ''; Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'home') homeKpis(); }).catch(() => el.remove()); return; }
+  const B = cxBase(j), readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
+  const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
+  el.innerHTML = kpi(fmt(B.n), t('stChars')) + kpi(fmt(B.lvl60), t('stLvl60')) + kpi(fmt(B.guilds), t('stGuilds'))
+    + (readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : '') + `<span class="home-kpis-b">${admBadge()}</span>`;
 }
 // « Et aussi » replié à 4 cartes + « Tout voir » (aperçu admin)
 function foldAlso() {

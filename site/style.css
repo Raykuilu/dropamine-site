@@ -2171,3 +2171,18 @@ ul.chv-sc{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-8)}
   .gpv-bars li{grid-template-columns:24px minmax(70px,110px) minmax(0,1fr) 32px;gap:var(--sp-2)}
   #guild .cx-card{padding:var(--sp-4)}
 }
+
+/* ---------- Accueil connecté, maquette validée (aperçu admin) ---------- */
+body.pv #home.logged:not(.show-intro) > .bridge:not(#dash):not(#week){display:block}
+.dpv-band h2{margin:2px 0 4px;font-family:var(--display);font-weight:700;font-size:clamp(var(--fs-28),3.2vw,var(--fs-40));letter-spacing:.04em;color:var(--gold);line-height:1.1}
+.dpv-band .rk-kpi b small{font-size:var(--fs-16);color:var(--muted)}
+.dpv-band .dh-a{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-4)}
+#dash .dcard h3 small{margin-left:var(--sp-2);font:italic 400 var(--fs-14) var(--serif);letter-spacing:0;color:var(--faint);text-transform:none}
+.dpv-g{margin:var(--sp-2) 0 0;font-size:var(--fs-14);color:var(--muted)}
+.dpv-ver{margin:var(--sp-4) 0}
+.dpv-ver h3{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3)}
+.dpv-ver p{margin:var(--sp-2) 0 var(--sp-3);color:var(--cream)}
+.home-kpis{position:relative;margin:var(--sp-6) 0 var(--sp-8)}
+.home-kpis:empty{min-height:78px}
+.home-kpis-b{position:absolute;top:-22px;left:0}
+#home.logged:not(.show-intro) > .home-kpis:not(#dash){display:none}
