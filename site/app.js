@@ -2356,7 +2356,7 @@ function renderGuild() {
     const top = (k) => members.map(p => ({ p, v: armoryStat(p, k) || 0 })).filter(x => x.v > 0).sort((a, b) => b.v - a.v)[0];
     const tHk = top('hk'), tDuel = top('duelsWon'), tKb = top('killingBlows');
     const pvp = [[t('stRecHk'), tHk], [t('stRecDuels'), tDuel], [t('gKb'), tKb]].filter(([, x]) => x)
-      .map(([l, x]) => `<div class="feat"><div class="k">${l}</div><div class="v">${full(x.p)}</div><div class="s">${fmt(x.v)}</div></div>`).join('');
+      .map(([l, x]) => `<div class="feat gpv"><div class="k">${l}</div><div class="v" title="${full(x.p)}"><b>${esc(x.p.name)}</b>${x.p.surname ? `<small>${esc(x.p.surname)}</small>` : ""}</div><div class="s">${fmt(x.v)}</div></div>`).join('');
     body = `<div class="gstats">
       <section class="dpanel guildp"><div class="dhead"><h3 class="sub">${t('bestByProf')}</h3></div><div class="slist">${bestOf.map(lineOf).join('')}</div>${dropBar(gp)}</section>
       <section class="dpanel"><div class="dhead"><h3 class="sub">${t('stClasses')}</h3><span class="note">${t('gOnKnown', { n: fmt(everyone.length) })}</span></div><ul class="st-list">${clsBars}</ul></section>
