@@ -2927,7 +2927,8 @@ const isTrash = b => /^(Trash|Ennemis)/i.test(b.n[0]);
 // tables d'AtlasLoot qui ne sont pas du butin : clés (le Maillet de Zul'Farrak rangé avec le Monastère), récompenses de quête, ensembles
 const noDrop = b => /^keys$|quest rewards|\((horde|alliance) quest\)|^aq opening$|^tier \d sets$|heirlooms/i.test(b.n[0]);
 const ROLE_OK = { tank: [1, 2, 11], heal: [5, 7, 2, 11] };   // par préférence : guerrier, paladin, druide / prêtre, chaman, paladin, druide
-const ROLE_IC = { tank: 'ability_defend', heal: 'spell_holy_flashheal', dps: 'ability_dualwield' };
+// rôles : pictos au trait du sprite (bouclier, croix, épée), jamais une icône de sort du jeu (audit T3)
+const ROLE_IC = { tank: 'i-tank', heal: 'i-heal', dps: 'i-dps' };
 function dunItems(d) { const all = new Set(); d.bosses.forEach(b => b.i.forEach(e => all.add(Array.isArray(e) ? e[0] : e))); return all; }
 // niveau d'un donjon : [entrée, niveau habituel, fin]. On le compte « à ta portée » à partir du niveau habituel - 6
 // (le niveau d'entrée seul laissait passer Dire Maul à 31 ou le Temple englouti à 35)
@@ -2973,7 +2974,7 @@ function suggestGroup(people) {
 const itemIcons = list => list.map(x => `<span class="ci got" data-item="${x.h.id}" data-boss="${esc(isTrash(x.boss) ? t('runsTrash') : (L2(x.boss.n) || x.boss.n[0]))}"${x.rate != null ? ` data-rate="${x.rate}"` : ''} style="--q:${QCOL[ITEMS?.[x.h.id]?.q] || '#8a7a5a'}"><img src="${itemIcon(x.h.id)}" alt="${esc(x.h.name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('');
 const fitTag = f => f === 'ok' ? `<i class="fit ok">${t('fitOk')}</i>` : f === 'low' ? `<i class="fit low">${t('runsLow')}</i>` : `<i class="fit high">${t('fitHigh')}</i>`;
 const artStyle = key => ART?.[key] ? ` style="--art:url('https://render.worldofwarcraft.com/${ART[key]}')"` : '';
-const roleIcon = role => `<img class="role" src="${icon(ROLE_IC[role] || ROLE_IC.dps)}" alt="${t('role.' + (role || 'dps'))}" title="${t('role.' + (role || 'dps'))}" decoding="async" referrerpolicy="no-referrer">`;
+const roleIcon = role => `<svg class="role ti ${role || 'dps'}" role="img" aria-label="${t('role.' + (role || 'dps'))}"><title>${t('role.' + (role || 'dps'))}</title><use href="#${ROLE_IC[role] || ROLE_IC.dps}"/></svg>`;
 const whenText = iso => new Date(iso).toLocaleString(locale(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 const localInput = d => { const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
