@@ -106,6 +106,11 @@ const I18N = {
   rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
+  gFacAll: ['All', 'Toutes'],
+  gGrpGuild: ['The guild', 'La guilde'], gGrpTop: ['Its 10 best members', 'Ses 10 meilleurs membres'],
+  gKfRanked: ['guilds ranked', 'guildes classées'], gKfBest: ['best average', 'meilleure moyenne'], gKfBestGm: ['best', 'meilleure valeur'], gKfMin: ['ranked members minimum', 'membres classés minimum'],
+  gBandSub: ['The average of each guild’s 10 best members: a small elite guild can beat a big one.', 'La moyenne des 10 meilleurs membres de chaque guilde : une petite guilde d’élite peut battre une grosse.'],
+  gBandSubGm: ['Every guild compared on its whole roster.', 'Les guildes comparées sur l’ensemble de leurs membres.'],
   runsNoneT: ['No outing planned yet', 'Aucune sortie prévue pour l’instant'],
   runsNoneLive: ['{n} dungeons already have interested players. Propose the first outing: the others get a reminder in game.', '{n} donjons ont déjà des joueurs intéressés. Propose la première sortie : les autres reçoivent un rappel en jeu.'],
   runsNoneLive0: ['Propose the first outing: everyone who needs the same dungeon gets a reminder in game.', 'Propose la première sortie : tous ceux qui ont besoin du même donjon reçoivent un rappel en jeu.'],
@@ -1600,7 +1605,7 @@ document.addEventListener('click', e => {
   const me = e.target.closest('[data-pgmine]'); if (me) { state.rk = me.dataset.pgmine; renderRank(); }   // ma place : le serveur renvoie la page qui contient ce personnage
 });
 // podium (aperçu) : une carte se choisit aussi au clavier
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rk-pod[data-c], .rel-card .toggle')) { e.preventDefault(); e.target.click(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rk-pod[data-c], .rk-pod[data-g], .rel-card .toggle')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('keydown', e => {
   const inp = e.target.closest?.('[data-pgrank]'); if (!inp || e.key !== 'Enter') return;
   const r = Math.max(1, Math.min(+inp.max || 1, Math.floor(+inp.value || 1)));
@@ -1613,7 +1618,7 @@ const rankPath = (sk, pg, k = '') => `/hs/rank?r=${state.region}&skill=${encodeU
 // (avec effectifs) et meilleurs gains, classes ; sur téléphone, 3 boutons qui ouvrent un panneau. a : attributs data-* et adresse.
 const RANK_A = { view: 'rank', q: 's', skill: 'skill', cls: 'cls', dg: 'dg', dw: 'dw' };
 const GUILD_A = { view: 'guild', q: 'gk', skill: 'gsk', cls: 'gcls', dg: 'gdg', dw: 'gdw' };
-function boardFilters({ sk, rs, cls, dg, dw, a }) {
+function boardFilters({ sk, rs, cls, dg, dw, a, pre = '', noCls = false }) {
   const info = RSINFO[state.region] && !(RSINFO[state.region] instanceof Promise) ? RSINFO[state.region] : null;
   let nav = '', grp;
   // comme la grille de l'addon : chaque compétence avec son icône ; groupes pliables (Armes, Métiers…) : le groupe de la
@@ -1629,6 +1634,7 @@ function boardFilters({ sk, rs, cls, dg, dw, a }) {
     const ic = s.logo || s.id === 'total' ? '<i class="sic logo"></i>' : s.icon ? `<img width="56" height="56" class="sic" src="${icon(s.icon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sic none"></i>';
     nav += `<a href="?p=${a.view}&${a.q}=${s.id}" data-${a.skill}="${s.id}" class="${s.id === sk.id ? 'on' : ''}${s.preview ? ' prev' : ''}">${ic}<span class="lb">${s.label()}</span> <span>${s.preview ? '★' : s.max}</span></a>`;
   });
+  nav = pre + nav;
   if (a.view === 'rank' && preview()) nav += `</div><div class="sg pend-sg"><a href="?p=rank&s=pending" data-skill="pending" class="${sk.pending ? 'on' : ''}"><i class="sic hg">${HG_SVG}</i><span class="lb">${t('pendT')}</span> <span></span></a>`;
   const rsChips = RULESETS.map(([id, names]) => `<span class="chip ${rs === id ? 'on' : ''}" data-rs="${id}">${L2(names)}${info?.counts?.[id] ? `<span class="n">${fmt(info.counts[id])}</span>` : ''}</span>`).join('')
     + (sk.pending ? '' : `<span class="chip dg${dg ? ' on' : ''}" data-${a.dg} role="button" tabindex="0" title="${t('dgTip')}">▲ ${t('dgSort')}</span>`
@@ -1640,7 +1646,7 @@ function boardFilters({ sk, rs, cls, dg, dw, a }) {
   const skIc = sk.logo || sk.id === 'total' ? '<i class="sic logo"></i>' : sk.icon ? `<img width="56" height="56" class="sic" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : '';
   const fbtn = (k, lbl, val, ic = '') => `<button type="button" class="fbtn" data-fs="${k}" aria-haspopup="dialog"><small>${lbl}</small><span>${ic}<b>${val}</b></span><i class="chev" aria-hidden="true"></i></button>`;
   const sheet = (k, title, body) => `<div class="fsheet" data-fsheet="${k}" hidden role="dialog" aria-label="${esc(title)}"><div class="fs-in"><div class="fs-h"><b>${title}</b><button type="button" class="fs-x" data-fsx aria-label="${t('close')}">✕</button></div>${body}</div></div>`;
-  const fbar = `<div class="fbar">${fbtn('skill', t('fSkill'), esc(sk.label()), skIc)}${fbtn('rs', t('fMode'), esc(rsLabel(rs)) + (dg || dw ? ' ▲' : ''))}${fbtn('cls', t('fClass'), cls ? esc(L2(CLASS[cls])) : t('allC'))}</div>`
+  const fbar = `<div class="fbar${noCls ? ' two' : ''}">${fbtn('skill', t('fSkill'), esc(sk.label()), skIc)}${fbtn('rs', t('fMode'), esc(rsLabel(rs)) + (dg || dw ? ' ▲' : ''))}${noCls ? '' : fbtn('cls', t('fClass'), cls ? esc(L2(CLASS[cls])) : t('allC'))}</div>`
     + sheet('skill', t('fSkill'), `<nav class="skills">${nav}</div></nav>`)
     + sheet('rs', t('fMode'), `<div class="chips">${rsChips}</div>`)
     + sheet('cls', t('fClass'), `<div class="chips">${clsChips}</div>`);
@@ -2752,50 +2758,91 @@ const guildsPath = (pg = state.gpg || 1) => `/hs/guilds?r=${state.region}${state
   + `${state.gcls ? '&cls=' + state.gcls : ''}${state.gfac ? '&fac=' + state.gfac : ''}${state.glq ? '&q=' + encodeURIComponent(state.glq) : ''}`
   + `${state.gdg ? '&sort=g1' : state.gdw ? '&sort=g7' : ''}&pg=${pg}&per=${RANK_PER}`;
 const gVal = v => v == null ? '–' : (v % 1 ? v.toLocaleString(locale(), { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 1 }) : fmt(v));
-const gSig = () => [state.region, skillById(state.gsk).id, state.rs, state.gcls, state.gfac, state.glq, state.gdg, state.gdw].join('|');
+const gSig = () => [state.region, state.gsk || 'total', state.rs, state.gcls, state.gfac, state.glq, state.gdg, state.gdw].join('|');
+// Présentation commune Personnages / Guildes (aperçu admin, audit point 7 bis) : colonne en deux groupes,
+// « La guilde » (les 6 critères de l'ancienne liste, servis par /hs/guilds?m=) puis « Ses 10 meilleurs membres »
+// (les compétences, moyenne des 10 meilleurs) ; bandeau à chiffres clés, podium, barre d'écart avec la 1re.
+const isGm = () => /^g\.(total|avg|l60|hk|prof|members)$/.test(state.gsk || '');
+const guildsGmPath = (pg = state.gpg || 1) => `/hs/guilds?r=${state.region}${state.rs ? '&rs=' + state.rs : ''}&m=${state.gsk.slice(2)}`
+  + `${state.glq ? '&q=' + encodeURIComponent(state.glq) : ''}${state.gfac ? '&fac=' + state.gfac : ''}&pg=${pg}&per=${RANK_PER}`;
 function renderGuildListNew() {
-  const box = $('#guild-panel'), sk = skillById(state.gsk), gf = state.gfac || '', sig = gSig();
+  const box = $('#guild-panel'), gm = isGm() ? state.gsk.slice(2) : '', gf = state.gfac || '', sig = gSig();
+  const sk = gm ? skillById('total') : skillById(state.gsk);
+  if (gm) { state.gcls = 0; state.gdg = state.gdw = false; }   // critère de guilde : ni classe ni tri par gains
   if (state.gKey && state.gKey !== sig) state.gpg = 1;   // un filtre qui change ramène à la page 1
   state.gKey = sig;
-  const path = guildsPath(), j = Hs.peek(path);
+  const pathOf = pg => gm ? guildsGmPath(pg) : guildsPath(pg), path = pathOf(state.gpg || 1), j = Hs.peek(path);
   if (!j) {
     if (!box.querySelector('.skel') && !box.querySelector('[data-glq]')) box.innerHTML = loadingBox();
     Hs.get(path).then(d => {
       if (rsFrom(d)) state.gKey = gSig();   // même page, type précisé par le serveur
-      if (state.view === 'guild' && !state.g && state.gKey === gSig()) { state.gpg = d.page; if (!Hs.peek(guildsPath(d.page))) Hs.seed(guildsPath(d.page), d); renderGuildList(); animate($('#guild')); writeUrl(false); }
+      if (state.view === 'guild' && !state.g && state.gKey === gSig()) { state.gpg = d.page; if (!Hs.peek(pathOf(d.page))) Hs.seed(pathOf(d.page), d); renderGuildList(); animate($('#guild')); writeUrl(false); }
     }).catch(() => { if (state.view === 'guild' && !state.g) box.innerHTML = failed(); });
     return;
   }
   state.gpg = j.page;
-  const rs = j.rs || state.rs, gains = state.gdg || state.gdw;
-  const { nav, rsChips, clsChips, fbar } = boardFilters({ sk, rs, cls: state.gcls || 0, dg: state.gdg, dw: state.gdw, a: GUILD_A });
-  const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v, gv = v => sk.id === 'score' ? score2(v) : gVal(v);
+  const rs = j.rs || state.rs, gains = !gm && (state.gdg || state.gdw);
+  const gmLabel = k => t('gm.' + k);
+  const navSk = gm ? { id: '', group: null, pending: true, label: () => gmLabel(gm) } : sk;
+  const pre = `<div class="sg gm-sg"><p class="sg-t">${t('gGrpGuild')}</p>${GM_KEYS.map(k => `<a href="?p=guild&gk=g.${k}" data-gsk="g.${k}" class="${gm === k ? 'on' : ''}"><i class="sic none"></i><span class="lb">${gmLabel(k)}</span> <span></span></a>`).join('')}</div><p class="sg-t">${t('gGrpTop')}</p>`;
+  const { nav, rsChips, clsChips, fbar } = boardFilters({ sk: navSk, rs, cls: state.gcls || 0, dg: state.gdg, dw: state.gdw, a: GUILD_A, pre, noCls: !!gm });
+  const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v;
+  const gv = v => gm ? fmt(v) : sk.id === 'score' ? score2(v) : gVal(v);
+  const facDot = f => f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
+  const subOf = x => gm ? `${facDot(x.faction)}${t('gmSub', { n: x.l60 || 0 })}`
+    : `${facDot(x.faction)}${t('gRanked', { n: fmt(x.n) })}${x.best != null ? ` · ${t('gBest', { v: sk.id === 'score' ? score2(x.best) : gVal(x.best) })}` : ''}`;
+  const membersOf = x => gm ? x.n : x.members;
+  // 1re de la page 1 (pour l'écart) ; la page 1 est demandée en arrière-plan si on est plus loin
+  const p1 = j.page === 1 ? j : Hs.peek(pathOf(1));
+  if (!p1) Hs.get(pathOf(1)).then(() => { if (state.view === 'guild' && !state.g && state.gKey === sig) renderGuildList(); }).catch(() => {});
+  const best = !gains && p1?.rows?.[0]?.r === 1 ? p1.rows[0].v : null;
+  const vals = j.rows.map(val).filter(v => typeof v === 'number'), low = vals.length ? Math.min(...vals) : 0;
   const maxV = Math.max(1e-9, ...j.rows.map(x => Math.abs(val(x) || 0)));
-  const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
-  const rows = j.rows.map(x => { const f = x.faction, v = val(x);
+  const gapTxt = x => best != null && x.r > 1 && typeof x.v === 'number' ? `<small class="rk-gap" title="${t('rkGapTip')}">−${gv(Math.max(0, best - x.v))}</small>` : '';
+  const bar = x => { const v = val(x);
+    if (best == null) return `<span class="mbar g"><i style="--w:${(100 * Math.abs(v || 0) / maxV).toFixed(1)}%"></i></span>`;
+    const span = Math.max(1e-9, best - Math.min(low, best)), w = x.r === 1 ? 0 : 100 * (best - v) / span;
+    return `<span class="mbar g gap" title="${t('rkGapTip')}"><i style="--w:${Math.max(2, w).toFixed(1)}%"></i></span>`; };
+  const podium = !gains && j.page === 1 && !state.glq && j.rows.filter(x => x.r >= 1 && x.r <= 3).length === 3 ? j.rows.slice(0, 3) : null;
+  const list = podium ? j.rows.slice(3) : j.rows;
+  const rows = list.map(x => { const v = val(x);
     return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk">${x.r}</span>`
-      + `<span class="nm"><span><b>${esc(x.name)}</b><small>${f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span> ` : ''}${t('gRanked', { n: fmt(x.n) })}${x.best != null ? ` · ${t('gBest', { v: sk.id === 'score' ? score2(x.best) : gVal(x.best) })}` : ''}</small></span></span>`
-      + `<span class="lv">${fmt(x.members)}</span><span class="mbar g"><i style="--w:${(100 * Math.abs(v || 0) / maxV).toFixed(1)}%"></i></span>`
-      + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v)}</span></div>`; }).join('');
-  const empty = `<div class="empty"><b>${t('noGuildT')}</b>${t(gains ? (state.gdw ? 'dwNone' : 'dgNone') : state.glq || gf ? 'gNoMatchG' : 'gNoRanked', { n: j.min })}</div>`;
+      + `<span class="nm"><span><b>${esc(x.name)}</b><small>${subOf(x)}</small></span></span>`
+      + `<span class="lv">${fmt(membersOf(x))}</span>${bar(x)}`
+      + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v)}${gapTxt(x)}</span></div>`; }).join('');
+  const pod = x => `<div class="rk-pod g${x.r === 1 ? ' first' : ''}" data-g="${esc(x.slug)}" role="link" tabindex="0" style="--cc:${x.faction === 'HORDE' ? '#e0675a' : x.faction === 'ALLIANCE' ? '#7fa6e6' : 'var(--gold)'}">
+      <span class="rk-ord">${t('rkOrd' + x.r)}</span><b>${esc(x.name)}</b><small>${subOf(x)}</small><span class="rk-pv">${gv(x.v)}</span>${gapTxt(x)}</div>`;
+  const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
+  const facChips = `<div class="chips gfacs seg" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('gFacAll')}</span>`).join('')}</div>`;
+  const empty = `<div class="empty"><b>${t('noGuildT')}</b>${t(gains ? (state.gdw ? 'dwNone' : 'dgNone') : state.glq || gf ? 'gNoMatchG' : gm ? 'noGuild' : 'gNoRanked', { n: j.min })}</div>`;
+  const title = gm ? gmLabel(gm) : sk.label();
+  const tip = gm ? '' : qtip(capF(t('gAvgNote', { top: j.top, min: j.min })));
+  const readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
+  const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
+  const band = `<div class="rk-band">
+      <p class="rk-eye">${esc(t('tab.rank'))} · ${esc(t('tab.guild'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))} ${admBadge()}</p>
+      <h2>${esc(title)}${tip}</h2>
+      <p class="rk-sub">${t(gm ? 'gBandSubGm' : 'gBandSub')}</p>
+      <div class="rk-kpis">${kpi(fmt(j.total), t('gKfRanked'))}${best != null ? kpi(gv(best), t(gm ? 'gKfBestGm' : 'gKfBest')) : ''}${!gm && j.min ? kpi(fmt(j.min), t('gKfMin')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
+    </div>`;
   // la recherche garde le focus et la position du curseur pendant que la liste se redessine
   const had = document.activeElement?.matches?.('[data-glq]'), pos = had ? document.activeElement.selectionStart : 0;
   box.innerHTML = `
-    <div class="head"><h2>${t('guildsT')} · ${esc(sk.label())}${qtip(capF(t('gAvgNote', { top: j.top, min: j.min })))} ${admBadge()}</h2><span class="note">${t('gCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
+    ${band}
     ${fbar}
     ${gains ? `<span class="dgon" ${state.gdw ? 'data-gdw' : 'data-gdg'} role="button" tabindex="0" title="${t(state.gdw ? 'dwTip' : 'dgTip')}">▲ ${t(state.gdw ? 'dwSort' : 'dgSort')} <i aria-hidden="true">✕</i></span>` : ''}
-    <div class="chips rk-rs" role="group">${rsChips}</div>
+    <div class="g-top"><div class="chips rk-rs" role="group">${rsChips}</div>${facChips}</div>
     <div class="board">
       <nav class="skills rk-sk">${nav}</div></nav>
       <div>
-        <div class="chips rk-cls" role="group" style="margin:0 0 12px">${clsChips}</div>
-        <div class="gtools"><label class="gq"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-glq value="${esc(state.glq || '')}" placeholder="${esc(t('glq'))}" aria-label="${esc(t('glq'))}"></label>${facChips}</div>
-        <div class="rows rk-lv glist2" role="table">${j.rows.length ? `<div class="row th" role="row"><span>${t('rank')}</span><span>${t('guildH')}</span><span class="lv">${t('members')}</span><span class="c3"></span><span style="text-align:right">${gains ? t(state.gdw ? 'dwSort' : 'dgSort') : t('gAvg')}</span></div>` + rows : empty}</div>
+        <div class="g-tools">${gm ? '<span></span>' : `<div class="chips rk-cls" role="group">${clsChips}</div>`}<label class="gq"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-glq value="${esc(state.glq || '')}" placeholder="${esc(t('glq'))}" aria-label="${esc(t('glq'))}"></label></div>
+        ${podHtml}
+        <div class="rows rk-lv glist2 gpv" role="table">${j.rows.length ? `<div class="row th" role="row"><span>${t('rank')}</span><span>${t('guildH')}</span><span class="lv">${t('members')}</span><span class="c3">${best != null ? t('rkGapTip') : ''}</span><span style="text-align:right">${gains ? t(state.gdw ? 'dwSort' : 'dgSort') : gm ? gmLabel(gm) : t('gAvg')}</span></div>` + rows : empty}</div>
         ${pagerNav('guild', j.page, j.pages, j.total)}
       </div>
     </div>`;
   if (had) { const i = box.querySelector('[data-glq]'); i.focus(); i.setSelectionRange(pos, pos); }
-  if (j.page < j.pages && !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType || '')) Hs.get(guildsPath(j.page + 1)).catch(() => {});
+  if (j.page < j.pages && !navigator.connection?.saveData && !/2g/.test(navigator.connection?.effectiveType || '')) Hs.get(pathOf(j.page + 1)).catch(() => {});
 }
 // filtres du classement des guildes (les mêmes boutons que pour les personnages, avec leurs propres attributs)
 document.addEventListener('click', e => {

@@ -2059,3 +2059,36 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .hfan-l{margin:14px 0 4px;font-family:var(--display);font-weight:600;font-size:14px;letter-spacing:.08em;color:var(--muted)}
 .hfan-l:first-child{margin-top:0}
 .also-more{grid-column:1/-1;justify-self:center}
+
+/* ---------- Classements › Guildes, présentation commune (aperçu admin) ---------- */
+.skills .sg-t{margin:6px 10px 6px;font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.1em;color:var(--muted)}
+.skills .gm-sg{padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.skills .gm-sg .sic.none{display:none}
+.g-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.g-top .rk-rs{margin:0}
+.g-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+.g-tools .rk-cls{margin:0;flex:1 1 320px}
+.g-tools .gq{flex:0 1 260px}
+.chips.gfacs.seg{display:inline-flex;gap:0;padding:0;border:1px solid var(--line-2);border-radius:999px;overflow:hidden;flex-wrap:nowrap}
+.chips.gfacs.seg .chip{border:0;border-radius:999px}
+.mbar.gap i{opacity:.85}
+.rk-pod.g b{font-size:19px;color:var(--cream)}
+.rk-pod.g.first{border-color:var(--gold)}
+.rk-pod.g small .cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:.08em}
+.gpv .nm small .cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:.08em}
+.fbar.two{grid-template-columns:1fr 1fr}
+@media (max-width:640px){
+  .rk-pod.g{grid-template-columns:34px minmax(0,1fr) auto}
+  .rk-pod.g b,.rk-pod.g small{grid-column:2}
+  .rk-pod.g .rk-pv{grid-column:3}
+  .rk-pod.g .rk-gap{grid-column:3}
+}
+@media (max-width:560px){
+  .gpv .row .lv,.gpv .row .mbar,.gpv .row.th .c3,.gpv .row.th .lv{display:none}
+  .gpv .row{grid-template-columns:44px minmax(0,1fr) auto}
+  .g-tools .gq{flex:1 1 100%}
+}
+@media (max-width:560px){
+  .g-top .chips.gfacs.seg{display:flex;width:100%}
+  .g-top .chips.gfacs.seg .chip{flex:1 1 0;min-width:0;justify-content:center;text-align:center;padding:0 6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:5px}
+}
