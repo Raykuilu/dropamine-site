@@ -107,6 +107,13 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  chEye: ['Character', 'Fiche personnage'], chOf: ['of {n}', 'sur {n}'], chMaxLvl: ['max level', 'niveau maximum'], chCombat: ['Combat', 'Combat'],
+  chTotQ: ['Level, weapons and Defense, and professions, added up the way the addon does.', 'Niveau, armes et Défense, et métiers, additionnés comme dans l’addon.'],
+  chLeft: ['{n} points to the maximum', '{n} points avant le maximum'], chNoProf: ['No profession read yet.', 'Aucun métier lu pour l’instant.'],
+  chWpnNote: ['Weapons and Defense: item icons by convention, as in the addon (Wowhead Forever has no icon for these skills).', 'Armes et Défense : icônes d’objet par convention, comme dans l’addon (Wowhead Forever n’a pas d’icône pour ces compétences).'],
+  chScoreSub: ['mark out of 100 in each stat, against {m} players', 'note sur 100 dans chaque stat, face aux joueurs {m}'],
+  chFigures: ['In numbers', 'En chiffres'], chFiguresSub: ['armory, since creation', 'armurerie, depuis la création'],
+  chOnePoint: ['Your curve appears with the second reading: only one point known ({d}).', 'Ta courbe apparaît au deuxième relevé : un seul point connu ({d}).'],
   gGrpGuild: ['The guild', 'La guilde'], gGrpTop: ['Its 10 best members', 'Ses 10 meilleurs membres'],
   gKfRanked: ['guilds ranked', 'guildes classées'], gKfBest: ['best average', 'meilleure moyenne'], gKfBestGm: ['best', 'meilleure valeur'], gKfMin: ['ranked members minimum', 'membres classés minimum'],
   gBandSub: ['The average of each guild’s 10 best members: a small elite guild can beat a big one.', 'La moyenne des 10 meilleurs membres de chaque guilde : une petite guilde d’élite peut battre une grosse.'],
@@ -2003,6 +2010,62 @@ function scoreBlock(p) {
     <p class="note">${capF(t('scoreNote'))}. ${t('scoreMax')}${parts.kd == null ? ' ' + t('scoreNoKd') : ''}</p><ul class="qlist sc-list">${rows}</ul></section>`;
 }
 const isMyChar = k => (Bnet.chars?.() || []).some(c => c.key === k);
+// ---------- Fiche personnage, maquette du site complet validée (aperçu admin) ----------
+// En-tête de chapitre : rendu 3D Blizzard s'il existe (p.render), sinon grandes icônes de classe et de race ; 4 chiffres clés avec leur rang ;
+// onglets en contrôle segmenté ; Niveau total (barre 3 couleurs + légende) ; cartes Combat et Métiers ; Score global en 2 colonnes ; En chiffres.
+const pvLine = it => `<div class="sline pvl g-${it.group}${it.est ? ' est' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}">
+  <span class="sic2">${it.key === 'level' ? '' : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`}</span>
+  <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}</small></span>
+  <span class="sbar"><i style="--w:${Math.min(100, 100 * it.rank / it.max).toFixed(1)}%"></i>${it.pend ? `<i class="pend" style="--w:${Math.min(100, 100 * it.pend / it.max).toFixed(1)}%"></i>` : ''}</span>
+  <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span>
+  <span class="spl">${it.r ? ord(it.r) : '–'}</span></div>`;
+function charPv(p, peers, { picker, desc, totalRank, hist }) {
+  const st = p.stats || {}, R = p.ranks || {}, rs = rsLabel(p.rulesetId) || '';
+  const fac = p.faction === 'HORDE' ? 'Horde' : p.faction === 'ALLIANCE' ? 'Alliance' : '';
+  const facDot = fac ? ` · <i class="cdot" style="background:${fac === 'Horde' ? 'var(--horde)' : 'var(--alliance)'}"></i>${fac}` : '';
+  const race = raceIcon(p.raceId), cls = clsIcon(p);
+  const art = p.render
+    ? `<div class="chv-art render"><div class="fig" style="background-image:url('${esc(p.render)}')" role="img" aria-label="${full(p)}"></div></div>`
+    : `<div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(p))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(p))}" decoding="async">` : ''}</div>`;
+  const kpi = (v, l, r, small = '') => v == null ? '' : `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}${r ? ' · ' + ord(r) : ''}</span></div>`;
+  const kpis = [
+    R.score ? kpi(SCORE_SK.show(R.score.v), t('scoreT'), R.score.r, '/ 100') : '',
+    p.defense ? kpi(fmt(p.defense), t('defense'), R.defense?.r) : '',
+    st.quests != null ? kpi(fmt(st.quests), t('quests'), R.quests?.r) : '',
+    st.flights != null ? kpi(fmt(st.flights), t('flights'), R.flights?.r) : ''].join('');
+  const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
+  const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>`;
+  const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
+  const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
+    <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''} ${admBadge()}</p>
+      <h2>${full(p)}</h2>
+      <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>
+      <div class="chv-act">${seal}${weekBadges(p)}${btns}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
+    <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${d > 0 ? ' pend' : ''}" data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
+      <span>${t('total')}${totalRank ? ` · ${ord(totalRank)}${of ? ' ' + t('chOf', { n: fmt(of) }) : ''}` : ''}</span></div>
+    ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
+  // Niveau total : barre 3 couleurs et sa légende
+  const left = Math.max(0, (p.max || 2460) - shown);
+  const total = `<section class="cx-card chv-total" id="sec-skills"><h3>${t('total')}${qtip(t('chTotQ'))}<small>${fmt(p.parts.level)} ${t('level').toLowerCase()} · ${fmt(p.parts.combat)} ${t('chCombat').toLowerCase()} · ${fmt(p.parts.professions)} ${t('professions').toLowerCase()}</small><span class="chv-tn">${fmt(shown)} / ${fmt(p.max || 2460)}</span></h3>
+    ${tri(p)}<div class="legend"><span><i style="background:var(--lvl)"></i>${t('level')}</span><span><i style="background:var(--wpn)"></i>${t('weaponsDef')}</span><span><i style="background:var(--prf)"></i>${t('professions')}</span>${left ? `<span>${t('chLeft', { n: fmt(left) })}</span>` : ''}</div>
+    ${p.complete ? '' : `<p class="estnote">${t('tilesEst')}</p>`}</section>`;
+  const items = skillItems(p, peers).filter(i => !i.spare);
+  const combat = items.filter(i => i.group === 'lvl' || i.group === 'wpn'), profs = items.filter(i => i.group === 'prf');
+  const cards = `<div class="chv-2">
+    <section class="cx-card"><h3>${t('chCombat')}</h3><div class="slist">${combat.map(pvLine).join('')}</div><p class="cx-note">${t('chWpnNote')}</p></section>
+    <section class="cx-card"><h3>${t('professions')}</h3>${profs.length ? `<div class="slist">${profs.map(pvLine).join('')}</div>` : `<p class="cx-mut">${t('chNoProf')}</p>`}</section></div>`;
+  // Score global en 2 colonnes, En chiffres (+ progression)
+  const parts = p.scoreParts || {}, sp = SCORE_PARTS.filter(([k]) => parts[k] != null);
+  const score = sp.length ? `<section class="cx-card"><h3>${t('scoreT')}${qtip(capF(t('scoreNote')) + '. ' + t('scoreMax'))}<small>${t('chScoreSub', { m: esc(rs) })}</small></h3>
+    <ul class="qlist sc-list chv-sc">${sp.map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('')}</ul></section>` : '';
+  const num = (v, l) => v == null ? '' : `<div class="chv-n"><b>${fmt(v)}</b><span>${l}</span></div>`;
+  const nums = [num(st.quests, t('quests')), num(st.kills, t('kills')), num(st.dungeons, t('dungeons')), num(st.flights, t('flights')), num(st.fish, t('fish')), num(st.deaths, t('deaths'))].join('');
+  const prog = hist.length > 1 ? chartSvg(hist) : `<p class="chv-info">${t('chOnePoint', { d: hist[0] ? new Date(hist[0].d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '–' })}</p>`;
+  const figures = `<section class="cx-card"><h3>${t('chFigures')}<small>${t('chFiguresSub')}</small></h3>${nums ? `<div class="chv-nums">${nums}</div>` : ''}<h4 class="chv-h4">${t('progress')}</h4>${prog}</section>`;
+  return `${picker}${head}${secNav(p)}${total}${cards}<div class="chv-2">${score}${figures}</div>
+    ${dropBook(p)}${huntPanel(p)}${pvpPanel(p)}${advPanel(p, hist, hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0)}${repsPanel(p)}
+    ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
+}
 function renderChar() {
   if (DATA.loading) { $('#char-panel').innerHTML = loadingBox(); return; }
   if (DATA.failed) { $('#char-panel').innerHTML = failed(); return; }
@@ -2042,6 +2105,7 @@ function renderChar() {
   const mine = Bnet.mine();
   const picker = mine.length > 1 && mine.includes(p)
     ? `<div class="mine-pick"><span>${t('myChars')}</span>${mine.map(m => `<span class="chip ${m === p ? 'on' : ''}" data-c="${esc(pkey(m))}">${full(m)} <small>${m.level}</small></span>`).join('')}</div>` : '';
+  if (preview()) { $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, totalRank, hist }); if (p.dropamine?.collection?.items?.length) fillClog(p); return; }
   $('#char-panel').innerHTML = `${picker}
     <div class="who${p.render ? ' has-render' : ''}">
       ${portrait}
