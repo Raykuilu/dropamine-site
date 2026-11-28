@@ -921,12 +921,12 @@ function renderHome() {
   const bk = Bnet.best(), md = MEDASH?.[bk], bp = md && DATA.players.find(q => pkey(q) === bk);
   const me = all.find(x => pkey(x.p) === bk) || (bp && md.ranks?.total?.r && md.rs === (tj?.rs || state.rs) ? { p: bp, v: bp.total, r: md.ranks.total.r } : null);
   const you = me && !top.includes(me) ? `<div class="you-sep">${t('youHere')}</div>${line(me, ' you')}` : '';
-  if (preview() && tj && top.length && !DATA.loading && !DATA.failed) { homeFan(tj, line, me); return; }
+  if (tj && top.length && !DATA.loading && !DATA.failed) { homeFan(tj, line, me); return; }   // public : plus de liste de rangs 1 ex æquo (correctif)
   $('#home-top').innerHTML = DATA.loading ? loadingBox(5) : DATA.failed ? failed() : top.length
     ? top.map(x => line(x, pkey(x.p) === Bnet.best() ? ' you' : '')).join('') + you
     : nobody();
 }
-// ---- aperçu admin (audit point 10) : « Où en es-tu ? » en éventail, plus de liste de rangs ex æquo ----
+// ---- « Où en es-tu ? » en éventail (public, audit point 10), plus de liste de rangs ex æquo ----
 // N ex æquo au sommet (compté dans l'API, par pages de 100, jusqu'au premier rang > 1), puis le joueur médian, puis toi.
 const HOME_FAN = {};
 function homeFan(tj, line, me) {
@@ -951,7 +951,7 @@ function homeFan(tj, line, me) {
   const first = tj.rows[0], box = $('#home-top');
   if (f.ties == null || f.median == null) { box.innerHTML = loadingBox(3); return; }
   const n = Math.abs(f.ties), tieTxt = n > 1 ? t(f.ties < 0 ? 'hTiesMin' : 'hTies', { n: fmt(n), v: fmt(first.v) }) : t('hFirst');
-  box.innerHTML = `<p class="hfan-l">${admBadge()} ${tieTxt}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
+  box.innerHTML = `<p class="hfan-l">${tieTxt}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
     + (f.median ? `<p class="hfan-l">${t('hMedian', { n: fmt(tj.total) })}</p>${line(f.median)}` : '')
     + (me && pkey(me.p) !== pkey(first.p) ? `<p class="hfan-l">${t('youHere')}</p>${line(me, ' you')}` : '');
 }
