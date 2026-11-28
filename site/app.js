@@ -454,11 +454,11 @@ const L2 = pair => { if (!pair) return ''; if (LANG === 'fr') return pair[1] ?? 
 const profName = (id, fallback) => L2(PROF[id]) || fallback || '';
 const className = p => L2(CLASS[p.classId]) || p.class || '';
 const raceName = p => L2(RACE[p.raceId]) || (p.race || '').toLowerCase();
-// icône de race (56 px) : celles du jeu (Blizzard) ; Éolides (95, 96, propres à Forever) : icône fournie, la même pour les deux.
-// gender 'FEMALE' → version féminine, sinon masculine (listes et grilles : masculine par défaut)
-const RACE_ICON = { 1: 'race_human', 2: 'race_orc', 3: 'race_dwarf', 4: 'achievement_character_nightelf', 5: 'race_undead', 6: 'race_tauren', 7: 'race_gnome', 8: 'race_troll' };
-const raceIcon = (id, gender) => { const g = gender === 'FEMALE' ? 'female' : 'male';
-  return id === 95 || id === 96 ? `img/race-eolide-${g}.jpg` : RACE_ICON[id] ? icon(`${RACE_ICON[id]}_${g}`) : ''; };
+// icône de race (56 px) : les vraies icônes du jeu, noms de Wowhead Forever (race_<race>_male, race_scourge_male pour les
+// morts-vivants), hébergées par le site (race_nightelf_male et race_scourge_male n'existent pas sur render.worldofwarcraft.com) ;
+// Éolides (95, 96, propres à Forever) : icône fournie par le user, la même pour les deux. Seule la version masculine est vérifiée.
+const RACE_ICON = { 1: 'human', 2: 'orc', 3: 'dwarf', 4: 'nightelf', 5: 'scourge', 6: 'tauren', 7: 'gnome', 8: 'troll' };
+const raceIcon = id => id === 95 || id === 96 ? 'img/race-eolide-male.jpg' : RACE_ICON[id] ? `img/race/race_${RACE_ICON[id]}_male.jpg` : '';
 const raceImg = (id, gender) => { const s = raceIcon(id, gender); return s ? `<img class="rico" src="${s}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span></span>'; };
 const rulesetName = p => L2((RULESETS.find(([id]) => id === p.rulesetId) || [])[1]) || p.ruleset || '';
 const PROF_ORDER = [393, 186, 182, 171, 164, 333, 202, 165, 197, 185, 356, 129];
@@ -493,8 +493,8 @@ const WPN = { axes: ['One-Handed Axes', 'Haches', 'inv_axe_01'], axes2h: ['Two-H
   crossbows: ['Crossbows', 'Arbalètes', 'inv_weapon_crossbow_01'], thrown: ['Thrown', 'Armes de jet', 'inv_throwingknife_02'],
   wands: ['Wands', 'Baguettes', 'inv_wand_01'] };
 const WPN_ORDER = Object.keys(WPN);
-const PROF_ICON = { 171: 'trade_alchemy', 164: 'trade_blacksmithing', 333: 'trade_engraving', 202: 'trade_engineering', 182: 'trade_herbalism',
-  165: 'trade_leatherworking', 186: 'trade_mining', 393: 'inv_misc_pelt_wolf_01', 197: 'trade_tailoring', 185: 'inv_misc_food_15',
+const PROF_ICON = { 171: 'trade_alchemy', 164: 'trade_blacksmithing', 333: 'trade_engraving', 202: 'trade_engineering', 182: 'spell_nature_naturetouchgrow',
+  165: 'inv_misc_armorkit_17', 186: 'trade_mining', 393: 'inv_misc_pelt_wolf_01', 197: 'trade_tailoring', 185: 'inv_misc_food_15',
   356: 'trade_fishing', 129: 'spell_holy_sealofsacrifice' };
 const DEF_ICON = 'inv_shield_06';
 const icon = name => `https://render.worldofwarcraft.com/eu/icons/56/${name}.jpg`;   // icônes du jeu, servies par Blizzard
@@ -1176,7 +1176,11 @@ function cxHead(i, sentence, icons) {
     <span class="cx-chn">${t('cxChN', { n: ROMAN[i] })}</span><h2>${t(key)}</h2><p class="cx-chs">${sentence}</p></div>
     <div class="cx-chi">${icons.map(n => cxGi(n.includes('/') ? n : icon(n))).join('')}</div></div></header>`;
 }
-const cxCard = (title, body, { q = '', small = '', cls = '' } = {}) => `<div class="cx-card${cls ? ' ' + cls : ''}"><h3>${title}${q ? ' ' + qtip(q) : ''}${small ? ` <small>${small}</small>` : ''}</h3>${body}</div>`;
+// carte : titre, « ? » de méthode, base des données (k : tous les connus, r : fiches lues), précision
+const cxBaseL = b => b ? `<span class="cx-base">${t(b === 'k' ? 'cxBaseK' : 'cxBaseR')}</span>` : '';
+const cxCard = (title, body, { q = '', small = '', cls = '', base = '' } = {}) => `<div class="cx-card${cls ? ' ' + cls : ''}"><h3>${title}${q ? ' ' + qtip(q) : ''}${cxBaseL(base)}${small ? ` <small>${small}</small>` : ''}</h3>${body}</div>`;
+const cxRaceName = r => `<span class="cx-nm">${esc(capF(L2(RACE[r]) || '?'))}</span>`;
+const cxRace = r => cxGi(raceIcon(r));
 // ligne de barre : icône, nom, barre (largeur relative), valeur, détail
 const cxRow = (ic, name, w, val, { col = 'var(--rim)', tip = '', sm = '', mid = false } = {}) =>
   `<div class="cx-row"${tip ? ` data-tip="${esc(tip)}"` : ''}>${ic}${name}<span class="cx-bar${mid ? ' mid' : ''}">${mid ? '<b></b>' : ''}<i style="--w:${Math.max(0.5, Math.min(100, w)).toFixed(1)}%;background:${col}"></i></span><span class="num cx-v">${val}</span>${sm ? `<span class="num cx-sm">${sm}</span>` : ''}</div>`;
@@ -1195,111 +1199,6 @@ function cxBase(j) {
     factions: P?.factions ?? s.factions ?? {}, guilds: P?.guilds ?? s.guilds?.n ?? 0, inGuild: P?.inGuild ?? null,
     classes: P?.classes ?? Object.fromEntries((s.classes || []).map(c => [c.id, c.n])),
     races: P?.races ?? Object.fromEntries((s.races || []).map(r => [r.id, r.n])), classRace };
-}
-
-// Ton rang : le meilleur personnage du joueur dans ce type de royaume, ses rangs exacts (/hs/me-dash, déjà chargé)
-const CX_RANK = [['quests', 'stQuests'], ['flights', 'stFlights'], ['killingBlows', 'qKb'], ['defense', 'defense'], ['hk', 'stHk'], ['dungeons', 'stDungeons'], ['kills', 'stKills'], ['kd', 'stColKd']];
-function cxRank(j) {
-  const s = j.stats, N = s.n, m = esc(rsLabel(j.rs));
-  if (!Bnet.logged()) return `<section class="cx-rank"><div class="cx-card cx-off">${cxGi(raceIcon(1), 'lg dim')}<span class="cx-eye">${t('cxRankT')}</span>
-    <h3 class="cx-hh">${t('cxOffT')}</h3><p class="cx-mut">${t('cxOffP')}</p><a class="btn gold" href="?p=join" data-view-link="join">${t('cxOffB')}</a></div></section>`;
-  const own = Object.values(MEDASH || {}).filter(c => c?.p && (c.p.region || 'eu') === j.region && c.rs === j.rs).sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0];
-  if (!own) return `<section class="cx-rank"><div class="cx-card cx-off"><span class="cx-eye">${t('cxRankT')}</span><p class="cx-mut">${t('cxNoChar')}</p></div></section>`;
-  const p = own.p, R = own.ranks || {};
-  const ahead = (sk) => { const r = R[sk]; if (!r) return null; const of = sk === 'kd' ? r.of : Math.max(N, r.of); return Math.max(0, Math.round(100 * (of - r.r) / of)); };
-  const rows = CX_RANK.map(([sk, lbl]) => ({ sk, lbl, v: R[sk]?.v, a: ahead(sk) })).filter(x => x.a != null).sort((a, b) => b.a - a.a);
-  const tot = R.total ? Math.max(1, Math.ceil(100 * R.total.r / Math.max(N, R.total.of))) : null;
-  const val = x => x.sk === 'kd' ? (+x.v).toLocaleString(locale(), { maximumFractionDigits: 2 }) : fmt(x.v);
-  return `<section class="cx-rank"><div class="cx-card cx-me"><div class="cx-me-h">${cxCls(p.classId).replace('cx-gi', 'cx-gi lg')}<div><span class="cx-eye">${t('cxRankT')} ${qtip(t('cxRankQ'))}</span>
-      <h3 class="cx-hh"><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></h3>
-      <p class="cx-mut">${t('cxRankSub', { c: esc(capF(className(p))), l: p.level, g: p.guild?.name ? ' · ' + esc(p.guild.name) : '', n: fmt(N), m })}</p></div>
-      ${tot ? `<div class="cx-top"><b class="num">${t('cxTop', { n: tot })}</b><small>${t('cxTopSub', { r: ord(R.total.r) })}</small></div>` : ''}</div>
-    <div class="cx-rib">${rows.map(x => `<div class="cx-rb"><span>${capF(t(x.lbl))}</span><span class="cx-track"><b style="width:${x.a}%"></b><i style="left:${x.a}%"></i></span>
-      <span class="num cx-rv">${val(x)}</span><span class="cx-rp${x.a >= 75 ? ' hi' : ''}" data-tip="${esc(`${ord(R[x.sk].r)} / ${fmt(x.sk === 'kd' ? R[x.sk].of : Math.max(N, R[x.sk].of))}`)}">${t('cxAhead', { n: x.a })}</span></div>`).join('')}</div></div></section>`;
-}
-
-// I. Population : Alliance et Horde, niveaux (10 à 59 à leur échelle, le 60 à part), en bref — base « connus »
-function cxPopulation(j) {
-  const s = j.stats, B = cxBase(j), A = B.factions.ALLIANCE || 0, H = B.factions.HORDE || 0, F = A + H || 1;
-  const fac = cxCard(t('cxFacT'), `<div class="cx-fac"><span class="cx-fs">${cxGi(icon('inv_bannerpvp_02'))}<b>Alliance</b><span class="num" data-tip="${fmt(A)}">${fmt(A)}</span></span>
-    <span class="cx-fbar"><i style="flex:${A};background:#4a7bd0" data-tip="Alliance : ${cxPct(A, F, 1)} %"><em>${cxPct(A, F)} %</em></i><i style="flex:${H};background:#c0392b" data-tip="Horde : ${cxPct(H, F, 1)} %"><em>${cxPct(H, F)} %</em></i></span>
-    <span class="cx-fs r"><span class="num" data-tip="${fmt(H)}">${fmt(H)}</span><b>Horde</b>${cxGi(icon('inv_bannerpvp_01'))}</span></div>`, { q: B.full ? t('cxFacQk', { n: fmt(B.n) }) : t('cxFacQ', { n: fmt(s.n) }) });
-  // histogramme : niveaux 10 à 59 à leur propre échelle (linéaire) ; le 60, qui écraserait tout, en gros chiffre à part
-  const L = j.levels || [], K = L.reduce((a, b) => a + b, 0), L60 = L[60] || 0, lo = L.slice(10, 60), mx = Math.max(1, ...lo);
-  const W = innerWidth < 600 ? 330 : 600, Hh = innerWidth < 600 ? 130 : 160, bw = W / 50;
-  const bars = lo.map((n, i) => { const h = n ? Math.max(1.5, Hh * n / mx) : 0;
-    return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${(Hh - h).toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${h.toFixed(1)}" data-tip="${esc(t('cxLvTip', { l: i + 10, n: fmt(n) }))}"/>`; }).join('');
-  const ticks = [10, 20, 30, 40, 50, 59].map(l => `<text x="${((l - 10 + 0.5) * bw).toFixed(1)}" y="${Hh + 16}" font-size="${W > 400 ? 24 : 13}">${l}</text>`).join('');
-  const histo = cxCard(t('cxLvT'), `<div class="cx-lv"><div class="cx-l60" data-tip="${esc(t('cxLvTip', { l: 60, n: fmt(L60) }))}"><b class="num">${fmt(L60)}</b><span>${t('cxLv60', { p: cxPct(L60, K) })}</span></div>
-    <div class="cx-lvg"><svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvAxis'))}">${bars}${ticks}</svg><span class="cx-axis">${t('cxLvAxis')}</span></div></div>
-    <p class="cx-note">${t('cxLvNote', { n: fmt(K) })}</p>`, { q: t('cxLvQ', { n: fmt(K) }) });
-  const gIn = B.inGuild ?? s.depth?.inGuild ?? 0, gOf = B.inGuild != null ? B.n : s.n;
-  const brief = cxCard(t('cxBrief'), `<div class="cx-facts">
-    <div class="cx-fact"><b class="num">${cxPct(B.lvl60, B.n)} %</b><span>${t('cxB60', { n: fmt(B.lvl60) })}</span></div>
-    <div class="cx-fact"><b class="num">${cxPct(gIn, gOf)} %</b><span>${t('cxBGuild', { g: fmt(B.guilds) })}</span></div>
-    <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>
-    <p class="cx-note">${t(B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>`);
-  return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(B.lvl60, B.n) }), ['inv_bannerpvp_02', 'inv_bannerpvp_01', 'achievement_guildperk_everybodysfriend'])
-    + fac + `<div class="cx-g2">${histo}${brief}</div>`;
-}
-
-// II. Classes & races : parts des classes, grille races × classes (intensité en racine carrée)
-function cxClasses(j) {
-  const B = cxBase(j), src = B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }), tot = B.full ? Object.values(B.classes).reduce((a, b) => a + b, 0) || B.n : j.stats.n;   // connus : une classe absente de la liste de guilde n'est pas comptée
-  const cls = Object.entries(B.classes).map(([id, n]) => [+id, n]).filter(([id, n]) => CLASS[id] && n).sort((a, b) => b[1] - a[1]);
-  const top = cls[0]?.[1] || 1;
-  const rowsHtml = cls.map(([id, n]) => cxRow(cxCls(id), cxClsName(id), 100 * n / top, `${cxPct(n, tot, 1)} %`, { col: CLASS_COL[id], sm: fmt(n), tip: `${capF(L2(CLASS[id]))} : ${fmt(n)}` })).join('');
-  const classes = cxCard(t('cxClsT'), `<div class="cx-rows">${rowsHtml}</div>`, { q: t('cxClsQ', { src }), small: t('cxClsSm', { n: fmt(tot) }) });
-  // grille : lignes = races (de la plus jouée à la moins jouée), colonnes = classes (même ordre que les barres)
-  const CR = B.classRace, rTot = {};
-  for (const [c, rs] of Object.entries(CR)) for (const [r, n] of Object.entries(rs)) rTot[r] = (rTot[r] || 0) + n;
-  const races = Object.entries(rTot).map(([r, n]) => [+r, n]).filter(([r]) => RACE[r]).sort((a, b) => b[1] - a[1]);
-  const cols = cls.map(([id]) => id), mx = Math.max(1, ...Object.values(CR).flatMap(o => Object.values(o)));
-  const head = `<tr><th></th>${cols.map(c => `<th title="${esc(capF(L2(CLASS[c])))}">${cxCls(c)}</th>`).join('')}<th class="cx-tot">${t('cxTotal')}</th></tr>`;
-  const body = races.map(([r, n]) => `<tr><th scope="row" title="${esc(capF(L2(RACE[r])))}" data-tip="${esc(capF(L2(RACE[r])))} : ${fmt(n)}"><span class="cx-rc">${cxGi(raceIcon(r))}<span class="cx-rn">${esc(capF(L2(RACE[r])))}</span></span></th>${cols.map(c => {
-    const v = CR[c]?.[r] || 0;
-    const al = 0.22 + 0.78 * Math.sqrt(v / mx);
-    return v ? `<td class="${al < 0.55 ? 'lo' : ''}" style="--a:${al.toFixed(2)}" data-tip="${esc(t('cxHmTip', { r: capF(L2(RACE[r])), c: L2(CLASS[c]), n: fmt(v) }))}"><span class="num">${cxK(v)}</span></td>` : '<td class="no"></td>';
-  }).join('')}<td class="cx-tot num">${fmt(n)}</td></tr>`).join('');
-  const grid = cxCard(t('cxHmT'), `<div class="cx-hmw"><table class="cx-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div><p class="cx-note">${t('cxHmNote')}</p>`,
-    { q: t('cxHmQ', { src: B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }) }), small: t('cxHmSm') });
-  const r0 = races[0]?.[0];
-  return cxHead(1, t('cxClsS', { c: cls[0] ? esc(capF(L2(CLASS[cls[0][0]]))) : '—', r: r0 ? esc(L2(RACE[r0])) : '—' }),
-    ['classicon_warrior', 'classicon_paladin', 'classicon_hunter', 'classicon_mage', 'classicon_druid']) + classes + grid;
-}
-
-// III. Combat (fiches lues) : grands totaux, meilleure classe en duel, K/D et duels par classe
-const CX_DUEL_MIN = 10;
-function cxCombat(j) {
-  const s = j.stats, N = s.n, pv = s.pvp || {}, q = t('cxCbQ', { n: fmt(N) }), duels = (pv.duelsWon || 0) + (pv.duelsLost || 0);
-  const big = (v, l, tip) => `<div class="cx-card cx-st"><b class="num" data-n="${v}" data-tip="${esc(tip || fmt(v))}">${fmt(v)}</b><span>${capF(l)}</span></div>`;
-  const stats = `<div class="cx-g3">${big(pv.hk || 0, t('stHk'))}${big(pv.kb || 0, t('qKb'))}${big(duels, t('stDuels'))}</div>`;
-  const C = (s.classes || []).filter(c => CLASS[c.id]);
-  const du = C.filter(c => c.duelRate != null && c.duelists >= CX_DUEL_MIN).sort((a, b) => b.duelRate - a.duelRate);
-  const best = du[0];
-  const hero = best ? `<div class="cx-card cx-hero" style="--c:${CLASS_COL[best.id]}">${cxCls(best.id).replace('cx-gi', 'cx-gi xl')}<div><span class="cx-eye">${t('stDuelBest')} ${qtip(q)}</span>
-    <h3 class="cx-hh">${esc(capF(L2(CLASS[best.id])))}</h3><p>${t('cxDuelHero', { p: `<span class="num">${cxPct(best.duelRate, 1, 1)} %</span>`, d: fmt(best.duels), n: fmt(best.duelists) })}</p></div></div>` : '';
-  const kd = C.filter(c => c.kd != null).sort((a, b) => b.kd - a.kd), kmx = kd[0]?.kd || 1;
-  const kdCard = cxCard(t('cxKdT'), `<div class="cx-rows">${kd.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.kd / kmx, cxNum(c.kd), { col: CLASS_COL[c.id], tip: `${capF(L2(CLASS[c.id]))} : ${cxNum(c.kd, 2)}` })).join('')}</div>`,
-    { q: t('cxKdQ', { n: fmt(N) }) });
-  const duCard = cxCard(t('cxDuT'), `<div class="cx-rows">${du.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.duelRate, `${cxPct(c.duelRate, 1, 1)} %`,
-    { col: CLASS_COL[c.id], mid: true, tip: t('cxDuTip', { p: `${cxPct(c.duelRate, 1, 1)} %`, d: fmt(c.duels), n: fmt(c.duelists) }) })).join('')}</div><p class="cx-note">${t('cxDuNote')}</p>`, { q });
-  return cxHead(2, t('cxCbS', { hk: fmt(pv.hk || 0), kd: cxNum(pv.kd || 0) }), ['inv_sword_27', 'ability_dualwield', 'ability_backstab']) + stats + hero + `<div class="cx-g2">${kdCard}${duCard}</div>`;
-}
-
-// IV. Aventure (fiches lues) : le niveau 60 médian en fiche, les grands totaux du serveur
-function cxAdventure(j) {
-  const s = j.stats, med = s.pve60med || {}, T = s.depth?.totals || {};
-  const sr = (ic, l, v) => `<div class="cx-sr">${cxGi(icon(ic))}<span>${l}</span><b class="num" data-tip="${esc(fmt(v ?? 0))}">${fmt(Math.round(v ?? 0))}</b></div>`;
-  const sheet = `<div class="cx-card cx-sheet"><div class="cx-sh-h">${cxGi(icon('inv_misc_book_09'), 'lg')}<div><span class="cx-eye">${t('cxSheetE')}</span><h3 class="cx-hh">${t('cxSheetT')}</h3>
-      <p class="cx-mut">${t('cxSheetP', { n: fmt(med.n || 0) })}</p></div></div>
-    ${sr('inv_misc_note_01', capF(t('stQuests')), med.quests)}${sr('ability_warrior_savageblow', capF(t('stKills')), med.kills)}${sr('inv_misc_key_10', capF(t('stDungeons')), med.dungeons)}
-    ${sr('inv_misc_head_dragon_01', capF(t('stBosses')), med.bosses)}${sr('ability_mount_gryphon_01', capF(t('stFlights')), med.flights)}${sr('spell_shadow_raisedead', capF(t('stDeaths')), med.deaths)}
-    ${sr('spell_magic_featherfall', t('cxFalls'), med.fallDeaths)}</div>`;
-  const tl = (v, l) => `<div><b class="num" data-tip="${esc(fmt(v || 0))}">${fmt(v || 0)}</b><span>${l}</span></div>`;
-  const totals = cxCard(t('cxTotT'), `<div class="cx-totl">${tl(T.kills, capF(t('stKills')))}${tl(T.quests, capF(t('stQuests')))}${tl(T.drinks, capF(t('cxTdrinks')))}${tl(T.food, capF(t('cxTfood')))}
-    ${tl(T.fish, capF(t('cxTfish')))}${tl(T.flights, capF(t('stFlights')))}${tl(T.deaths, capF(t('stDeaths')))}${tl(T.hearth, capF(t('cxThearth')))}</div>`, { q: t('cxTotQ', { n: fmt(s.n) }) });
-  return cxHead(3, t('cxAvS'), ['inv_misc_note_01', 'inv_misc_key_10', 'ability_mount_gryphon_01']) + `<div class="cx-g2">${sheet}${totals}</div>`;
 }
 
 Object.assign(I18N, {
@@ -1339,63 +1238,366 @@ Object.assign(I18N, {
   cxMoNote: ['Same sheet for each realm type, on the characters read in detail. Below 300 characters, figures move a lot.', 'Même fiche pour chaque type de royaume, sur les personnages lus en détail. Sous 300 personnages, les chiffres bougent beaucoup.'],
 });
 
-// V. Métiers (fiches lues) : part au maximum en jauges, duos préférés
-function cxProfessions(j) {
-  const s = j.stats, P = (s.profs || []).filter(p => p.n && PROF_ICON[p.id]).map(p => ({ ...p, r: p.max / p.n })).sort((a, b) => b.r - a.r);
-  const C = 2 * Math.PI * 21;
-  const gauges = P.map(p => `<div class="cx-ga" data-tip="${esc(`${profName(p.id)} : ${t('cxGaOf', { a: fmt(p.max), b: fmt(p.n) })}`)}"><div class="cx-gw"><svg viewBox="0 0 52 52" class="cx-ring" aria-hidden="true"><circle cx="26" cy="26" r="21" class="rt"/>
-      <circle cx="26" cy="26" r="21" class="rv" stroke-dasharray="${(C * p.r).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 26 26)"/></svg>${cxGi(icon(PROF_ICON[p.id]))}</div>
-    <b class="num cx-gv">${cxPct(p.max, p.n)} %</b><span class="cx-gn">${esc(profName(p.id))}</span><span class="cx-gs num">${t('cxGaOf', { a: fmt(p.max), b: fmt(p.n) })}</span></div>`).join('');
-  const ga = cxCard(t('cxGaT'), `<div class="cx-gauges">${gauges}</div>`, { q: t('cxGaQ', { n: fmt(s.n) }), small: t('cxGaSm') });
-  const pairs = (s.profPairs || []).slice(0, 5), pm = pairs[0]?.n || 1;
-  const duo = cxCard(t('cxDuoT'), `<div class="cx-rows">${pairs.map(x => `<div class="cx-row pair" data-tip="${esc(fmt(x.n))}">${x.ids.map(id => cxGi(icon(PROF_ICON[id] || 'inv_misc_note_01'))).join('')}
-    <span class="cx-nm">${x.ids.map(id => esc(profName(id))).join(' + ')}</span><span class="cx-bar"><i style="--w:${(100 * x.n / pm).toFixed(1)}%;background:var(--rim)"></i></span><span class="num cx-v">${fmt(x.n)}</span></div>`).join('')}</div>`,
-    { q: t('cxDuoQ', { n: fmt(s.n) }) });
-  const b = P[0];
-  return cxHead(4, b ? t('cxMtS', { p: esc(profName(b.id)), x: cxPct(b.max, b.n) }) : '', ['trade_blacksmithing', 'trade_alchemy', 'trade_herbalism', 'trade_mining']) + ga + duo;
+// ---------- Codex v3 : ajouts validés (maquette v3 finale) ----------
+Object.assign(I18N, {
+  cxBaseK: ['all known', 'tous les connus'], cxBaseR: ['read sheets', 'fiches lues'],
+  // I
+  cxFcT: ['Alliance and Horde, class by class', 'Alliance et Horde, classe par classe'],
+  cxFcQ: ['All known characters of this realm type whose guild roster gives class and faction.', 'Tous les personnages connus de ce type de royaume dont la liste de guilde donne la classe et la faction.'],
+  cxFcNote: ['Blue: Alliance, red: Horde. The line marks perfect balance.', 'Bleu : Alliance, rouge : Horde. Le trait marque l’équilibre parfait.'],
+  cxTgT: ['The biggest guilds', 'Les plus grandes guildes'], cxTgNote: ['Known members (read and unread).', 'Membres connus (lus et non lus).'],
+  cxTgQ: ['Members known through the guild rosters of this realm type, read or not.', 'Membres connus par les listes de guilde de ce type de royaume, lus ou non.'],
+  // II
+  cxR60T: ['Who reaches level 60?', 'Qui atteint le niveau 60 ?'],
+  cxR60Lead: ['Share of each class among all characters, then among level 60s. Above 1, the class reaches the end more often.', 'Part de chaque classe parmi tous les personnages, puis parmi les niveaux 60. Au-dessus de 1, la classe arrive plus souvent au bout.'],
+  cxR60Q: ['All known characters of this realm type ({n}); index = share among level 60s ÷ share among all.', 'Tous les personnages connus de ce type de royaume ({n}) ; indice = part parmi les 60 ÷ part parmi tous.'],
+  cxR60Tip: ['{c}: {a} of all, {b} of level 60s', '{c} : {a} de tous, {b} des niveaux 60'],
+  cxGcT: ['Men and women, by class', 'Hommes et femmes, par classe'], cxGrT: ['Men and women, by race', 'Hommes et femmes, par race'],
+  cxGenNote: ['Bar: share of men (bronze) and women (cream). Figure: share of women.', 'Barre : part d’hommes (bronze) et de femmes (crème). Chiffre : part de femmes.'],
+  cxGenTip: ['{m} men · {f} women', '{m} hommes · {f} femmes'],
+  cxGenQ: ['Characters of this realm type read in detail ({n}): the armory gives the gender.', 'Personnages de ce type de royaume lus en détail ({n}) : l’armurerie donne le genre.'],
+  // III
+  cxDrT2: ['Duels won, by race', 'Duels gagnés, par race'],
+  cxDrQ: ['Players with 20 duels or more ({n} read in all); a race needs at least 10 of them.', 'Joueurs à 20 duels ou plus ({n} lus en tout) ; une race en a besoin d’au moins 10.'],
+  cxKbT: ['Killing blows by class', 'Coups fatals par classe'], cxMedPer: ['median per character', 'médiane par personnage'],
+  cxKbQ: ['Median of killing blows (players and monsters) per character read in detail ({n}).', 'Médiane des coups fatals (joueurs et monstres) par personnage lu en détail ({n}).'],
+  cxPdT: ['PvP deaths of a level 60, by class', 'Morts en JcJ d’un niveau 60, par classe'],
+  cxPdNote: ['Average per level 60. Of which {p} % against the other faction.', 'Moyenne par niveau 60. Dont {p} % face à l’autre faction.'],
+  cxDdT: ['Who dies most in dungeons?', 'Qui meurt le plus en donjon ?'],
+  cxDdLead: ['Deaths per dungeon completed. Server average: {v}.', 'Morts par donjon terminé. Moyenne du serveur : {v}.'],
+  cxDdQ: ['Deaths in dungeons divided by dungeons completed, all characters of the class read in detail added up.', 'Morts en donjon divisées par les donjons terminés, tous les personnages lus de la classe additionnés.'],
+  // IV
+  cxQaT: ['Abandoned quests', 'Quêtes abandonnées'],
+  cxQaKpi: ['of accepted quests end up abandoned: <b>{n}</b> on the server.', 'des quêtes acceptées finissent abandonnées : <b>{n}</b> sur le serveur.'],
+  cxByClass: ['By class', 'Par classe'],
+  cxQaQ: ['Abandoned ÷ (completed + abandoned), characters read in detail ({n}).', 'Abandonnées ÷ (terminées + abandonnées), personnages lus en détail ({n}).'],
+  cxDbT: ['Total deaths, by level', 'Morts au total, selon le niveau'], cxMedian: ['median', 'médiane'],
+  cxDbNote: ['Deaths since the character was created, by its current level bracket.', 'Morts cumulées depuis la création du personnage, selon sa tranche de niveau actuelle.'],
+  cxDbTip: ['{b}: median {m}, {n} characters', '{b} : médiane {m}, {n} personnages'],
+  cxBsT: ['Bosses defeated by a level 60', 'Boss vaincus par un niveau 60'],
+  cxBsNote: ['Different bosses defeated. Average level 60: {d} different bosses, {k} bosses killed.', 'Boss différents vaincus. Un niveau 60 moyen : {d} boss différents, {k} boss tués.'],
+  cxBsTip: ['{b} bosses: {n} level 60s', '{b} boss : {n} niveaux 60'],
+  // V
+  cxFavT: ['Each class’s favourite profession', 'Le métier préféré de chaque classe'], cxFavSm: ['main professions only', 'métiers principaux seulement'],
+  cxFavQ: ['Share of the class’s characters read in detail who have the profession.', 'Part des personnages lus de la classe qui ont le métier.'],
+  cxGcT2: ['Gathering or crafting?', 'Récolte ou artisanat ?'],
+  cxGcKpi: ['of main professions are gathering, {c} % crafting. {b} characters do both, {o} only gathering.', 'des métiers principaux sont de la récolte, {c} % de l’artisanat. {b} personnages font les deux, {o} seulement de la récolte.'],
+  cxGcNote: ['Green: gathering, bronze: crafting. Spellcasters choose crafting.', 'Vert : récolte, bronze : artisanat. Les lanceurs de sorts choisissent l’artisanat.'],
+  cxGcQ: ['Main professions of the characters read in detail ({n}); gathering = herbalism, mining, skinning.', 'Métiers principaux des personnages lus en détail ({n}) ; récolte = herboristerie, minage, dépeçage.'],
+  cxRcT: ['The biggest recipe collectors', 'Les plus grands collectionneurs de recettes'],
+  cxRcNote: ['Recipes known in one profession.', 'Nombre de recettes connues dans un métier.'],
+  cxRcQ: ['Characters read in detail of this realm type: the profession with the most known recipes.', 'Personnages lus en détail de ce type de royaume : le métier qui compte le plus de recettes connues.'],
+  // VI
+  cxTab1: ['Combat', 'Combat'], cxTab2: ['Adventure', 'Aventure'], cxTab3: ['Daily life', 'Vie quotidienne'], cxTab4: ['Hard knocks', 'Coups durs'],
+  cxRecN: ['{n} records', '{n} records'], cxTop10: ['Top 10', 'Top 10'], cxTop10T: ['{s} · top 10', '{s} · top 10'],
+  cxS_kills: ['creatures killed', 'créatures tuées'], cxS_critters: ['critters squashed', 'bestioles écrasées'], cxS_quests: ['quests completed', 'quêtes terminées'],
+  cxS_questsAbandoned: ['quests abandoned', 'quêtes abandonnées'], cxS_deaths: ['deaths', 'morts'], cxS_fallDeaths: ['deaths from falling', 'morts de chute'],
+  cxS_fatigueDeaths: ['deaths from exhaustion', 'morts d’épuisement'], cxS_dungeonDeaths: ['deaths in dungeons', 'morts en donjon'], cxS_dungeons: ['dungeons completed', 'donjons terminés'],
+  cxS_bossKills: ['bosses killed', 'boss tués'], cxS_hk: ['honorable kills', 'victoires honorables'], cxS_killingBlows: ['killing blows', 'coups fatals'],
+  cxS_pvpDeaths: ['PvP deaths', 'morts en JcJ'], cxS_duelsWon: ['duels won', 'duels gagnés'], cxS_duelsLost: ['duels lost', 'duels perdus'],
+  cxS_flights: ['flights taken', 'trajets aériens'], cxS_hearth: ['hearthstones used', 'pierres de foyer utilisées'], cxS_fish: ['fish caught', 'poissons pêchés'],
+  cxS_mounts: ['mounts', 'montures'], cxS_healthPotions: ['healing potions', 'potions de soins'], cxS_manaPotions: ['mana potions', 'potions de mana'],
+  cxS_food: ['meals eaten', 'repas mangés'], cxS_drinks: ['drinks drunk', 'boissons bues'], cxS_cheers: ['/cheer', '/acclamer'],
+  // VII
+  cxF10: ['/cheer typed on the server, by {p} % of characters: the others never cheered anyone. {c} cheer the most: {v} times per level 60.', '/acclamer tapés sur le serveur, par {p} % des personnages : les autres n’ont jamais acclamé personne. Les {c}s acclament le plus : {v} fois par niveau 60.'],
+  cxF11: ['quests abandoned, i.e. {p} % of all accepted quests.', 'quêtes abandonnées, soit {p} % de toutes les quêtes acceptées.'],
+  cxF12: ['mana potions drunk. {c} lead the way ({v} per level 60).', 'potions de mana bues. Les {c}s en tête ({v} par niveau 60).'],
+  cxPoT: ['Healing or mana potions?', 'Potions de soins ou de mana ?'], cxPoSm: ['average of a level 60', 'moyenne d’un niveau 60'],
+  cxPoH: ['Healing', 'Soins'], cxPoM: ['Mana', 'Mana'], cxPoTip: ['{c}: {h} healing · {m} mana', '{c} : {h} soins · {m} mana'],
+  cxCrT: ['Critters squashed, by race', 'Bestioles écrasées, par race'],
+  cxCrQ: ['Median per character read in detail ({n}). Counter read since 26 November.', 'Médiane par personnage lu en détail ({n}). Compteur lu depuis le 26 novembre.'],
+  // VIII
+  cxMoKd: ['Median PvP K/D', 'K/D médian en JcJ'], cxMoD60: ['Deaths, median level 60', 'Morts, niveau 60 médian'],
+});
+const CX_PRIMARY = [171, 164, 333, 202, 182, 165, 186, 393, 197], CX_GATHER = [182, 186, 393];
+const cxCls9 = j => (j.stats.classes || []).filter(c => CLASS[c.id]);
+
+// Ton rang : le meilleur personnage du joueur dans ce type de royaume, ses rangs exacts (/hs/me-dash, déjà chargé)
+const CX_RANK = [['quests', 'stQuests'], ['flights', 'stFlights'], ['killingBlows', 'qKb'], ['defense', 'defense'], ['hk', 'stHk'], ['dungeons', 'stDungeons'], ['kills', 'stKills'], ['kd', 'stColKd']];
+function cxRank(j) {
+  const s = j.stats, N = s.n, m = esc(rsLabel(j.rs));
+  if (!Bnet.logged()) return `<section class="cx-rank"><div class="cx-card cx-off"><span class="cx-eye">${t('cxRankT')}</span>
+    <h3 class="cx-hh">${t('cxOffT')}</h3><p class="cx-mut">${t('cxOffP')}</p><a class="btn gold" href="?p=join" data-view-link="join">${t('cxOffB')}</a></div></section>`;
+  const own = Object.values(MEDASH || {}).filter(c => c?.p && (c.p.region || 'eu') === j.region && c.rs === j.rs).sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0];
+  if (!own) return `<section class="cx-rank"><div class="cx-card cx-off"><span class="cx-eye">${t('cxRankT')}</span><p class="cx-mut">${t('cxNoChar')}</p></div></section>`;
+  const p = own.p, R = own.ranks || {};
+  const ahead = (sk) => { const r = R[sk]; if (!r) return null; const of = sk === 'kd' ? r.of : Math.max(N, r.of); return Math.max(0, Math.round(100 * (of - r.r) / of)); };
+  const rows = CX_RANK.map(([sk, lbl]) => ({ sk, lbl, v: R[sk]?.v, a: ahead(sk) })).filter(x => x.a != null).sort((a, b) => b.a - a.a);
+  const tot = R.total ? Math.max(1, Math.ceil(100 * R.total.r / Math.max(N, R.total.of))) : null;
+  const val = x => x.sk === 'kd' ? (+x.v).toLocaleString(locale(), { maximumFractionDigits: 2 }) : fmt(x.v);
+  return `<section class="cx-rank"><div class="cx-card cx-me"><div class="cx-me-h">${cxCls(p.classId).replace('cx-gi', 'cx-gi lg')}<div><span class="cx-eye">${t('cxRankT')} ${qtip(t('cxRankQ'))}</span>
+      <h3 class="cx-hh"><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></h3>
+      <p class="cx-mut">${t('cxRankSub', { c: esc(capF(className(p))), l: p.level, g: p.guild?.name ? ' · ' + esc(p.guild.name) : '', n: fmt(N), m })}</p></div>
+      ${tot ? `<div class="cx-top"><b class="num">${t('cxTop', { n: tot })}</b><small>${t('cxTopSub', { r: ord(R.total.r) })}</small></div>` : ''}</div>
+    <div class="cx-rib">${rows.map(x => `<div class="cx-rb"><span>${capF(t(x.lbl))}</span><span class="cx-track"><b style="width:${x.a}%"></b><i style="left:${x.a}%"></i></span>
+      <span class="num cx-rv">${val(x)}</span><span class="cx-rp${x.a >= 75 ? ' hi' : ''}" data-tip="${esc(`${ord(R[x.sk].r)} / ${fmt(x.sk === 'kd' ? R[x.sk].of : Math.max(N, R[x.sk].of))}`)}">${t('cxAhead', { n: x.a })}</span></div>`).join('')}</div></div></section>`;
 }
 
-// VI. Records (fiches lues) : le mur du maximum, un trophée par compteur (avatar, sinon emblème de classe)
-const CX_REC = [['hk', 'inv_sword_27', 'stHk'], ['killingBlows', 'ability_backstab', 'qKb'], ['duelsWon', 'ability_dualwield', 'cxDuT'], ['quests', 'inv_misc_note_01', 'stQuests'],
-  ['kills', 'ability_warrior_savageblow', 'stKills'], ['dungeons', 'inv_misc_key_10', 'stDungeons'], ['flights', 'ability_mount_gryphon_01', 'stFlights'], ['fish', 'trade_fishing', 'cxTfish'], ['deaths', 'spell_shadow_raisedead', 'stDeaths']];
+// I. Population
+function cxPopulation(j) {
+  const s = j.stats, B = cxBase(j), K = j.knownAgg, A = B.factions.ALLIANCE || 0, H = B.factions.HORDE || 0, F = A + H || 1;
+  const fac = cxCard(t('cxFacT'), `<div class="cx-fac"><span class="cx-fs"><b>Alliance</b><span class="num" data-tip="${fmt(A)}">${fmt(A)}</span></span>
+    <span class="cx-fbar"><i style="flex:${A};background:#4a7bd0" data-tip="Alliance : ${cxPct(A, F, 1)} %"><em>${cxPct(A, F)} %</em></i><i style="flex:${H};background:#c0392b" data-tip="Horde : ${cxPct(H, F, 1)} %"><em>${cxPct(H, F)} %</em></i></span>
+    <span class="cx-fs r"><span class="num" data-tip="${fmt(H)}">${fmt(H)}</span><b>Horde</b></span></div>`, { q: B.full ? t('cxFacQk', { n: fmt(B.n) }) : t('cxFacQ', { n: fmt(s.n) }), base: B.full ? 'k' : 'r' });
+  const L = j.levels || [], KN = L.reduce((a, b) => a + b, 0), L60 = L[60] || 0, lo = L.slice(10, 60), mx = Math.max(1, ...lo);
+  const W = innerWidth < 600 ? 330 : 600, Hh = innerWidth < 600 ? 130 : 160, bw = W / 50;
+  const bars = lo.map((n, i) => { const h = n ? Math.max(1.5, Hh * n / mx) : 0;
+    return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${(Hh - h).toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${h.toFixed(1)}" data-tip="${esc(t('cxLvTip', { l: i + 10, n: fmt(n) }))}"/>`; }).join('');
+  const ticks = [10, 20, 30, 40, 50, 59].map(l => `<text x="${((l - 10 + 0.5) * bw).toFixed(1)}" y="${Hh + 16}" font-size="${W > 400 ? 24 : 13}">${l}</text>`).join('');
+  const histo = cxCard(t('cxLvT'), `<div class="cx-lv"><div class="cx-l60" data-tip="${esc(t('cxLvTip', { l: 60, n: fmt(L60) }))}"><b class="num">${fmt(L60)}</b><span>${t('cxLv60', { p: cxPct(L60, KN) })}</span></div>
+    <div class="cx-lvg"><svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvAxis'))}">${bars}${ticks}</svg><span class="cx-axis">${t('cxLvAxis')}</span></div></div>
+    <p class="cx-note">${t('cxLvNote', { n: fmt(KN) })}</p>`, { q: t('cxLvQ', { n: fmt(KN) }), base: 'k' });
+  const gIn = B.inGuild ?? s.depth?.inGuild ?? 0, gOf = B.inGuild != null ? B.n : s.n;
+  const brief = cxCard(t('cxBrief'), `<div class="cx-facts">
+    <div class="cx-fact"><b class="num">${cxPct(B.lvl60, B.n)} %</b><span>${t('cxB60', { n: fmt(B.lvl60) })}</span></div>
+    <div class="cx-fact"><b class="num">${cxPct(gIn, gOf)} %</b><span>${t('cxBGuild', { g: fmt(B.guilds) })}</span></div>
+    <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>
+    <p class="cx-note">${t(B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>`);
+  // v3 : Alliance/Horde par classe (barre divergente), plus grandes guildes (membres connus)
+  let fc = '';
+  if (K?.factionClass) {
+    const rows = Object.entries(K.factionClass).map(([c, f]) => ({ c: +c, a: f.ALLIANCE || 0, h: f.HORDE || 0 })).filter(x => CLASS[x.c] && x.a + x.h)
+      .map(x => ({ ...x, p: x.a / (x.a + x.h) })).sort((a, b) => b.p - a.p);
+    fc = cxCard(t('cxFcT'), `<div class="cx-rows">${rows.map(x => `<div class="cx-row div" data-tip="${esc(`${capF(L2(CLASS[x.c]))} : Alliance ${fmt(x.a)} · Horde ${fmt(x.h)}`)}">${cxCls(x.c)}${cxClsName(x.c)}
+      <span class="cx-dv"><span class="num cx-dl">${cxPct(x.a, x.a + x.h)} %</span><span class="cx-dbar"><i style="width:${(100 * x.p).toFixed(1)}%"></i><b></b></span><span class="num cx-dr">${cxPct(x.h, x.a + x.h)} %</span></span></div>`).join('')}</div>
+      <p class="cx-note">${t('cxFcNote')}</p>`, { q: t('cxFcQ'), base: 'k' });
+  }
+  let tg = '';
+  if (K?.topGuilds?.length) {
+    const G = K.topGuilds.slice(0, 10), gm = G[0].n || 1;
+    tg = cxCard(t('cxTgT'), `<div class="cx-rows">${G.map((g, i) => { const slug = String(g.key || '').split('/').pop();
+      return `<div class="cx-row gld"><span class="num cx-rk">${i + 1}</span><a class="cx-nm" href="?p=guild&g=${esc(encodeURIComponent(slug))}" data-g="${esc(slug)}">${esc(g.name)}</a>
+        <span class="cx-bar"><i style="--w:${(100 * g.n / gm).toFixed(1)}%;background:var(--rim)"></i></span><span class="num cx-v">${fmt(g.n)}</span></div>`; }).join('')}</div>
+      <p class="cx-note">${t('cxTgNote')}</p>`, { q: t('cxTgQ'), base: 'k' });
+  }
+  return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(B.lvl60, B.n) }), []) + fac + `<div class="cx-g2">${histo}${brief}</div>` + fc + tg;
+}
+
+// II. Classes & races
+function cxClasses(j) {
+  const B = cxBase(j), src = B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }), tot = B.full ? Object.values(B.classes).reduce((a, b) => a + b, 0) || B.n : j.stats.n;
+  const cls = Object.entries(B.classes).map(([id, n]) => [+id, n]).filter(([id, n]) => CLASS[id] && n).sort((a, b) => b[1] - a[1]);
+  const top = cls[0]?.[1] || 1, base = B.full ? 'k' : 'r';
+  const classes = cxCard(t('cxClsT'), `<div class="cx-rows">${cls.map(([id, n]) => cxRow(cxCls(id), cxClsName(id), 100 * n / top, `${cxPct(n, tot, 1)} %`, { col: CLASS_COL[id], sm: fmt(n), tip: `${capF(L2(CLASS[id]))} : ${fmt(n)}` })).join('')}</div>`,
+    { q: t('cxClsQ', { src }), small: t('cxClsSm', { n: fmt(tot) }), base });
+  const CR = B.classRace, rTot = {};
+  for (const rs of Object.values(CR)) for (const [r, n] of Object.entries(rs)) rTot[r] = (rTot[r] || 0) + n;
+  const races = Object.entries(rTot).map(([r, n]) => [+r, n]).filter(([r]) => RACE[r]).sort((a, b) => b[1] - a[1]);
+  const cols = cls.map(([id]) => id), mx = Math.max(1, ...Object.values(CR).flatMap(o => Object.values(o)));
+  const head = `<tr><th></th>${cols.map(c => `<th title="${esc(capF(L2(CLASS[c])))}">${cxCls(c)}</th>`).join('')}<th class="cx-tot">${t('cxTotal')}</th></tr>`;
+  const body = races.map(([r, n]) => `<tr><th scope="row" title="${esc(capF(L2(RACE[r])))}" data-tip="${esc(capF(L2(RACE[r])))} : ${fmt(n)}"><span class="cx-rc">${cxRace(r)}<span class="cx-rn">${esc(capF(L2(RACE[r])))}</span></span></th>${cols.map(c => {
+    const v = CR[c]?.[r] || 0, al = 0.22 + 0.78 * Math.sqrt(v / mx);
+    return v ? `<td class="${al < 0.55 ? 'lo' : ''}" style="--a:${al.toFixed(2)}" data-tip="${esc(t('cxHmTip', { r: capF(L2(RACE[r])), c: L2(CLASS[c]), n: fmt(v) }))}"><span class="num">${cxK(v)}</span></td>` : '<td class="no"></td>';
+  }).join('')}<td class="cx-tot num">${fmt(n)}</td></tr>`).join('');
+  const grid = cxCard(t('cxHmT'), `<div class="cx-hmw"><table class="cx-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div><p class="cx-note">${t('cxHmNote')}</p>`,
+    { q: t('cxHmQ', { src }), small: t('cxHmSm'), base });
+  // v3 : qui atteint le 60 (indice), hommes et femmes par classe et par race
+  const K = j.knownAgg, C3 = j.stats.codex;
+  let r60 = '';
+  if (K?.reach60) {
+    const rows = Object.entries(K.reach60).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.n).sort((a, b) => b.index - a.index);
+    r60 = cxCard(t('cxR60T'), `<p class="cx-lead">${t('cxR60Lead')}</p><div class="cx-rows">${rows.map(x => {
+      const pos = Math.max(0, Math.min(100, 50 + (x.index - 1) * 100)), cl = x.index >= 1.02 ? ' up' : x.index <= 0.98 ? ' dn' : '';
+      return `<div class="cx-row sv" data-tip="${esc(t('cxR60Tip', { c: capF(L2(CLASS[x.c])), a: `${cxPct(x.share, 1, 1)} %`, b: `${cxPct(x.share60, 1, 1)} %` }))}">${cxCls(x.c)}${cxClsName(x.c)}
+        <span class="num cx-sm2">${cxPct(x.share, 1, 1)} % → ${cxPct(x.share60, 1, 1)} %</span><span class="cx-idx"><b style="left:${pos.toFixed(1)}%"></b></span><span class="num cx-v${cl}">× ${cxNum(x.index, 2)}</span></div>`; }).join('')}</div>`,
+      { q: t('cxR60Q', { n: fmt(K.n) }), base: 'k' });
+  }
+  const sx = (ic, nm, g) => { const m = g.MALE || 0, f = g.FEMALE || 0, tt = m + f || 1;
+    return `<div class="cx-row" data-tip="${esc(t('cxGenTip', { m: fmt(m), f: fmt(f) }))}">${ic}${nm}<span class="cx-sx"><i style="width:${(100 * m / tt).toFixed(1)}%"></i></span><span class="num cx-v">${cxPct(f, tt)} %</span></div>`; };
+  const byF = o => Object.entries(o || {}).map(([k, g]) => [+k, g, (g.FEMALE || 0) / (((g.MALE || 0) + (g.FEMALE || 0)) || 1)]).sort((a, b) => b[2] - a[2]);
+  const gc = C3?.genderClass ? cxCard(t('cxGcT'), `<div class="cx-rows">${byF(C3.genderClass).filter(([c]) => CLASS[c]).map(([c, g]) => sx(cxCls(c), cxClsName(c), g)).join('')}</div><p class="cx-note">${t('cxGenNote')}</p>`,
+    { q: t('cxGenQ', { n: fmt(j.stats.n) }), base: 'r' }) : '';
+  const gr = C3?.genderRace ? cxCard(t('cxGrT'), `<div class="cx-rows">${byF(C3.genderRace).filter(([r]) => RACE[r]).map(([r, g]) => sx(cxRace(r), cxRaceName(r), g)).join('')}</div>`,
+    { q: t('cxGenQ', { n: fmt(j.stats.n) }), base: 'r' }) : '';
+  const r0 = races[0]?.[0];
+  return cxHead(1, t('cxClsS', { c: cls[0] ? esc(capF(L2(CLASS[cls[0][0]]))) : '—', r: r0 ? esc(L2(RACE[r0])) : '—' }),
+    ['classicon_warrior', 'classicon_paladin', 'classicon_hunter', 'classicon_mage', 'classicon_druid']) + classes + grid + r60 + (gc || gr ? `<div class="cx-g2">${gc}${gr}</div>` : '');
+}
+
+// III. Combat (fiches lues)
+const CX_DUEL_MIN = 10;
+function cxCombat(j) {
+  const s = j.stats, N = s.n, pv = s.pvp || {}, q = t('cxCbQ', { n: fmt(N) }), duels = (pv.duelsWon || 0) + (pv.duelsLost || 0), C3 = s.codex;
+  const big = (v, l) => `<div class="cx-card cx-st"><b class="num" data-n="${v}" data-tip="${esc(fmt(v))}">${fmt(v)}</b><span>${capF(l)}</span></div>`;
+  const stats = `<div class="cx-g3">${big(pv.hk || 0, t('stHk'))}${big(pv.kb || 0, t('qKb'))}${big(duels, t('stDuels'))}</div>`;
+  const C = cxCls9(j);
+  const du = C.filter(c => c.duelRate != null && c.duelists >= CX_DUEL_MIN).sort((a, b) => b.duelRate - a.duelRate), best = du[0];
+  const hero = best ? `<div class="cx-card cx-hero" style="--c:${CLASS_COL[best.id]}">${cxCls(best.id).replace('cx-gi', 'cx-gi xl')}<div><span class="cx-eye">${t('stDuelBest')} ${qtip(q)}</span>
+    <h3 class="cx-hh">${esc(capF(L2(CLASS[best.id])))}</h3><p>${t('cxDuelHero', { p: `<span class="num">${cxPct(best.duelRate, 1, 1)} %</span>`, d: fmt(best.duels), n: fmt(best.duelists) })}</p></div></div>` : '';
+  const kd = C.filter(c => c.kd != null).sort((a, b) => b.kd - a.kd), kmx = kd[0]?.kd || 1;
+  const kdCard = cxCard(t('cxKdT'), `<div class="cx-rows">${kd.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.kd / kmx, cxNum(c.kd), { col: CLASS_COL[c.id], tip: `${capF(L2(CLASS[c.id]))} : ${cxNum(c.kd, 2)}` })).join('')}</div>`,
+    { q: t('cxKdQ', { n: fmt(N) }), base: 'r' });
+  const duCard = cxCard(t('cxDuT'), `<div class="cx-rows">${du.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.duelRate, `${cxPct(c.duelRate, 1, 1)} %`,
+    { col: CLASS_COL[c.id], mid: true, tip: t('cxDuTip', { p: `${cxPct(c.duelRate, 1, 1)} %`, d: fmt(c.duels), n: fmt(c.duelists) }) })).join('')}</div><p class="cx-note">${t('cxDuNote')}</p>`, { q, base: 'r' });
+  // v3 : duels par race, coups fatals par classe (médiane), morts JcJ d'un 60, morts en donjon
+  let v3 = '';
+  if (C3) {
+    const dr = Object.entries(C3.duelsRace || {}).map(([r, v]) => ({ r: +r, ...v })).filter(x => RACE[x.r] && x.duelists >= CX_DUEL_MIN && x.rate != null).sort((a, b) => b.rate - a.rate);
+    const drCard = dr.length ? cxCard(t('cxDrT2'), `<div class="cx-rows">${dr.map(x => cxRow(cxRace(x.r), cxRaceName(x.r), 100 * x.rate, `${cxPct(x.rate, 1, 1)} %`,
+      { mid: true, tip: t('cxDuTip', { p: `${cxPct(x.rate, 1, 1)} %`, d: fmt(x.won + x.lost), n: fmt(x.duelists) }) })).join('')}</div>`, { q: t('cxDrQ', { n: fmt(N) }), base: 'r' }) : '';
+    const kb = Object.entries(C3.killingBlowsClass || {}).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c]).sort((a, b) => b.median - a.median), kbm = kb[0]?.median || 1;
+    const kbCard = kb.length ? cxCard(t('cxKbT'), `<div class="cx-rows">${kb.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.median / kbm, fmt(Math.round(x.median)),
+      { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${fmt(Math.round(x.median))}` })).join('')}</div>`, { q: t('cxKbQ', { n: fmt(N) }), small: t('cxMedPer'), base: 'r' }) : '';
+    const P6 = s.depth?.profile60 || {}, pd = Object.entries(P6).map(([c, v]) => ({ c: +c, v: v.pvpDeaths || 0 })).filter(x => CLASS[x.c]).sort((a, b) => b.v - a.v), pdm = pd[0]?.v || 1;
+    const sumOf = o => Object.values(o || {}).reduce((a, x) => a + (x.sum || 0), 0), fShare = sumOf(C3.pvpDeathsClass) ? sumOf(C3.factionDeathsClass) / sumOf(C3.pvpDeathsClass) : null;
+    const pdCard = pd.length ? cxCard(t('cxPdT'), `<div class="cx-rows">${pd.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.v / pdm, fmt(Math.round(x.v)),
+      { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${cxNum(x.v)}` })).join('')}</div>${fShare != null ? `<p class="cx-note">${t('cxPdNote', { p: cxPct(fShare, 1) })}</p>` : ''}`, { q, base: 'r' }) : '';
+    const dd = Object.entries(C3.dungeonDeathsClass || {}).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.runs).sort((a, b) => b.perRun - a.perRun), ddm = dd[0]?.perRun || 1;
+    const ddAvg = dd.reduce((a, x) => a + x.deaths, 0) / (dd.reduce((a, x) => a + x.runs, 0) || 1);
+    const ddCard = dd.length ? cxCard(t('cxDdT'), `<p class="cx-lead">${t('cxDdLead', { v: `<b class="num">${cxNum(ddAvg, 2)}</b>` })}</p><div class="cx-rows">${dd.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.perRun / ddm, cxNum(x.perRun, 2),
+      { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${fmt(x.deaths)} / ${fmt(x.runs)}` })).join('')}</div>`, { q: t('cxDdQ'), base: 'r' }) : '';
+    v3 = `<div class="cx-g2">${drCard}${kbCard}</div><div class="cx-g2">${pdCard}${ddCard}</div>`;
+  }
+  return cxHead(2, t('cxCbS', { hk: fmt(pv.hk || 0), kd: cxNum(pv.kd || 0) }), []) + stats + hero + `<div class="cx-g2">${kdCard}${duCard}</div>` + v3;
+}
+
+// IV. Aventure (fiches lues)
+function cxAdventure(j) {
+  const s = j.stats, med = s.pve60med || {}, T = s.depth?.totals || {}, C3 = s.codex;
+  const sr = (l, v) => `<div class="cx-sr"><span>${l}</span><b class="num" data-tip="${esc(fmt(v ?? 0))}">${fmt(Math.round(v ?? 0))}</b></div>`;
+  const sheet = `<div class="cx-card cx-sheet"><div class="cx-sh-h"><div><span class="cx-eye">${t('cxSheetE')}</span><h3 class="cx-hh">${t('cxSheetT')}${cxBaseL('r')}</h3>
+      <p class="cx-mut">${t('cxSheetP', { n: fmt(med.n || 0) })}</p></div></div>
+    ${sr(capF(t('stQuests')), med.quests)}${sr(capF(t('stKills')), med.kills)}${sr(capF(t('stDungeons')), med.dungeons)}${sr(capF(t('stBosses')), med.bosses)}
+    ${sr(capF(t('stFlights')), med.flights)}${sr(capF(t('stDeaths')), med.deaths)}${sr(t('cxFalls'), med.fallDeaths)}</div>`;
+  const tl = (v, l) => `<div><b class="num" data-tip="${esc(fmt(v || 0))}">${fmt(v || 0)}</b><span>${l}</span></div>`;
+  const totals = cxCard(t('cxTotT'), `<div class="cx-totl">${tl(T.kills, capF(t('stKills')))}${tl(T.quests, capF(t('stQuests')))}${tl(T.drinks, capF(t('cxTdrinks')))}${tl(T.food, capF(t('cxTfood')))}
+    ${tl(T.fish, capF(t('cxTfish')))}${tl(T.flights, capF(t('stFlights')))}${tl(T.deaths, capF(t('stDeaths')))}${tl(T.hearth, capF(t('cxThearth')))}</div>`, { q: t('cxTotQ', { n: fmt(s.n) }), base: 'r' });
+  // v3 : quêtes abandonnées, morts selon le niveau (médiane), boss vaincus par un 60
+  let v3 = '';
+  if (C3) {
+    const qa = Object.entries(C3.questsAbandonedClass || {}).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.done + x.abandoned).sort((a, b) => b.rate - a.rate);
+    const qd = qa.reduce((a, x) => a + x.done, 0), qb = qa.reduce((a, x) => a + x.abandoned, 0), qr = qb / ((qd + qb) || 1), qm = qa[0]?.rate || 1;
+    const qaCard = qa.length ? cxCard(t('cxQaT'), `<div class="cx-kpi"><b class="num cx-big">${cxPct(qr, 1, 1)} %</b><span>${t('cxQaKpi', { n: fmt(qb) })}</span></div>
+      <h4>${t('cxByClass')}</h4><div class="cx-rows">${qa.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.rate / qm, `${cxPct(x.rate, 1, 1)} %`,
+        { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${fmt(x.abandoned)} / ${fmt(x.done + x.abandoned)}` })).join('')}</div>`, { q: t('cxQaQ', { n: fmt(s.n) }), base: 'r' }) : '';
+    const BR = ['10-19', '20-29', '30-39', '40-49', '50-59', '60'], db = C3.deathsByBracket || {}, dbm = Math.max(1, ...BR.map(b => db[b]?.median || 0));
+    const vbars = (items, mxv, fmtV) => `<div class="cx-vh">${items.map(([lbl, v, tip]) => `<div class="cx-vb" data-tip="${esc(tip)}"><span class="num">${fmtV(v)}</span><i style="height:${Math.max(1.5, 100 * v / mxv).toFixed(1)}%"></i><span class="cx-vk">${lbl}</span></div>`).join('')}</div>`;
+    const dbHtml = vbars(BR.filter(b => db[b]).map(b => [b.replace('-', '–'), db[b].median, t('cxDbTip', { b: b.replace('-', '–'), m: cxNum(db[b].median), n: fmt(db[b].n) })]), dbm, v => cxNum(v, v < 10 ? 1 : 0));
+    const bo = C3.bosses, bsum = bo ? bo.bosses.reduce((a, b) => a + b, 0) || 1 : 1;
+    const bItems = bo ? bo.buckets.map((b, i) => [b, bo.bosses[i] / bsum, t('cxBsTip', { b, n: fmt(bo.bosses[i]) })]).filter(x => x[1] > 0) : [];
+    const P6 = Object.values(s.depth?.profile60 || {}), n6 = P6.reduce((a, x) => a + (x.n || 0), 0) || 1, bk = P6.reduce((a, x) => a + (x.bossKills || 0) * (x.n || 0), 0) / n6;
+    const dbCard = cxCard(t('cxDbT'), `${dbHtml}<p class="cx-note">${t('cxDbNote')}</p>${bItems.length ? `<h4>${t('cxBsT')}${cxBaseL('r')}</h4>${vbars(bItems, Math.max(...bItems.map(x => x[1])), v => `${cxPct(v, 1)} %`)}
+      <p class="cx-note">${t('cxBsNote', { d: cxNum(s.pve60?.bosses || 0, 0), k: cxNum(bk, 0) })}</p>` : ''}`, { small: t('cxMedian'), base: 'r' });
+    v3 = `<div class="cx-g2">${qaCard}${dbCard}</div>`;
+  }
+  return cxHead(3, t('cxAvS'), []) + `<div class="cx-g2">${sheet}${totals}</div>` + v3;
+}
+
+// V. Métiers (fiches lues)
+function cxProfessions(j) {
+  const s = j.stats, C3 = s.codex, P = (s.profs || []).filter(p => p.n && PROF_ICON[p.id]).map(p => ({ ...p, r: p.max / p.n })).sort((a, b) => b.r - a.r);
+  const Cc = 2 * Math.PI * 21;
+  const gauges = P.map(p => `<div class="cx-ga" data-tip="${esc(`${profName(p.id)} : ${t('cxGaOf', { a: fmt(p.max), b: fmt(p.n) })}`)}"><div class="cx-gw"><svg viewBox="0 0 52 52" class="cx-ring" aria-hidden="true"><circle cx="26" cy="26" r="21" class="rt"/>
+      <circle cx="26" cy="26" r="21" class="rv" stroke-dasharray="${(Cc * p.r).toFixed(1)} ${Cc.toFixed(1)}" transform="rotate(-90 26 26)"/></svg>${cxGi(icon(PROF_ICON[p.id]))}</div>
+    <b class="num cx-gv">${cxPct(p.max, p.n)} %</b><span class="cx-gn">${esc(profName(p.id))}</span><span class="cx-gs num">${t('cxGaOf', { a: fmt(p.max), b: fmt(p.n) })}</span></div>`).join('');
+  const ga = cxCard(t('cxGaT'), `<div class="cx-gauges">${gauges}</div>`, { q: t('cxGaQ', { n: fmt(s.n) }), small: t('cxGaSm'), base: 'r' });
+  const pairs = (s.profPairs || []).slice(0, 5), pm = pairs[0]?.n || 1;
+  const duo = cxCard(t('cxDuoT'), `<div class="cx-rows">${pairs.map(x => `<div class="cx-row pair" data-tip="${esc(fmt(x.n))}">${x.ids.map(id => cxGi(PROF_ICON[id] ? icon(PROF_ICON[id]) : '')).join('')}
+    <span class="cx-nm">${x.ids.map(id => esc(profName(id))).join(' + ')}</span><span class="cx-bar"><i style="--w:${(100 * x.n / pm).toFixed(1)}%;background:var(--rim)"></i></span><span class="num cx-v">${fmt(x.n)}</span></div>`).join('')}</div>`,
+    { q: t('cxDuoQ', { n: fmt(s.n) }), base: 'r' });
+  // v3 : métier préféré par classe, récolte ou artisanat, collectionneurs de recettes
+  const PB = s.depth?.profByClass || {}, Cn = Object.fromEntries(cxCls9(j).map(c => [c.id, c.n]));
+  const favRows = Object.entries(PB).map(([c, pr]) => ({ c: +c, top: Object.entries(pr).map(([id, n]) => [+id, n]).filter(([id]) => CX_PRIMARY.includes(id)).sort((a, b) => b[1] - a[1]).slice(0, 2) }))
+    .filter(x => CLASS[x.c] && Cn[x.c] && x.top.length).sort((a, b) => b.top[0][1] / Cn[b.c] - a.top[0][1] / Cn[a.c]);
+  const fav = favRows.length ? cxCard(t('cxFavT'), `<div class="cx-favs">${favRows.map(x => `<div class="cx-fav">${cxCls(x.c)}${cxClsName(x.c)}${x.top.map(([id, n], i) =>
+      `<span class="cx-fp${i ? ' mut' : ''}" data-tip="${esc(`${profName(id)} : ${fmt(n)} / ${fmt(Cn[x.c])}`)}">${cxGi(PROF_ICON[id] ? icon(PROF_ICON[id]) : '')}<b>${esc(profName(id))}</b><span class="num">${cxPct(n, Cn[x.c])} %</span></span>`).join('')}</div>`).join('')}</div>`,
+    { q: t('cxFavQ'), small: t('cxFavSm'), base: 'r' }) : '';
+  let gc = '';
+  if (C3?.gatherCraft) {
+    const g = C3.gatherCraft, gp = g.gather / ((g.gather + g.craft) || 1);
+    const rows = Object.entries(PB).map(([c, pr]) => { let ga = 0, cr = 0; for (const [id, n] of Object.entries(pr)) { if (CX_GATHER.includes(+id)) ga += n; else if (CX_PRIMARY.includes(+id)) cr += n; } return { c: +c, ga, cr, p: ga / ((ga + cr) || 1) }; })
+      .filter(x => CLASS[x.c] && x.ga + x.cr).sort((a, b) => b.p - a.p);
+    gc = cxCard(t('cxGcT2'), `<div class="cx-kpi"><b class="num cx-big">${cxPct(gp, 1)} %</b><span>${t('cxGcKpi', { c: cxPct(1 - gp, 1), b: fmt(g.both), o: fmt(g.gatherOnly) })}</span></div>
+      <div class="cx-rows">${rows.map(x => `<div class="cx-row" data-tip="${esc(`${capF(L2(CLASS[x.c]))} : ${fmt(x.ga)} / ${fmt(x.cr)}`)}">${cxCls(x.c)}${cxClsName(x.c)}<span class="cx-gcb"><i style="width:${(100 * x.p).toFixed(1)}%"></i></span><span class="num cx-v">${cxPct(x.p, 1)} %</span></div>`).join('')}</div>
+      <p class="cx-note">${t('cxGcNote')}</p>`, { q: t('cxGcQ', { n: fmt(s.n) }), base: 'r' });
+  }
+  const R = C3?.topRecipes || [];
+  const rc = R.length ? cxCard(t('cxRcT'), `<div class="cx-rows">${R.slice(0, 10).map((p, i) => `<div class="cx-row gld rec"><span class="num cx-rk">${i + 1}</span>
+      <a class="cx-nm" href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}" style="color:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname || '')}</a><span class="cx-g">${esc(p.guild || '')}</span><span class="num cx-v">${fmt(p.v)}</span></div>`).join('')}</div>
+    <p class="cx-note">${t('cxRcNote')}</p>`, { q: t('cxRcQ'), base: 'r' }) : '';
+  const b = P[0];
+  return cxHead(4, b ? t('cxMtS', { p: esc(profName(b.id)), x: cxPct(b.max, b.n) }) : '', ['trade_blacksmithing', 'trade_alchemy', 'spell_nature_naturetouchgrow', 'trade_mining'])
+    + ga + duo + fav + `<div class="cx-g2">${gc}${rc}</div>`;
+}
+
+// VI. Records (fiches lues) : le mur, puis 24 records en 4 onglets de 6 ; un seul top 10 ouvert à la fois, à côté
+const CX_TABS = [['cxTab1', ['hk', 'killingBlows', 'pvpDeaths', 'duelsWon', 'duelsLost', 'bossKills']], ['cxTab2', ['kills', 'quests', 'dungeons', 'flights', 'fish', 'critters']],
+  ['cxTab3', ['drinks', 'food', 'hearth', 'mounts', 'cheers', 'questsAbandoned']], ['cxTab4', ['deaths', 'fallDeaths', 'fatigueDeaths', 'dungeonDeaths', 'healthPotions', 'manaPotions']]];
+let cxRecTab = 0, cxRecKey = null, cxLastJ = null;
+const cxFace = (p, cls = 'pt') => p.avatar ? cxGi(p.avatar, cls) : cxCls(p.classId).replace('cx-gi', 'cx-gi ' + cls);
+function cxRecBody(j) {
+  const T = j.stats.tops24 || j.stats.tops || {}, keys = CX_TABS[cxRecTab][1].filter(k => T[k]?.length);
+  if (!keys.includes(cxRecKey)) cxRecKey = keys[0] || null;
+  const tabs = `<div class="cx-tabs" role="tablist">${CX_TABS.map(([l, ks], i) => `<button type="button" role="tab" class="cx-tab${i === cxRecTab ? ' on' : ''}" aria-selected="${i === cxRecTab}" data-cxtab="${i}">${t(l)}<small class="num">${ks.filter(k => T[k]?.length).length}</small></button>`).join('')}
+    <span class="cx-tabs-n">${t('cxRecN', { n: CX_TABS.reduce((a, [, ks]) => a + ks.filter(k => T[k]?.length).length, 0) })}</span></div>`;
+  const tro = keys.map(k => { const p = T[k][0];
+    return `<div class="cx-tro${k === cxRecKey ? ' on' : ''}"><div class="cx-tro-h"><span>${capF(t('cxS_' + k))}</span></div>
+      <a class="cx-tro-p" href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}">${cxFace(p)}<span><b style="color:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname || '')}</b>
+        <small>${esc(capF(L2(CLASS[p.classId]) || ''))} ${p.level}${p.guild ? ' · ' + esc(p.guild) : ''}</small></span></a>
+      <div class="cx-tro-f"><b class="num cx-tro-v" data-tip="${esc(fmt(p.v))}">${fmt(p.v)}</b><button type="button" class="cx-more" data-cxtop="${k}" aria-expanded="${k === cxRecKey}" aria-controls="cx-t10">${t('cxTop10')} ›</button></div></div>`; }).join('');
+  const L = cxRecKey ? T[cxRecKey] : [];
+  const t10 = cxRecKey ? `<div class="cx-card cx-t10" id="cx-t10" aria-live="polite"><h3>${t('cxTop10T', { s: capF(t('cxS_' + cxRecKey)) })}</h3><ol>${L.slice(0, 10).map((p, i) =>
+    `<li><span class="num cx-rk">${i + 1}</span>${cxFace(p, 'sm')}<a class="cx-nm" href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}" style="color:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname || '')}</a>
+      <span class="cx-g">${esc(p.guild || '')}</span><span class="num cx-v">${fmt(p.v)}</span></li>`).join('')}</ol></div>` : '';
+  return `${tabs}<div class="cx-recg"><div class="cx-tros two">${tro}</div>${t10}</div>`;
+}
 function cxRecords(j) {
-  const s = j.stats, w = j.wall || {}, T = s.tops || {};
+  const s = j.stats, w = j.wall || {};
+  cxLastJ = j;
   const wall = `<div class="cx-card cx-hero cx-wall"><b class="num cx-wall-n" data-n="${w.atMax || 0}">${fmt(w.atMax || 0)}</b><div><span class="cx-eye">${t('cxWallE', { c: fmt(w.cap || 2460) })}</span>
     <p>${t('cxWallP', { m: esc(rsLabel(j.rs)), n: fmt(w.players || s.n) })}</p></div></div>`;
-  const tro = CX_REC.map(([k, ic, lbl]) => { const p = T[k]?.[0]; if (!p) return '';
-    const face = p.avatar ? cxGi(p.avatar, 'pt') : cxCls(p.classId).replace('cx-gi', 'cx-gi pt');
-    return `<div class="cx-tro"><div class="cx-tro-h">${cxGi(icon(ic))}<span>${capF(t(lbl))}</span></div>
-      <a class="cx-tro-p" href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}">${face}<span><b style="color:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname || '')}</b>
-        <small>${esc(capF(L2(CLASS[p.classId]) || ''))} ${p.level}${p.guild ? ' · ' + esc(p.guild) : ''}</small></span></a><b class="num cx-tro-v" data-tip="${esc(fmt(p.v))}">${fmt(p.v)}</b></div>`; }).join('');
-  return cxHead(5, t('cxRecS'), ['inv_misc_gem_variety_01', 'trade_fishing', 'inv_misc_head_dragon_01']) + wall
-    + `<div class="cx-card cx-rec-c"><h3>${t('cxRecT')} ${qtip(t('cxRecQ', { n: fmt(s.n) }))}</h3><div class="cx-tros">${tro}</div><p class="cx-note">${t('cxRecNote')}</p></div>`;
+  return cxHead(5, t('cxRecS'), []) + wall
+    + `<div class="cx-card cx-rec-c"><h3>${t('cxRecT')} ${qtip(t('cxRecQ', { n: fmt(s.n) }))}${cxBaseL('r')}</h3><div id="cx-recs">${cxRecBody(j)}</div><p class="cx-note">${t('cxRecNote')}</p></div>`;
 }
+document.addEventListener('click', e => {
+  const tb = e.target.closest('[data-cxtab]'), tp = e.target.closest('[data-cxtop]');
+  if (!tb && !tp) return;
+  if (tb) { cxRecTab = +tb.dataset.cxtab; cxRecKey = null; } else cxRecKey = tp.dataset.cxtop;
+  const box = $('#cx-recs'); if (box && cxLastJ) box.innerHTML = cxRecBody(cxLastJ);
+  (tb ? $(`#cx-recs [data-cxtab="${cxRecTab}"]`) : $(`#cx-recs [data-cxtop="${cxRecKey}"]`))?.focus();
+  // téléphone : le top 10 est sous les trophées ; on le montre
+  if (tp && matchMedia('(max-width:860px)').matches) $('#cx-t10')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+});
 
-// VII. Le saviez-vous ? (fiches lues, compteurs lus depuis le 26/11) : neuf petites manies, boissons par classe
+// VII. Le saviez-vous ? (fiches lues ; compteurs lus depuis le 26/11)
 function cxFacts(j) {
-  const s = j.stats, T = s.depth?.totals || {}, P = s.depth?.profile60 || {};
+  const s = j.stats, T = s.depth?.totals || {}, P = s.depth?.profile60 || {}, C3 = s.codex;
   const pc = Object.entries(P).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.n);
   const by = (k, dir = -1) => [...pc].sort((a, b) => dir * ((a[k] || 0) - (b[k] || 0)))[0];
   const cn = c => { const n = L2(CLASS[c]) || ''; return esc(['fr', 'es', 'it', 'pt'].includes(LANG) ? n.toLocaleLowerCase(locale()) : n); };   // en milieu de phrase
   const avgOf = k => { const n = pc.reduce((a, x) => a + x.n, 0); return n ? pc.reduce((a, x) => a + (x[k] || 0) * x.n, 0) / n : 0; };
-  const dMax = by('drinks'), dMin = by('drinks', 1), fall = by('fallDeaths'), hearth = by('hearth', 1), pot = by('healthPotions'), mnt = by('mounts'), fishRec = s.tops?.fish?.[0];
+  const dMax = by('drinks'), dMin = by('drinks', 1), fall = by('fallDeaths'), hearth = by('hearth', 1), pot = by('healthPotions'), mnt = by('mounts'), fishRec = s.tops?.fish?.[0], ch = by('cheers'), mana = by('manaPotions');
+  const qa = Object.values(C3?.questsAbandonedClass || {}), qd = qa.reduce((a, x) => a + x.done, 0), qb = qa.reduce((a, x) => a + x.abandoned, 0);
   const F = [
-    ['inv_drink_07', dMax && fmt(Math.round(dMax.drinks)), dMax && t('cxF1', { c: cn(dMax.c), c2: cn(dMin.c), v: fmt(Math.round(dMin.drinks)) })],
-    ['spell_magic_featherfall', fmt(T.fallDeaths || 0), fall && t('cxF2', { c: cn(fall.c), v: cxNum(fall.fallDeaths) })],
-    ['inv_misc_rune_01', fmt(T.hearth || 0), hearth && t('cxF3', { c: cn(hearth.c), v: fmt(Math.round(hearth.hearth)) })],
-    ['trade_fishing', fmt(T.fish || 0), fishRec && t('cxF4', { n: `${esc(fishRec.name)} ${esc(fishRec.surname || '')}`, v: fmt(fishRec.v) })],
-    ['spell_shadow_demonbreath', fmt(T.fatigueDeaths || 0), t('cxF5')],
-    ['inv_potion_51', pot && fmt(Math.round(pot.healthPotions)), pot && t('cxF6', { c: cn(pot.c) })],
-    ['ability_warrior_savageblow', fmt(T.critters || 0), t('cxF7')],
-    ['inv_misc_food_19', fmt(T.food || 0), t('cxF8', { d: fmt(T.drinks || 0) })],
-    ['ability_mount_ridinghorse', mnt && cxNum(mnt.mounts), mnt && t('cxF9', { c: cn(mnt.c), a: cxNum(avgOf('mounts')) })],
-  ].filter(([, v, txt]) => v && txt);
-  const facts = `<div class="cx-tros cx-facts3">${F.map(([ic, v, txt]) => `<div class="cx-tro cx-f3"><div class="cx-f3h">${cxGi(icon(ic))}<b class="num">${v}</b></div><p>${txt}</p></div>`).join('')}</div>`;
+    [dMax && fmt(Math.round(dMax.drinks)), dMax && t('cxF1', { c: cn(dMax.c), c2: cn(dMin.c), v: fmt(Math.round(dMin.drinks)) })],
+    [fmt(T.fallDeaths || 0), fall && t('cxF2', { c: cn(fall.c), v: cxNum(fall.fallDeaths) })],
+    [fmt(T.hearth || 0), hearth && t('cxF3', { c: cn(hearth.c), v: fmt(Math.round(hearth.hearth)) })],
+    [fmt(T.fish || 0), fishRec && t('cxF4', { n: `${esc(fishRec.name)} ${esc(fishRec.surname || '')}`, v: fmt(fishRec.v) })],
+    [fmt(T.fatigueDeaths || 0), t('cxF5')],
+    [pot && fmt(Math.round(pot.healthPotions)), pot && t('cxF6', { c: cn(pot.c) })],
+    [fmt(T.critters || 0), t('cxF7')],
+    [fmt(T.food || 0), t('cxF8', { d: fmt(T.drinks || 0) })],
+    [mnt && cxNum(mnt.mounts), mnt && t('cxF9', { c: cn(mnt.c), a: cxNum(avgOf('mounts')) })],
+    [C3?.cheers && fmt(C3.cheers.sum), C3?.cheers && ch && t('cxF10', { p: cxPct(C3.cheers.share, 1), c: cn(ch.c), v: cxNum(ch.cheers) })],
+    [qb && fmt(qb), qb && t('cxF11', { p: cxPct(qb, qd + qb, 1) })],
+    [T.manaPotions && fmt(T.manaPotions), mana && t('cxF12', { c: cn(mana.c), v: fmt(Math.round(mana.manaPotions)) })],
+  ].filter(([v, txt]) => v && txt);
+  const facts = `<div class="cx-tros cx-facts3">${F.map(([v, txt]) => `<div class="cx-tro cx-f3"><b class="num">${v}</b><p>${txt}</p></div>`).join('')}</div>`;
   const dr = [...pc].sort((a, b) => (b.drinks || 0) - (a.drinks || 0)), dm = dr[0]?.drinks || 1;
   const drinks = cxCard(t('cxDrT'), `<div class="cx-rows">${dr.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * (x.drinks || 0) / dm, fmt(Math.round(x.drinks || 0)),
-    { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${cxNum(x.drinks || 0)}` })).join('')}</div><p class="cx-note">${t('cxSvNote')}</p>`, { q: t('cxSvQ', { n: fmt(s.n) }), small: t('cxDrSm') });
-  return cxHead(6, t('cxSvS'), ['inv_drink_07', 'inv_misc_rune_01', 'spell_magic_featherfall', 'trade_fishing'])
-    + `<div class="cx-card"><h3>${t('cxCh7')} ${qtip(t('cxSvQ', { n: fmt(s.n) }))}</h3>${facts}<p class="cx-note">${t('cxSvNote')}</p></div>` + drinks;
+    { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${cxNum(x.drinks || 0)}` })).join('')}</div>`, { q: t('cxSvQ', { n: fmt(s.n) }), small: t('cxDrSm'), base: 'r' });
+  // v3 : potions de soins ou de mana par classe, bestioles écrasées par race
+  const po = [...pc].sort((a, b) => ((b.healthPotions || 0) + (b.manaPotions || 0)) - ((a.healthPotions || 0) + (a.manaPotions || 0))), pom = Math.max(1, ...pc.map(x => Math.max(x.healthPotions || 0, x.manaPotions || 0)));
+  const potCard = cxCard(t('cxPoT'), `<div class="cx-pot-l"><span><i style="background:var(--lvl)"></i>${t('cxPoH')}</span><span><i style="background:var(--wpn)"></i>${t('cxPoM')}</span></div>
+    <div class="cx-rows">${po.map(x => `<div class="cx-row pot" data-tip="${esc(t('cxPoTip', { c: capF(L2(CLASS[x.c])), h: cxNum(x.healthPotions || 0), m: cxNum(x.manaPotions || 0) }))}">${cxCls(x.c)}${cxClsName(x.c)}
+      <span class="cx-pbars"><i style="width:${(100 * (x.healthPotions || 0) / pom).toFixed(1)}%;background:var(--lvl)"></i><i style="width:${(100 * (x.manaPotions || 0) / pom).toFixed(1)}%;background:var(--wpn)"></i></span>
+      <span class="num cx-v">${fmt(Math.round(x.healthPotions || 0))} · ${fmt(Math.round(x.manaPotions || 0))}</span></div>`).join('')}</div>`, { q: t('cxSvQ', { n: fmt(s.n) }), small: t('cxPoSm'), base: 'r' });
+  const cr = Object.entries(C3?.crittersRace || {}).map(([r, v]) => ({ r: +r, ...v })).filter(x => RACE[x.r] && x.n).sort((a, b) => b.median - a.median), crm = cr[0]?.median || 1;
+  const crCard = cr.length ? cxCard(t('cxCrT'), `<div class="cx-rows">${cr.map(x => cxRow(cxRace(x.r), cxRaceName(x.r), 100 * x.median / crm, fmt(Math.round(x.median)),
+    { tip: `${capF(L2(RACE[x.r]))} : ${fmt(Math.round(x.median))}` })).join('')}</div>`, { q: t('cxCrQ', { n: fmt(s.n) }), small: t('cxMedPer'), base: 'r' }) : '';
+  return cxHead(6, t('cxSvS'), ['inv_misc_rune_01', 'trade_fishing'])
+    + `<div class="cx-card"><h3>${t('cxCh7')} ${qtip(t('cxSvQ', { n: fmt(s.n) }))}${cxBaseL('r')}</h3>${facts}<p class="cx-note">${t('cxSvNote')}</p></div>`
+    + `<div class="cx-g2">${potCard}${crCard}</div>` + drinks;
 }
 
 // VIII. Modes de jeu : les quatre types de royaume, même fiche (fiches lues) ; jamais additionnés
@@ -1407,10 +1609,12 @@ function cxModes(j) {
       <b class="num cx-big">${fmt(c.n)}</b><span class="cx-mut">${t('cxMoN')}${kBy[id]?.n ? ` · ${t('cxMoKnown', { n: fmt(kBy[id].n) })}` : ''}</span>
       <dl><dt>${t('cxMo60')}</dt><dd class="num">${cxPct(c.l60, c.n)} %</dd>
         <dt>${t('cxMoAH')}</dt><dd><span class="cx-mini" data-tip="Alliance ${cxPct(c.factions?.ALLIANCE || 0, F, 1)} % · Horde ${cxPct(c.factions?.HORDE || 0, F, 1)} %"><i style="width:${(100 * (c.factions?.ALLIANCE || 0) / F).toFixed(1)}%"></i></span></dd>
+        ${c.kd != null ? `<dt>${t('cxMoKd')}</dt><dd class="num">${cxNum(c.kd, 2)}</dd>` : ''}
+        ${c.deaths60med != null ? `<dt>${t('cxMoD60')}</dt><dd class="num">${fmt(c.deaths60med)}</dd>` : ''}
         <dt>${t('cxMoMed')}</dt><dd class="num">${fmt(c.medTotal ?? c.avgTotal ?? 0)}</dd>
         <dt>${t('cxMoMax')}</dt><dd class="num">${fmt(c.atMax || 0)} <small>${cxPct(c.atMax || 0, c.n, 1)} %</small></dd>
         <dt>${t('cxMoTop')}</dt><dd>${topC ? `${cxCls(+topC[0])} ${cxClsName(+topC[0])}` : '—'}</dd></dl></div>`; }).join('');
-  return cxHead(7, t('cxMoS'), ['inv_misc_map_01', 'ability_dualwield', 'inv_misc_book_09']) + `<div class="cx-modes">${cards}</div><p class="cx-note">${t('cxMoNote')}</p>`;
+  return cxHead(7, t('cxMoS'), []) + `<div class="cx-modes">${cards}</div><p class="cx-note">${t('cxMoNote')}</p>`;
 }
 
 // les huit chapitres, dans l'ordre ; le sommaire suit cette liste
