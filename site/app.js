@@ -53,7 +53,7 @@ const I18N = {
   skillsT: ['Skills', 'Compétences'], statsT: ['Armory statistics', "Statistiques de l'armurerie"],
   tilesEst: ['hatched tiles: weapons estimated, waiting for the Dropamine export', "tuiles hachurées : armes estimées, en attente de la ligne Dropamine"],
   tipRank: ['Rank {r} / {m}', 'Rang {r} / {m}'], tipPlace: ['{r} in the Hiscores', '{r} au classement'],
-  tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'], 'tab.guild': ['Guilds', 'Guildes'], 'tab.runs': ['Groups', 'Groupes'],
+  tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
   runsT: ['Find a group', 'Trouver un groupe'],
   runsPlanned: ['Planned outings', 'Sorties prévues'], runsNone: ['No outing planned yet: propose one below.', 'Aucune sortie prévue pour l’instant : propose-en une plus bas.'],
   runsApiDown: ['service unavailable', 'service indisponible'], runsIdeas: ['Worth running', 'À faire en groupe'],
@@ -3501,8 +3501,10 @@ const Bnet = (() => {
     a.title = me ? t('foot.join') : t('acct.in');
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
     // Codex (ancienne page Stats) : en bêta, administrateur seulement ; aucun bouton pour le public
-    const adm = !!me?.admin, cx = [...document.querySelectorAll('.tabs [data-view="stats"], .tabbar [data-go="stats"]')];
-    if (cx.some(b => b.hidden === adm)) { cx.forEach(b => { b.hidden = !adm; }); fitNav(); }
+    // Guildes (aperçu admin) : sous-onglet des Hiscores, plus d'onglet à part ; le public garde ses barres
+    const adm = !!me?.admin, cx = [...document.querySelectorAll('.tabs [data-view="stats"], .tabbar [data-go="stats"]')],
+      gx = [...document.querySelectorAll('.tabs [data-view="guild"], .tabbar [data-go="guild"]')];
+    if (cx.some(b => b.hidden === adm) || gx.some(b => b.hidden !== adm)) { cx.forEach(b => { b.hidden = !adm; }); gx.forEach(b => { b.hidden = adm; }); fitNav(); }
   }
   let done = false;
   async function init() { try { if (await probe()) await load(); } finally { done = true; } }
@@ -3615,11 +3617,27 @@ const RENDER = { rank: renderRank, char: renderChar, guild: renderGuild, runs: r
 const TITLES = { rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
-  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.view === state.view && (b.dataset.view !== 'char' || Bnet.isMine(state.c))));
+  const nv = state.view === 'guild' && preview() ? 'rank' : state.view;   // aperçu admin : les Guildes sont un sous-onglet des Hiscores
+  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.view === nv && (b.dataset.view !== 'char' || Bnet.isMine(state.c))));
   const meView = (state.view === 'char' && Bnet.isMine(state.c)) || state.view === 'join';
-  $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'me' ? meView : b.dataset.go === state.view && !(state.view === 'char')));
+  $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'me' ? meView : b.dataset.go === nv && !(state.view === 'char')));
   $$('.view').forEach(v => v.classList.toggle('on', v.id === state.view));
+  hsSubTabs();
 }
+// Hiscores : sous-onglets « Personnages | Guildes » (aperçu admin). Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).
+function hsSubTabs() {
+  const on = preview(), cur = state.view === 'guild' ? 'guild' : 'rank';
+  $$('.hs-sub').forEach(el => {
+    el.hidden = !on; if (!on) { el.innerHTML = ''; return; }
+    el.innerHTML = [['rank', t('hsSubChars')], ['guild', t('tab.guild')]].map(([k, l]) =>
+      `<button type="button" role="tab" class="gtab${k === cur ? ' on' : ''}" aria-selected="${k === cur}" data-hssub="${k}">${esc(l)}</button>`).join('') + ' ' + admBadge();
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-hssub]'); if (!b) return;
+  if (b.dataset.hssub === 'rank') { if (state.view !== 'rank') go({ view: 'rank' }); }
+  else if (state.view !== 'guild' || state.g) go({ view: 'guild', g: '' });
+});
 // Mesure d'audience maison (api.dropamine.app/hit) : page, langue, région, appareil, site d'origine. Aucun cookie, aucune IP gardée ;
 // rien n'est envoyé si le navigateur demande « Do Not Track » ou sur le poste de développement.
 const hitOff = navigator.doNotTrack === '1' || window.doNotTrack === '1' || location.hostname === 'localhost';

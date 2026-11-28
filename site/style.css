@@ -1585,6 +1585,9 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .gtab{all:unset;cursor:pointer;padding:8px 14px;font-family:var(--display);font-weight:600;letter-spacing:.06em;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
 .gtab:hover{color:var(--cream)}.gtab.on{color:var(--gold);border-bottom-color:var(--gold)}
 .gtab:focus-visible{outline:2px solid var(--rim);outline-offset:2px}
+.hs-sub[hidden]{display:none}
+.hs-sub{margin:0 0 14px}
+.hs-sub .adm-b{align-self:center;margin-left:auto}
 .gtools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .gq{display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);border-radius:999px;padding:4px 12px;color:var(--muted);background:#0b0806}
 .gq input{all:unset;width:180px;color:var(--cream);font:inherit}
