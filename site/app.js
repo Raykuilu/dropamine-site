@@ -4087,6 +4087,8 @@ const tabs = $$('.tabs button');
 function readUrl() {
   const q = new URLSearchParams(location.search);
   const v = q.get('p');
+  // ?p= inconnu : la vraie page 404 (comme un chemin inconnu), au lieu d'un accueil silencieux (audit, Accueil)
+  if (v && !VIEWS.includes(v)) { location.replace('/404.html'); return; }
   state.view = VIEWS.includes(v) ? v : (q.get('bnet') ? 'join' : q.get('c') ? 'char' : q.get('g') ? 'guild' : 'home');
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
