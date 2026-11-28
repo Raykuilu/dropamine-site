@@ -1947,9 +1947,42 @@ function loadServerChar(k) {
 const SERVER_FAIL = new Set();
 const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
 const qtip = txt => txt ? `<button type="button" class="qtip" aria-label="${esc(t('qtipL'))} : ${esc(txt)}"><span aria-hidden="true">?</span><span class="qt" role="tooltip" aria-hidden="true">${esc(txt)}</span></button>` : '';
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.querySelectorAll('.qtip.on').forEach(b => b.classList.remove('on')); if (document.activeElement?.classList?.contains('qtip')) document.activeElement.blur(); } });
-// toucher (iPhone : un bouton touché ne prend pas toujours le focus) : le « ? » ouvre et ferme ; toucher ailleurs ferme
-document.addEventListener('click', e => { const b = e.target.closest('.qtip'); document.querySelectorAll('.qtip.on').forEach(x => { if (x !== b) x.classList.remove('on'); }); if (b) b.classList.toggle('on'); });
+// bulle « ? » : UNE bulle flottante posée dans <body>, en position fixe sous le bouton (ou au-dessus s'il n'y a pas la place).
+// Elle ne dépend plus du conteneur du « ? » : rien ne la coupe (overflow) ni ne la décale (ancêtre positionné), Codex compris.
+// Souris : au survol ; clic : la bulle reste ouverte ; toucher : ouvre / ferme ; clavier : au focus, Échap ferme ; défilement ou changement de page : fermée.
+const QPop = (() => {
+  let pop = null, cur = null, pinned = false;
+  const el = () => { if (!pop) { pop = document.createElement('div'); pop.className = 'qpop'; pop.id = 'qpop'; pop.setAttribute('role', 'tooltip'); pop.hidden = true; document.body.append(pop); } return pop; };
+  function show(b, pin) {
+    if (cur && cur !== b) hide();
+    const p = el(); cur = b; pinned = !!pin;
+    p.textContent = b.querySelector('.qt')?.textContent || ''; p.hidden = false;
+    b.classList.add('on'); b.setAttribute('aria-describedby', 'qpop'); b.setAttribute('aria-expanded', 'true');
+    const r = b.getBoundingClientRect(), m = 8, W = document.documentElement.clientWidth, H = innerHeight;
+    p.style.left = '0px'; p.style.top = '0px';
+    const pw = p.offsetWidth, ph = p.offsetHeight;
+    let x = Math.min(Math.max(m, r.left + r.width / 2 - 24), W - pw - m), y = r.bottom + 8;
+    if (y + ph > H - m && r.top - ph - 8 > m) y = r.top - ph - 8;
+    p.style.left = Math.round(x) + 'px'; p.style.top = Math.round(y) + 'px';
+  }
+  function hide() {
+    if (cur) { cur.classList.remove('on'); cur.removeAttribute('aria-describedby'); cur.setAttribute('aria-expanded', 'false'); }
+    cur = null; pinned = false; if (pop) pop.hidden = true;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.qtip');
+    if (b) { e.preventDefault(); if (cur === b && pinned) hide(); else show(b, true); }
+    else if (cur && !e.target.closest('.qpop')) hide();
+  });
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || pinned) return; const b = e.target.closest('.qtip'); if (b && b !== cur) show(b); });
+  document.addEventListener('pointerout', e => { if (e.pointerType !== 'mouse' || pinned || !cur) return; if (e.target.closest('.qtip') === cur && !cur.contains(e.relatedTarget)) hide(); });
+  document.addEventListener('focusin', e => { const b = e.target.closest?.('.qtip'); if (b && b !== cur && b.matches(':focus-visible')) show(b); });
+  document.addEventListener('focusout', e => { if (cur && e.target === cur && !pinned) hide(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && cur) { const b = cur; hide(); b.focus({ preventScroll: true }); } });
+  addEventListener('scroll', () => { if (cur) hide(); }, { passive: true, capture: true });
+  addEventListener('resize', () => { if (cur) hide(); });
+  return { hide };
+})();
 // notes 0–100 du Score global (part des personnages du même type que l'on dépasse), couleurs de tranche comme « ta place »
 const SCORE_PARTS = [['total', () => skillById('total').label()], ['level', () => t('level')], ['defense', () => t('defense')], ['hk', () => t('stRecHk')],
   ['kd', () => skillById('kd').label()], ['duels', () => skillById('duels').label()], ['killingBlows', () => t('qKb')], ['kills', () => t('stRecKills')],
@@ -4125,6 +4158,7 @@ const Pause = (() => {
 const PANEL = { rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
+  QPop.hide();
   // une fiche choisie dans la recherche plein écran (téléphone) : on la referme
   document.body.classList.remove('search-open'); $('#search-btn')?.setAttribute('aria-expanded', false);
   const changedView = patch.view && patch.view !== state.view;
