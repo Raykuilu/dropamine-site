@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP } from './crawl-lib.mjs';
+import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP, pausedProbeAt, PAUSE_PROBE } from './crawl-lib.mjs';
 
 test('limites prudentes : 5 / s par défaut, plafond horaire loin des 36 000 de Blizzard', () => {
   assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 6); assert.ok(HOUR_CAP <= 20000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle');
@@ -73,4 +73,14 @@ test('découverte : inscrits d\'abord, puis les plus hauts niveaux quelle que so
   addChars(db, [{ key: 'eu/inscrit-y', level: 15 }], 'reg');
   assert.equal(pickWork(db, 1, new Set(), today)[0].key, 'eu/inscrit-y', 'inscrit d\'abord');
   assert.equal(pickWork(db, 1, new Set(['eu/inscrit-y']), today)[0].key, 'eu/haut-x', 'puis le niveau 60, même d\'une autre guilde');
+});
+
+test('pause de l’admin : une sonde 6 h après la mise en pause, puis toutes les 12 h, jamais avant', () => {
+  const H = 3600e3, since = Date.parse('2026-11-28T21:30:00Z');
+  assert.equal(PAUSE_PROBE.FIRST, 6 * H); assert.equal(PAUSE_PROBE.EVERY, 12 * H);
+  assert.equal(pausedProbeAt({}), null, 'pas de pause');
+  assert.equal(pausedProbeAt({ since }), since + 6 * H, 'première sonde');
+  assert.equal(pausedProbeAt({ since, lastProbe: since + 6 * H }), since + 18 * H, 'refusée : 12 h plus tard');
+  assert.equal(pausedProbeAt({ since, lastProbe: since + 18 * H }), since + 30 * H, 'puis toutes les 12 h');
+  assert.equal(pausedProbeAt({ since, lastProbe: since - H }), since + 6 * H, 'sonde d’avant la pause ignorée');
 });

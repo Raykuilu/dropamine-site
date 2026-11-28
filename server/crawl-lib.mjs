@@ -141,6 +141,13 @@ export function makeBackoff(opts = {}) {
     waitS: b.until > now ? Math.round((b.until - now) / 1000) : 0, lastStatus: b.lastStatus });
   return b;
 }
+// relevé mis en pause dans l'admin (crawlRate = 0) : une seule sonde légère 6 h après la mise en pause,
+// puis toutes les 12 h après la précédente ; jamais de rafale, la reprise du relevé reste au choix de l'admin
+export const PAUSE_PROBE = { FIRST: 6 * 3600e3, EVERY: 12 * 3600e3 };
+export function pausedProbeAt({ since, lastProbe } = {}) {
+  if (!Number.isFinite(since)) return null;
+  return Number.isFinite(lastProbe) && lastProbe >= since ? lastProbe + PAUSE_PROBE.EVERY : since + PAUSE_PROBE.FIRST;
+}
 
 // Disjoncteur du relevé : au bout de `threshold` échecs d'affilée, pause progressive (même règle que ci-dessus) ;
 // un seul essai à la fois ensuite (demi-ouvert). Un Retry-After ouvre la pause tout de suite, pour sa durée au moins.

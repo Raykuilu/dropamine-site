@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pausedProbeAt } from './crawl-lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -327,6 +327,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const saveBlock = () => { try { if (brk.blocked && brk.blockedSince) writeFileSync(BLOCK_FILE, JSON.stringify({ since: brk.blockedSince })); else rmSync(BLOCK_FILE, { force: true }); } catch { /* disque */ } };
   const probe = { at: null, status: null, unblockedAt: null };
   const probeB = makeBackoff();   // sonde : 5 min, 10, 20… jusqu'à 6 h tant que Blizzard refuse ; 15 min quand tout va bien
+  // pause décidée dans l'admin (crawlRate = 0) : tout est arrêté sauf une sonde 6 h après, puis toutes les 12 h (crawl-lib.pausedProbeAt).
+  // Si elle passe : « accès rouvert » noté, le relevé reste arrêté jusqu'à ce que l'admin remette un rythme. Gardé d'un redémarrage à l'autre.
+  const PAUSE_FILE = join(stateDir, 'pause.json');
+  let pause = null;   // { since, lastProbe, lastStatus, reopenedAt }
+  try { const p = JSON.parse(readFileSync(PAUSE_FILE, 'utf8')); if (Number.isFinite(p?.since)) pause = p; } catch { /* pas de pause notée */ }
+  const savePause = () => { try { if (pause) writeFileSync(PAUSE_FILE, JSON.stringify(pause)); else rmSync(PAUSE_FILE, { force: true }); } catch { /* disque */ } };
   // compteurs du jour (UTC) : appels, refus 429, échecs (403, 5xx, réseau, jeton), sondes — pour voir l'effet de l'attente
   const daily = { day: dayOf(), calls: 0, refused: 0, fails: 0, probes: 0 };
   const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0 }); daily[k] += n; };
@@ -475,7 +481,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // réglages (page admin, data/settings.json) : crawlRate = appels par seconde, 0 = arrêté
   async function settings() {
-    try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; if (Number.isFinite(s.crawlRate)) { target = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); rate = Date.now() - last429 > 10 * 60e3 ? softTarget() : Math.min(rate, softTarget()); } }
+    try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; if (Number.isFinite(s.crawlRate)) { target = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); rate = Date.now() - last429 > 10 * 60e3 ? softTarget() : Math.min(rate, softTarget()); syncPause(); } }
     catch { /* on garde le réglage courant */ }
   }
   const timers = [];
@@ -513,9 +519,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     } catch { /* forum injoignable : on garde la dernière lecture */ }
   }
   let probing = false;
-  async function probeBlizzard() {
+  async function probeBlizzard(force = false) {
     if (probing) return;   // jamais deux sondes en même temps
-    if (!(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) { probeB.ok(); return; }
+    if (!force && !(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) { probeB.ok(); return; }
     const was = brk.blocked || tokFails > 0;
     probing = true; probe.at = new Date().toISOString(); tally('probes');
     try {
@@ -537,12 +543,36 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     } catch (err) { probe.status = 'réseau'; tally('fails'); probeB.fail(0); }
     finally { probing = false; }
   }
-  // prochaine sonde : à la fin de l'attente progressive si Blizzard refuse, sinon dans 15 min
+  // prochaine sonde : en pause, à l'heure fixée (6 h puis 12 h) ; sinon à la fin de l'attente progressive si Blizzard refuse,
+  // ou dans 15 min. Un seul minuteur, recalculé quand la pause commence ou finit.
+  let probeTimer = null, probeStarted = false;
+  const nextPausedProbe = () => pause ? pausedProbeAt(pause) : null;
+  function scheduleProbe(wait) {
+    if (!probeStarted) return;
+    if (probeTimer) clearTimeout(probeTimer);
+    probeTimer = setTimeout(probeLoop, Math.max(0, wait)); probeTimer.unref?.();
+  }
   function probeLoop() {
+    probeTimer = null; probeStarted = true;
+    if (pause) {
+      const at = nextPausedProbe();
+      if (Date.now() < at) return scheduleProbe(at - Date.now());
+      return probeBlizzard(true).catch(() => {}).finally(() => {
+        if (!pause) return scheduleProbe(0);   // pause levée pendant la sonde
+        pause.lastProbe = Date.now(); pause.lastStatus = probe.status;
+        if (!brk.blocked && tokFails === 0 && tok) { pause.reopenedAt ??= new Date().toISOString(); note({ type: 'blizzard', state: 'reopened' }); log.info?.('Blizzard : accès rouvert pendant la pause, le relevé attend la reprise dans l\'admin'); }
+        savePause(); scheduleProbe(nextPausedProbe() - Date.now());
+      });
+    }
     probeBlizzard().catch(() => {}).finally(() => {
-      const wait = probeB.fails ? Math.max(60e3, probeB.until - Date.now()) : 15 * 60e3;
-      const t = setTimeout(probeLoop, wait); t.unref?.(); timers.push(t);
+      if (pause) return scheduleProbe(nextPausedProbe() - Date.now());
+      scheduleProbe(probeB.fails ? Math.max(60e3, probeB.until - Date.now()) : 15 * 60e3);
     });
+  }
+  // réglage lu (démarrage, puis toutes les 10 min) : début ou fin de la pause
+  function syncPause() {
+    if (target <= 0 && !pause) { pause = { since: Date.now(), lastProbe: null, lastStatus: null, reopenedAt: null }; savePause(); log.info?.('relevé en pause (admin) : sonde dans 6 h'); scheduleProbe(nextPausedProbe() - Date.now()); }
+    else if (target > 0 && pause) { pause = null; savePause(); log.info?.('relevé repris (admin)'); scheduleProbe(0); }
   }
   function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
   (async () => {
@@ -570,7 +600,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
         tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light, lastReadAt,
         blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt,
-          probeBackoff: probeB.state(), tokenBackoff: { fails: tokFails, nextAt: tokWait > Date.now() ? new Date(tokWait).toISOString() : null } },
+          probeBackoff: probeB.state(), tokenBackoff: { fails: tokFails, nextAt: tokWait > Date.now() ? new Date(tokWait).toISOString() : null },
+          pause: pause ? { since: new Date(pause.since).toISOString(), nextProbeAt: new Date(nextPausedProbe()).toISOString(),
+            lastProbeAt: pause.lastProbe ? new Date(pause.lastProbe).toISOString() : null, lastStatus: pause.lastStatus, reopenedAt: pause.reopenedAt } : null },
         today: { ...daily, day: isoDay(daily.day) },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
