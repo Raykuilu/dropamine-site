@@ -5,7 +5,8 @@ import { score, pickStats, skillSnapshot } from '../scripts/build.mjs';
 export const DAY = 864e5;
 export const CRAWL = {
   RATE: 5,              // appels Blizzard par seconde (≈ 18 000 / h) : loin de la limite Blizzard (36 000 / h) ; 28/11 : 9/s a mené à un blocage
-  WORKERS: 4,           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
+  WORKERS: 4,
+  SOFT_RATE: 2,         // reprise en douceur après un blocage : 2 appels / s pendant 2 h           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
   RATE_MAX: 6,          // plafond du réglage admin (≈ 21 600 / h, le plafond horaire ci-dessous coupe de toute façon à 20 000)
   CALLS_CHAR: 5,        // profil, métiers, équipement, statistiques, statistiques de hauts faits
   MIN_LEVEL: 10,        // l'armurerie ne montre rien en dessous
@@ -59,7 +60,21 @@ export function crawlPlayer(region, slug, c) {
     guild: p.guild ? { name: p.guild.name, slug: p.guild.slug } : null,
     ruleset: p.ruleset?.name ?? null, rulesetId: p.ruleset?.id ?? null,
     ...rest, stats, preview: true, via: 'crawl',
+    lastLogin: p.last_login_timestamp ?? null,   // pour sauter une relecture complète si le joueur ne s'est pas connecté
   };
+}
+// Relecture légère (28/11) : le profil seul (1 appel) suffit si le personnage ne s'est pas connecté depuis la dernière
+// lecture (même horodatage de connexion, même niveau) : rien d'autre n'a pu changer, les 4 autres appels sont évités.
+export function unchangedSince(prev, profile) {
+  if (!prev || !profile) return false;
+  const t = profile.last_login_timestamp;
+  return t != null && prev.lastLogin != null && Number(t) === Number(prev.lastLogin) && (profile.level ?? null) === (prev.level ?? null);
+}
+// la fiche gardée, rafraîchie avec ce que le profil peut changer sans connexion (guilde, faction, royaume)
+export function refreshFromProfile(prev, profile) {
+  const p = profile;
+  return { ...prev, guild: p.guild ? { name: p.guild.name, slug: p.guild.slug } : null, faction: p.faction?.type ?? prev.faction,
+    ruleset: p.ruleset?.name ?? prev.ruleset, rulesetId: p.ruleset?.id ?? prev.rulesetId, lastLogin: p.last_login_timestamp ?? prev.lastLogin };
 }
 
 // point d'historique du jour (même format que data/history) et « a-t-il progressé ? »

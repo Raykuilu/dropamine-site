@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile } from './crawl-lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -122,11 +122,19 @@ export function purgeOld(db, today = dayOf()) {
 }
 
 // prochains travaux : d'abord la découverte, puis les relectures dues
+// Ordre de lecture (28/11) : d'abord les relectures dues de ceux qui comptent (inscrits, Scout, guildes suivies, recherchés
+// sur le site : prio ≤ 3, ou actifs ces 14 jours) — ce sont elles qui font les gains ; puis, à tour de rôle, la découverte de
+// nouveaux personnages (sources sûres et niveaux hauts d'abord) et les autres relectures dues. Avant, la découverte passait
+// toujours devant : avec des centaines de milliers d'inconnus, plus aucune relecture ne passait.
+let pickTurn = 0;
 export function pickWork(db, n, skip, today = dayOf()) {
   const out = [];
   const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key)) out.push(r); };
-  take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ORDER BY prio, level DESC LIMIT ?').all(n + skip.size));
-  if (out.length < n) take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ORDER BY next_at LIMIT ?').all(today, n + skip.size));
+  const lim = n + skip.size;
+  take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ORDER BY prio, next_at LIMIT ?').all(today, today - CRAWL.ACTIVE_DAYS, lim));
+  const fresh = () => take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ORDER BY prio, level DESC LIMIT ?').all(lim));
+  const due = () => take(db.prepare('SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ORDER BY next_at LIMIT ?').all(today, lim));
+  for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
 export function dueGuild(db, today = dayOf()) {
@@ -247,6 +255,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // jeton refusé (Blizzard bloque, panne…) : pause qui double à chaque refus (30 s → 30 min), sans redemander entre-temps ;
   // les ouvriers attendent la fin de la pause au lieu de frapper à la porte en boucle
   let tokFails = 0, tokWait = 0;
+  let light = 0;   // relectures légères (profil seul) depuis le démarrage
   const tokenPause = msg => Object.assign(new Error(msg), { tokenPause: true });
   // disjoncteur des appels Blizzard (crawl-lib.makeBreaker) et sonde de déblocage (toutes les 15 min)
   const brk = makeBreaker();
@@ -306,11 +315,18 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
     const profile = await get(w.region, base, manual);
     if (!profile) { goneChar(db, w.key); note({ type: 'gone', key: w.key, manual }); return; }
+    const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
+    const prev = old ? JSON.parse(old.data) : null;
+    if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
+      const same = refreshFromProfile(prev, profile);
+      saveChar(db, same); light++;
+      note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
+        guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
+      return;
+    }
     const [professions, equipment, statistics, achStats] = await Promise.all([
       get(w.region, `${base}/professions`, manual), get(w.region, `${base}/equipment`, manual), get(w.region, `${base}/statistics`, manual), get(w.region, `${base}/achievements/statistics`, manual)]);
     const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
-    const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
-    const prev = old ? JSON.parse(old.data) : null;
     if (prev?.mediaAt) Object.assign(player, { avatar: prev.avatar, inset: prev.inset, render: prev.render, mediaAt: prev.mediaAt });
     const { active } = saveChar(db, player);
     note({ type: 'char', key: player.key, name: player.name, surname: player.surname, cls: player.classId, level: player.level, total: player.total,
@@ -370,7 +386,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // réglages (page admin, data/settings.json) : crawlRate = appels par seconde, 0 = arrêté
   async function settings() {
-    try { const s = await readRaw('data/settings.json', {}); if (Number.isFinite(s.crawlRate)) { target = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); rate = Date.now() - last429 > 10 * 60e3 ? target : Math.min(rate, target); } }
+    try { const s = await readRaw('data/settings.json', {}); if (Number.isFinite(s.crawlRate)) { target = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); rate = Date.now() - last429 > 10 * 60e3 ? softTarget() : Math.min(rate, softTarget()); } }
     catch { /* on garde le réglage courant */ }
   }
   const timers = [];
@@ -387,6 +403,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   function scores() { try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); } }
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
+  // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
+  const softTarget = () => (probe.unblockedAt && Date.now() - Date.parse(probe.unblockedAt) < 2 * 3600e3) ? Math.min(target, CRAWL.SOFT_RATE) : target;
   async function probeBlizzard() {
     if (!(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) return;
     const was = brk.blocked || tokFails > 0;
@@ -403,7 +421,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (!res.ok) { probe.status = 'jeton ' + res.status; return; }
       const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
       tokFails = 0; tokWait = 0; brk.ok();
-      if (was) { probe.unblockedAt = new Date().toISOString(); log.info?.('Blizzard : accès rétabli'); note({ type: 'blizzard', state: 'ok' }); }
+      if (was) { probe.unblockedAt = new Date().toISOString(); rate = Math.min(rate, softTarget()); log.info?.('Blizzard : accès rétabli (reprise à 2 / s pendant 2 h)'); note({ type: 'blizzard', state: 'ok' }); }
     } catch (err) { probe.status = 'réseau'; }
   }
   function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
@@ -415,7 +433,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     probeBlizzard().catch(() => {});
     await overlay(); guildsAgg(); scores();
     timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(() => { rate = speedUp(rate, target, Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(() => { rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
   })();
@@ -426,7 +444,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const manual = manualLastMin();
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
-        tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null,
+        tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light,
         blizzard: { ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
