@@ -390,7 +390,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // réglages (page admin, data/settings.json) : crawlRate = appels par seconde, 0 = arrêté
   async function settings() {
-    try { const s = await readRaw('data/settings.json', {}); if (Number.isFinite(s.crawlRate)) { target = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); rate = Date.now() - last429 > 10 * 60e3 ? softTarget() : Math.min(rate, softTarget()); } }
+    try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; if (Number.isFinite(s.crawlRate)) { target = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); rate = Date.now() - last429 > 10 * 60e3 ? softTarget() : Math.min(rate, softTarget()); } }
     catch { /* on garde le réglage courant */ }
   }
   const timers = [];
@@ -409,6 +409,22 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
   const softTarget = () => (probe.unblockedAt && Date.now() - Date.parse(probe.unblockedAt) < 2 * 3600e3) ? Math.min(target, CRAWL.SOFT_RATE) : target;
+  // Suivi du fil ouvert sur le forum API de Blizzard (data/settings.json → blizzardThread) : toutes les 30 min, réponses,
+  // dernière date, et si le staff Blizzard a répondu. Le forum n'est pas derrière la passerelle bloquée.
+  const forum = { id: null, url: null, posts: null, lastAt: null, lastBy: null, staff: false, excerpt: null, checkedAt: null };
+  async function watchForum() {
+    if (!forum.id) return;
+    try {
+      const res = await fetch(`https://us.forums.blizzard.com/en/blizzard/t/${forum.id}.json`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) });
+      if (!res.ok) return;
+      const j = await res.json(), posts = j.post_stream?.posts ?? [], last = posts[posts.length - 1];
+      const before = forum.posts;
+      Object.assign(forum, { url: `https://us.forums.blizzard.com/en/blizzard/t/${j.slug}/${forum.id}`, posts: j.posts_count ?? posts.length, lastAt: j.last_posted_at ?? null,
+        lastBy: last?.username ?? null, staff: posts.some(p => p.staff || p.moderator || p.admin), checkedAt: new Date().toISOString(),
+        excerpt: last && (j.posts_count ?? 1) > 1 ? String(last.cooked ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) : null });
+      if (before != null && forum.posts > before) note({ type: 'blizzard', state: 'forum', posts: forum.posts, staff: forum.staff });
+    } catch { /* forum injoignable : on garde la dernière lecture */ }
+  }
   async function probeBlizzard() {
     if (!(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) return;
     const was = brk.blocked || tokFails > 0;
@@ -435,9 +451,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
     if (indexStale(db)) { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } }
     try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); }
-    probeBlizzard().catch(() => {});
+    probeBlizzard().catch(() => {}); watchForum();
     await overlay(); guildsAgg(); scores();
-    timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
+    timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
     timers.push(setInterval(() => { rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
@@ -450,7 +466,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
         tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light,
-        blizzard: { ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt },
+        blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null };
