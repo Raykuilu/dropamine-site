@@ -120,6 +120,7 @@
    "pauseT": "Leitura em pausa: dados de {d}",
    "pauseNoD": "Leitura em pausa: os dados exibidos não são os mais recentes.",
    "scoreNoKd": "(K/D não contado: menos de 20 combates.)",
+   "qtipL": "Explicação",
    "metaChar": "Habilidades, progresso e posição nos Hiscores do Dropamine para WoW Forever {r}, verificados no arsenal oficial.",
    "metaGuild": "{n}: membros, níveis e progresso da semana nos Hiscores do Dropamine para WoW Forever {r}.",
    "metaRank": "Hiscores de WoW Forever {r}: cada habilidade classificada, verificada no arsenal oficial.",

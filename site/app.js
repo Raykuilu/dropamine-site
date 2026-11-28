@@ -1287,7 +1287,7 @@ function renderRank() {
   const rows = j.rows.length ? j.rows.map(row).join('') + estRows
     : state.dg || state.dw ? `<div class="empty">${t(state.dw ? 'dwNone' : 'dgNone')}</div>` : sk.id === 'hpk' ? `<div class="empty">${t('hpkNone')}</div>` : nobody();
   box.innerHTML = `
-    <div class="head"><h2>${sk.label()}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${sk.group === 'book' && !sk.armory ? t('trustShort') + ' · ' : ''}${sk.note ? sk.note() + ' · ' : ''}${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
+    <div class="head"><h2>${sk.label()}${qtip(capF([sk.group === 'book' && !sk.armory ? t('trustShort') : '', sk.note ? sk.note() : ''].filter(Boolean).join(' · ')))}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
     ${fbar}
     ${state.dg || state.dw ? `<span class="dgon" ${state.dw ? 'data-dw' : 'data-dg'} role="button" tabindex="0" title="${t(state.dw ? 'dwTip' : 'dgTip')}">▲ ${t(state.dw ? 'dwSort' : 'dgSort')} <i aria-hidden="true">✕</i></span>` : ''}
     <div class="chips rk-rs" role="group">${rsChips}</div>
@@ -1455,6 +1455,10 @@ function loadServerChar(k) {
       const v = p && p.key === k ? Object.assign(p, { _full: true, _server: true }) : null; SERVER_CHARS.set(k, v); return v; });
 }
 const SERVER_FAIL = new Set();
+const qtip = txt => txt ? `<button type="button" class="qtip" aria-label="${esc(t('qtipL'))} : ${esc(txt)}"><span aria-hidden="true">?</span><span class="qt" role="tooltip" aria-hidden="true">${esc(txt)}</span></button>` : '';
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.querySelectorAll('.qtip.on').forEach(b => b.classList.remove('on')); if (document.activeElement?.classList?.contains('qtip')) document.activeElement.blur(); } });
+// toucher (iPhone : un bouton touché ne prend pas toujours le focus) : le « ? » ouvre et ferme ; toucher ailleurs ferme
+document.addEventListener('click', e => { const b = e.target.closest('.qtip'); document.querySelectorAll('.qtip.on').forEach(x => { if (x !== b) x.classList.remove('on'); }); if (b) b.classList.toggle('on'); });
 // notes 0–100 du Score global (part des personnages du même type que l'on dépasse), couleurs de tranche comme « ta place »
 const SCORE_PARTS = [['total', () => skillById('total').label()], ['level', () => t('level')], ['defense', () => t('defense')], ['hk', () => t('stRecHk')],
   ['kd', () => skillById('kd').label()], ['duels', () => skillById('duels').label()], ['killingBlows', () => t('qKb')], ['kills', () => t('stRecKills')],
@@ -2249,7 +2253,7 @@ function renderGuildListNew() {
   // la recherche garde le focus et la position du curseur pendant que la liste se redessine
   const had = document.activeElement?.matches?.('[data-glq]'), pos = had ? document.activeElement.selectionStart : 0;
   box.innerHTML = `
-    <div class="head"><h2>${t('guildsT')} · ${esc(sk.label())} ${admBadge()}</h2>${sk.id === 'score' ? `<p class="note sc-note">${t('scoreNote')}</p>` : ''}<span class="note">${t('gAvgNote', { top: j.top, min: j.min })} · ${t('gCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
+    <div class="head"><h2>${t('guildsT')} · ${esc(sk.label())}${qtip(capF(t('gAvgNote', { top: j.top, min: j.min })))} ${admBadge()}</h2><span class="note">${t('gCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
     ${fbar}
     ${gains ? `<span class="dgon" ${state.gdw ? 'data-gdw' : 'data-gdg'} role="button" tabindex="0" title="${t(state.gdw ? 'dwTip' : 'dgTip')}">▲ ${t(state.gdw ? 'dwSort' : 'dgSort')} <i aria-hidden="true">✕</i></span>` : ''}
     <div class="chips rk-rs" role="group">${rsChips}</div>
@@ -3244,6 +3248,7 @@ function rsSelect() {
 // le serveur dit quel type il a utilisé (réponse « rs ») : le site s'aligne, sans l'imposer comme choix du joueur
 function rsFrom(j) { if (j?.rs && !state.rs) { state.rs = j.rs; rsSelect(); writeUrl(false); return true; } return false; }
 Object.assign(I18N, {
+  qtipL: ['Explanation', 'Explication'],
   admPrev: ['Admin preview', 'Aperçu admin'], admPrevTip: ['Visible to the admin only until it is approved', 'Visible par l’administrateur seulement, en attendant validation'],
   bnTitle: ['Register with Battle.net', 'Inscription avec Battle.net'],
   bnPitch: ['Sign in with Blizzard: your Forever characters are listed, tick the ones to show. We never see your password.',

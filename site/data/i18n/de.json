@@ -120,6 +120,7 @@
    "pauseT": "Abfrage pausiert: Daten vom {d}",
    "pauseNoD": "Abfrage pausiert: Die angezeigten Daten sind nicht die neuesten.",
    "scoreNoKd": "(K/D nicht gezählt: weniger als 20 Kämpfe.)",
+   "qtipL": "Erklärung",
    "metaChar": "Fertigkeiten, Fortschritt und Rang in den Dropamine-Hiscores für WoW Forever {r}, geprüft am offiziellen Arsenal.",
    "metaGuild": "{n}: Mitglieder, Stufen und Fortschritt der Woche in den Dropamine-Hiscores für WoW Forever {r}.",
    "metaRank": "Hiscores von WoW Forever {r}: jede Fertigkeit in einer Rangliste, geprüft am offiziellen Arsenal.",

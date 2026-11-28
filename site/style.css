@@ -1750,3 +1750,11 @@ img.ava.cls{background:#0a0705}
 @media (max-width:1000px){.dgrid.d3{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid.d3 .dsync{grid-column:1/-1}}
 @media (max-width:640px){.dgrid.d3{grid-template-columns:minmax(0,1fr)}}
 .dtop .dside .dcard h3{margin-top:0}
+
+/* « ? » à côté d'un titre : explication en infobulle (survol, toucher = focus, clavier) */
+.head h2:has(.qtip){position:relative}
+.qtip{position:static;display:inline-grid;place-items:center;width:20px;height:20px;margin:0 0 0 10px;padding:0;vertical-align:.25em;border-radius:50%;border:1px solid var(--rim);background:rgba(196,154,92,.08);color:var(--muted);font:600 13px/1 var(--num);font-variant:normal;letter-spacing:0;cursor:help}
+.qtip:hover,.qtip:focus-visible{color:var(--gold);border-color:var(--gold);outline:none}
+.qtip:focus-visible{box-shadow:0 0 0 2px rgba(232,200,138,.35)}
+.qtip .qt{position:absolute;left:0;top:calc(100% + 6px);z-index:40;width:max-content;max-width:min(320px,calc(100vw - 64px));padding:8px 11px;border-radius:6px;border:1px solid var(--line-2);background:#15110b;box-shadow:0 8px 22px rgba(0,0,0,.6);color:var(--cream);font:italic 400 14px/1.45 var(--num);text-align:left;white-space:normal;display:none;pointer-events:none}
+.qtip:hover .qt,.qtip:focus-visible .qt,.qtip.on .qt{display:block}
