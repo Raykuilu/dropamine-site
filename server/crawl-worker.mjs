@@ -15,6 +15,11 @@ const readRaw = (path, fallback) => new Promise(res => {
   parentPort.postMessage({ type: 'readRaw', id, path, fallback });
   setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); res(fallback); } }, 60e3);
 });
+// journal : chaque avertissement ou erreur du fil part aussi au journal des erreurs du fil principal (errors.mjs)
+for (const level of ['warn', 'error']) {
+  const orig = console[level].bind(console);
+  console[level] = (...a) => { orig(...a); try { parentPort.postMessage({ type: 'log', level, msg: a.map(x => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 500) }); } catch { /* fil fermé */ } };
+}
 const crawl = startCrawl({ ...workerData, readRaw });
 
 let allCache = null, statsCache = null;

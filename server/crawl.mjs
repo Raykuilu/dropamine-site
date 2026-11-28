@@ -263,6 +263,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // les ouvriers attendent la fin de la pause au lieu de frapper à la porte en boucle
   let tokFails = 0, tokWait = 0;
   let light = 0;   // relectures légères (profil seul) depuis le démarrage
+  let lastReadAt = null;   // dernière fiche lue (santé du relevé)
   const tokenPause = msg => Object.assign(new Error(msg), { tokenPause: true });
   // disjoncteur des appels Blizzard (crawl-lib.makeBreaker) et sonde de déblocage (toutes les 15 min)
   const brk = makeBreaker();
@@ -330,7 +331,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const prev = old ? JSON.parse(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
       const same = refreshFromProfile(prev, profile);
-      saveChar(db, same); light++;
+      saveChar(db, same); light++; lastReadAt = new Date().toISOString();
       note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
         guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
       return;
@@ -339,7 +340,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       get(w.region, `${base}/professions`, manual), get(w.region, `${base}/equipment`, manual), get(w.region, `${base}/statistics`, manual), get(w.region, `${base}/achievements/statistics`, manual)]);
     const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
     if (prev?.mediaAt) Object.assign(player, { avatar: prev.avatar, inset: prev.inset, render: prev.render, mediaAt: prev.mediaAt });
-    const { active } = saveChar(db, player);
+    const { active } = saveChar(db, player); lastReadAt = new Date().toISOString();
     note({ type: 'char', key: player.key, name: player.name, surname: player.surname, cls: player.classId, level: player.level, total: player.total,
       guild: player.guild?.name ?? null, faction: player.faction ?? null, rs: player.rulesetId ?? null, active, manual, first: !prev });
     if (active && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`).catch(() => null));
@@ -365,7 +366,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         try { await readChar(w); }
         catch (err) {
           if (err.tokenPause) { await sleep(Math.max(5e3, Math.min(15 * 60e3, pauseUntil() - Date.now()))); continue; }   // pas la faute du personnage : on attend
-          errors++; lastErr = `${new Date().toISOString()} ${err.message}`;
+          errors++; lastErr = `${new Date().toISOString()} ${err.message}`; log.warn('relevé : lecture en échec :', err.message);
           db.prepare('UPDATE chars SET fails = fails + 1, next_at = ? WHERE key = ?').run(dayOf() + 1, w.key);   // réessayé demain
         } finally { inflight.delete(w.key); busy--; }
       } catch (err) {
@@ -474,7 +475,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const manual = manualLastMin();
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
-        tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light,
+        tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light, lastReadAt,
         blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,

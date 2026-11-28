@@ -15,6 +15,11 @@ import { dayOf } from './crawl-lib.mjs';
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
 const EVERY = 30 * 60e3, FIRST = workerData.firstDelay ?? 60e3, KEEP = 30 * 864e5;
+// journal : chaque avertissement ou erreur du fil part aussi au journal des erreurs du fil principal (errors.mjs)
+for (const level of ['warn', 'error']) {
+  const orig = console[level].bind(console);
+  console[level] = (...a) => { orig(...a); try { parentPort.postMessage({ type: 'log', level, msg: a.map(x => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 500) }); } catch { /* fil fermé */ } };
+}
 let db = null, cache = null, busy = false;
 const publish = () => { if (cache) parentPort.postMessage({ type: 'stats', cache }); };
 const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });

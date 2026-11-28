@@ -23,6 +23,7 @@ import { createAnalytics } from './analytics.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { EXTRA_FNS, fromExtras } from './hs-stats.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
+import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue } from './lib.mjs';
@@ -236,6 +237,17 @@ const updateUploads = (fn, message) => updateFile('data/uploads.json', {}, fn, m
 // sur disque (fichier temporaire puis renommage), les écritures passent une par une (file), et une copie de secours
 // part sur GitHub (data/runs.json) au plus toutes les 15 minutes s'il y a eu du changement.
 const STATE_DIR = fileURLToPath(new URL('./.state/', import.meta.url));
+// journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
+const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
+process.on('uncaughtExceptionMonitor', (err, origin) => ERRORS.record('fatal', 'process', err, { origin }));
+const STARTED_AT = new Date().toISOString();
+const COMMIT = (() => { try {
+  const root = fileURLToPath(new URL('../.git/', import.meta.url)), head = readFileSync(root + 'HEAD', 'utf8').trim();
+  if (!head.startsWith('ref:')) return head.slice(0, 8);
+  const ref = head.slice(5).trim();
+  try { return readFileSync(root + ref, 'utf8').trim().slice(0, 8); }
+  catch { const line = readFileSync(root + 'packed-refs', 'utf8').split('\n').find(l => l.endsWith(' ' + ref)); return line ? line.slice(0, 8) : null; }
+} catch { return null; } })();
 // mesure d'audience maison (sans cookie ni IP) et journal des actions des comptes (30 jours), pour la page admin
 const AUDIT = createAnalytics(STATE_DIR);
 const ipOf = req => req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
@@ -316,12 +328,14 @@ let SUBS = {}; try { SUBS = JSON.parse(readFileSync(PUSH_FILE, 'utf8')); } catch
 function subsSave() { mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(PUSH_FILE + '.tmp', JSON.stringify(SUBS)); renameSync(PUSH_FILE + '.tmp', PUSH_FILE); }
 const dunName = k => (dungeonKeys(), dunCache.names.get(k) ?? k);
 const RAID_RE = /Raid|Core|Lair|Naxx|Qiraj|Gurub|Hyjal|Blackwing|Onyxia|WorldBosses/i;
+const PUSH_STATE = { lastSendAt: null, lastSendOk: null };
 async function notify(events) {
   let gone = false;
   for (const { owner, msg } of events) for (const sub of SUBS[owner] ?? []) {
     const r = await sendPush(sub, { ...msg, url: CFG.siteUrl + msg.url }, VAPID, CFG.siteUrl).catch(e => 'err:' + e.message);
-    if (r === 'gone') { SUBS = removeSub(SUBS, sub.endpoint); gone = true; }
-    else if (r !== 'ok') console.warn('push :', r);
+    PUSH_STATE.lastSendAt = new Date().toISOString(); PUSH_STATE.lastSendOk = r === 'ok' || r === 'gone';
+    if (r === 'gone') { SUBS = removeSub(SUBS, sub.endpoint); gone = true; }   // abonnement expiré : pas une erreur
+    else if (r !== 'ok') { console.warn('push :', r); ERRORS.record('warn', 'push', 'envoi push en échec : ' + r); }
   }
   if (gone) subsSave();
 }
@@ -334,6 +348,44 @@ function rememberAdmin(s) {
   if (!isAdmin(s) || !s.bnetId || s.bnetId === 'admin-link') return;
   const o = ownerOf(s); if (ADMIN_OWNERS.has(o)) return;
   ADMIN_OWNERS.add(o); mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(ADMINS_FILE, JSON.stringify([...ADMIN_OWNERS]));
+}
+// GitHub : dernier workflow « mise à jour et publication » et quota, lus toutes les 10 min (jamais pendant une requête)
+const GH_STATE = { at: null, lastWorkflow: null, rateRemaining: null, rateResetAt: null, error: null, lastFailId: null };
+async function pollGithub() {
+  try {
+    const res = await gh('/actions/runs?per_page=5');
+    GH_STATE.rateRemaining = Number(res.headers.get('x-ratelimit-remaining')) || null;
+    const reset = Number(res.headers.get('x-ratelimit-reset')); GH_STATE.rateResetAt = reset ? new Date(reset * 1000).toISOString() : null;
+    if (!res.ok) throw new Error(`API GitHub → ${res.status}`);
+    const run = ((await res.json()).workflow_runs ?? []).find(r => r.status === 'completed');
+    GH_STATE.lastWorkflow = run ? { status: run.status, conclusion: run.conclusion, at: run.updated_at, url: run.html_url, name: run.name } : null;
+    GH_STATE.error = null; GH_STATE.at = new Date().toISOString();
+    if (run && run.conclusion === 'failure' && GH_STATE.lastFailId !== run.id) { GH_STATE.lastFailId = run.id; ERRORS.record('error', 'site', `workflow « ${run.name} » en échec`, { run: run.id }); }
+    if (GH_STATE.rateRemaining != null && GH_STATE.rateRemaining < 500) ERRORS.record('warn', 'github', `quota GitHub bas : ${GH_STATE.rateRemaining}`);
+  } catch (err) { GH_STATE.error = err.message; ERRORS.record('error', 'github', err); }
+}
+setTimeout(pollGithub, 20e3).unref(); setInterval(pollGithub, 10 * 60e3).unref();
+async function health() {
+  const st = crawl ? await crawl.call('status').catch(() => null) : null, b = st?.blizzard ?? null, now = Date.now();
+  const mem = process.memoryUsage();
+  const c = {};
+  c.server = { state: 'ok', startedAt: STARTED_AT, uptime: Math.round(process.uptime()), commit: COMMIT, node: process.version, rss: mem.rss, heapUsed: mem.heapUsed };
+  if (!st) c.crawl = { state: 'unknown' };
+  else {
+    const reason = b?.blocked ? 'blizzard' : b?.open ? 'breaker' : (st.target ?? 0) <= 0 ? 'manual' : null;
+    const age = st.lastReadAt ? (now - Date.parse(st.lastReadAt)) / 60e3 : Infinity;
+    c.crawl = { state: reason ? 'paused' : age < 2 ? 'ok' : age < 15 ? 'warn' : 'down', lastReadAt: st.lastReadAt ?? null, rate: st.rate, target: st.target, known: st.known, read: st.read, reason };
+  }
+  c.blizzard = b ? { state: b.blocked ? 'down' : b.open ? 'paused' : 'ok', ...b } : { state: 'unknown' };
+  const wf = GH_STATE.lastWorkflow;
+  c.github = { state: GH_STATE.error ? 'down' : !GH_STATE.at ? 'unknown' : wf?.conclusion === 'failure' ? 'down' : (GH_STATE.rateRemaining ?? 5000) < 500 ? 'warn' : 'ok',
+    lastWorkflow: wf, rateRemaining: GH_STATE.rateRemaining, rateResetAt: GH_STATE.rateResetAt, checkedAt: GH_STATE.at, error: GH_STATE.error };
+  const lastError = wf && wf.conclusion !== 'success' ? `${wf.name} : ${wf.conclusion}` : null;
+  c.site = { state: !wf ? 'unknown' : lastError ? 'down' : 'ok', lastPublishAt: wf?.conclusion === 'success' ? wf.at : null, lastError };
+  c.push = { state: PUSH_STATE.lastSendOk === false ? 'warn' : 'ok', subs: Object.values(SUBS).reduce((k, l) => k + (l?.length ?? 0), 0), lastSendAt: PUSH_STATE.lastSendAt, lastSendOk: PUSH_STATE.lastSendOk };
+  const e = ERRORS.last24h();
+  c.errors = { state: e.fatal24h ? 'down' : e.errors24h ? 'warn' : 'ok', last24h: e.last24h, unseen: e.unseen, fatal24h: e.fatal24h };
+  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c };
 }
 let blizzPrev = null;
 setInterval(async () => {
@@ -381,6 +433,7 @@ function startCrawlWorker() {
   const calls = new Map(); let n = 0;
   w.on('message', async m => {
     if (m.type === 'res') { const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); }
+    else if (m.type === 'log') logFromWorker(m, 'crawl');
     else if (m.type === 'readRaw') { const data = await readRaw(m.path, m.fallback).catch(() => m.fallback); w.postMessage({ type: 'readRaw:res', id: m.id, data }); }
   });
   w.on('error', err => console.warn('relevé serveur (fil) :', err.message));
@@ -406,7 +459,7 @@ function startCrawlWorker() {
         try {
           const r = await reader.call(fn, ...args);
           if (fn !== 'char' || r) return r;
-        } catch (err) { console.warn('lecture du relevé :', fn, err.message); }
+        } catch (err) { console.warn('lecture du relevé :', fn, err.message); ERRORS.record('warn', 'crawl', 'lecture du relevé : ' + err.message, { fn }); }
       }
       return call(fn, ...args);   // personnage pas encore lu : le relevé le lit à la demande
     },
@@ -415,12 +468,19 @@ function startCrawlWorker() {
 // fil de lecture : connexion SQLite en lecture seule, jamais bloquée par les écritures du relevé
 const READ_FNS = new Set(['search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
 let reader = null, statsW = null, STATS = null;
+// journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
+function logFromWorker(m, source) {
+  const msg = String(m.msg ?? '');
+  const src = source === 'crawl' && /blizzard|jeton|oauth|passerelle|disjoncteur/i.test(msg) ? 'blizzard' : source;
+  const level = src === 'blizzard' && /403|401|refus/i.test(msg) ? 'error' : (m.level === 'error' ? 'error' : 'warn');
+  ERRORS.record(level, src, msg);
+}
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
 function startStats() {
   const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR } });
   statsW = w;
-  w.on('message', m => { if (m.type === 'stats') STATS = m.cache; });
+  w.on('message', m => { if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats'); });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));
   w.on('exit', code => { statsW = null; console.warn(`statistiques : fil arrêté (${code}), relance dans 30 s`); setTimeout(startStats, 30e3).unref(); });
 }
@@ -452,6 +512,7 @@ const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regio
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
+  res.on('finish', () => { if (res.statusCode >= 500) ERRORS.record(res.statusCode === 503 ? 'warn' : 'error', 'http', `${req.method} ${url.pathname} → ${res.statusCode}`, { route: url.pathname, status: res.statusCode }); });
   try {
     const frequent = ['/runs', '/hs/search', '/hs/feed', '/hit', '/hs/rank', '/hs/guilds', '/hs/movers', '/hs/me-dash', '/hs/rsinfo', '/hs/char', '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending'].includes(url.pathname);   // lectures fréquentes et visites : compteur à part (120 / min)
     if (limited(req, frequent ? 120 : 40, frequent ? '|f' : '')) return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
@@ -503,7 +564,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal'].includes(url.pathname)) {
+    if (['/me', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -526,7 +587,7 @@ const server = createServer(async (req, res) => {
             return { key, region, slug, name: c?.name ?? null, surname: c?.surname ?? null, level: c?.level ?? 0, classId: c?.classId ?? null, raceId: c?.raceId ?? null,
               faction: c?.faction ?? null, registered: reg.has(key), optout: out.has(key), fromRegistry: true }; }).sort((a, b) => b.level - a.level);
         }
-        return send(res, 200, { battletag: s.battletag, characters: list, ...(s.charsBlocked ? { charsBlocked: true } : {}), ...(isAdmin(s) ? { admin: true } : {}) }, cors);   // charsBlocked : Blizzard injoignable, liste vide
+        return send(res, 200, { battletag: s.battletag, characters: list, ...(s.charsBlocked ? { charsBlocked: true } : {}), ...(isAdmin(s) ? { admin: true, roles: ['admin'] } : {}) }, cors);   // charsBlocked : Blizzard injoignable, liste vide
       }
       if ((url.pathname === '/claim' || url.pathname === '/release') && req.method === 'POST') {
         const body = await readBody(req);
@@ -577,6 +638,18 @@ const server = createServer(async (req, res) => {
         if (r.changed) refreshSite();
         return send(res, 200, { ok: true, hunt: out.hunt }, cors);
       }
+      // Admin v3 : journal des erreurs et état de santé (admin seulement, jamais en cache)
+      if ((url.pathname === '/admin/errors' || url.pathname === '/admin/health') && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        const ns = { ...cors, 'Cache-Control': 'no-store' };
+        if (url.pathname === '/admin/errors') {
+          const p = url.searchParams;
+          return send(res, 200, ERRORS.list({ level: p.get('level') || 'warn', source: p.get('source') || null, since: p.get('since') || '7d', q: (p.get('q') || '').slice(0, 80),
+            seen: p.has('seen') ? p.get('seen') : null, limit: +p.get('limit') || 50, before: p.get('before') || null }), ns);
+        }
+        return send(res, 200, await health(), ns);
+      }
       if ((url.pathname === '/admin/audience' || url.pathname === '/admin/journal') && req.method === 'GET') {
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
         if (url.pathname === '/admin/audience') {
@@ -591,6 +664,7 @@ const server = createServer(async (req, res) => {
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
         const body = await readBody(req);
         AUDIT.log('admin', s.battletag, `${url.pathname.slice(7)} ${JSON.stringify(body).slice(0, 120)}`);
+        if (url.pathname === '/admin/errors/seen') return send(res, 200, { ok: true, unseen: ERRORS.markSeen({ fp: typeof body.fp === 'string' ? body.fp : null, all: body.all === true }) }, { ...cors, 'Cache-Control': 'no-store' });
         if (url.pathname === '/admin/run') { await refreshSite(); return send(res, 200, { ok: true }, cors); }
         if (url.pathname === '/admin/settings') {
           let out = null;
@@ -657,6 +731,7 @@ const server = createServer(async (req, res) => {
     return send(res, 404, { error: 'introuvable' });
   } catch (err) {
     console.error(new Date().toISOString(), req.method, url.pathname, err.message);
+    ERRORS.record('error', 'http', err, { route: url.pathname, method: req.method });
     if (url.pathname === '/auth/callback') return send(res, 302, '', { Location: back('error') });
     return send(res, 500, { error: 'erreur du service' }, cors);
   }
