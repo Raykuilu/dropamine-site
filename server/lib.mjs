@@ -146,7 +146,7 @@ export function parseScoutLine(line) {
   return { region: f.r, players };
 }
 // Admin : réglages du remplissage (data/settings.json) et guildes suivies (data/guilds.json)
-export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9] };   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté)
+export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9] };   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul)
 export function applySettings(cur, body) {
   const out = { ...(cur ?? {}) };
   for (const [k, [lo, hi]] of Object.entries(SETTINGS_RANGE)) {

@@ -148,6 +148,40 @@ export function pausedProbeAt({ since, lastProbe } = {}) {
   if (!Number.isFinite(since)) return null;
   return Number.isFinite(lastProbe) && lastProbe >= since ? lastProbe + PAUSE_PROBE.EVERY : since + PAUSE_PROBE.FIRST;
 }
+// Pause et reprise automatique (états purs, gardés dans .state/pause.json) :
+//   paused   : rythme 0, sondes à 6 h puis 12 h (pausedProbeAt)
+//   resuming : sonde réussie et reprise permise → 25 % du rythme d'avant, +25 % par heure sans refus
+//   running  : rythme d'avant atteint (le réglage de l'admin reste à 0 : la reprise le remplace tant qu'il n'a pas changé)
+// Au premier refus de Blizzard pendant resuming ou running : retour en pause, nouvelle sonde 6 h plus tard.
+export const RESUME = { SHARE: 0.25, STEP: 3600e3 };
+const iso = t => (Number.isFinite(t) ? new Date(t).toISOString() : null);
+export function pauseStart(now, full, prev = null) {
+  return { phase: 'paused', since: now, lastProbe: null, lastStatus: null, reopenedAt: null, resumedAt: null,
+    full: full > 0 ? full : null, step: 0, nextStepAt: null, refusedAt: prev?.refusedAt ?? null, refusedStatus: prev?.refusedStatus ?? null, cycles: (prev?.cycles ?? 0) };
+}
+export function pauseNextProbe(st) { return st?.phase === 'paused' ? pausedProbeAt(st) : null; }
+export function pauseProbed(st, { ok, status, now, auto }) {
+  const s = { ...st, lastProbe: now, lastStatus: status };
+  if (!ok) return s;
+  s.reopenedAt = iso(now);
+  if (!auto || !(s.full > 0)) return s;   // accès rouvert, mais la reprise attend l'admin
+  return { ...s, phase: 'resuming', resumedAt: iso(now), step: 1, nextStepAt: now + RESUME.STEP };
+}
+export function pauseRate(st) {
+  if (!st || st.phase === 'paused') return 0;
+  if (st.phase === 'running') return st.full;
+  return Math.min(st.full, Math.round(st.full * RESUME.SHARE * st.step * 100) / 100);
+}
+export function pauseTick(st, now) {
+  if (st?.phase !== 'resuming') return st;
+  const s = { ...st };
+  while (s.phase === 'resuming' && now >= s.nextStepAt) { s.step++; s.nextStepAt += RESUME.STEP; if (pauseRate(s) >= s.full) { s.phase = 'running'; s.nextStepAt = null; } }
+  return s;
+}
+export function pauseRefused(st, { now, status }) {
+  if (st?.phase !== 'resuming' && st?.phase !== 'running') return st;
+  return pauseStart(now, st.full, { refusedAt: iso(now), refusedStatus: status, cycles: (st.cycles ?? 0) + 1 });
+}
 
 // Disjoncteur du relevé : au bout de `threshold` échecs d'affilée, pause progressive (même règle que ci-dessus) ;
 // un seul essai à la fois ensuite (demi-ouvert). Un Retry-After ouvre la pause tout de suite, pour sa durée au moins.

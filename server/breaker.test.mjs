@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP, pausedProbeAt, PAUSE_PROBE } from './crawl-lib.mjs';
+import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP, pausedProbeAt, PAUSE_PROBE, RESUME, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
 
 test('limites prudentes : 5 / s par défaut, plafond horaire loin des 36 000 de Blizzard', () => {
   assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 6); assert.ok(HOUR_CAP <= 20000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle');
@@ -83,4 +83,37 @@ test('pause de l’admin : une sonde 6 h après la mise en pause, puis toutes le
   assert.equal(pausedProbeAt({ since, lastProbe: since + 6 * H }), since + 18 * H, 'refusée : 12 h plus tard');
   assert.equal(pausedProbeAt({ since, lastProbe: since + 18 * H }), since + 30 * H, 'puis toutes les 12 h');
   assert.equal(pausedProbeAt({ since, lastProbe: since - H }), since + 6 * H, 'sonde d’avant la pause ignorée');
+});
+
+test('reprise automatique : sonde OK → 25 %, +25 % par heure sans refus jusqu’au rythme d’avant', () => {
+  const H = 3600e3, t0 = Date.parse('2026-11-28T22:00:00Z');
+  let p = pauseStart(t0, 4);
+  assert.equal(p.phase, 'paused'); assert.equal(pauseRate(p), 0); assert.equal(pauseNextProbe(p), t0 + 6 * H);
+  p = pauseProbed(p, { ok: false, status: 403, now: t0 + 6 * H, auto: true });
+  assert.equal(p.phase, 'paused'); assert.equal(p.reopenedAt, null); assert.equal(pauseNextProbe(p), t0 + 18 * H, 'refusée : 12 h plus tard');
+  const t1 = t0 + 18 * H;
+  p = pauseProbed(p, { ok: true, status: 200, now: t1, auto: true });
+  assert.equal(p.phase, 'resuming'); assert.equal(p.reopenedAt, new Date(t1).toISOString()); assert.equal(p.resumedAt, p.reopenedAt);
+  assert.equal(pauseRate(p), 1, '25 % de 4'); assert.equal(pauseNextProbe(p), null, 'plus de sonde de pause');
+  p = pauseTick(p, t1 + H - 1); assert.equal(pauseRate(p), 1, 'pas avant l’heure');
+  p = pauseTick(p, t1 + H); assert.equal(p.step, 2); assert.equal(pauseRate(p), 2);
+  p = pauseTick(p, t1 + 3 * H); assert.equal(p.phase, 'running'); assert.equal(pauseRate(p), 4); assert.equal(p.nextStepAt, null);
+  assert.equal(pauseTick(p, t1 + 10 * H), p, 'plus de palier une fois le rythme atteint');
+  assert.equal(RESUME.SHARE, 0.25);
+});
+
+test('reprise automatique : refus pendant la montée → pause, sonde 6 h plus tard ; coupée → accès rouvert sans reprise', () => {
+  const H = 3600e3, t0 = Date.parse('2026-11-29T04:00:00Z');
+  let p = pauseProbed(pauseStart(t0 - 6 * H, 5), { ok: true, status: 200, now: t0, auto: true });
+  p = pauseTick(p, t0 + H); assert.equal(p.step, 2);
+  const tr = t0 + H + 60e3;
+  p = pauseRefused(p, { now: tr, status: 429 });
+  assert.equal(p.phase, 'paused'); assert.equal(pauseRate(p), 0); assert.equal(p.since, tr);
+  assert.equal(p.refusedStatus, 429); assert.equal(p.refusedAt, new Date(tr).toISOString()); assert.equal(p.cycles, 1);
+  assert.equal(pauseNextProbe(p), tr + 6 * H); assert.equal(p.full, 5, 'rythme visé gardé');
+  assert.equal(pauseRefused(p, { now: tr + 1, status: 403 }), p, 'déjà en pause : rien ne change');
+  const q = pauseProbed(pauseStart(t0, 5), { ok: true, status: 200, now: t0 + 6 * H, auto: false });
+  assert.equal(q.phase, 'paused'); assert.ok(q.reopenedAt); assert.equal(pauseRate(q), 0);
+  assert.equal(pauseNextProbe(q), t0 + 18 * H, 'les sondes continuent');
+  assert.equal(pauseRate({ phase: 'resuming', full: 3, step: 1 }), 0.75);
 });
