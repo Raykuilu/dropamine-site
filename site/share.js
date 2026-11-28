@@ -228,8 +228,9 @@
     const L = o.L, rows = o.rows, B = o.book || {}, BL = o.BL || {};
     const NAMES = { ...BOOK_ICONS, pvp: p.faction === 'HORDE' ? 'inv_bannerpvp_01' : 'inv_bannerpvp_02' }, bi = Object.keys(NAMES);
     // adresse distincte : la page personnage a déjà mis ces images en cache sans en-tête CORS, et le canvas les refuserait
+    // (portrait, fond, et aussi les icônes des lignes : métiers, armes, avatar, toutes affichées sur la fiche)
     const cors = u => u ? u + (u.includes('?') ? '&' : '?') + 'cors=1' : u;
-    const [portrait, logo, bg, ...rest] = await Promise.all([load(cors(p.render)), load('Dropamine-Logo.png'), load(cors(bgUrl(p))), ...rows.map(r => load(r.img)), ...bi.map(k => load(iconUrl(NAMES[k])))]);
+    const [portrait, logo, bg, ...rest] = await Promise.all([load(cors(p.render)), load('Dropamine-Logo.png'), load(cors(bgUrl(p))), ...rows.map(r => load(cors(r.img))), ...bi.map(k => load(cors(iconUrl(NAMES[k]))))]);
     const icons = rest.slice(0, rows.length), BI = Object.fromEntries(bi.map((k, i) => [k, rest[rows.length + i]]));
     // fond et portrait
     g.fillStyle = '#0b0806'; g.fillRect(0, 0, W, H);
