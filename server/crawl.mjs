@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs } from './crawl-lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -290,7 +290,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const manualMin = new Array(60).fill(0);   // appels faits pour des visiteurs, par minute
   const minutes = new Array(60).fill(0), minuteOf = () => Math.floor(Date.now() / 60e3);
   let curMin = minuteOf();
-  const count = (n, manual) => { const m = minuteOf(); while (curMin < m) { curMin++; minutes[curMin % 60] = 0; manualMin[curMin % 60] = 0; } minutes[m % 60] += n; if (manual) manualMin[m % 60] += n; };
+  const count = (n, manual) => { if (n) tally('calls', n); const m = minuteOf(); while (curMin < m) { curMin++; minutes[curMin % 60] = 0; manualMin[curMin % 60] = 0; } minutes[m % 60] += n; if (manual) manualMin[m % 60] += n; };
   const manualLastMin = () => { count(0); return manualMin[curMin % 60] + manualMin[(curMin + 59) % 60]; };
   const callsLastHour = () => { count(0); return minutes.reduce((a, b) => a + b, 0); };
   const callsLast10 = () => { count(0); let n = 0; for (let i = 1; i <= 10; i++) n += minutes[(curMin - i + 60) % 60]; return n; };
@@ -326,6 +326,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   try { const b = JSON.parse(readFileSync(BLOCK_FILE, 'utf8')); if (b?.since) { brk.blocked = true; brk.blockedSince = b.since; } } catch { /* pas de blocage noté */ }
   const saveBlock = () => { try { if (brk.blocked && brk.blockedSince) writeFileSync(BLOCK_FILE, JSON.stringify({ since: brk.blockedSince })); else rmSync(BLOCK_FILE, { force: true }); } catch { /* disque */ } };
   const probe = { at: null, status: null, unblockedAt: null };
+  const probeB = makeBackoff();   // sonde : 5 min, 10, 20… jusqu'à 6 h tant que Blizzard refuse ; 15 min quand tout va bien
+  // compteurs du jour (UTC) : appels, refus 429, échecs (403, 5xx, réseau, jeton), sondes — pour voir l'effet de l'attente
+  const daily = { day: dayOf(), calls: 0, refused: 0, fails: 0, probes: 0 };
+  const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0 }); daily[k] += n; };
   const pauseUntil = () => Math.max(tokWait, brk.until);
   const UA = 'Dropamine/1.0 (+https://dropamine.app)';   // le relevé se nomme auprès de Blizzard
   const TOKEN_URLS = ['https://oauth.battle.net/token', 'https://eu.battle.net/oauth/token', 'https://us.battle.net/oauth/token'];
@@ -344,8 +348,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (Date.now() < tokWait) throw tokenPause('jeton Blizzard en pause');
     const res = await tokenFetch();
     if (!res.ok) {
-      tokFails++; tokWait = Date.now() + Math.min(30 * 60e3, 30e3 * 2 ** Math.min(tokFails - 1, 6));
-      brk.fail(res.status);
+      tokFails++; tally('fails');
+      const ra = retryAfterMs(res.headers?.get?.('retry-after'));
+      tokWait = Date.now() + Math.max(backoffDelay(tokFails), ra);
+      brk.fail(res.status, Date.now(), ra);
       log.warn(`jeton Blizzard refusé (${res.status}), nouvel essai dans ${Math.round((tokWait - Date.now()) / 1000)} s`);
       throw tokenPause(`jeton Blizzard refusé (${res.status})`);
     }
@@ -361,13 +367,19 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     for (let attempt = 0; attempt < 3; attempt++) {
       let res;
       try { res = await fetch(url, { headers: { Authorization: `Bearer ${await token()}`, 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) }); }
-      catch (err) { if (!err.tokenPause) brk.fail(0); throw err; }   // réseau, délai dépassé (le jeton compte déjà de son côté)
+      catch (err) { if (!err.tokenPause) { brk.fail(0); tally('fails'); } throw err; }   // réseau, délai dépassé (le jeton compte déjà de son côté)
       if (res.status === 404) { brk.ok(); return null; }
       if (res.status === 401) { tok = null; continue; }
-      if (res.status === 429) { refused++; last429 = Date.now(); note({ type: 'refused', rate: slowDown(rate) }); rate = slowDown(rate); await sleep(2000 * (attempt + 1)); continue; }   // Blizzard freine : débit divisé par deux
+      if (res.status === 429) {
+        refused++; tally('refused'); last429 = Date.now(); note({ type: 'refused', rate: slowDown(rate) }); rate = slowDown(rate);   // Blizzard freine : débit divisé par deux
+        const ra = retryAfterMs(res.headers.get('retry-after'));
+        if (ra > 10e3) { brk.fail(429, Date.now(), ra); throw tokenPause(`${region}${path} → 429, Retry-After ${Math.round(ra / 1000)} s`); }   // longue attente demandée : pause de tout le relevé
+        await sleep(Math.max(ra, 2000 * (attempt + 1))); continue;
+      }   // Blizzard freine : débit divisé par deux
       if (!res.ok) {
         if (res.status === 403 || res.status >= 500) {
-          if (brk.fail(res.status)) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
+          tally('fails');
+          if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
           throw tokenPause(`${region}${path} → ${res.status}`);
         }
         throw new Error(`${region}${path} → ${res.status}`);
@@ -500,25 +512,37 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (before != null && forum.posts > before) note({ type: 'blizzard', state: 'forum', posts: forum.posts, staff: forum.staff });
     } catch { /* forum injoignable : on garde la dernière lecture */ }
   }
+  let probing = false;
   async function probeBlizzard() {
-    if (!(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) return;
+    if (probing) return;   // jamais deux sondes en même temps
+    if (!(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) { probeB.ok(); return; }
     const was = brk.blocked || tokFails > 0;
-    probe.at = new Date().toISOString();
+    probing = true; probe.at = new Date().toISOString(); tally('probes');
     try {
       const gw = await fetch('https://eu.api.blizzard.com/data/wow/token/index', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) });
       probe.status = gw.status;
+      if (gw.status === 429 || gw.status >= 500) { tally('fails'); probeB.fail(gw.status, Date.now(), retryAfterMs(gw.headers.get('retry-after'))); return; }
       if (gw.status === 403) {
+        tally('fails'); probeB.fail(403, Date.now(), retryAfterMs(gw.headers.get('retry-after')));
         if (!brk.blocked) { brk.blocked = true; brk.blockedSince = Date.now(); note({ type: 'blizzard', state: 'blocked', status: 403 }); }
         saveBlock();
         log.warn('Blizzard : la passerelle refuse toujours le serveur (403)');
         return;
       }
       const res = await tokenFetch();
-      if (!res.ok) { probe.status = 'jeton ' + res.status; return; }
+      if (!res.ok) { probe.status = 'jeton ' + res.status; tally('fails'); probeB.fail(res.status, Date.now(), retryAfterMs(res.headers?.get?.('retry-after'))); return; }
       const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 3600) - 300) * 1000;
-      tokFails = 0; tokWait = 0; brk.ok(); saveBlock();
+      tokFails = 0; tokWait = 0; brk.ok(); probeB.ok(); saveBlock();
       if (was) { probe.unblockedAt = new Date().toISOString(); rate = Math.min(rate, softTarget()); log.info?.('Blizzard : accès rétabli (reprise à 2 / s pendant 2 h)'); note({ type: 'blizzard', state: 'ok' }); }
-    } catch (err) { probe.status = 'réseau'; }
+    } catch (err) { probe.status = 'réseau'; tally('fails'); probeB.fail(0); }
+    finally { probing = false; }
+  }
+  // prochaine sonde : à la fin de l'attente progressive si Blizzard refuse, sinon dans 15 min
+  function probeLoop() {
+    probeBlizzard().catch(() => {}).finally(() => {
+      const wait = probeB.fails ? Math.max(60e3, probeB.until - Date.now()) : 15 * 60e3;
+      const t = setTimeout(probeLoop, wait); t.unref?.(); timers.push(t);
+    });
   }
   function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
   (async () => {
@@ -526,13 +550,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
     if (indexStale(db)) await timed('reindex', async () => { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } });
     await timed('caps', () => { try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); } });
-    probeBlizzard().catch(() => {}); watchForum();
+    probeLoop(); watchForum();
     await timed('overlay', overlay); await timed('guilds', guildsAgg);
     boot.readyAt = new Date().toISOString();
     log.info?.(`relevé prêt : ${JSON.stringify(boot.ms)}`);
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
-    timers.push(setInterval(overlay, 3600e3), setInterval(() => probeBlizzard().catch(() => {}), 15 * 60e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
+    timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
     timers.push(setInterval(() => { rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
@@ -545,7 +569,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
         tokenPausedUntil: tokWait > Date.now() ? new Date(tokWait).toISOString() : null, lightReads: light, lastReadAt,
-        blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt },
+        blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt,
+          probeBackoff: probeB.state(), tokenBackoff: { fails: tokFails, nextAt: tokWait > Date.now() ? new Date(tokWait).toISOString() : null } },
+        today: { ...daily, day: isoDay(daily.day) },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null };

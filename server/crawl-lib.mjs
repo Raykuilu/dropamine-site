@@ -114,7 +114,37 @@ export function crawlEta(waiting, callsPerHour, callsPerChar = CRAWL.CALLS_CHAR)
 // Disjoncteur (28/11, blocage Blizzard) : après THRESHOLD échecs d'affilée (403, 5xx, réseau, jeton refusé), plus aucun
 // appel pendant 15 min, puis UN seul essai ; s'il échoue, la pause double (jusqu'à 2 h). Un succès remet tout à zéro.
 // `blocked` : Blizzard refuse en 403 (adresse ou clé bloquée) — c'est ce qu'on surveille pour l'alerte de déblocage.
-export function makeBreaker({ threshold = 20, base = 15 * 60e3, max = 2 * 3600e3 } = {}) {
+// Attente progressive après des erreurs de Blizzard (403 de blocage, 429, 5xx, délais dépassés) — demande du user, 28/11 :
+// 5 min après le 1er échec, puis 10, 20, 40… jusqu'à 6 h au plus, avec ±10 % d'aléa pour ne pas tomber pile ; un
+// Retry-After de Blizzard est toujours respecté (s'il est plus long) ; tout repart à zéro dès qu'une requête réussit.
+export const BACKOFF = { BASE: 5 * 60e3, MAX: 6 * 3600e3, JITTER: 0.1 };
+export function backoffDelay(n, { base = BACKOFF.BASE, max = BACKOFF.MAX, jitter = BACKOFF.JITTER, rnd = Math.random } = {}) {
+  const d = Math.min(max, base * 2 ** Math.max(0, n - 1));
+  return Math.round(Math.min(max, d * (1 + jitter * (2 * rnd() - 1))));
+}
+// en-tête Retry-After : secondes, ou date HTTP ; 0 s'il est absent ou illisible
+export function retryAfterMs(h, now = Date.now()) {
+  if (h == null || h === '') return 0;
+  const n = Number(h); if (Number.isFinite(n)) return Math.max(0, n * 1000);
+  const t = Date.parse(h); return Number.isFinite(t) ? Math.max(0, t - now) : 0;
+}
+export function makeBackoff(opts = {}) {
+  const b = { fails: 0, until: 0, lastStatus: null, lastAt: null };
+  b.allow = (now = Date.now()) => now >= b.until;
+  b.fail = (status, now = Date.now(), retryAfter = 0) => {
+    b.fails++; b.lastStatus = status; b.lastAt = now;
+    b.until = now + Math.max(backoffDelay(b.fails, opts), retryAfter || 0);
+    return b.until;
+  };
+  b.ok = () => { b.fails = 0; b.until = 0; b.lastStatus = null; };
+  b.state = (now = Date.now()) => ({ fails: b.fails, nextAt: b.until > now ? new Date(b.until).toISOString() : null,
+    waitS: b.until > now ? Math.round((b.until - now) / 1000) : 0, lastStatus: b.lastStatus });
+  return b;
+}
+
+// Disjoncteur du relevé : au bout de `threshold` échecs d'affilée, pause progressive (même règle que ci-dessus) ;
+// un seul essai à la fois ensuite (demi-ouvert). Un Retry-After ouvre la pause tout de suite, pour sa durée au moins.
+export function makeBreaker({ threshold = 3, ...opts } = {}) {
   const b = { fails: 0, trips: 0, until: 0, blocked: false, blockedSince: null, probing: false };
   b.allow = (now = Date.now()) => {
     if (now < b.until) return false;
@@ -122,10 +152,11 @@ export function makeBreaker({ threshold = 20, base = 15 * 60e3, max = 2 * 3600e3
     return true;
   };
   b.ok = () => { b.fails = 0; b.trips = 0; b.until = 0; b.probing = false; b.blocked = false; b.blockedSince = null; };
-  b.fail = (status, now = Date.now()) => {
+  b.fail = (status, now = Date.now(), retryAfter = 0) => {
     b.fails++; b.probing = false;
     if (status === 403 && !b.blocked) { b.blocked = true; b.blockedSince = now; }
-    if (b.fails >= threshold) { b.trips++; b.until = now + Math.min(max, base * 2 ** (b.trips - 1)); return true; }   // disjoncte
+    if (b.fails >= threshold) { b.trips++; b.until = now + Math.max(backoffDelay(b.trips, opts), retryAfter || 0); return true; }   // disjoncte
+    if (retryAfter > 0) { b.until = Math.max(b.until, now + retryAfter); return true; }
     return false;
   };
   b.state = (now = Date.now()) => ({ open: now < b.until, until: b.until > now ? new Date(b.until).toISOString() : null, fails: b.fails, trips: b.trips,

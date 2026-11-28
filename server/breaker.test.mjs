@@ -1,27 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeBreaker, CRAWL, HOUR_CAP } from './crawl-lib.mjs';
+import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP } from './crawl-lib.mjs';
 
 test('limites prudentes : 5 / s par défaut, plafond horaire loin des 36 000 de Blizzard', () => {
   assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 6); assert.ok(HOUR_CAP <= 20000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle');
 });
 
-test('disjoncteur : 20 échecs d\'affilée → pause 15 min, un seul essai, pause doublée, succès = remise à zéro', () => {
-  const b = makeBreaker(), t0 = 1_000_000;
-  for (let i = 0; i < 19; i++) assert.equal(b.fail(500, t0), false);
-  assert.ok(b.allow(t0), '19 échecs : on continue');
-  assert.equal(b.fail(403, t0), true, '20e : disjoncte');
+test('attente progressive : 5 min, 10, 20, 40… jusqu’à 6 h, ±10 % d’aléa, Retry-After respecté, succès = remise à zéro', () => {
+  const mid = { rnd: () => 0.5 };   // aléa neutre
+  assert.deepEqual([1, 2, 3, 4, 5].map(n => backoffDelay(n, mid) / 60e3), [5, 10, 20, 40, 80]);
+  assert.equal(backoffDelay(20, mid), 6 * 3600e3, 'jamais plus de 6 h');
+  assert.equal(backoffDelay(1, { rnd: () => 0 }), 4.5 * 60e3); assert.equal(backoffDelay(1, { rnd: () => 1 }), 5.5 * 60e3, '±10 %');
+  assert.ok(backoffDelay(30, { rnd: () => 1 }) <= 6 * 3600e3, 'l’aléa ne dépasse pas 6 h');
+  assert.equal(retryAfterMs('120'), 120e3); assert.equal(retryAfterMs(null), 0); assert.equal(retryAfterMs('n’importe quoi'), 0);
+  assert.equal(retryAfterMs(new Date(1_060_000).toUTCString(), 1_000_000), 60e3, 'date HTTP');
+  // une série de 403 (blocage), puis un succès
+  const b = makeBackoff(mid), t0 = 1_000_000;
+  const waits = []; for (let i = 0; i < 6; i++) waits.push((b.fail(403, t0) - t0) / 60e3);
+  assert.deepEqual(waits, [5, 10, 20, 40, 80, 160]);
+  assert.equal(b.allow(t0 + 159 * 60e3), false); assert.equal(b.allow(t0 + 160 * 60e3), true);
+  assert.deepEqual(b.state(t0), { fails: 6, nextAt: new Date(t0 + 160 * 60e3).toISOString(), waitS: 9600, lastStatus: 403 });
+  assert.equal(b.fail(429, t0, 9 * 3600e3) - t0, 9 * 3600e3, 'Retry-After plus long que l’attente : respecté');
+  b.ok(); assert.deepEqual(b.state(t0), { fails: 0, nextAt: null, waitS: 0, lastStatus: null }, 'succès : tout repart');
+  assert.equal((b.fail(403, t0) - t0) / 60e3, 5, 'puis on recommence à 5 min');
+});
+
+test('disjoncteur du relevé : 3 échecs d’affilée → pause progressive, un seul essai, Retry-After, succès = remise à zéro', () => {
+  const b = makeBreaker({ rnd: () => 0.5 }), t0 = 1_000_000;
+  assert.equal(b.fail(500, t0), false); assert.equal(b.fail(500, t0), false); assert.ok(b.allow(t0), '2 échecs : on continue');
+  assert.equal(b.fail(403, t0), true, '3e : disjoncte');
   assert.ok(b.blocked && b.state(t0).open && b.state(t0).blockedSince);
-  assert.equal(b.allow(t0 + 14 * 60e3), false, 'pause de 15 min');
-  assert.equal(b.allow(t0 + 15 * 60e3), true, 'un essai');
-  assert.equal(b.allow(t0 + 15 * 60e3), false, 'un seul à la fois');
-  assert.equal(b.fail(403, t0 + 15 * 60e3), true, 'essai raté : nouvelle pause');
-  assert.equal(b.until, t0 + 15 * 60e3 + 30 * 60e3, 'pause doublée (30 min)');
+  assert.equal(b.allow(t0 + 4 * 60e3), false, 'pause de 5 min');
+  assert.equal(b.allow(t0 + 5 * 60e3), true, 'un essai');
+  assert.equal(b.allow(t0 + 5 * 60e3), false, 'un seul à la fois');
+  assert.equal(b.fail(403, t0 + 5 * 60e3), true, 'essai raté : nouvelle pause');
+  assert.equal(b.until, t0 + 5 * 60e3 + 10 * 60e3, 'pause doublée (10 min)');
   b.ok();
   assert.ok(!b.blocked && b.fails === 0 && b.allow(t0), 'succès : tout repart');
-  // jamais plus de 2 h
-  for (let k = 0; k < 10; k++) for (let i = 0; i < 20; i++) b.fail(403, t0);
-  assert.ok(b.until - t0 <= 2 * 3600e3);
+  assert.equal(b.fail(429, t0, 120e3), true, 'Retry-After : pause tout de suite'); assert.equal(b.until, t0 + 120e3);
+  b.ok(); for (let k = 0; k < 40; k++) b.fail(403, t0);
+  assert.ok(b.until - t0 <= 6 * 3600e3, 'jamais plus de 6 h');
 });
 
 import { unchangedSince, refreshFromProfile } from './crawl-lib.mjs';
