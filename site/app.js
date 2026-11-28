@@ -934,13 +934,13 @@ function renderDashNow(box) {
     .filter(x => x.v > 0 && x.v < x.m).sort((a, b) => (b.v / b.m) - (a.v / a.m)).slice(0, 4);
   const stepCard = steps.length ? `<section class="dcard"><h3>${t('dashNext')}</h3><ul class="dsteps">${steps.map(x => `<li><img width="56" height="56" src="${icon(x.ic)}" alt="" decoding="async" referrerpolicy="no-referrer"><span>${esc(x.n)}</span><i class="lbar"><i style="width:${(100 * x.v / x.m).toFixed(1)}%"></i></i><b>${x.v} / ${x.m}</b><small>${t('dashLeft', { n: x.m - x.v })}</small></li>`).join('')}</ul></section>` : '';
   const start = startCard(me);
-  if (preview()) {
+  {
     // maquette du site complet validée (aperçu admin) : bandeau « Salut » à 4 chiffres clés, progression 30 jours, guilde, sorties,
     // dernière version de l'addon ; les autres cartes (chasse, carnet, marches, synchronisation) suivent, rien n'est perdu
     const R = md?.ranks || p.ranks || {}, sc = R.score, left = Math.max(0, (p.max || 2460) - p.total);
     const mg = md?.guild, gRank = mg?.rank, gN = mg?.members;
     const kpi = (v, l, small = '') => `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}</span></div>`;
-    const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')} ${admBadge()}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
+    const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
       <p class="rk-sub">${full(p)} · ${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
       <div class="rk-kpis">${kpi(fmt(p.total), t('total') + (rank ? ' · ' + ord(rank) : ''), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) : '')) : ''}${kpi(fmt(left), t('dashToMax'))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
       <div class="dh-a">${`<a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button>`}</div></section>`;
@@ -1047,26 +1047,24 @@ function homeFan(tj, line, me) {
 // (une seule requête /hs/codex, partagée avec le Codex et gardée 10 min) + le dernier relevé
 function homeKpis() {
   let el = $('#home-kpis');
-  if (!preview()) { el?.remove(); return; }
   const rs = [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1, path = `/hs/codex?r=${state.region}&rs=${rs}`, j = Hs.peek(path);
   if (!el) { el = document.createElement('div'); el.id = 'home-kpis'; el.className = 'rk-kpis home-kpis'; $('#home .intro')?.after(el); }
   if (!j) { el.innerHTML = ''; Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'home') homeKpis(); }).catch(() => el.remove()); return; }
   const B = cxBase(j), readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
   el.innerHTML = kpi(fmt(B.n), t('stChars')) + kpi(fmt(B.lvl60), t('stLvl60')) + kpi(fmt(B.guilds), t('stGuilds'))
-    + (readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : '') + `<span class="home-kpis-b">${admBadge()}</span>`;
+    + (readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : '');
 }
 // Confidentialité (aperçu admin, maquette validée) : « Ce qu'on garde / Ce qu'on ne garde jamais » (repris du texte de la page)
 // et un sommaire en pastilles vers chaque rubrique, en tête de page
 function privacyPv() {
   $$('#privacy .pv-sum').forEach(e => e.remove());
-  if (!preview()) return;
   const panel = [...$$('#privacy .panel')].find(p => p.offsetParent !== null) || $('#privacy .panel'); if (!panel) return;
   const h3 = [...panel.querySelectorAll('h3')];
   h3.forEach((h, i) => { h.id = 'pv-' + i; });
   const li = k => t(k).split('|').map(x => `<li>${esc(x)}</li>`).join('');
   const box = document.createElement('div'); box.className = 'pv-sum';
-  box.innerHTML = `<p class="pv-sum-b">${admBadge()}</p><div class="pv-keep"><section class="keep"><h4>${t('pvKeepT')}</h4><ul>${li('pvKeep')}</ul></section><section class="never"><h4>${t('pvNeverT')}</h4><ul>${li('pvNever')}</ul></section></div>
+  box.innerHTML = `<div class="pv-keep"><section class="keep"><h4>${t('pvKeepT')}</h4><ul>${li('pvKeep')}</ul></section><section class="never"><h4>${t('pvNeverT')}</h4><ul>${li('pvNever')}</ul></section></div>
     <nav class="pv-toc">${h3.map((h, i) => `<a class="chip" href="#pv-${i}" data-sec="pv-${i}">${esc(h.textContent)}</a>`).join('')}</nav>`;
   panel.querySelector('.head')?.after(box);
 }
@@ -1076,7 +1074,7 @@ function foldAlso() {
     const cards = [...m.querySelectorAll('.mini')];
     m.querySelector('.also-more')?.remove();
     cards.forEach(c => { if (c.dataset.fold) { c.hidden = false; delete c.dataset.fold; } });
-    if (!preview() || m.dataset.open) return;
+    if (m.dataset.open) return;
     const vis = cards.filter(c => !c.hidden);
     if (vis.length <= 4) return;
     vis.slice(4).forEach(c => { c.hidden = true; c.dataset.fold = '1'; });
@@ -1817,7 +1815,7 @@ function renderRank() {
     else if (ej.rows.length) estRows = `<div class="you-sep est-sep">${t('estSep')}${ej.total > ej.rows.length ? ` · ${fmt(ej.total)}` : ''}</div>` + ej.rows.map(x => row({ ...x, r: 0, est: true })).join('');
   }
   // ---- aperçu admin (audit point 7) : bandeau à chiffres clés, podium des 3 premiers, écart au 1er sur chaque ligne ----
-  const pv = preview() && !state.dg && !state.dw && j.rows.length > 0;
+  const pv = !state.dg && !state.dw && j.rows.length > 0;
   const fmtV = sk.id === 'score' ? score2 : fmt;
   const p1 = j.page === 1 ? j : Hs.peek(rankPath(sk, 1));
   if (pv && !p1) Hs.get(rankPath(sk, 1)).then(() => { if (state.view === 'rank' && state.pgKey === sig) renderRank(); }).catch(() => {});
@@ -1840,7 +1838,7 @@ function renderRank() {
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
   const tiesK = pv && sk.id === 'total' && !state.cls ? tiesAt(`/hs/rank?r=${state.region}&skill=total${rs ? '&rs=' + rs : ''}`, () => { if (state.view === 'rank' && state.pgKey === sig) renderRank(); }) : null;
   const band = pv ? `<div class="rk-band">
-      <p class="rk-eye">${esc(t('tab.rank'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))} ${admBadge()}</p>
+      <p class="rk-eye">${esc(t('tab.rank'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))}</p>
       <h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2>
       <p class="rk-sub">${t('rkBandSub')}</p>
       <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${tiesK != null && Math.abs(tiesK) > 1 ? kpi((tiesK < 0 ? '≥ ' : '') + fmt(Math.abs(tiesK)), t('rkKfTies')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
@@ -2155,7 +2153,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
   const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>`;
   const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
-    <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''} ${admBadge()}</p>
+    <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${full(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>
       <div class="chv-act">${seal}${weekBadges(p)}${btns}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
@@ -2223,7 +2221,7 @@ function renderChar() {
   const mine = Bnet.mine();
   const picker = mine.length > 1 && mine.includes(p)
     ? `<div class="mine-pick"><span>${t('myChars')}</span>${mine.map(m => `<span class="chip ${m === p ? 'on' : ''}" data-c="${esc(pkey(m))}">${full(m)} <small>${m.level}</small></span>`).join('')}</div>` : '';
-  if (preview()) { $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, totalRank, hist }); if (p.dropamine?.collection?.items?.length) fillClog(p); return; }
+  { $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, totalRank, hist }); if (p.dropamine?.collection?.items?.length) fillClog(p); return; }
   $('#char-panel').innerHTML = `${picker}
     <div class="who${p.render ? ' has-render' : ''}">
       ${portrait}
@@ -2932,7 +2930,7 @@ function renderGuildListOld() {
   if (j.page < j.pages && !navigator.connection?.saveData) { const nx = guildsPathOld().replace(/&pg=\d+/, '&pg=' + (j.page + 1)); Hs.get(nx).catch(() => {}); }
 }
 document.addEventListener('click', e => { const c = e.target.closest('[data-gm]'); if (c) { state.gm = c.dataset.gm; state.gpg = 1; renderGuild(); } });
-function renderGuildList() { return preview() ? renderGuildListNew() : renderGuildListOld(); }
+function renderGuildList() { return renderGuildListNew(); }
 // Classement des guildes, comme celui des personnages : par région, type de royaume, compétence, classe et faction.
 // Score d'une guilde = moyenne de ses 10 meilleurs membres lus dans la compétence (une petite guilde d'élite peut battre
 // une grosse) ; il faut 5 membres classés (3 avec un filtre de classe). Rang du classement complet, même en cherchant un nom.
@@ -3006,7 +3004,7 @@ function renderGuildListNew() {
   const readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
   const band = `<div class="rk-band">
-      <p class="rk-eye">${esc(t('tab.rank'))} · ${esc(t('tab.guild'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))} ${admBadge()}</p>
+      <p class="rk-eye">${esc(t('tab.rank'))} · ${esc(t('tab.guild'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))}</p>
       <h2>${esc(title)}${tip}</h2>
       <p class="rk-sub">${t(gm ? 'gBandSubGm' : 'gBandSub')}</p>
       <div class="rk-kpis">${kpi(fmt(j.total), t('gKfRanked'))}${best != null ? kpi(gv(best), t(gm ? 'gKfBestGm' : 'gKfBest')) : ''}${!gm && j.min ? kpi(fmt(j.min), t('gKfMin')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
@@ -3151,7 +3149,7 @@ function renderGuild() {
       </section>`;
   }
   // ---- aperçu admin : page guilde de la maquette validée (en-tête de chapitre, contrôle segmenté, Stats en barres, semaine expliquée) ----
-  if (preview()) {
+  {
     const bars = (rows, col) => {
       const mx = Math.max(1, ...rows.map(r => r.n));
       return `<ul class="gpv-bars">${rows.map(r => `<li>${r.ic || '<span class="gpv-noic"></span>'}<span class="gpv-l"${r.c ? ` style="color:${r.c}"` : ''}>${esc(r.l)}</span><span class="gpv-b"><i style="width:${Math.max(2, 100 * r.n / mx).toFixed(1)}%;background:${r.c || col}"></i></span><b>${fmt(r.n)}</b></li>`).join('')}</ul>`;
@@ -3181,7 +3179,7 @@ function renderGuild() {
     const facDot = faction ? `<i class="cdot" style="background:${faction === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${faction === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
     const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
     $('#guild-panel').innerHTML = `
-      <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''} ${admBadge()}</p>
+      <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''}</p>
         <h2>${esc(g.name)}</h2>
         <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
@@ -3752,7 +3750,7 @@ function renderRuns() {
       <label class="wide">${t('runNote')}<input type="text" maxlength="140" data-run-note placeholder="${t('runNotePh')}"></label>
       <button class="btn gold" data-run-create>${t('runCreate')}</button></div></details>` : '';
   const plannedBlock = `<section class="planned">${proposeAny}${RUNS === null ? `<p class="note">${t('runsApiDown')}</p>` : ''}
-    ${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}${planned || (preview() && !allRuns.length ? liveEmpty(t('runsNoneT'), t(runs.length ? 'runsNoneLive' : 'runsNoneLive0', { n: runs.length }),
+    ${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}${planned || (!allRuns.length ? liveEmpty(t('runsNoneT'), t(runs.length ? 'runsNoneLive' : 'runsNoneLive0', { n: runs.length }),
       (me.length ? `<button type="button" class="btn gold" data-run-open>${t('runPropose')}</button>` : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`) + (runs.length ? `<button type="button" class="btn ghost" data-rtab="ideas">${t('runsSeeIdeas')}</button>` : ''))
       : `<p class="note">${allRuns.length ? t('pfNone') : t('runsNone')}</p>`)}</section>`;
 
@@ -3780,14 +3778,14 @@ function renderRuns() {
       <div class="rf"><span class="glabel">${t('runsGroup')}</span>${gp('tank', g.tank)}${gp('heal', g.heal)}${g.dps.map(p => gp('dps', p)).join('')}${form}</div></div>`;
   };
   const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : (filtered.length ? 'planned' : 'ideas');
-  const pvR = preview();
-  const headR = pvR ? `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''} ${admBadge()}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
+  const pvR = true;
+  const headR = pvR ? `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
       <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`
     : `<div class="head"><h2>${t('runsT')}</h2><span class="note">${t('runsNote')} · Forever ${state.region.toUpperCase()}</span></div>`;
   box.innerHTML = `${headR}
     <div class="rtabs${pvR ? ' seg' : ''}" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
     ${Notif.panel()}${rtab === 'explore' ? '' : chips}${pfilters}${note}${rtab === 'explore' ? exploreBlock(me) : rtab === 'planned' ? plannedBlock : `<p class="note rideas-n">${t('runsIdeasNote')}</p>
-    ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : preview() ? liveEmpty(t('runsEmptyT'), t('runsEmpty'), me.length ? '' : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`) : `<div class="empty"><b>${t('runsEmptyT')}</b>${t('runsEmpty')}</div>`}
+    ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : true ? liveEmpty(t('runsEmptyT'), t('runsEmpty'), me.length ? '' : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`) : `<div class="empty"><b>${t('runsEmptyT')}</b>${t('runsEmpty')}</div>`}
     `}<p class="runs-src">${t('runsSrc')}</p>`;
   { let g = document.getElementById('xgate-root');
     if (!g) { g = document.createElement('div'); g.id = 'xgate-root'; document.body.append(g); }
@@ -3911,8 +3909,8 @@ const relShort = html => { const plain = html.replace(/<[^>]+>/g, ''), first = (
   const cut = first.length > 170 ? first.slice(0, 169).replace(/\s+\S*$/, '') + '…' : first + ' …';
   return `<span title="${esc(plain)}">${esc(cut)}</span>`; };
 // aperçu admin (audit point 9) : une carte par version, pastille de version, rubriques en clair
-  if (preview()) {
-    box.innerHTML = `<p class="rel-pv">${admBadge()}</p>` + list.map((v, i) => `
+  {
+    box.innerHTML = list.map((v, i) => `
     <article class="rel-card release${i > 1 ? ' folded' : ''}">
       ${i === 0 ? `<span class="rel-rib">${t('relLatest')}</span>` : ''}<header><span class="ver-pill">${esc(v.version)}</span>${v.title ? `<h3 class="rel-t">${v.title}</h3>` : ''}${v.enOnly ? `<small class="en-only">${t('newsEnOnly')}</small>` : ''}</header>
       ${v.sections.map(s => `${s.title ? `<h4>${esc(capF(s.title.toLowerCase()))}</h4>` : ''}<ul>${s.items.map(x => `<li>${relShort(x)}</li>`).join('')}</ul>`).join('')}
@@ -4339,7 +4337,7 @@ function writeUrl(push) {
   if (state.rs && ['rank', 'guild', 'stats', 'runs'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
-  if (state.view === 'guild' && !state.g && preview()) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
+  if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
 }
@@ -4391,7 +4389,7 @@ function render(push) {
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
   markNav();
   Bnet.header();
-  document.body.classList.toggle('pv', preview());   // aperçu admin : pages de texte à largeur de lecture (audit point 9)
+  document.body.classList.add('pv');   // présentation de la maquette validée : pages de lecture à 760 px, états communs, contrôles segmentés
   if (state.view === 'privacy') privacyPv();
   $('#sub').textContent = `${t('tab.rank').toUpperCase()} · FOREVER ${state.region.toUpperCase()}`;   // un seul mot pour les classements, le même que l'onglet (audit T9)
   $('#region').value = state.region;
