@@ -2788,7 +2788,7 @@ function renderGuildListNew() {
   const { nav, rsChips, clsChips, fbar } = boardFilters({ sk: navSk, rs, cls: state.gcls || 0, dg: state.gdg, dw: state.gdw, a: GUILD_A, pre, noCls: !!gm });
   const val = x => gains ? (state.gdw ? x.g7 : x.g1) : x.v;
   const gv = v => gm ? fmt(v) : sk.id === 'score' ? score2(v) : gVal(v);
-  const facDot = f => f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
+  const facDot = f => f ? `<i class="cdot" style="background:${f === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
   const subOf = x => gm ? `${facDot(x.faction)}${t('gmSub', { n: x.l60 || 0 })}`
     : `${facDot(x.faction)}${t('gRanked', { n: fmt(x.n) })}${x.best != null ? ` · ${t('gBest', { v: sk.id === 'score' ? score2(x.best) : gVal(x.best) })}` : ''}`;
   const membersOf = x => gm ? x.n : x.members;
@@ -2813,7 +2813,7 @@ function renderGuildListNew() {
   const pod = x => `<div class="rk-pod g${x.r === 1 ? ' first' : ''}" data-g="${esc(x.slug)}" role="link" tabindex="0" style="--cc:${x.faction === 'HORDE' ? '#e0675a' : x.faction === 'ALLIANCE' ? '#7fa6e6' : 'var(--gold)'}">
       <span class="rk-ord">${t('rkOrd' + x.r)}</span><b>${esc(x.name)}</b><small>${subOf(x)}</small><span class="rk-pv">${gv(x.v)}</span>${gapTxt(x)}</div>`;
   const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
-  const facChips = `<div class="chips gfacs seg" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('gFacAll')}</span>`).join('')}</div>`;
+  const facChips = `<div class="chips gfacs seg" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('gFacAll')}</span>`).join('')}</div>`;
   const empty = `<div class="empty"><b>${t('noGuildT')}</b>${t(gains ? (state.gdw ? 'dwNone' : 'dgNone') : state.glq || gf ? 'gNoMatchG' : gm ? 'noGuild' : 'gNoRanked', { n: j.min })}</div>`;
   const title = gm ? gmLabel(gm) : sk.label();
   const tip = gm ? '' : qtip(capF(t('gAvgNote', { top: j.top, min: j.min })));
