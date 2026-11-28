@@ -107,6 +107,9 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  gLv60: ['Level 60', 'Niveau 60'], gLvRange: ['Level {r}', 'Niveau {r}'], gLevels: ['Levels', 'Niveaux'], gTotalOf: ['guild total', 'total de la guilde'],
+  gProfNote: ['{n} professions at the maximum in the guild. Total of professions: {t}.', '{n} métiers au maximum dans la guilde. Total des métiers : {t}.'],
+  gWeekNoneT: ['No gain yet this week', 'Aucun gain cette semaine'], gWeekNone: ['The week runs from {a} to {b}; nobody in the guild has gained a point yet.', 'La semaine va du {a} au {b} ; personne dans la guilde n’a encore gagné de point.'], gWeekPaused: ['The reading has been paused since {d}.', 'Le relevé est en pause depuis le {d}.'],
   chEye: ['Character', 'Fiche personnage'], chOf: ['of {n}', 'sur {n}'], chMaxLvl: ['max level', 'niveau maximum'], chCombat: ['Combat', 'Combat'],
   chTotQ: ['Level, weapons and Defense, and professions, added up the way the addon does.', 'Niveau, armes et Défense, et métiers, additionnés comme dans l’addon.'],
   chLeft: ['{n} points to the maximum', '{n} points avant le maximum'], chNoProf: ['No profession read yet.', 'Aucun métier lu pour l’instant.'],
@@ -3027,6 +3030,45 @@ function renderGuild() {
       <section class="dpanel"><div class="dhead"><h3 class="sub">${t('gTopWeek')}</h3></div>
         ${gains.length ? `<ol class="gweek">${gains.slice(0, 15).map(x => `<li data-c="${esc(pkey(x.p))}"><span><b style="color:${CLASS_COL[x.p.classId] || 'inherit'}">${full(x.p)}</b><small>${esc(className(x.p))} ${x.p.level}</small></span><span class="up">+${fmt(x.d)}</span></li>`).join('')}</ol>` : `<p class="note">${t('notEnough')}</p>`}
       </section>`;
+  }
+  // ---- aperçu admin : page guilde de la maquette validée (en-tête de chapitre, contrôle segmenté, Stats en barres, semaine expliquée) ----
+  if (preview()) {
+    const bars = (rows, col) => {
+      const mx = Math.max(1, ...rows.map(r => r.n));
+      return `<ul class="gpv-bars">${rows.map(r => `<li>${r.ic || '<span class="gpv-noic"></span>'}<span class="gpv-l"${r.c ? ` style="color:${r.c}"` : ''}>${esc(r.l)}</span><span class="gpv-b"><i style="width:${Math.max(2, 100 * r.n / mx).toFixed(1)}%;background:${r.c || col}"></i></span><b>${fmt(r.n)}</b></li>`).join('')}</ul>`;
+    };
+    if (tab === 'stats') {
+      const byCls = {}; everyone.forEach(p => { if (p.classId) byCls[p.classId] = (byCls[p.classId] || 0) + 1; });
+      const cls = Object.entries(byCls).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ n, l: capF(L2(CLASS[id]) || '?'), c: CLASS_COL[id],
+        ic: CLASS_ICON[id] ? `<img width="56" height="56" src="${icon('classicon_' + CLASS_ICON[id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '' }));
+      const lv = [[60, 60, t('gLv60')], [40, 59, '40–59'], [20, 39, '20–39'], [10, 19, '10–19'], [1, 9, '1–9']]
+        .map(([a, b, l]) => ({ n: everyone.filter(p => p.level >= a && p.level <= b).length, l: a === 60 ? l : t('gLvRange', { r: l }) })).filter(x => x.n);
+      const pr = PROF_ORDER.map(id => { const w = members.filter(p => p.professions?.some(x => x.id === id)); return { id, n: w.length, max: w.filter(p => p.professions.find(x => x.id === id).skill >= (p.professions.find(x => x.id === id).max || 300) && p.professions.find(x => x.id === id).skill >= 300).length }; })
+        .filter(x => x.n).sort((a, b) => b.n - a.n);
+      const profRows = pr.map(x => ({ n: x.n, l: profName(x.id), ic: PROF_ICON[x.id] ? `<img width="56" height="56" src="${icon(PROF_ICON[x.id])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '' }));
+      const nMax = pr.reduce((s, x) => s + x.max, 0), sumP = members.reduce((s, p) => s + (p.parts?.professions || 0), 0);
+      body = `<div class="chv-2">
+        <section class="cx-card"><h3>${t('stClasses')}<small>${t('gOnKnown', { n: fmt(everyone.length) })}</small></h3>${bars(cls, 'var(--rim)')}</section>
+        <section class="cx-card"><h3>${t('gLevels')}</h3>${bars(lv, 'var(--rim)')}
+          ${profRows.length ? `<h4 class="chv-h4">${t('professions')}</h4>${bars(profRows, 'var(--prf)')}<p class="cx-note">${t('gProfNote', { n: fmt(nMax), t: fmt(sumP) })}</p>` : ''}</section></div>`;
+    } else if (tab === 'progress' && !members.some(p => gain7(p) > 0)) {
+      const end = DATA.updated ? new Date(DATA.updated) : new Date(), mon = new Date(end); mon.setDate(end.getDate() - ((end.getDay() + 6) % 7));
+      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+      const dd = d => d.toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
+      body = liveEmpty(t('gWeekNoneT'), t('gWeekNone', { a: dd(mon), b: dd(sun) }) + (Pause.paused() ? ' ' + t('gWeekPaused', { d: dd(end) }) : ''));
+    } else if (tab === 'members' && gsk.id === 'total') {
+      body += `<div class="legend"><span><i style="background:var(--lvl)"></i>${t('level')}</span><span><i style="background:var(--wpn)"></i>${t('chCombat')}</span><span><i style="background:var(--prf)"></i>${t('professions')}</span></div>`;
+    }
+    const facDot = faction ? `<i class="cdot" style="background:${faction === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${faction === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
+    const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
+    $('#guild-panel').innerHTML = `
+      <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''} ${admBadge()}</p>
+        <h2>${esc(g.name)}</h2>
+        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>
+        <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
+      <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
+      <div class="gbody">${body}</div>`;
+    return;
   }
   $('#guild-panel').innerHTML = `
     <span class="back" data-g="">${t('allGuilds')}</span>

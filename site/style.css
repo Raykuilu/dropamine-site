@@ -2148,3 +2148,26 @@ ul.chv-sc{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-8)}
 }
 #char .cx-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line-2);border-radius:var(--r-card);padding:var(--sp-5) var(--sp-6)}
 @media (max-width:560px){ #char .cx-card{padding:var(--sp-4)} }
+
+/* ---------- Page guilde, maquette validée (aperçu admin) ---------- */
+.gpv-head h2{margin:2px 0 4px;font-family:var(--display);font-weight:700;font-size:clamp(var(--fs-28),3.2vw,var(--fs-40));letter-spacing:.04em;color:var(--gold);line-height:1.1}
+.gpv-head .rk-sub .cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:.1em}
+.gpv-tot{font-family:var(--num);font-style:normal;font-size:var(--fs-20);color:var(--gold)}
+.gpv-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:0 0 var(--sp-4)}
+.gpv-nav .back{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:40px;padding:0 var(--sp-4);border:1px solid var(--line-2);border-radius:var(--r-pill);font-family:var(--display);font-size:var(--fs-14);letter-spacing:.08em;color:var(--muted)}
+.gpv-nav .back:hover{color:var(--gold);border-color:var(--rim-lo)}
+.gpv-nav .rtabs.seg{margin:0}
+#guild .cx-card{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line-2);border-radius:var(--r-card);padding:var(--sp-5) var(--sp-6)}
+.gpv-bars{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.gpv-bars li{display:grid;grid-template-columns:28px minmax(90px,150px) minmax(0,1fr) 40px;align-items:center;gap:var(--sp-3)}
+.gpv-bars img,.gpv-noic{width:28px;height:28px;border-radius:var(--r-icon)}
+.gpv-l{font-size:var(--fs-16);color:var(--cream)}
+.gpv-b{height:8px;border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.gpv-b i{display:block;height:100%;border-radius:2px}
+.gpv-bars b{text-align:right;font-family:var(--num);font-size:var(--fs-16);color:var(--cream)}
+@media (max-width:560px){
+  .gpv-nav{flex-direction:column;align-items:stretch}
+  .gpv-nav .rtabs.seg{display:flex;width:100%}
+  .gpv-bars li{grid-template-columns:24px minmax(70px,110px) minmax(0,1fr) 32px;gap:var(--sp-2)}
+  #guild .cx-card{padding:var(--sp-4)}
+}
