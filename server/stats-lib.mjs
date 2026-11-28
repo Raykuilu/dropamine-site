@@ -4,6 +4,8 @@ export const LEVEL_BRACKETS = [[10, 19], [20, 29], [30, 39], [40, 49], [50, 59],
 export const PRIMARY_PROFS = [164, 165, 171, 182, 186, 197, 202, 333, 393];
 export const DUEL_MIN = 20;        // duels minimum pour compter un personnage dans les taux de victoire
 const TOP = 10;
+const PVE_KEYS = ['quests', 'deaths', 'kills', 'dungeons', 'flights', 'fallDeaths', 'bosses'];
+const medianOf = vs => { if (!vs.length) return null; vs.sort((a, b) => a - b); const m = vs.length >> 1; return vs.length % 2 ? vs[m] : (vs[m - 1] + vs[m]) / 2; };
 
 const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 const ratio = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
@@ -66,7 +68,7 @@ export function computeStats(players, region) {
     pvp: { hk: 0, kb: 0, pvpDeaths: 0, duelsWon: 0, duelsLost: 0 },
     tops: { total: [], hk: [], killingBlows: [], duelsWon: [], quests: [], kills: [], deaths: [], flights: [], fish: [], dungeons: [] },
   };
-  const guilds = new Map();
+  const guilds = new Map(), pveVals = Object.fromEntries(PVE_KEYS.map(f => [f, []]));
   for (const p of ps) {
     const st = p.stats ?? {}, c = p.classId ?? 0, l60 = p.level >= 60;
     if (l60) out.lvl60++;
@@ -92,7 +94,7 @@ export function computeStats(players, region) {
     if (prim.length === 2) add(out.profPairs, prim.sort((a, b) => a - b).join('+'));
     // JcJ et JcE
     out.pvp.hk += st.hk ?? 0; out.pvp.kb += st.killingBlows ?? 0; out.pvp.pvpDeaths += st.pvpDeaths ?? 0; out.pvp.duelsWon += dw; out.pvp.duelsLost += dl;
-    if (l60) { const e = out.pve60; e.n++; for (const f of ['quests', 'deaths', 'kills', 'dungeons', 'flights', 'fallDeaths', 'bosses']) e[f] += st[f] ?? 0; }
+    if (l60) { const e = out.pve60; e.n++; for (const f of PVE_KEYS) { e[f] += st[f] ?? 0; pveVals[f].push(st[f] ?? 0); } }
     // guildes
     if (p.guild?.slug) { const g = guilds.get(p.guild.slug) ?? { name: p.guild.name, n: 0, lvl60: 0, total: 0 }; g.n++; if (l60) g.lvl60++; g.total += p.total ?? 0; guilds.set(p.guild.slug, g); }
     // records
@@ -109,7 +111,9 @@ export function computeStats(players, region) {
   out.races = Object.entries(out.races).map(([id, r]) => ({ id: +id, n: r.n, share: ratio(r.n, out.n), faction: r.faction, classes: r.classes })).sort((a, b) => b.n - a.n);
   out.profs = Object.entries(out.profs).map(([id, m]) => ({ id: +id, n: m.n, share: ratio(m.n, out.n), max: m.max, avg: mean(m.skill, m.n) })).sort((a, b) => b.n - a.n);
   out.profPairs = Object.entries(out.profPairs).map(([k, n]) => ({ ids: k.split('+').map(Number), n })).sort((a, b) => b.n - a.n).slice(0, TOP);
-  const e = out.pve60; out.pve60 = { n: e.n, ...Object.fromEntries(['quests', 'deaths', 'kills', 'dungeons', 'flights', 'fallDeaths', 'bosses'].map(f => [f, mean(e[f], e.n)])) };
+  const e = out.pve60; out.pve60 = { n: e.n, ...Object.fromEntries(PVE_KEYS.map(f => [f, mean(e[f], e.n)])) };
+  // médianes : un 60 typique (les moyennes des morts, monstres et donjons sont tirées par quelques très gros joueurs)
+  out.pve60med = { n: e.n, ...Object.fromEntries(PVE_KEYS.map(f => [f, medianOf(pveVals[f])])) };
   out.pvp.kd = ratio(out.pvp.hk, out.pvp.pvpDeaths); out.pvp.duelRate = ratio(out.pvp.duelsWon, out.pvp.duelsWon + out.pvp.duelsLost);
   out.depth = computeDepth(ps);
   out.guilds = { n: guilds.size, top: [...guilds.values()].sort((a, b) => b.n - a.n).slice(0, TOP).map(g => ({ ...g, avgTotal: mean(g.total, g.n) })) };

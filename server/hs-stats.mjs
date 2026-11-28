@@ -58,20 +58,36 @@ const light = (db, key, extra = {}) => {
   return r ? rowOut(db, r, extra) : null;
 };
 
+// total maximal d'un type de royaume : le plus fréquent sur un échantillon (le même pour presque tous : 2 460). Lire ce
+// champ dans toutes les fiches coûtait une lecture complète de la base (≈ 480 Mo) à chaque appel.
+export function capOf(db, region, rs) {
+  const c = new Map();
+  for (const r of st(db, "SELECT json_extract(data, '$.max') AS m FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL LIMIT 500").iterate(region, rs))
+    if (r.m > 0) c.set(r.m, (c.get(r.m) ?? 0) + 1);
+  return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+// effectif d'un type : les personnages classés (ceux qui ont un total), la même base que les centiles et le Score global
+const typeSize = (db, region, rs) => st(db, "SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = 'total'").get(region, rs).n;
+// médiane d'une liste triée
+const median = vs => !vs.length ? null : vs.length % 2 ? vs[(vs.length - 1) / 2] : (vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2;
+
 // ------------------------------------------------------------------------------------- A. le mur du maximum
-// combien sont au maximum, les derniers arrivés (vus par le relevé), et « les prochains » avec une estimation
+// combien sont au maximum, les derniers arrivés (vus par le relevé), et « les prochains » avec une estimation.
+// Les prochains : parmi les 50 plus proches, ceux qui progressent d'abord (par délai estimé), puis les autres (par écart) :
+// un personnage arrêté à 1 point depuis des mois n'est pas « le prochain ».
 export function wall(db, { region, rs, today, n = 24, next = 5 }) {
   rs = pickRs(db, region, rs);
-  const cap = st(db, `SELECT json_extract(data, '$.max') AS m, COUNT(*) AS c FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL
-    GROUP BY m ORDER BY c DESC LIMIT 1`).get(region, rs)?.m ?? null;
+  const cap = capOf(db, region, rs);
   if (!cap) return { region, rs, cap: null, atMax: 0, week: 0, players: 0, recent: [], next: [] };
-  const players = st(db, 'SELECT COUNT(*) AS n FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL').get(region, rs).n;
-  const atMax = st(db, 'SELECT COUNT(*) AS n FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL AND total >= ?').get(region, rs, cap).n;
+  const players = typeSize(db, region, rs);
+  const atMax = st(db, "SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = 'total' AND v >= ?").get(region, rs, cap).n;
   const week = st(db, "SELECT COUNT(*) AS n FROM ms WHERE region = ? AND rs = ? AND what = 'max' AND pre = 0 AND d > ?").get(region, rs, today - 7).n;
   const recent = st(db, "SELECT key, d FROM ms WHERE region = ? AND rs = ? AND what = 'max' AND pre = 0 ORDER BY d DESC, key LIMIT ?").all(region, rs, n)
     .map(m => light(db, m.key, { at: iso(m.d) })).filter(Boolean);
-  const nx = st(db, 'SELECT key, total, g7 FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL AND total < ? ORDER BY total DESC, g7 DESC, key LIMIT ?').all(region, rs, cap, next)
-    .map(c => light(db, c.key, { left: cap - c.total, eta: c.g7 > 0 ? Math.ceil((cap - c.total) / (c.g7 / 7)) : null })).filter(Boolean);
+  const cand = st(db, "SELECT key, v AS total, g7 FROM sk WHERE region = ? AND rs = ? AND skill = 'total' AND v < ? ORDER BY v DESC, key LIMIT 50").all(region, rs, cap)
+    .map(c => ({ key: c.key, left: cap - c.total, eta: c.g7 > 0 ? Math.ceil((cap - c.total) / (c.g7 / 7)) : null }))
+    .sort((a, b) => (a.eta == null) - (b.eta == null) || (a.eta ?? 0) - (b.eta ?? 0) || a.left - b.left || (a.key < b.key ? -1 : 1));
+  const nx = cand.slice(0, next).map(c => light(db, c.key, { left: c.left, eta: c.eta })).filter(Boolean);
   return { region, rs, cap, players, atMax, week, recent, next: nx };
 }
 
@@ -80,16 +96,19 @@ export function wall(db, { region, rs, today, n = 24, next = 5 }) {
 export const WEEK_SKILLS = ['p356', 'p185', 'p129', 'defense', 'p186', 'p182', 'p393', 'p197', 'p164', 'p165', 'p171', 'p202', 'p333'];
 const mondayOf = day => day - ((day + 3) % 7);            // 1970-01-01 était un jeudi
 export const weekSkillOf = day => WEEK_SKILLS[Math.floor(mondayOf(day) / 7) % WEEK_SKILLS.length];
-export function weekSkill(db, { region, rs, today, n = 10, k = null }) {
+// toute la semaine d'un type : le classement complet ([clé, rang, gain]) ; partial : le relevé n'a aucun point avant lundi
+// pour ce type, les gains partent donc du premier jour vu (from) et non du lundi
+export function weekGains(db, { region, rs, today }) {
   rs = pickRs(db, region, rs);
   const mon = mondayOf(today), skill = weekSkillOf(today), path = '$.' + (skill === 'defense' ? 'd' : skill);
   // départ : le dernier point avant lundi, sinon le premier de la semaine ; arrivée : le dernier point
   const rows = st(db, `SELECT h.key, h.d, json_extract(h.s, ?) AS v FROM hist h
       WHERE h.d >= ? AND h.key IN (SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ?) ORDER BY h.key, h.d`).all(path, mon - 7, region, rs, skill);
   const gain = new Map();
-  let key = null, base = null, last = null;
+  let key = null, base = null, last = null, first = Infinity;
   const close = () => { if (key != null && base != null && last != null && last > base) gain.set(key, last - base); };
   for (const r of rows) {
+    if (r.d < first) first = r.d;
     if (r.key !== key) { close(); key = r.key; base = null; last = null; }
     if (r.v == null) continue;
     if (r.d < mon || base == null) base = r.d < mon ? r.v : (base ?? r.v);
@@ -98,44 +117,109 @@ export function weekSkill(db, { region, rs, today, n = 10, k = null }) {
   close();
   const list = [...gain].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   let prev = null, rk = 0;
-  const ranked = list.map(([key, g], i) => { if (g !== prev) { rk = i + 1; prev = g; } return { key, g, r: rk }; });
-  const mine = k ? ranked.find(x => x.key === k) : null;
+  const ranked = list.map(([key, g], i) => { if (g !== prev) { rk = i + 1; prev = g; } return [key, rk, g]; });
+  const partial = rows.length > 0 && first >= mon;
   return { region, rs, skill, start: iso(mon), end: iso(mon + 6), daysLeft: mon + 7 - today, total: list.reduce((a, x) => a + x[1], 0), players: list.length,
-    podium: ranked.slice(0, n).map(x => light(db, x.key, { r: x.r, gain: x.g })).filter(Boolean), me: mine ? { key: k, r: mine.r, gain: mine.g } : (k ? { key: k, r: null, gain: 0 } : null) };
+    partial, from: partial ? iso(first) : null, ranked };
 }
+// réponse du site : le podium et ta place (k), depuis le classement complet
+export function weekView(db, w, { n = 10, k = null } = {}) {
+  const { ranked, ...head } = w;
+  const mine = k ? ranked.find(x => x[0] === k) : null;
+  return { ...head, podium: ranked.slice(0, n).map(([key, r, gain]) => light(db, key, { r, gain })).filter(Boolean),
+    me: mine ? { key: k, r: mine[1], gain: mine[2] } : (k ? { key: k, r: null, gain: 0 } : null) };
+}
+export const weekSkill = (db, o) => weekView(db, weekGains(db, o), o);
 
 // ------------------------------------------------------------------------------ C. ta place dans le monde
-// centiles par compétence, pour le type de royaume et pour chaque classe : le site place lui-même le joueur
+// centiles par compétence, pour le type de royaume et pour chaque classe : le site place lui-même le joueur.
+// - compteurs (VH, coups fatals, quêtes…) : un absent compte pour 0, comme dans le Score global (sinon un joueur avec
+//   peu de VH n'était comparé qu'aux joueurs JcJ et paraissait plus faible qu'il n'est) ;
+// - ratio K/D : seulement parmi ceux qui l'ont (20 combats au moins) ;
+// - top : part des joueurs à la valeur la plus haute (niveau 60, défense 300, total maximal : souvent plus de la moitié) ;
+//   le site dit alors « au maximum, comme N % » au lieu d'un faux « top 1 % » ;
+// - une classe n'a ses propres centiles qu'à partir de Q_CLS_MIN personnages (en dessous, 95e et 99e ne veulent rien dire).
 export const Q_SKILLS = ['total', 'level', 'defense', 'hk', 'kd', 'duels', 'killingBlows', 'kills', 'quests', 'dungeons', 'flights'];
+export const Q_OPT = ['kd'];
 export const Q_POINTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 99];
+export const Q_CLS_MIN = 100;
 const quant = vs => Q_POINTS.map(q => vs[Math.min(vs.length - 1, Math.floor(q / 100 * vs.length))]);
+const qOf = vs => {
+  const hi = vs[vs.length - 1]; let eq = 0;
+  for (let i = vs.length - 1; i >= 0 && vs[i] === hi; i--) eq++;
+  return { n: vs.length, q: quant(vs), top: Math.round(1000 * eq / vs.length) / 1000 };
+};
 export function quantiles(db, { region, rs }) {
   rs = pickRs(db, region, rs);
-  const out = {};
+  const out = {}, pop = { all: 0, by: {} };   // population de référence : tous les classés du type, et de chaque classe
+  for (const r of st(db, "SELECT cls, COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = 'total' GROUP BY cls").all(region, rs)) { pop.all += r.n; if (r.cls) pop.by[r.cls] = r.n; }
   for (const sk of Q_SKILLS) {
-    const all = [], by = {};
+    const opt = Q_OPT.includes(sk), all = [], by = {};
     for (const r of st(db, 'SELECT cls, v FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v').iterate(region, rs, sk)) {
       all.push(r.v); if (r.cls) (by[r.cls] ??= []).push(r.v);
     }
     if (!all.length) continue;
-    out[sk] = { n: all.length, q: quant(all), cls: Object.fromEntries(Object.entries(by).filter(([, v]) => v.length >= 20).map(([c, v]) => [c, { n: v.length, q: quant(v) }])) };
+    const pad = (vs, n) => (opt || vs.length >= n ? vs : [...Array(n - vs.length).fill(0), ...vs]);   // absents = 0, en tête (triés)
+    const cls = {};
+    for (const [c, n] of Object.entries(pop.by)) { const vs = pad(by[c] ?? [], n); if (vs.length >= Q_CLS_MIN) cls[c] = qOf(vs); }
+    out[sk] = { ...qOf(pad(all, pop.all)), cls };
   }
-  return { region, rs, points: Q_POINTS, skills: out };
+  return { region, rs, points: Q_POINTS, n: pop.all, clsMin: Q_CLS_MIN, skills: out };
 }
 
 // ---------------------------------------------------------------------------- face à face des types de royaume
-// une ligne par type : effectif, part de 60, au max, moyennes par joueur (jamais de sommes entre types), classes, factions
+// une colonne par type : effectif, part de 60, au max, valeurs typiques par joueur (jamais de sommes entre types),
+// classes, factions. Tout vient de l'index des classements (sk), jamais des fiches complètes.
+// - medTotal : total médian (la moyenne est tirée vers le bas par les personnages bas niveau) ;
+// - medG7 : gain médian sur 7 jours parmi ceux qui ont progressé (movers / n : la part d'actifs) ; avgG7 gardé (ancien site) ;
+// - small : moins de SMALL_N personnages, le site prévient (les pourcentages bougent beaucoup).
+export const SMALL_N = 300;
 export function compare(db, { region }) {
-  const rows = st(db, `SELECT rs, COUNT(*) AS n, SUM(level >= 60) AS l60, AVG(total) AS avg, AVG(COALESCE(g7, 0)) AS g7, SUM(COALESCE(g7, 0) > 0) AS movers,
-      SUM(total >= json_extract(data, '$.max')) AS atMax FROM chars WHERE region = ? AND data IS NOT NULL AND rs > 0 GROUP BY rs`).all(region);
-  const cls = st(db, 'SELECT rs, cls, COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL AND rs > 0 AND cls IS NOT NULL GROUP BY rs, cls').all(region);
-  const fac = st(db, 'SELECT rs, faction, COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL AND rs > 0 AND faction IS NOT NULL GROUP BY rs, faction').all(region);
   const types = {};
-  for (const r of rows) types[r.rs] = { n: r.n, l60: r.l60 ?? 0, atMax: r.atMax ?? 0, avgTotal: Math.round(r.avg ?? 0), avgG7: Math.round((r.g7 ?? 0) * 10) / 10,
-    movers: r.movers ?? 0, small: r.n < 300, classes: {}, factions: {} };
-  for (const c of cls) if (types[c.rs]) types[c.rs].classes[c.cls] = c.n;
-  for (const f of fac) if (types[f.rs]) types[f.rs].factions[f.faction] = f.n;
+  for (const rs of [1, 2, 3, 15]) {
+    const tot = st(db, "SELECT v, g7, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = 'total' ORDER BY v").all(region, rs);
+    if (!tot.length) continue;
+    const cap = capOf(db, region, rs) ?? Infinity, g7 = tot.map(r => r.g7 ?? 0).filter(x => x > 0).sort((a, b) => a - b);
+    const t = types[rs] = { n: tot.length, l60: st(db, "SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = 'level' AND v >= 60").get(region, rs).n,
+      atMax: tot.filter(r => r.v >= cap).length, avgTotal: Math.round(tot.reduce((a, r) => a + r.v, 0) / tot.length), medTotal: Math.round(median(tot.map(r => r.v))),
+      movers: g7.length, medG7: g7.length ? Math.round(median(g7) * 10) / 10 : 0, avgG7: Math.round(g7.reduce((a, x) => a + x, 0) / tot.length * 10) / 10,
+      small: tot.length < SMALL_N, classes: {}, factions: {} };
+    for (const r of tot) { if (r.cls) t.classes[r.cls] = (t.classes[r.cls] ?? 0) + 1; if (r.fac) t.factions[r.fac] = (t.factions[r.fac] ?? 0) + 1; }
+  }
   return { region, types };
+}
+
+// ---------------------------------------------------------------------------------- précalcul en tâche de fond
+// Tout ce que la page Stats demande (mur, compétence de la semaine, centiles, face-à-face), pour chaque région et type,
+// calculé d'un coup dans le fil des statistiques (stats-worker.mjs, toutes les 30 min) : les requêtes du site ne font plus
+// qu'une lecture en mémoire, et /hs/weekskill?k= (une adresse par joueur connecté) ne relance plus le calcul de la semaine.
+export const EXTRA_RS = [1, 2, 3, 15];
+export function buildExtras(db, { regions = ['eu', 'us'], today }) {
+  const x = { at: Date.now(), today, def: {}, by: {}, compare: {} };
+  for (const region of regions) {
+    const counts = Object.fromEntries(EXTRA_RS.map(rs => [rs, typeSize(db, region, rs)]));
+    x.def[region] = Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);
+    x.compare[region] = compare(db, { region });
+    for (const rs of EXTRA_RS) {
+      if (!counts[rs]) continue;
+      const w = weekGains(db, { region, rs, today });
+      x.by[region + '/' + rs] = { wall: wall(db, { region, rs, today }), quantiles: quantiles(db, { region, rs }),
+        week: { ...weekView(db, w, { n: 10 }), me: null }, weekRank: Object.fromEntries(w.ranked.map(([k, r, g]) => [k, [r, g]])) };
+    }
+  }
+  return x;
+}
+// réponse d'une route de la page Stats depuis le précalcul ; undefined : absent du précalcul (le fil de lecture répond)
+export const EXTRA_FNS = new Set(['wall', 'weekSkill', 'quantiles', 'compare']);
+export function fromExtras(x, fn, o = {}) {
+  if (!x || !EXTRA_FNS.has(fn)) return undefined;
+  if (fn === 'compare') return x.compare[o.region];
+  const rs = EXTRA_RS.includes(+o.rs) ? +o.rs : x.def[o.region], e = x.by[o.region + '/' + rs];
+  if (!e) return undefined;
+  if (fn === 'wall') return e.wall;
+  if (fn === 'quantiles') return e.quantiles;
+  const m = o.k ? e.weekRank[o.k] : null;
+  return { ...e.week, me: o.k ? (m ? { key: o.k, r: m[0], gain: m[1] } : { key: o.k, r: null, gain: 0 }) : null };
 }
 
 // ------------------------------------------------------------------------------------------- Score global
@@ -173,9 +257,8 @@ export function computeScores(db) {
     for (const [k, p] of people) if (p.v.total == null) people.delete(k);   // classé seulement avec un total
     for (const vs of by.values()) vs.sort((a, b) => a - b);
     const n = people.size;
-    const capOf = { ...SCORE_CAPS, total: st(db, `SELECT json_extract(data, '$.max') AS m, COUNT(*) AS c FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL
-      GROUP BY m ORDER BY c DESC LIMIT 1`).get(region, rs)?.m ?? Infinity };
-    const note = (sk, vs, v, absent, of) => (v >= (capOf[sk] ?? (/^p\d+$/.test(sk) ? PROF_CAP : Infinity)) ? 100 : pctOf(vs, v, absent, of));
+    const caps = { ...SCORE_CAPS, total: capOf(db, region, rs) ?? Infinity };
+    const note = (sk, vs, v, absent, of) => (v >= (caps[sk] ?? (/^p\d+$/.test(sk) ? PROF_CAP : Infinity)) ? 100 : pctOf(vs, v, absent, of));
     for (const [key, p] of people) {
       const c = {};
       for (const sk of SCORE_ALL) { const vs = by.get(sk) ?? []; c[sk] = p.v[sk] != null ? note(sk, vs, p.v[sk], n - vs.length, n) : 100 * (n - vs.length) / 2 / n; }

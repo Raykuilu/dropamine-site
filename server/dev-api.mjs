@@ -12,7 +12,7 @@ import { reindexAll, refreshGuilds, loadOverlay, indexChar, indexStale, rulesetC
 import { dayOf, validCharKey } from './crawl-lib.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { hsRoutes } from './hs-routes.mjs';
-import { backfillCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList } from './hs-stats.mjs';
+import { buildExtras, fromExtras, backfillCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList } from './hs-stats.mjs';
 
 const DIR = fileURLToPath(new URL('./.state-dev/', import.meta.url)), FILE = DIR + 'crawl.db';
 const PORT = +(process.env.PORT || 8787);
@@ -59,6 +59,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const devToday = () => Number(db.prepare('SELECT MAX(fetched) AS d FROM chars').get().d) || dayOf();
   const REGIONS = ['eu', 'us'];
   let statsCache = null;
+  // page Stats précalculée, comme le fil des statistiques du serveur (une fois au démarrage : la base locale ne bouge pas)
+  const X = (() => { const t = Date.now(), x = buildExtras(db, { regions: REGIONS, today: devToday() }); console.log(`page Stats précalculée : ${Date.now() - t} ms`); return x; })();
   const API = {
     status: () => ({ ...crawlCounts(db), dev: true }),
     feed: () => ({ status: crawlCounts(db), events: [] }),
@@ -67,10 +69,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     rankList: o => rankList(db, o),
     guilds: o => guildList(db, o),
     guildSkills: o => guildSkillList(db, o),
-    wall: o => wall(db, { ...o, today: devToday() }),
-    weekSkill: o => weekSkill(db, { ...o, today: devToday() }),
-    quantiles: o => quantiles(db, o),
-    compare: o => compare(db, o),
+    wall: o => fromExtras(X, 'wall', o) ?? wall(db, { ...o, today: devToday() }),
+    weekSkill: o => fromExtras(X, 'weekSkill', o) ?? weekSkill(db, { ...o, today: devToday() }),
+    quantiles: o => fromExtras(X, 'quantiles', o) ?? quantiles(db, o),
+    compare: o => fromExtras(X, 'compare', o) ?? compare(db, o),
     scoreParts: k => scoreParts(db, k),
     pending: o => pendingList(db, o),
     movers: o => movers(db, { ...o, today: Number(db.prepare('SELECT MAX(fetched) AS d FROM chars').get().d) || dayOf() }),

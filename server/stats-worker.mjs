@@ -9,6 +9,8 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { allPlayers, knownCounts } from './crawl.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
+import { buildExtras } from './hs-stats.mjs';
+import { dayOf } from './crawl-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -32,7 +34,10 @@ export function buildStats(d) {
 function rebuild() {
   if (busy) return; busy = true;
   try {
-    cache = buildStats(base()); publish();
+    // page Stats (mur, semaine, centiles, face-à-face) : quelques secondes, envoyée d'abord ; puis les grands chiffres (≈ 1 min)
+    const x = buildExtras(base(), { regions: REGIONS, today: dayOf() });
+    cache = cache ? { ...cache, x } : null; publish();
+    cache = { ...buildStats(base()), x }; publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
   } catch (err) { console.warn('statistiques :', err.message); }
   finally { busy = false; }

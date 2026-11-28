@@ -23,7 +23,7 @@ test('statistiques : répartitions, métiers, JcJ, duels, records, guildes', () 
   assert.deepEqual(s.profPairs[0], { ids: [164, 186], n: 2 });
   assert.equal(s.tops.hk[0].name, 'A'); assert.equal(s.tops.quests[0].v, 900);
   assert.equal(s.guilds.n, 1); assert.equal(s.guilds.top[0].n, 2);
-  assert.equal(s.pve60.n, 2); assert.equal(s.pve60.quests, 450);
+  assert.equal(s.pve60.n, 2); assert.equal(s.pve60.quests, 450); assert.equal(s.pve60med.n, 2); assert.equal(s.pve60med.quests, 450, 'médiane de deux valeurs : leur milieu');
 });
 
 import { computeDepth } from './stats-lib.mjs';

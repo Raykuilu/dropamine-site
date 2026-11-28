@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCrawlDb, saveChar, purgeOld } from './crawl.mjs';
 import { rankList } from './hs-index.mjs';
-import { capsOf, backfillCaps, wall, weekSkill, weekSkillOf, WEEK_SKILLS, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList } from './hs-stats.mjs';
+import { buildExtras, fromExtras, capsOf, backfillCaps, wall, weekSkill, weekSkillOf, WEEK_SKILLS, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList } from './hs-stats.mjs';
 import { addChars, addGuild } from './crawl.mjs';
 import { refreshGuilds } from './hs-index.mjs';
 import { indexChar, ranksOf } from './hs-index.mjs';
@@ -70,9 +70,10 @@ test('centiles par type et par classe ; face-à-face ; Leveling', () => {
   for (let i = 0; i < 40; i++) saveChar(db, P(`eu/q${i}-z`, { classId: i < 25 ? 11 : 1, level: i < 10 ? 30 + i : 60, total: 1000 + i, stats: { hk: i, quests: i * 10 } }), today);
   saveChar(db, P('eu/rp-z', { rulesetId: 3, total: 50 }), today);
   const q = quantiles(db, { region: 'eu', rs: 1 });
-  assert.equal(q.skills.quests.n, 39, 'valeurs > 0 seulement');
-  assert.equal(q.skills.quests.q[4], 200, 'médiane');
-  assert.ok(q.skills.quests.cls[11] && !q.skills.quests.cls[1], 'classe : 20 valeurs au moins');
+  assert.equal(q.skills.quests.n, 40, 'les absents comptent pour 0, comme dans le Score global');
+  assert.equal(q.skills.quests.q[0], 40, '10e centile'); assert.equal(q.skills.quests.q[4], 200, 'médiane');
+  assert.deepEqual(q.skills.quests.cls, {}, 'classe : 100 personnages au moins');
+  assert.equal(q.skills.level.top, 0.75, 'part au maximum : 30 sur 40 sont 60');
   const c = compare(db, { region: 'eu' });
   assert.equal(c.types[1].n, 40); assert.equal(c.types[1].l60, 30); assert.equal(c.types[3].n, 1); assert.ok(c.types[3].small);
   const lv = rankList(db, { region: 'eu', rs: 1, low: true });
@@ -126,4 +127,29 @@ test('en attente d\'armurerie : connus par la guilde, jamais lus, rangés par ni
   // une fois lu, il quitte la catégorie
   saveChar(db, P('eu/ef-gh', { rulesetId: 1, guild: { name: 'Fer', slug: 'fer' } }), today);
   assert.equal(pendingList(db, { region: 'eu', rs: 1 }).total, 2);
+});
+
+test('page Stats précalculée : mêmes réponses que les fonctions, ta place sans recalcul, types séparés', () => {
+  const db = openCrawlDb(':memory:'), today = MON;
+  for (let i = 0; i < 120; i++) saveChar(db, P('eu/m' + i + '-z', { classId: 11, total: 2300 + i, stats: { quests: i } }), today);
+  saveChar(db, P('eu/rp-z', { rulesetId: 3, total: 2460 }), today);
+  const x = buildExtras(db, { regions: ['eu'], today });
+  assert.equal(x.def.eu, 1);
+  assert.deepEqual(fromExtras(x, 'wall', { region: 'eu' }), wall(db, { region: 'eu', rs: 1, today }));
+  assert.deepEqual(fromExtras(x, 'quantiles', { region: 'eu', rs: 1 }), quantiles(db, { region: 'eu', rs: 1 }));
+  assert.ok(fromExtras(x, 'quantiles', { region: 'eu', rs: 1 }).skills.quests.cls[11], 'classe de 120 : ses propres centiles');
+  assert.deepEqual(fromExtras(x, 'compare', { region: 'eu' }), compare(db, { region: 'eu' }));
+  assert.equal(fromExtras(x, 'wall', { region: 'eu', rs: 3 }).atMax, 1);
+  assert.deepEqual(fromExtras(x, 'weekSkill', { region: 'eu', rs: 1, k: 'eu/m1-z' }).me, { key: 'eu/m1-z', r: null, gain: 0 });
+  assert.equal(fromExtras(x, 'wall', { region: 'eu', rs: 2 }), undefined, 'type vide : le fil de lecture répond');
+  assert.equal(fromExtras(null, 'wall', { region: 'eu' }), undefined);
+  const c = compare(db, { region: 'eu' }).types[1];
+  assert.equal(c.medTotal, 2360); assert.equal(c.small, true);
+});
+
+test('mur : les prochains qui progressent passent devant ceux qui sont arrêtés', () => {
+  const db = openCrawlDb(':memory:'), today = MON;
+  saveChar(db, P('eu/stuck-a', { total: 2459 }), today - 7); saveChar(db, P('eu/stuck-a', { total: 2459 }), today);
+  saveChar(db, P('eu/run-b', { total: 2430 }), today - 7); saveChar(db, P('eu/run-b', { total: 2450 }), today);
+  assert.deepEqual(wall(db, { region: 'eu', rs: 1, today }).next.map(x => [x.p.key, x.eta]), [['eu/run-b', 4], ['eu/stuck-a', null]]);
 });
