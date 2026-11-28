@@ -11,7 +11,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts } from './hs-stats.mjs';
+import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
 import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile } from './crawl-lib.mjs';
 
@@ -43,6 +43,7 @@ export function openCrawlDb(file) {
   db.exec('CREATE INDEX IF NOT EXISTS chars_known ON chars (region, cls)');
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
+  openPending(db); // catégorie « en attente d'armurerie »
   return db;
 }
 
@@ -404,7 +405,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     } catch (err) { log.warn('inscrits (reg.json) :', err.message); }
   }
   // Score global : refait pour tout le monde toutes les 30 min (quelques secondes ; seul le relevé attend, jamais le site)
-  function scores() { try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); } }
+  let pendingFull = true;   // premier passage complet, puis seulement les nouveaux
+  function scores() { try { const n = refreshPending(db, pendingFull); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
+    try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); } }
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
@@ -484,6 +487,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     quantiles: o => quantiles(db, o),
     compare: o => compare(db, o),
     scoreParts: k => scoreParts(db, k),
+    pending: o => pendingList(db, o),
     movers: o => movers(db, { ...o, today: dayOf() }),
     meDash: keys => meDash(db, keys, k => charByKey(db, k)),
     ranksOf: (key, skills) => ranksOf(db, key, skills),

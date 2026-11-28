@@ -31,6 +31,7 @@ const API = {
   quantiles: o => crawl.quantiles(o),
   compare: o => crawl.compare(o),
   scoreParts: k => crawl.scoreParts(k),
+  pending: o => crawl.pending(o),
   movers: o => crawl.movers(o),
   meDash: keys => crawl.meDash(keys),
   ranks: k => crawl.ranksOf(k),

@@ -87,6 +87,9 @@ return async function crawlRoute(req, res, url) {
       await sendHs(req, res, url, 300, () => crawl.call('weekSkill', { region: regionOf(url), rs: rsParam(url), k: k || null }));
     }
     else if (p === '/hs/quantiles') await sendHs(req, res, url, 600, () => crawl.call('quantiles', { region: regionOf(url), rs: rsParam(url) }));
+    // en attente d'armurerie : connus par les listes de guilde, jamais lus en détail (par niveau, par type de royaume)
+    else if (p === '/hs/pending') await sendHs(req, res, url, 300, () => crawl.call('pending', { region: regionOf(url), rs: rsParam(url), cls: intParam(url, 'cls', null, 1, 20), fac: facParam(url),
+      q: String(url.searchParams.get('q') || '').slice(0, 40), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100) }));
     else if (p === '/hs/compare') await sendHs(req, res, url, 600, () => crawl.call('compare', { region: regionOf(url) }));
     else if (p === '/hs/movers') await sendHs(req, res, url, 300, () => crawl.call('movers', { region: regionOf(url), rs: rsParam(url), n: intParam(url, 'n', 10, 1, 30) }));
     else if (p === '/hs/me-dash') {

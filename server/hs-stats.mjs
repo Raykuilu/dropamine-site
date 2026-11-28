@@ -202,3 +202,40 @@ export function computeScores(db) {
 export function scoreParts(db, key) {
   try { const r = st(db, 'SELECT c FROM scp WHERE key = ?').get(key); return r ? JSON.parse(r.c) : null; } catch { return null; }
 }
+
+// ------------------------------------------------------------------------------- en attente d'armurerie
+// Personnages connus par les listes de guilde (nom, niveau, classe, race, faction, guilde) mais jamais lus en détail :
+// une catégorie à part, rangée par niveau, jamais mêlée aux classements de compétences. Leur type de royaume vient de
+// leur guilde (prs, refait en tâche de fond avec le Score global) ; sans guilde connue, ils n'y figurent pas.
+export function openPending(db) {
+  try { db.exec('ALTER TABLE chars ADD COLUMN prs INTEGER'); } catch { /* déjà là */ }
+  db.exec('CREATE INDEX IF NOT EXISTS chars_pending ON chars (region, prs, level DESC, key) WHERE data IS NULL AND gone = 0');
+}
+// all : tout recalculer (au démarrage) ; sinon seulement les nouveaux venus (prs encore vide), pour ne pas réécrire
+// des centaines de milliers de lignes toutes les 30 min
+export function refreshPending(db, all = false) {
+  return db.prepare(`UPDATE chars SET prs = (SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)
+    WHERE data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'}`).run().changes;
+}
+const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function pendingList(db, { region, rs, cls = null, fac = null, q = '', page = 1, per = 50 }) {
+  rs = pickRs(db, region, rs);
+  const where = ['region = ?', 'prs = ?', 'data IS NULL', 'gone = 0'], args = [region, rs];
+  if (Number.isInteger(cls) && cls > 0) { where.push('cls = ?'); args.push(cls); }
+  if (fac === 'ALLIANCE' || fac === 'HORDE') { where.push('faction = ?'); args.push(fac); }
+  const qf = fold(q).trim();
+  if (qf.length >= 2) { where.push('(nf >= ? AND nf < ? OR sf >= ? AND sf < ?)'); args.push(qf, qf + '\u{10FFFF}', qf, qf + '\u{10FFFF}'); }
+  const w = where.join(' AND ');
+  let total = 0;
+  try { total = st(db, `SELECT COUNT(*) AS n FROM chars WHERE ${w}`).get(...args).n; } catch { return { region, rs, total: 0, page: 1, per, pages: 0, rows: [] }; }
+  const pages = Math.ceil(total / per);
+  page = Math.max(1, Math.min(page, Math.max(1, pages)));
+  const rows = st(db, `SELECT key, name, surname, level, cls, race, faction, gname, guild FROM chars WHERE ${w} ORDER BY level DESC, key LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per);
+  // rang par niveau (même niveau, même rang)
+  const above = lv => st(db, `SELECT COUNT(*) AS n FROM chars WHERE ${w} AND level > ?`).get(...args, lv).n;
+  let prev = null, rk = 0;
+  return { region, rs, cls, fac, total, page, per, pages, rows: rows.map((r, i) => {
+    if (r.level !== prev) { rk = i ? (page - 1) * per + i + 1 : above(r.level) + 1; prev = r.level; }
+    return { r: rk, key: r.key, name: r.name, surname: r.surname, level: r.level, classId: r.cls, raceId: r.race, faction: r.faction, guild: r.gname, gkey: r.guild };
+  }) };
+}

@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCrawlDb, saveChar, purgeOld } from './crawl.mjs';
 import { rankList } from './hs-index.mjs';
-import { capsOf, backfillCaps, wall, weekSkill, weekSkillOf, WEEK_SKILLS, quantiles, compare, computeScores, scoreParts } from './hs-stats.mjs';
+import { capsOf, backfillCaps, wall, weekSkill, weekSkillOf, WEEK_SKILLS, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList } from './hs-stats.mjs';
+import { addChars, addGuild } from './crawl.mjs';
+import { refreshGuilds } from './hs-index.mjs';
 import { indexChar, ranksOf } from './hs-index.mjs';
 
 const P = (key, o = {}) => ({ key, region: key.split('/')[0], slug: key.split('/')[1], name: key.split('/')[1].split('-')[0], surname: 'zed', classId: 1, raceId: 1,
@@ -100,4 +102,28 @@ test('Score global : moyenne des notes, K/D facultatif, deux meilleurs métiers,
   saveChar(db, P('eu/bb-z', { total: 1810 }), today);
   assert.equal(rankList(db, { region: 'eu', rs: 1, skill: 'score' }).total, 3);
   assert.equal(ranksOf(db, 'eu/aa-z').score.r, 1);
+});
+
+test('en attente d\'armurerie : connus par la guilde, jamais lus, rangés par niveau, type de la guilde', () => {
+  const db = openCrawlDb(':memory:'), today = MON;
+  // une guilde JcJ (un membre lu), une guilde RP ; des membres connus mais pas lus
+  saveChar(db, P('eu/lu-a', { rulesetId: 1, guild: { name: 'Fer', slug: 'fer' } }), today);
+  saveChar(db, P('eu/lu-b', { rulesetId: 3, guild: { name: 'Rose', slug: 'rose' } }), today);
+  refreshGuilds(db);
+  addChars(db, [{ key: 'eu/ab-cd', name: 'Ab', surname: 'Cd', level: 59, cls: 11, faction: 'ALLIANCE', gname: 'Fer', gkey: 'eu/fer' },
+    { key: 'eu/ef-gh', name: 'Ef', surname: 'Gh', level: 60, cls: 1, faction: 'HORDE', gname: 'Fer', gkey: 'eu/fer' },
+    { key: 'eu/ij-kl', name: 'Ij', surname: 'Kl', level: 60, cls: 1, faction: 'HORDE', gname: 'Fer', gkey: 'eu/fer' },
+    { key: 'eu/mn-op', name: 'Mn', surname: 'Op', level: 40, cls: 1, gname: 'Rose', gkey: 'eu/rose' },
+    { key: 'eu/sans-guilde', name: 'Sans', surname: 'Guilde', level: 60 }], 'guild');
+  refreshPending(db);
+  const j = pendingList(db, { region: 'eu', rs: 1 });
+  assert.deepEqual(j.rows.map(r => [r.key, r.r]), [['eu/ef-gh', 1], ['eu/ij-kl', 1], ['eu/ab-cd', 3]], 'par niveau, ex æquo au même rang, lus et sans guilde exclus');
+  assert.equal(j.rows[0].guild, 'Fer');
+  assert.deepEqual(pendingList(db, { region: 'eu', rs: 3 }).rows.map(r => r.key), ['eu/mn-op'], 'type de la guilde, jamais mélangé');
+  assert.equal(pendingList(db, { region: 'eu', rs: 1, cls: 11 }).total, 1);
+  assert.equal(pendingList(db, { region: 'eu', rs: 1, fac: 'HORDE' }).total, 2);
+  assert.deepEqual(pendingList(db, { region: 'eu', rs: 1, q: 'ij' }).rows.map(r => r.key), ['eu/ij-kl']);
+  // une fois lu, il quitte la catégorie
+  saveChar(db, P('eu/ef-gh', { rulesetId: 1, guild: { name: 'Fer', slug: 'fer' } }), today);
+  assert.equal(pendingList(db, { region: 'eu', rs: 1 }).total, 2);
 });
