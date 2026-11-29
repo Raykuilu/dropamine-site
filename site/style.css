@@ -2264,3 +2264,6 @@ ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
 @media (min-width:561px){ .rows .row .nm b,.rows .row .nm small,#home-top .row .nm b,#home-top .row .nm small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere} }
 @media (min-width:901px) and (max-width:1180px){ .rows.rk-lv .row{grid-template-columns:56px minmax(0,1.6fr) 52px minmax(70px,1fr) 104px} .rows.rk-lv.gpv .row{grid-template-columns:52px minmax(0,1.7fr) 52px minmax(60px,1fr) auto} }
 .rows .row .tot .kdd{display:block;white-space:normal;font-size:12px;line-height:1.3}
+/* logo : les vagues et les bulles font quelques tours puis se posent (une animation sans fin coûte cher à Firefox sous le flou du menu) ; le survol les relance */
+.brand-logo .sp-w,.brand-logo .sp-bub circle{animation-iteration-count:3}
+.brand-logo:hover .sp-w,.brand-logo:hover .sp-bub circle{animation-iteration-count:infinite}

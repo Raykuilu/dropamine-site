@@ -575,7 +575,10 @@ const Ribbon = (() => {
   // Au repos, un ruban fin qui ondule doucement. À chaque navigation, une houle (bosse gaussienne)
   // traverse le ruban de gauche à droite, une seule fois.
   const SURGE_W = 170, SURGE_SPEED = 1100;
-  let surges = [], loading = false, time = 0, last = performance.now(), running = false;
+  // Le ruban ne bouge que quand il se passe quelque chose (chargement, navigation, survol), puis se pose : une boucle sans fin redessinait
+  // ses tracés à chaque image sous le flou du menu (backdrop-filter), ce qui figeait Firefox sur les longues pages (Codex). IDLE_S : durée de l'ondulation après la dernière activité.
+  const IDLE_S = 6;
+  let surges = [], loading = false, time = 0, last = performance.now(), running = false, quietFor = 0;
   const lift = x => {
     let e = loading ? .3 + .1 * Math.sin(time * 5) : 0;
     for (const s of surges) e += s.amp * Math.exp(-(((x - s.x) / SURGE_W) ** 2));
@@ -604,9 +607,10 @@ const Ribbon = (() => {
     surges = surges.filter(s => s.x < W + 2.5 * SURGE_W);
     bands.forEach(b => { b.run = ((b.run || 0) + dt * b.speed) % (2 * Math.PI); });   // ondulation de fond, vitesse constante
     draw();
-    if (!document.hidden) requestAnimationFrame(frame); else running = false;
+    quietFor = surges.length || loading ? 0 : quietFor + dt;
+    if (!document.hidden && quietFor < IDLE_S) requestAnimationFrame(frame); else running = false;
   }
-  function start() { if (running || reduce) return; running = true; last = performance.now(); requestAnimationFrame(frame); }
+  function start() { quietFor = 0; if (running || reduce) return; running = true; last = performance.now(); requestAnimationFrame(frame); }
   function bubbles(n) {
     if (reduce) return;
     for (let i = 0; i < n; i++) {
