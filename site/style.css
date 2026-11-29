@@ -2267,3 +2267,5 @@ ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
 /* logo : les vagues et les bulles font quelques tours puis se posent (une animation sans fin coûte cher à Firefox sous le flou du menu) ; le survol les relance */
 .brand-logo .sp-w,.brand-logo .sp-bub circle{animation-iteration-count:3}
 .brand-logo:hover .sp-w,.brand-logo:hover .sp-bub circle{animation-iteration-count:infinite}
+/* chiffres clés de l'accueil : leur périmètre en titre (région · type de royaume · relevé) */
+.home-kpis .home-kpis-t{grid-column:1/-1;margin:0 0 calc(-1 * var(--sp-1));font-family:var(--display);font-weight:600;font-size:var(--fs-12);letter-spacing:.12em;color:var(--muted)}

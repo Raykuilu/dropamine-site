@@ -39,7 +39,7 @@ const I18N = {
   gPvp: ['PvP', 'JcJ'], gKb: ['Killing blows', 'Coups fatals'], gTopWeek: ['Biggest gains of the week', 'Plus gros gains de la semaine'], lvlH: ['LEVEL', 'NIVEAU'], 'tab.char': ['Character', 'Personnage'], 'tab.mine': ['My character', 'Mon personnage'], 'acct.in': ['Sign in', 'Se connecter'], 'acct.out': ['Sign out', 'Se déconnecter'],
   myChars: ['My characters', 'Mes personnages'],
   youHere: ['YOU', 'TOI'],
-  pulseDl: ['{n} downloads', '{n} téléchargements'], pulseChars: ['{n} characters tracked', '{n} personnages suivis'], pulseGuilds: ['{n} guild{s}', '{n} guilde{s}'],
+  pulseDl: ['{n} downloads', '{n} téléchargements'], pulseChars: ['{n} characters read', '{n} personnages lus'], pulseGuilds: ['{n} guild{s}', '{n} guilde{s}'],
   pulseToday: ['updated today at {h}', "mis à jour aujourd'hui à {h}"], pulseOn: ['updated {d}', 'mis à jour le {d}'],
   tipSpare: ['Not in the total: as in the addon, only the weapon in hand and your class’s second skill count', "Hors total : comme dans l'addon, seules l'arme en main et la 2e compétence de ta classe comptent"],
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
@@ -107,6 +107,8 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
+  pulseAll: ['all regions', 'toutes régions'], hkReadOn: ['read on {d}', 'relevé du {d}'],
+  hkKnown: ['characters known', 'personnages connus'], hkRead: ['characters read', 'personnages lus'], hkL60: ['known at level 60', 'connus au niveau 60'], hkGuilds: ['guilds known', 'guildes connues'],
   inRs: ['in {m}', 'en {m}'],
   rkKfTies: ['tied at the maximum', 'au niveau total max'], relLatest: ['Latest', 'Dernière'],
   pvKeepT: ['What we keep', 'Ce qu’on garde'], pvNeverT: ['What we never keep', 'Ce qu’on ne garde jamais'],
@@ -1048,8 +1050,9 @@ function homeKpis() {
   if (!j) { el.innerHTML = ''; Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'home') homeKpis(); }).catch(() => el.remove()); return; }
   const B = cxBase(j), readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
-  el.innerHTML = kpi(fmt(B.n), t('stChars')) + kpi(fmt(B.lvl60), t('stLvl60')) + kpi(fmt(B.guilds), t('stGuilds'))
-    + (readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : '');
+  // périmètre en titre ; « connus » = repérés (lus ou non), « lus » = fiche lue dans l'armurerie
+  el.innerHTML = `<p class="home-kpis-t">Forever ${state.region.toUpperCase()} · ${esc(rsLabel(j.rs || rs))}${readD ? ' · ' + t('hkReadOn', { d: esc(readD) }) + (Pause.paused() ? ' ' + t('rkKfPaused') : '') : ''}</p>`
+    + kpi(fmt(B.n), t('hkKnown')) + kpi(fmt(B.read), t('hkRead')) + kpi(fmt(B.lvl60), t('hkL60')) + kpi(fmt(B.guilds), t('hkGuilds'));
 }
 // Confidentialité (aperçu admin, maquette validée) : « Ce qu'on garde / Ce qu'on ne garde jamais » (repris du texte de la page)
 // et un sommaire en pastilles vers chaque rubrique, en tête de page
@@ -3840,7 +3843,7 @@ function fillPulse() {
     const when = up ? (up.toDateString() === new Date().toDateString()
       ? t('pulseToday', { h: up.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })
       : t('pulseOn', { d: up.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) })) : '';
-    $$('[data-pulse]').forEach(el => { el.innerHTML = `<i class="live"></i>${t('pulseDl', { n: fmt(CF_DOWNLOADS) })} · ${t('pulseChars', { n: fmt(DATA.counts?.players ?? DATA.players.length) })} · ${t('pulseGuilds', { n: nGuilds })}${when ? ' · ' + when : ''}`; });
+    $$('[data-pulse]').forEach(el => { el.innerHTML = `<i class="live"></i>${t('pulseDl', { n: fmt(CF_DOWNLOADS) })} · ${t('pulseChars', { n: fmt(DATA.counts?.players ?? DATA.players.length) })} · ${t('pulseGuilds', { n: nGuilds })} · ${t('pulseAll')}${when ? ' · ' + when : ''}`; });
   }
 }
 
