@@ -2,5 +2,6 @@
   "newPerRun": 500,
   "maxPreviews": 9843,
   "crawlRate": 0,
-  "blizzardThread": 60873
+  "blizzardThread": 60873,
+  "relay": 1
 }
