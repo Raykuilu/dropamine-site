@@ -4,5 +4,5 @@
   "crawlRate": 5,
   "blizzardThread": 60873,
   "relay": 1,
-  "autoResume": 1
+  "autoResume": 0
 }
