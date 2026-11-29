@@ -6,7 +6,7 @@ import { publicStatus } from './hs-routes.mjs';
 
 const KEY = 'k'.repeat(48);
 const RELAY = { url: 'https://relais.example.test', key: KEY };
-const fakeRes = (status, type = 'application/json') => ({ ok: status >= 200 && status < 300, status, headers: new Headers({ 'content-type': type }) });
+const fakeRes = (status, type = 'application/json', relayOwn = false) => ({ ok: status >= 200 && status < 300, status, headers: new Headers({ 'content-type': type, ...(relayOwn ? { 'x-relay': '1' } : {}) }) });
 
 test('relais : variables d\'environnement', () => {
   assert.equal(relayFromEnv({}), null);
@@ -46,9 +46,15 @@ test('relais : ses propres refus sont reconnus (arrêt), pas les réponses de Bl
   const b = makeBnet(RELAY);
   assert.equal(b.relayRefusal(fakeRes(503)), null, 'en direct : jamais');
   b.setOn(true);
-  assert.match(b.relayRefusal(fakeRes(503)), /503/);
-  assert.equal(b.relayRefusal(fakeRes(502)), null, '502 : panne réseau du relais, pas un refus'); assert.equal(b.relayNetError(fakeRes(502)), true); assert.equal(b.relayNetError(fakeRes(504)), true); assert.equal(b.relayNetError(fakeRes(503)), false);
-  assert.match(b.relayRefusal(fakeRes(404, 'text/plain')), /clé/);
+  assert.match(b.relayRefusal(fakeRes(503, 'application/json', true)), /503/);
+  assert.equal(b.relayRefusal(fakeRes(503)), null, '503 sans X-Relay : une réponse de Blizzard, pas un refus du relais');
+  assert.equal(b.relayRefusal(fakeRes(502, 'application/json', true)), null, '502 : panne réseau du relais, pas un refus');
+  assert.equal(b.relayNetError(fakeRes(502, 'application/json', true)), true); assert.equal(b.relayNetError(fakeRes(504, 'application/json', true)), true); assert.equal(b.relayNetError(fakeRes(503, 'application/json', true)), false);
+  assert.equal(b.relayNetError(fakeRes(502)), false, '502 sans X-Relay : erreur 5xx ordinaire de Blizzard');
+  // incident du 30/11 à 19:55 UTC : un roster disparu (404 de Blizzard en texte brut, ou sans Content-Type) ouvrait le disjoncteur
+  assert.equal(b.relayRefusal(fakeRes(404, 'text/plain')), null, '404 texte sans X-Relay : introuvable, pas un refus');
+  assert.equal(b.relayRefusal({ status: 404, ok: false, headers: new Headers() }), null, '404 sans Content-Type : introuvable');
+  assert.match(b.relayRefusal(fakeRes(404, 'text/plain', true)), /404/, '404 avec X-Relay : clé ou adresse refusée par le relais');
   assert.equal(b.relayRefusal(fakeRes(404, 'application/json;charset=UTF-8')), null, '404 de Blizzard : personnage absent');
   assert.equal(b.relayRefusal(fakeRes(200)), null);
   assert.equal(b.relayRefusal(fakeRes(403)), null, '403 de Blizzard : traité comme avant');
@@ -64,8 +70,10 @@ test('connexion Battle.net par le relais : adresse, clé, refus du relais = injo
   await makeOauthFetch({ fetchImpl: fake(200), ua: 'UA', bnet: b })('/token', { method: 'POST', headers: { Authorization: 'Basic x' } });
   assert.equal(seen[0].url, 'https://relais.example.test/?h=oauth&p=%2Ftoken');
   assert.deepEqual(seen[0].h, { 'User-Agent': 'UA', Authorization: 'Basic x', 'X-Relay-Key': KEY });
-  await assert.rejects(makeOauthFetch({ fetchImpl: fake(503), bnet: b })('/token'), e => e.bnetDown && e.status === 503 && /relais/.test(e.message));
-  await assert.rejects(makeOauthFetch({ fetchImpl: fake(404, 'text/plain'), bnet: b })('/userinfo'), e => e.bnetDown && /clé/.test(e.message));
+  const fakeOwn = status => async () => fakeRes(status, 'text/plain', true);
+  await assert.rejects(makeOauthFetch({ fetchImpl: fakeOwn(503), bnet: b })('/token'), e => e.bnetDown && e.status === 503 && /relais/.test(e.message));
+  await assert.rejects(makeOauthFetch({ fetchImpl: fakeOwn(404), bnet: b })('/userinfo'), e => e.bnetDown && /relais/.test(e.message));
+  assert.equal((await makeOauthFetch({ fetchImpl: fake(404, 'text/plain'), bnet: b })('/userinfo')).status, 404, '404 de Blizzard : réponse rendue telle quelle');
   const off = makeBnet(null); off.setOn(true);
   let called = 0;
   await assert.rejects(makeOauthFetch({ fetchImpl: async () => { called++; return fakeRes(200); }, bnet: off })('/token'), e => e.bnetDown);
