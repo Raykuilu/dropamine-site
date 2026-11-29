@@ -28,7 +28,7 @@ import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -86,7 +86,15 @@ setInterval(() => LIMITER.clear(), 10 * 60e3).unref();
 // ---------------------------------------------------------------- Battle.net
 // Une seule adresse OAuth (oauth.battle.net), sans repli : voir lib.makeOauthFetch. Le serveur se nomme (User-Agent) auprès de Blizzard.
 const BNET_UA = 'Dropamine/1.0 (+https://dropamine.app)';
-const oauthFetch = makeOauthFetch({ ua: BNET_UA });
+// relais (29/11, décision du user) : RELAY_URL / RELAY_KEY dans server/.env + réglage admin relay = 1 → tous les appels Blizzard
+// (jeton, userinfo, personnages du compte) sortent par le relais ; sinon en direct. Aucun repli : voir lib.makeBnet.
+const RELAY = relayFromEnv();
+const bnet = makeBnet(RELAY);
+async function syncRelay() {
+  try { const s = await readRaw('data/settings.json', {}); const was = bnet.via; bnet.setOn(s?.relay === 1); if (bnet.via !== was) console.warn(`Battle.net (connexion) : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
+  catch (err) { console.warn('réglage relais :', err.message); }
+}
+const oauthFetch = makeOauthFetch({ ua: BNET_UA, bnet });
 async function bnetToken(code) {
   const res = await oauthFetch('/token', {
     method: 'POST',
@@ -100,18 +108,19 @@ async function bnetUser(tok) {
   const res = await oauthFetch('/userinfo', { headers: { Authorization: `Bearer ${tok}` } });
   return res.ok ? res.json() : null;
 }
-async function bnetJson(url, tok, info = null) {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }, signal: AbortSignal.timeout(15e3) });
-  if (res.status === 403 && info) info.blocked = true;
-  if (res.status === 404 || res.status === 403) return null;     // pas de personnage dans cette région (ou passerelle bloquée)
-  if (!res.ok) throw new Error(`${new URL(url).pathname} → ${res.status}`);
+async function bnetJson(region, path, tok, info = null) {
+  const res = await fetch(bnet.url(region, path), { headers: bnet.headers({ Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }), signal: AbortSignal.timeout(15e3) });
+  const rr = bnet.relayRefusal(res);   // refus du relais lui-même : comme une passerelle bloquée, sans repli vers le direct
+  if ((res.status === 403 || rr) && info) info.blocked = true;
+  if (res.status === 404 || res.status === 403 || rr) return null;     // pas de personnage dans cette région (ou passerelle bloquée)
+  if (!res.ok) throw new Error(`${path.split('?')[0]} → ${res.status}`);
   return res.json();
 }
 // info.blocked : la passerelle d'API refuse le serveur (403) : la connexion aboutit, mais sans la liste des personnages
 async function accountCharacters(tok, info = {}) {
   const all = [];
   await Promise.all(REGIONS.map(async r => {
-    const j = await bnetJson(`https://${r}.api.blizzard.com/profile/user/wow?namespace=profile-forever-${r}&locale=en_US`, tok, info).catch(() => null);
+    const j = await bnetJson(r, `/profile/user/wow?namespace=profile-forever-${r}&locale=en_US`, tok, info).catch(() => null);
     if (j) all.push(...charactersFromAccount(j, r));
   }));
   return all;
@@ -192,6 +201,7 @@ async function autoRun() {
   } catch (err) { console.warn('vidage de la file :', err.message); }
 }
 setInterval(autoRun, 10 * 60e3).unref();
+syncRelay(); setInterval(syncRelay, 10 * 60e3).unref();
 setTimeout(async () => {
   try {
     const raw = await gh('/contents/data/registry.json?ref=main', { headers: { Accept: 'application/vnd.github.raw+json' } }).then(r => r.ok ? r.json() : null);
@@ -361,6 +371,7 @@ async function health() {
     c.crawl = { state: reason ? 'paused' : age < 2 ? 'ok' : age < 15 ? 'warn' : 'down', lastReadAt: st.lastReadAt ?? null, rate: st.rate, target: st.target, known: st.known, read: st.read, reason };
   }
   c.blizzard = b ? { state: b.blocked ? 'down' : b.open ? 'paused' : 'ok', ...b } : { state: 'unknown' };
+  c.blizzard.relayLogin = { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host };   // connexion des visiteurs (fil principal) ; b.relay = relevé
   const wf = GH_STATE.lastWorkflow;
   c.github = { state: GH_STATE.error ? 'down' : !GH_STATE.at ? 'unknown' : wf?.conclusion === 'failure' ? 'down' : (GH_STATE.rateRemaining ?? 5000) < 500 ? 'warn' : 'ok',
     lastWorkflow: wf, rateRemaining: GH_STATE.rateRemaining, rateResetAt: GH_STATE.rateResetAt, checkedAt: GH_STATE.at, error: GH_STATE.error };
@@ -413,7 +424,7 @@ try {
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
 let crawl = null;
 function startCrawlWorker() {
-  const w = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret } });
+  const w = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY } });
   const calls = new Map(); let n = 0;
   w.on('message', async m => {
     if (m.type === 'res') { const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); }
@@ -659,6 +670,7 @@ const server = createServer(async (req, res) => {
           let out = null;
           const r = await updateFile('data/settings.json', {}, d => (out = applySettings(d, body)).error ? { changed: false } : out, 'Hiscores: settings (admin)');
           if (out?.error) return send(res, 400, { error: out.error }, cors);
+          if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite ; le relevé suit à sa prochaine lecture (10 min au plus)
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
         }
         if (url.pathname === '/admin/guild') {

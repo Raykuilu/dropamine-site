@@ -42,8 +42,8 @@ return async function crawlRoute(req, res, url) {
   if (!crawl) { send(res, 503, { error: 'relevé indisponible' }, cors); return true; }
   const p = url.pathname;
   try {
-    if (p === '/hs/status') sendPublic(req, res, await crawl.call('status'), 30);
-    else if (p === '/hs/feed') sendPublic(req, res, await crawl.call('feed', Math.max(0, Math.floor(+url.searchParams.get('since') || 0))), 0);
+    if (p === '/hs/status') sendPublic(req, res, publicStatus(await crawl.call('status')), 30);
+    else if (p === '/hs/feed') { const f = await crawl.call('feed', Math.max(0, Math.floor(+url.searchParams.get('since') || 0))); sendPublic(req, res, { ...f, status: publicStatus(f?.status) }, 0); }
     else if (p === '/hs/all.gz') {
       // le fichier compressé tel quel (le proxy d'Infomaniak retire la compression HTTP « Content-Encoding »)
       const gz = Buffer.from(await crawl.call('allGz'));
@@ -133,4 +133,11 @@ return async function crawlRoute(req, res, url) {
   } catch (err) { send(res, 503, { error: 'relevé indisponible' }, cors); }
   return true;
 }
+}
+
+// état public du relevé : sans le relais (adresse, sortie), visible seulement dans l'admin (/admin/health)
+export function publicStatus(st) {
+  if (!st?.blizzard?.relay) return st;
+  const { relay, ...blizzard } = st.blizzard;
+  return { ...st, blizzard };
 }

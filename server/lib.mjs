@@ -146,7 +146,7 @@ export function parseScoutLine(line) {
   return { region: f.r, players };
 }
 // Admin : réglages du remplissage (data/settings.json) et guildes suivies (data/guilds.json)
-export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9] };   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul)
+export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9], relay: [0, 1] };   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut)
 export function applySettings(cur, body) {
   const out = { ...(cur ?? {}) };
   for (const [k, [lo, hi]] of Object.entries(SETTINGS_RANGE)) {
@@ -372,12 +372,63 @@ export function keepSiteHunt(entry, prev) {
 // réseau en panne donne l'erreur « Battle.net injoignable » (bnetDown) : le retour de connexion va alors vers ?bnet=blocked,
 // où le site affiche « Blizzard est momentanément injoignable » (bnBlocked).
 export const OAUTH_BASE = 'https://oauth.battle.net';
-export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1.0 (+https://dropamine.app)', timeout = 15e3 } = {}) {
+export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1.0 (+https://dropamine.app)', timeout = 15e3, bnet = makeBnet() } = {}) {
   return async (path, init = {}) => {
     let res;
-    try { res = await fetchImpl(OAUTH_BASE + path, { ...init, headers: { 'User-Agent': ua, ...(init.headers || {}) }, signal: AbortSignal.timeout(timeout) }); }
+    try { res = await fetchImpl(bnet.url('oauth', path), { ...init, headers: bnet.headers({ 'User-Agent': ua, ...(init.headers || {}) }), signal: AbortSignal.timeout(timeout) }); }
     catch { throw Object.assign(new Error('Battle.net injoignable (réseau)'), { bnetDown: true }); }
     if (res.status === 403 || res.status === 429) throw Object.assign(new Error(`Battle.net injoignable (${res.status})`), { bnetDown: true, status: res.status });
+    const rr = bnet.relayRefusal(res);
+    if (rr) throw Object.assign(new Error(`Battle.net injoignable (relais : ${rr})`), { bnetDown: true, status: res.status });
     return res;
+  };
+}
+
+// Relais (29/11, décision du user) : l'adresse du serveur (185.125.27.72) est bloquée par Blizzard ; les appels peuvent sortir
+// par le relais relay.example.test (autre hébergement). Un seul point de construction des adresses Blizzard : bnet.url().
+// Relais utilisé seulement si RELAY_URL et RELAY_KEY sont présents (server/.env, jamais dans le dépôt) ET si le réglage admin
+// relay vaut 1. Aucun repli vers l'accès direct : réglage à 1 sans variables → aucun appel ; refus propre au relais (plafond,
+// pause après 429, clé refusée, Blizzard injoignable depuis le relais) → arrêt comme pour un 403 / 429. Garde-fous inchangés.
+export const BNET_HOSTS = { eu: 'https://eu.api.blizzard.com', us: 'https://us.api.blizzard.com', oauth: 'https://oauth.battle.net' };
+export function relayFromEnv(env = process.env) {
+  const url = String(env.RELAY_URL || '').trim().replace(/\/+$/, ''), key = String(env.RELAY_KEY || '').trim();
+  if (!url || !key) return null;
+  try { if (new URL(url).protocol !== 'https:') return null; } catch { return null; }
+  return key.length >= 48 ? { url, key } : null;
+}
+export function makeBnet(relay = null) {
+  let on = false;
+  const missing = () => Object.assign(new Error('relais activé mais RELAY_URL / RELAY_KEY absents ou invalides : aucun appel Blizzard'), { relayMissing: true });
+  return {
+    configured: !!relay,
+    host: relay ? new URL(relay.url).host : null,
+    setOn(v) { on = !!v; },
+    get on() { return on; },
+    // direct | relay | missing (réglage à 1 sans relais configuré : rien ne part)
+    get via() { return on ? (relay ? 'relay' : 'missing') : 'direct'; },
+    url(target, path) {
+      const base = BNET_HOSTS[target];
+      if (!base) throw new Error(`cible Blizzard inconnue : ${target}`);
+      if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new Error(`chemin Blizzard invalide : ${path}`);
+      if (!on) return base + path;
+      if (!relay) throw missing();
+      return `${relay.url}/r/${target}${path}`;
+    },
+    headers(h = {}) { return on && relay ? { ...h, 'X-Relay-Key': relay.key } : h; },
+    // réponse du relais lui-même (pas de Blizzard) : 503 plafond ou pause après 429, 502 Blizzard injoignable depuis le relais,
+    // 404 en texte brut = clé ou adresse refusée (les 404 de Blizzard sont en JSON). null en accès direct.
+    relayRefusal(res) {
+      if (!(on && relay) || !res) return null;
+      if (res.status === 503) return 'plafond ou pause (503)';
+      if (res.status === 502) return 'Blizzard injoignable depuis le relais (502)';
+      if (res.status === 404 && /^text\/plain/i.test(res.headers?.get?.('content-type') || '')) return 'clé ou adresse refusée (404)';
+      return null;
+    },
+    // compteurs du relais (GET /health avec la clé) : adresse de sortie réelle
+    async health(fetchImpl = globalThis.fetch) {
+      if (!relay) return null;
+      try { const r = await fetchImpl(`${relay.url}/health`, { headers: { 'X-Relay-Key': relay.key }, signal: AbortSignal.timeout(10e3) }); return r.ok ? await r.json() : { error: r.status }; }
+      catch { return { error: 'réseau' }; }
+    },
   };
 }

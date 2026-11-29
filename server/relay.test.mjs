@@ -1,0 +1,88 @@
+// Relais Blizzard (29/11) : construction des adresses, en-tête de clé, refus du relais, aucun repli vers le direct.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { relayFromEnv, makeBnet, makeOauthFetch, applySettings, BNET_HOSTS } from './lib.mjs';
+import { publicStatus } from './hs-routes.mjs';
+
+const KEY = 'k'.repeat(48);
+const RELAY = { url: 'https://relais.example.test', key: KEY };
+const fakeRes = (status, type = 'application/json') => ({ ok: status >= 200 && status < 300, status, headers: new Headers({ 'content-type': type }) });
+
+test('relais : variables d\'environnement', () => {
+  assert.equal(relayFromEnv({}), null);
+  assert.equal(relayFromEnv({ RELAY_URL: 'https://r.test' }), null);
+  assert.equal(relayFromEnv({ RELAY_URL: 'http://r.test', RELAY_KEY: KEY }), null, 'https seulement');
+  assert.equal(relayFromEnv({ RELAY_URL: 'https://r.test', RELAY_KEY: 'court' }), null, 'clé de 48 caractères au moins');
+  assert.equal(relayFromEnv({ RELAY_URL: 'pas une adresse', RELAY_KEY: KEY }), null);
+  assert.deepEqual(relayFromEnv({ RELAY_URL: ' https://r.test/// ', RELAY_KEY: ` ${KEY} ` }), { url: 'https://r.test', key: KEY });
+});
+
+test('relais : une seule construction des adresses (bnet.url)', () => {
+  const b = makeBnet(RELAY);
+  assert.equal(b.via, 'direct', 'coupé par défaut');
+  assert.equal(b.url('eu', '/data/wow/token/index'), 'https://eu.api.blizzard.com/data/wow/token/index');
+  assert.equal(b.url('oauth', '/token'), 'https://oauth.battle.net/token');
+  assert.deepEqual(b.headers({ A: '1' }), { A: '1' }, 'pas de clé en direct');
+  b.setOn(true);
+  assert.equal(b.via, 'relay');
+  assert.equal(b.url('us', '/profile/wow/character/x/y?namespace=profile-forever-us&locale=en_US'), 'https://relais.example.test/r/us/profile/wow/character/x/y?namespace=profile-forever-us&locale=en_US');
+  assert.equal(b.url('oauth', '/userinfo'), 'https://relais.example.test/r/oauth/userinfo');
+  assert.deepEqual(b.headers({ A: '1' }), { A: '1', 'X-Relay-Key': KEY });
+  assert.equal(b.host, 'relais.example.test');
+  for (const t of ['tw', 'kr', 'forums', '']) assert.throws(() => b.url(t, '/x'), /inconnue/);
+  for (const p of ['x', '//evil.test/x', null]) assert.throws(() => b.url('eu', p), /invalide/);
+  assert.deepEqual(Object.keys(BNET_HOSTS), ['eu', 'us', 'oauth']);
+});
+
+test('relais activé sans variables : aucun appel, jamais de repli vers le direct', () => {
+  const b = makeBnet(null);
+  b.setOn(true);
+  assert.equal(b.via, 'missing');
+  assert.throws(() => b.url('eu', '/x'), e => e.relayMissing === true);
+  assert.deepEqual(b.headers({}), {});
+});
+
+test('relais : ses propres refus sont reconnus (arrêt), pas les réponses de Blizzard', () => {
+  const b = makeBnet(RELAY);
+  assert.equal(b.relayRefusal(fakeRes(503)), null, 'en direct : jamais');
+  b.setOn(true);
+  assert.match(b.relayRefusal(fakeRes(503)), /503/);
+  assert.match(b.relayRefusal(fakeRes(502)), /502/);
+  assert.match(b.relayRefusal(fakeRes(404, 'text/plain')), /clé/);
+  assert.equal(b.relayRefusal(fakeRes(404, 'application/json;charset=UTF-8')), null, '404 de Blizzard : personnage absent');
+  assert.equal(b.relayRefusal(fakeRes(200)), null);
+  assert.equal(b.relayRefusal(fakeRes(403)), null, '403 de Blizzard : traité comme avant');
+});
+
+test('connexion Battle.net par le relais : adresse, clé, refus du relais = injoignable', async () => {
+  const b = makeBnet(RELAY); b.setOn(true);
+  const seen = [];
+  const fake = (status, type) => async (url, init) => { seen.push({ url, h: init.headers }); return fakeRes(status, type); };
+  await makeOauthFetch({ fetchImpl: fake(200), ua: 'UA', bnet: b })('/token', { method: 'POST', headers: { Authorization: 'Basic x' } });
+  assert.equal(seen[0].url, 'https://relais.example.test/r/oauth/token');
+  assert.deepEqual(seen[0].h, { 'User-Agent': 'UA', Authorization: 'Basic x', 'X-Relay-Key': KEY });
+  await assert.rejects(makeOauthFetch({ fetchImpl: fake(503), bnet: b })('/token'), e => e.bnetDown && e.status === 503 && /relais/.test(e.message));
+  await assert.rejects(makeOauthFetch({ fetchImpl: fake(404, 'text/plain'), bnet: b })('/userinfo'), e => e.bnetDown && /clé/.test(e.message));
+  const off = makeBnet(null); off.setOn(true);
+  let called = 0;
+  await assert.rejects(makeOauthFetch({ fetchImpl: async () => { called++; return fakeRes(200); }, bnet: off })('/token'), e => e.bnetDown);
+  assert.equal(called, 0, 'relais activé mais absent : rien ne part');
+  seen.length = 0;
+  await makeOauthFetch({ fetchImpl: fake(200), bnet: makeBnet(RELAY) })('/token');
+  assert.equal(seen[0].url, 'https://oauth.battle.net/token', 'réglage coupé : direct');
+});
+
+test('réglage admin relay : 0 ou 1', () => {
+  assert.equal(applySettings({}, { relay: 1 }).registry.relay, 1);
+  assert.equal(applySettings({ relay: 1 }, { relay: 0 }).registry.relay, 0);
+  assert.equal(applySettings({}, { relay: 2 }).error, 'relay');
+});
+
+test('état public : sans le relais', () => {
+  const st = { rate: 0, blizzard: { blocked: true, relay: { host: 'relais.example.test', egress: '1.2.3.4' } } };
+  const pub = publicStatus(st);
+  assert.equal(pub.blizzard.relay, undefined);
+  assert.equal(pub.blizzard.blocked, true);
+  assert.ok(st.blizzard.relay, 'l\'original reste intact');
+  assert.equal(publicStatus(null), null);
+});

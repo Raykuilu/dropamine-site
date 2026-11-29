@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
 import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
+import { makeBnet } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -280,7 +281,9 @@ export function crawlCounts(db, today = dayOf()) {
 }
 
 // ---------------------------------------------------------------------------------------------- moteur
-export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = console }) {
+export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = console, relay = null }) {
+  // adresses Blizzard : en direct ou par le relais (réglage admin relay), voir lib.makeBnet ; aucun repli vers le direct
+  const bnet = makeBnet(relay), relayInfo = { egress: null, checkedAt: null, error: null };
   mkdirSync(stateDir, { recursive: true });
   // démarrage chronométré, étape par étape (status().boot) : pour savoir ce qui retient le relevé après un redémarrage
   const boot = { startedAt: new Date().toISOString(), readyAt: null, ms: {} };
@@ -389,14 +392,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // jeton du relevé : une seule adresse (oauth.battle.net, plus d'essai sur d'autres adresses après un refus), une seule demande
   // à la fois, au plus une par heure (GUARD.TOKEN_GAP) ; le jeton (24 h) est gardé sur disque et resservi après un redémarrage.
   // 28/11 : sans jeton gardé ni demande partagée, chaque appel en redemandait un → ~10 000 demandes refusées en une heure.
-  const TOKEN_URL = 'https://oauth.battle.net/token';
   const TOKEN_FILE = join(stateDir, 'token.json');
   let tokReq = null, tokLastReq = null;
   try { const t = JSON.parse(readFileSync(TOKEN_FILE, 'utf8')); if (t?.tok && t.exp > Date.now()) { tok = t.tok; tokExp = t.exp; } if (Number.isFinite(t?.lastReq)) tokLastReq = t.lastReq; } catch { /* pas de jeton gardé */ }
   const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq }), { mode: 0o600 }); } catch { /* disque */ } };
   async function tokenFetch() {
     tokLastReq = Date.now(); saveToken(); tally('tokens');
-    try { return await fetch(TOKEN_URL, { method: 'POST', signal: AbortSignal.timeout(20e3), headers: { 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') },
+    try { return await fetch(bnet.url('oauth', '/token'), { method: 'POST', signal: AbortSignal.timeout(20e3), headers: bnet.headers({ 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }),
       body: new URLSearchParams({ grant_type: 'client_credentials' }) }); }
     catch { return { ok: false, status: 0 }; }
   }
@@ -411,7 +413,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         tokFails++; tally('fails'); tok = null; saveToken();
         const ra = retryAfterMs(res.headers?.get?.('retry-after'));
         tokWait = Date.now() + Math.max(GUARD.TOKEN_GAP, backoffDelay(tokFails), ra);
-        brk.fail(res.status, Date.now(), ra); refusal('all', `jeton ${res.status}`);
+        const rr = bnet.relayRefusal(res); brk.fail(rr ? 429 : res.status, Date.now(), ra); refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
         log.warn(`jeton Blizzard refusé (${res.status}), pas de nouvelle demande avant ${new Date(tokWait).toISOString()}`);
         throw tokenPause(`jeton Blizzard refusé (${res.status})`);
       }
@@ -428,20 +430,21 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (!regionOpen(region)) throw tokenPause(`relevé ${region} en pause`);
     await take(1, manual);
     const sep = path.includes('?') ? '&' : '?';
-    const url = `https://${region}.api.blizzard.com${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
+    const rpath = `${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     return gate(async () => {
       if (Date.now() < brk.until || !regionOpen(region)) throw tokenPause("Blizzard en pause (refus arrivé pendant l’attente)");   // refus arrivé entre-temps : rien n’est envoyé
       let res;
-      try { res = await fetch(url, { headers: { Authorization: `Bearer ${await token()}`, 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) }); }
-      catch (err) { if (!err.tokenPause) { brk.fail(0); tally('fails'); refusal(region, 'réseau'); } throw err; }   // réseau, délai dépassé (le jeton compte déjà de son côté)
-      if (res.status === 404) { brk.ok(); return null; }
+      try { const url = bnet.url(region, rpath); res = await fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); }
+      catch (err) { if (!err.tokenPause) { brk.fail(bnet.via === 'direct' ? 0 : 429); tally('fails'); refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // par le relais : arrêt net, sans repli
+      const rr = bnet.relayRefusal(res);   // réseau, délai dépassé (le jeton compte déjà de son côté)
+      if (res.status === 404 && !rr) { brk.ok(); return null; }
       if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
-      if (res.status === 403 || res.status === 429) {
+      if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
         tally('fails');
         const ra = retryAfterMs(res.headers.get('retry-after'));
-        brk.fail(res.status, Date.now(), ra); refusal(region, res.status);
-        log.warn(`Blizzard : ${res.status} sur ${region}${path}, arrêt net du relevé jusqu'à ${new Date(brk.until).toISOString()}${ra ? ` (Retry-After ${Math.round(ra / 1000)} s)` : ''}`);
+        brk.fail(rr ? 429 : res.status, Date.now(), ra); refusal(region, res.status);
+        log.warn(`Blizzard : ${res.status}${rr ? ` (relais : ${rr})` : ''} sur ${region}${path}, arrêt net du relevé jusqu'à ${new Date(brk.until).toISOString()}${ra ? ` (Retry-After ${Math.round(ra / 1000)} s)` : ''}`);
         note({ type: 'blizzard', state: 'pause', status: res.status });
         throw tokenPause(`${region}${path} → ${res.status}`);
       }
@@ -541,9 +544,15 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     } catch (err) { log.warn('relevé serveur, graines :', err.message); }
   }
   // réglages (page admin, data/settings.json) : crawlRate = appels par seconde, 0 = arrêté
+  // relais : réglage admin relay (1 = par le relais) ; à l'activation puis à chaque lecture des réglages, adresse de sortie lue sur /health
+  function setRelay(v) {
+    const was = bnet.via; bnet.setOn(v);
+    if (bnet.via !== was) { log.warn(`Blizzard : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
+    if (bnet.via === 'relay') bnet.health().then(h => { relayInfo.checkedAt = new Date().toISOString(); relayInfo.egress = h?.egress ?? null; relayInfo.error = h?.error ?? null; });
+  }
   async function settings() {
     try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
-      autoResume = s.autoResume !== 0; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
+      autoResume = s.autoResume !== 0; setRelay(s.relay === 1); resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
   }
@@ -597,9 +606,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         if (budgetAllows({ hour: callsLastHour(), day: daily.calls }, 1, true)) { out[r] = { status: 'budget', ok: false }; continue; }
         tally('probes'); count(1);
         let st, ra = 0;
-        try { const gw = await fetch(`https://${r}.api.blizzard.com/data/wow/token/index`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20e3) }); st = gw.status; ra = retryAfterMs(gw.headers.get('retry-after')); }
-        catch { st = 'réseau'; }
-        const bad = st === 403 || st === 429 || st === 'réseau' || st >= 500;
+        let rr = null;
+        try { const gw = await fetch(bnet.url(r, '/data/wow/token/index'), { headers: bnet.headers({ 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); st = gw.status; ra = retryAfterMs(gw.headers.get('retry-after')); rr = bnet.relayRefusal(gw); }
+        catch (err) { st = err.relayMissing ? 'relais absent' : 'réseau'; }
+        if (rr) st = `relais ${st}`;
+        const bad = st === 403 || st === 429 || typeof st === 'string' || st >= 500;
         out[r] = { status: st, ok: !bad };
         probe.regions[r] = { status: st, at: new Date().toISOString() };
         if (bad) { tally('fails'); if (worst == null || st === 403) { worst = st; worstRa = ra; } }
@@ -713,6 +724,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt,
           probeBackoff: probeB.state(), tokenBackoff: { fails: tokFails, nextAt: tokWait > Date.now() ? new Date(tokWait).toISOString() : null },
           probeRegions: probe.regions,
+          relay: { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host, egress: bnet.via === 'relay' ? relayInfo.egress : null, checkedAt: relayInfo.checkedAt, error: relayInfo.error },
           pause: pause ? { autoResume, full: fullRate(), rate: target, steps: Math.round(1 / RESUME.SHARE),
             nextProbeAt: nextPausedProbe() != null ? new Date(nextPausedProbe()).toISOString() : null,
             regions: Object.fromEntries(REGIONS.map(r => { const p = pause[r]; const iso = t => (Number.isFinite(t) ? new Date(t).toISOString() : null); return [r, {
