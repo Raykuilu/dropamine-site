@@ -380,6 +380,7 @@ export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1
     if (res.status === 403 || res.status === 429) throw Object.assign(new Error(`Battle.net injoignable (${res.status})`), { bnetDown: true, status: res.status });
     const rr = bnet.relayRefusal(res);
     if (rr) throw Object.assign(new Error(`Battle.net injoignable (relais : ${rr})`), { bnetDown: true, status: res.status });
+    if (bnet.relayNetError(res)) throw Object.assign(new Error(`Battle.net injoignable (relais : réseau, ${res.status})`), { bnetDown: true, status: res.status });
     return res;
   };
 }
@@ -422,16 +423,18 @@ export function makeBnet(relay = null) {
       return relayAddr(relay, { h: target, p: path });
     },
     headers(h = {}) { return on && relay ? { ...h, 'X-Relay-Key': relay.key } : h; },
-    // réponse du relais lui-même (pas de Blizzard) : 503 plafond ou pause après 429, 502 Blizzard injoignable depuis le relais,
-    // 404 en texte brut = clé ou adresse refusée (les 404 de Blizzard sont en JSON). null en accès direct.
+    // refus du relais lui-même (arrêt net, comme un 403 / 429) : 503 plafond ou pause après 429, 404 en texte brut = clé ou adresse
+    // refusée (les 404 de Blizzard sont en JSON), toute autre réponse marquée X-Relay: 1 — sauf 502 / 504. null en accès direct.
     relayRefusal(res) {
-      if (!(on && relay) || !res) return null;
+      if (!(on && relay) || !res || res.status === 502 || res.status === 504) return null;
       if (res.headers?.get?.('x-relay') === '1') return `réponse du relais (${res.status})`;   // en-tête posé par le relais sur ses propres réponses
       if (res.status === 503) return 'plafond ou pause (503)';
-      if (res.status === 502) return 'Blizzard injoignable depuis le relais (502)';
       if (res.status === 404 && /^text\/plain/i.test(res.headers?.get?.('content-type') || '')) return 'clé ou adresse refusée (404)';
       return null;
     },
+    // 30/11 : 502 / 504 par le relais = le relais n'a pas joint Blizzard (réseau, délai dépassé) : panne réseau, pas un refus.
+    // Attente progressive habituelle (disjoncteur après 3 échecs d'affilée), sans remettre la région en pause.
+    relayNetError(res) { return !!(on && relay && res && (res.status === 502 || res.status === 504)); },
     // compteurs du relais (GET /health avec la clé) : adresse de sortie réelle
     async health(fetchImpl = globalThis.fetch) {
       if (!relay) return null;

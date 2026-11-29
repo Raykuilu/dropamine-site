@@ -136,3 +136,18 @@ test('voie découverte : seulement les inconnus, même ordre que la découverte 
   saveChar(db, crawlPlayer('eu', 'c-d', api()), 100); saveChar(db, crawlPlayer('eu', 'a-b', api()), 100); saveChar(db, crawlPlayer('us', 'e-f', api()), 100);
   assert.equal(pickFresh(db, new Set()), null, 'plus d’inconnus : aucune relecture prise');
 });
+
+test('guildsRead : guildes distinctes parmi les personnages lus, toutes régions', () => {
+  const db = openCrawlDb(':memory:');
+  assert.equal(crawlCounts(db, 100).guildsRead, 0);
+  const g = name => ({ profile: { guild: name ? { name, slug: name.toLowerCase() } : null } });
+  saveChar(db, crawlPlayer('eu', 'a-b', api(g('Alpha'))), 100);
+  saveChar(db, crawlPlayer('eu', 'c-d', api(g('Alpha'))), 100);
+  saveChar(db, crawlPlayer('us', 'e-f', api(g('Alpha'))), 100);   // même nom, autre région : autre guilde
+  saveChar(db, crawlPlayer('eu', 'g-h', api(g('Beta'))), 100);
+  saveChar(db, crawlPlayer('eu', 'i-j', api(g(null))), 100);     // sans guilde
+  addChars(db, [{ key: 'eu/k-l', level: 60, gname: 'Gamma' }], 'guild', 100);   // connu, pas lu : ne compte pas
+  assert.equal(crawlCounts(db, 100).guildsRead, 3);
+  goneChar(db, 'eu/g-h', 100);
+  assert.equal(crawlCounts(db, 100).guildsRead, 2, 'introuvable : ne compte plus');
+});

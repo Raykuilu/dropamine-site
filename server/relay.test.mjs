@@ -47,13 +47,13 @@ test('relais : ses propres refus sont reconnus (arrêt), pas les réponses de Bl
   assert.equal(b.relayRefusal(fakeRes(503)), null, 'en direct : jamais');
   b.setOn(true);
   assert.match(b.relayRefusal(fakeRes(503)), /503/);
-  assert.match(b.relayRefusal(fakeRes(502)), /502/);
+  assert.equal(b.relayRefusal(fakeRes(502)), null, '502 : panne réseau du relais, pas un refus'); assert.equal(b.relayNetError(fakeRes(502)), true); assert.equal(b.relayNetError(fakeRes(504)), true); assert.equal(b.relayNetError(fakeRes(503)), false);
   assert.match(b.relayRefusal(fakeRes(404, 'text/plain')), /clé/);
   assert.equal(b.relayRefusal(fakeRes(404, 'application/json;charset=UTF-8')), null, '404 de Blizzard : personnage absent');
   assert.equal(b.relayRefusal(fakeRes(200)), null);
   assert.equal(b.relayRefusal(fakeRes(403)), null, '403 de Blizzard : traité comme avant');
   const own = (status, type = 'application/json') => ({ status, ok: false, headers: new Headers({ 'content-type': type, 'x-relay': '1' }) });
-  for (const st of [400, 404, 500, 502, 503]) assert.match(b.relayRefusal(own(st)), new RegExp(`relais \\(${st}\\)`), `X-Relay: 1 → refus du relais (${st})`);
+  for (const st of [400, 404, 500, 503]) assert.match(b.relayRefusal(own(st)), new RegExp(`relais \\(${st}\\)`), `X-Relay: 1 → refus du relais (${st})`);
   assert.equal(b.relayRefusal({ status: 404, headers: new Headers({ 'content-type': 'application/json', 'x-relay': '0' }) }), null);
 });
 
@@ -103,4 +103,24 @@ test('relais PHP : forme d\'appel ?h=&p=, santé ?health=1, script nommé accept
   assert.equal(seen.key, KEY);
   assert.equal(h.egress, '203.0.113.17');
   assert.equal(relayFromEnv({ RELAY_URL: 'https://r1.example.test/?h=eu', RELAY_KEY: KEY }), null, 'pas de requête dans RELAY_URL');
+});
+
+import { makeBreaker } from './crawl-lib.mjs';
+test('502 du relais = panne réseau : un 502 isolé n’ouvre pas le disjoncteur, plusieurs de suite → attente progressive', () => {
+  const b = makeBnet(RELAY); b.setOn(true);
+  const own502 = { status: 502, ok: false, headers: new Headers({ 'content-type': 'application/json', 'x-relay': '1' }) };
+  const own504 = { status: 504, ok: false, headers: new Headers({ 'x-relay': '1' }) };
+  assert.equal(b.relayRefusal(own502), null, 'pas un refus : pas d’arrêt net'); assert.equal(b.relayNetError(own502), true); assert.equal(b.relayNetError(own504), true);
+  assert.equal(makeBnet(RELAY).relayNetError(own502), false, 'en direct : un 502 de Blizzard reste une erreur 5xx ordinaire');
+  // même traitement que dans crawl.get() : brk.fail(502)
+  const brk = makeBreaker(), t = 1e12;
+  assert.equal(brk.fail(502, t), false, 'un 502 isolé : pas de disjoncteur'); assert.ok(brk.allow(t + 1));
+  brk.ok(); assert.equal(brk.fails, 0, 'le succès suivant remet à zéro');
+  brk.fail(502, t); brk.fail(502, t + 1);
+  assert.equal(brk.fail(502, t + 2), true, '3 de suite : disjoncteur');
+  assert.ok(!brk.allow(t + 3)); assert.ok(brk.until - (t + 2) >= 4.5 * 60e3 && brk.until - (t + 2) <= 5.5 * 60e3, 'attente progressive : 5 min la première fois');
+  assert.equal(brk.blocked, false, 'pas compté comme un blocage');
+  // à comparer : le 503 du relais est un refus (arrêt net au premier)
+  const own503 = { status: 503, ok: false, headers: new Headers({ 'x-relay': '1' }) };
+  assert.match(b.relayRefusal(own503), /503/);
 });

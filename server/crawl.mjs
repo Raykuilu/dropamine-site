@@ -285,6 +285,8 @@ export function crawlCounts(db, today = dayOf()) {
     lvl60: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE data IS NOT NULL AND level >= 60').get().n,
     guilds: db.prepare('SELECT COUNT(*) AS n FROM guilds').get().n,
     guildsDue: db.prepare('SELECT COUNT(*) AS n FROM guilds WHERE roster_at IS NULL OR roster_at <= ?').get(today - CRAWL.ROSTER_DAYS).n,
+    // guildes distinctes parmi les personnages lus (accueil du site), toutes régions : même nom dans deux régions = deux guildes
+    guildsRead: db.prepare("SELECT COUNT(DISTINCT region || '/' || gname) AS n FROM chars WHERE data IS NOT NULL AND gone = 0 AND gname IS NOT NULL").get().n,
   };
 }
 
@@ -456,7 +458,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         tokFails++; tally('fails'); tok = null; saveToken();
         const ra = retryAfterMs(res.headers?.get?.('retry-after'));
         tokWait = Date.now() + Math.max(GUARD.TOKEN_GAP, backoffDelay(tokFails), ra);
-        const rr = bnet.relayRefusal(res); brk.fail(rr ? 429 : res.status, Date.now(), ra); refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
+        const rr = bnet.relayRefusal(res), net = bnet.relayNetError(res); brk.fail(rr ? 429 : res.status, Date.now(), ra); if (!net) refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
         log.warn(`jeton Blizzard refusé (${res.status}), pas de nouvelle demande avant ${new Date(tokWait).toISOString()}`);
         throw tokenPause(`jeton Blizzard refusé (${res.status})`);
       }
@@ -478,8 +480,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (Date.now() < brk.until || !regionOpen(region)) throw tokenPause("Blizzard en pause (refus arrivé pendant l’attente)");   // refus arrivé entre-temps : rien n’est envoyé
       let res;
       try { const url = bnet.url(region, rpath); res = await fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); }
-      catch (err) { if (!err.tokenPause) { brk.fail(bnet.via === 'direct' ? 0 : 429); tally('fails'); refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // par le relais : arrêt net, sans repli
-      const rr = bnet.relayRefusal(res);   // réseau, délai dépassé (le jeton compte déjà de son côté)
+      catch (err) { if (!err.tokenPause) { brk.fail(err.relayMissing ? 429 : 0); tally('fails'); if (bnet.via === 'direct' || err.relayMissing) refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // réseau : attente progressive ; relais absent : arrêt net, sans repli
+      const rr = bnet.relayRefusal(res), net = bnet.relayNetError(res);   // refus du relais : arrêt net ; 502 / 504 du relais : panne réseau
       if (res.status === 404 && !rr) { brk.ok(); return null; }
       if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
@@ -492,7 +494,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         throw tokenPause(`${region}${path} → ${res.status}`);
       }
       if (res.status >= 500) {
-        tally('fails'); refusal(region, res.status);
+        tally('fails'); if (!net) refusal(region, res.status);
         if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
         throw tokenPause(`${region}${path} → ${res.status}`);
       }

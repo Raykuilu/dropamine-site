@@ -119,7 +119,7 @@ async function bnetUser(tok) {
 async function bnetJson(region, path, tok, info = null) {
   await bnetGate();
   const res = await fetch(bnet.url(region, path), { headers: bnet.headers({ Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }), signal: AbortSignal.timeout(15e3) });
-  const rr = bnet.relayRefusal(res);   // refus du relais lui-même : comme une passerelle bloquée, sans repli vers le direct
+  const rr = bnet.relayRefusal(res);   // refus du relais lui-même : comme une passerelle bloquée, sans repli vers le direct (502 / 504 : erreur ci-dessous)
   if ((res.status === 403 || rr) && info) info.blocked = true;
   if (res.status === 404 || res.status === 403 || rr) return null;     // pas de personnage dans cette région (ou passerelle bloquée)
   if (!res.ok) throw new Error(`${path.split('?')[0]} → ${res.status}`);
