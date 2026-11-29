@@ -426,6 +426,7 @@ export function makeBnet(relay = null) {
     // 404 en texte brut = clé ou adresse refusée (les 404 de Blizzard sont en JSON). null en accès direct.
     relayRefusal(res) {
       if (!(on && relay) || !res) return null;
+      if (res.headers?.get?.('x-relay') === '1') return `réponse du relais (${res.status})`;   // en-tête posé par le relais sur ses propres réponses
       if (res.status === 503) return 'plafond ou pause (503)';
       if (res.status === 502) return 'Blizzard injoignable depuis le relais (502)';
       if (res.status === 404 && /^text\/plain/i.test(res.headers?.get?.('content-type') || '')) return 'clé ou adresse refusée (404)';

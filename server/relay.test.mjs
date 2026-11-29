@@ -52,6 +52,9 @@ test('relais : ses propres refus sont reconnus (arrêt), pas les réponses de Bl
   assert.equal(b.relayRefusal(fakeRes(404, 'application/json;charset=UTF-8')), null, '404 de Blizzard : personnage absent');
   assert.equal(b.relayRefusal(fakeRes(200)), null);
   assert.equal(b.relayRefusal(fakeRes(403)), null, '403 de Blizzard : traité comme avant');
+  const own = (status, type = 'application/json') => ({ status, ok: false, headers: new Headers({ 'content-type': type, 'x-relay': '1' }) });
+  for (const st of [400, 404, 500, 502, 503]) assert.match(b.relayRefusal(own(st)), new RegExp(`relais \\(${st}\\)`), `X-Relay: 1 → refus du relais (${st})`);
+  assert.equal(b.relayRefusal({ status: 404, headers: new Headers({ 'content-type': 'application/json', 'x-relay': '0' }) }), null);
 });
 
 test('connexion Battle.net par le relais : adresse, clé, refus du relais = injoignable', async () => {
