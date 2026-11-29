@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE } from './crawl-lib.mjs';
 import { makeBnet } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -196,6 +196,14 @@ export function pickWork(db, n, skip, today = dayOf(), regions = null) {
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
+// voie découverte (30/11) : seulement les inconnus, dans l'ordre de fresh() ; rien à lire → la voie reste inactive
+export function pickFresh(db, skip, regions = null) {
+  const R = regionSql(regions), lim = 1 + skip.size;
+  for (const q of [`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`,
+    `SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`])
+    for (const r of db.prepare(q).all(lim)) if (!skip.has(r.key)) return r;
+  return null;
+}
 export function dueGuild(db, today = dayOf(), regions = null) {
   return db.prepare(`SELECT key, region, slug, src FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
 }
@@ -292,10 +300,15 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const db = openCrawlDb(join(stateDir, 'crawl.db'));
   boot.ms.open = Date.now() - t0;
   let target = CRAWL.RATE, rate = CRAWL.RATE, last429 = 0, bucket = 0, lastFill = Date.now(), tok = null, tokExp = 0, stopped = false, busy = 0, errors = 0, lastErr = null, refused = 0, manualWaiting = 0;
-  const manualMin = new Array(60).fill(0);   // appels faits pour des visiteurs, par minute
+  const manualMin = new Array(60).fill(0);   // appels manuels par minute (visiteurs, connexions Battle.net, sondes, jeton)
+  const laneMin = { main: new Array(60).fill(0), disc: new Array(60).fill(0) }, readMin = { main: new Array(60).fill(0), disc: new Array(60).fill(0) };
+  let discAdmin = 2, dayCap = null, brake = { factor: 1, hard: false, reserve: BRAKE.RESERVE_MIN, budget: HOUR_MAX - BRAKE.RESERVE_MIN, level: 0, reason: null };
   const minutes = new Array(60).fill(0), minuteOf = () => Math.floor(Date.now() / 60e3);
   let curMin = minuteOf();
-  const count = (n, manual) => { if (n) tally('calls', n); const m = minuteOf(); while (curMin < m) { curMin++; minutes[curMin % 60] = 0; manualMin[curMin % 60] = 0; } minutes[m % 60] += n; if (manual) manualMin[m % 60] += n; };
+  const count = (n, manual, lane = null, reads = 0) => { if (n) tally('calls', n); const m = minuteOf(); while (curMin < m) { curMin++; const i = curMin % 60; minutes[i] = 0; manualMin[i] = 0; laneMin.main[i] = 0; laneMin.disc[i] = 0; readMin.main[i] = 0; readMin.disc[i] = 0; } minutes[m % 60] += n; if (manual) manualMin[m % 60] += n; else if (lane) laneMin[lane][m % 60] += n; if (reads && lane) readMin[lane][m % 60] += reads; };
+  const sumLast = (arr, k) => { count(0); let t = 0; for (let i = 0; i < k; i++) t += arr[(curMin - i + 60) % 60]; return t; };
+  const lastFullMinute = arr => { count(0); return arr[(curMin + 59) % 60]; };
+  const manualLastHour = () => sumLast(manualMin, 60), manualLast15 = () => sumLast(manualMin, 15);
   const manualLastMin = () => { count(0); return manualMin[curMin % 60] + manualMin[(curMin + 59) % 60]; };
   const callsLastHour = () => { count(0); return minutes.reduce((a, b) => a + b, 0); };
   const callsLast10 = () => { count(0); let n = 0; for (let i = 1; i <= 10; i++) n += minutes[(curMin - i + 60) % 60]; return n; };
@@ -313,22 +326,52 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // garde-fous durs (crawl-lib.GUARD, 29/11) : un appel toutes les 1/rate s avec ±20 % d'aléa (jamais de rafale, jamais plus de
   // PER_SEC), budget par heure et par jour pour les deux régions ensemble, visiteurs compris, et au plus INFLIGHT requêtes en cours.
   // Un visiteur (recherche, fiche demandée) passe avant le relevé de fond, qui lui cède la place tant qu'il attend.
-  let nextSlot = 0, running = 0; const gateQ = [];
-  async function take(n, manual = false) {
+  // 30/11 : deux voies (principale = crawlRate, découverte = discoveryRate), chacune régulière à son rythme, 7 / s au total ;
+  // le frein adaptatif (crawl-lib.brakeStep) les ralentit ensemble quand le manuel monte ; garde dure à GUARD.HARD tout compris.
+  // Le manuel passe sur la voie principale, sans frein ; au-delà de la garde dure, il attend (15 s au plus) puis est refusé.
+  const nextSlot = { main: 0, disc: 0 }; let running = 0; const gateQ = [];
+  const discNominal = () => { const base = pause ? fullRate() : adminRate; return target > 0 && base > 0 ? discAdmin * Math.min(1, rate / base) : 0; };
+  const nominalRates = () => laneRates(rate, discNominal());
+  const laneEff = () => { const n = nominalRates(), f = brake.hard ? 0 : brake.factor; return { main: n.main * f, disc: n.disc * f }; };
+  const budgetNow = hard => { const h = callsLastHour(); return { hour: h, bg: h - manualLastHour(), day: daily.calls, dayCap, hard }; };
+  async function take(n, manual = false, lane = 'main') {
     if (manual) manualWaiting++;
+    const t0 = Date.now();
     try {
       for (;;) {
         if (stopped) throw new Error('arrêté');
-        const why = budgetAllows({ hour: callsLastHour(), day: daily.calls }, n, manual);
-        if (why) { if (manual) throw tokenPause(`garde-fou : budget de l'${why === 'jour' ? 'a journée' : 'heure'} atteint`); await sleep(why === 'jour' ? 10 * 60e3 : 30e3); continue; }
+        const why = budgetAllows(budgetNow(manual ? false : brake.hard), n, manual);
+        if (why) {
+          if (manual && (why === 'jour' || Date.now() - t0 > 15e3)) throw tokenPause(why === 'jour' ? 'garde-fou : plafond du jour atteint' : "garde-fou : garde dure de l'heure atteinte");
+          await sleep(manual ? 1000 : why === 'jour' ? 10 * 60e3 : 30e3); continue;
+        }
         if (!manual && manualWaiting > 0) { await sleep(100); continue; }
         if (rate <= 0) { if (manual) throw tokenPause('relevé en pause'); await sleep(5000); continue; }
-        const now = Date.now();
-        if (now < nextSlot) { await sleep(Math.min(nextSlot - now, 5000)); continue; }
-        nextSlot = now + paceGap(rate) * n;
-        count(n, manual); return;
+        const eff = laneEff(), r = manual ? Math.max(eff.main, nominalRates().main) : eff[lane];
+        if (!(r > 0)) { await sleep(5000); continue; }
+        const now = Date.now(), slot = manual ? 'main' : lane;
+        if (now < nextSlot[slot]) { await sleep(Math.min(nextSlot[slot] - now, 5000)); continue; }
+        nextSlot[slot] = now + paceGap(r, Math.random, slot === 'disc' ? GUARD.DISC_MAX : GUARD.MAIN_MAX) * n;
+        count(n, manual, lane); return;
       }
     } finally { if (manual) manualWaiting--; }
+  }
+  // appels faits par le fil principal (connexion Battle.net, personnages du compte) : comptés ici, sous la même garde dure
+  async function manualCall(n = 1) {
+    const t0 = Date.now();
+    for (;;) {
+      const why = budgetAllows(budgetNow(false), n, true);
+      if (!why) { count(n, true); return { ok: true }; }
+      if (why === 'jour' || Date.now() - t0 > 15e3) return { ok: false, why };
+      await sleep(1000);
+    }
+  }
+  // frein : réévalué chaque minute
+  function brakeTick() {
+    const n = nominalRates(), was = brake;
+    brake = brakeStep(brake, { manualHour: manualLastHour(), manual15: manualLast15(), total: callsLastHour(), nominal: n.main + n.disc });
+    if (brake.hard !== was.hard) { log.warn(brake.hard ? `frein : ${brake.reason} ; relevé à 0, manuel en attente` : `frein : garde dure levée (${callsLastHour()} / h), reprise progressive`); note({ type: 'brake', hard: brake.hard, level: brake.level }); }
+    else if (Math.floor(brake.level / 25) !== Math.floor(was.level / 25)) { log.warn(`frein : ${brake.level} %${brake.reason ? ` (${brake.reason})` : ''}`); note({ type: 'brake', hard: false, level: brake.level }); }
   }
   async function gate(fn) {
     while (running >= GUARD.INFLIGHT) await new Promise(r => gateQ.push(r));
@@ -397,7 +440,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   try { const t = JSON.parse(readFileSync(TOKEN_FILE, 'utf8')); if (t?.tok && t.exp > Date.now()) { tok = t.tok; tokExp = t.exp; } if (Number.isFinite(t?.lastReq)) tokLastReq = t.lastReq; } catch { /* pas de jeton gardé */ }
   const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq }), { mode: 0o600 }); } catch { /* disque */ } };
   async function tokenFetch() {
-    tokLastReq = Date.now(); saveToken(); tally('tokens');
+    tokLastReq = Date.now(); saveToken(); tally('tokens'); count(1, true);
     try { return await fetch(bnet.url('oauth', '/token'), { method: 'POST', signal: AbortSignal.timeout(20e3), headers: bnet.headers({ 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }),
       body: new URLSearchParams({ grant_type: 'client_credentials' }) }); }
     catch { return { ok: false, status: 0 }; }
@@ -425,10 +468,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // un appel Blizzard : jamais de réessai. Arrêt net de tout le relevé au premier 403 ou 429 (disjoncteur ouvert, et retour
   // en pause si la reprise automatique était en cours) ; 401 : jeton oublié, le prochain appel en redemande un (une fois par heure au plus).
-  async function get(region, path, manual = false) {
+  async function get(region, path, manual = false, lane = 'main') {
     if (!brk.allow()) throw tokenPause('Blizzard en pause (disjoncteur)');
     if (!regionOpen(region)) throw tokenPause(`relevé ${region} en pause`);
-    await take(1, manual);
+    await take(1, manual, lane);
     const sep = path.includes('?') ? '&' : '?';
     const rpath = `${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     return gate(async () => {
@@ -458,27 +501,27 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       return res.json();
     });
   }
-  async function readChar(w, manual = false) {
+  async function readChar(w, manual = false, lane = 'main') {
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
-    const profile = await get(w.region, base, manual);
+    const profile = await get(w.region, base, manual, lane);
     if (!profile) { goneChar(db, w.key); note({ type: 'gone', key: w.key, manual }); return; }
     const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
     const prev = old ? JSON.parse(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
       const same = refreshFromProfile(prev, profile);
-      saveChar(db, same); light++; lastReadAt = new Date().toISOString();
+      saveChar(db, same); light++; lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
       note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
         guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
       return;
     }
     const [professions, equipment, statistics, achStats] = await Promise.all([
-      get(w.region, `${base}/professions`, manual), get(w.region, `${base}/equipment`, manual), get(w.region, `${base}/statistics`, manual), get(w.region, `${base}/achievements/statistics`, manual)]);
+      get(w.region, `${base}/professions`, manual, lane), get(w.region, `${base}/equipment`, manual, lane), get(w.region, `${base}/statistics`, manual, lane), get(w.region, `${base}/achievements/statistics`, manual, lane)]);
     const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
     if (prev?.mediaAt) Object.assign(player, { avatar: prev.avatar, inset: prev.inset, render: prev.render, mediaAt: prev.mediaAt });
-    const { active } = saveChar(db, player); lastReadAt = new Date().toISOString();
+    const { active } = saveChar(db, player); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
     note({ type: 'char', key: player.key, name: player.name, surname: player.surname, cls: player.classId, level: player.level, total: player.total,
       guild: player.guild?.name ?? null, faction: player.faction ?? null, rs: player.rulesetId ?? null, active, manual, first: !prev });
-    if (active && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`).catch(() => null));
+    if (active && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`, false, lane).catch(() => null));
   }
   async function readGuild(g) {
     const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`);
@@ -510,6 +553,24 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         if (err.tokenPause) { lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(Math.max(5e3, Math.min(15 * 60e3, pauseUntil() - Date.now()))); continue; }
         errors++; lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(5e3);
       }
+    }
+  }
+  // voie découverte : seulement les inconnus ; s'il n'y en a pas, elle attend (elle ne prend pas de relectures)
+  async function discWorker() {
+    while (!stopped) {
+      const open = openRegions();
+      if (!(laneEff().disc > 0) || !open.length) { await sleep(10e3); continue; }
+      let w = null;
+      try { w = pickFresh(db, inflight, open); } catch (err) { errors++; lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(5e3); continue; }
+      if (!w) { await sleep(30e3); continue; }
+      inflight.add(w.key); busy++;
+      try { await readChar(w, false, 'disc'); }
+      catch (err) {
+        if (stopped) return;
+        if (err.tokenPause) { await sleep(Math.max(5e3, Math.min(15 * 60e3, pauseUntil() - Date.now()))); continue; }
+        errors++; lastErr = `${new Date().toISOString()} ${err.message}`; log.warn('relevé (découverte) : lecture en échec :', err.message);
+        db.prepare('UPDATE chars SET fails = fails + 1, next_at = ? WHERE key = ?').run(dayOf() + 1, w.key);
+      } finally { inflight.delete(w.key); busy--; }
     }
   }
   // graines : ce que le site connaît déjà (inscrits, Scout, guildes suivies, file d'attente, joueurs publiés)
@@ -552,7 +613,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   async function settings() {
     try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
-      autoResume = s.autoResume !== 0; setRelay(s.relay === 1); resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
+      autoResume = s.autoResume !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
   }
@@ -604,7 +665,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       let worst = null, worstRa = 0;
       for (const r of regions) {
         if (budgetAllows({ hour: callsLastHour(), day: daily.calls }, 1, true)) { out[r] = { status: 'budget', ok: false }; continue; }
-        tally('probes'); count(1);
+        tally('probes'); count(1, true);
         let st, ra = 0;
         let rr = null;
         try { const gw = await fetch(bnet.url(r, '/data/wow/token/index'), { headers: bnet.headers({ 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); st = gw.status; ra = retryAfterMs(gw.headers.get('retry-after')); rr = bnet.relayRefusal(gw); }
@@ -709,9 +770,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
+    for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
   })();
   return {
     db,
@@ -732,7 +794,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
               reopenedAt: p.reopenedAt, resumedAt: p.resumedAt, step: p.step, rate: pauseRate(p), nextStepAt: iso(p.nextStepAt),
               refusedAt: p.refusedAt, refusedStatus: p.refusedStatus, cycles: p.cycles ?? 0 }]; })) } : null },
         today: { ...daily, day: isoDay(daily.day) },
-        guard: { perSec: GUARD.PER_SEC, hour: GUARD.HOUR, hourBackground: HOUR_CAP, day: GUARD.DAY, dayLeft: Math.max(0, GUARD.DAY - daily.calls), inflight: GUARD.INFLIGHT, running,
+        totalLastHour: calls, manualLastHour: manualLastHour(), reserve: brake.reserve, brake: { level: brake.level, reason: brake.reason, hard: brake.hard, budget: brake.budget },
+        lanes: Object.fromEntries(['main', 'disc'].map(l => [l === 'disc' ? 'discovery' : 'main', { rate: Math.round(laneEff()[l] * 100) / 100, nominal: Math.round(nominalRates()[l] * 100) / 100,
+          perMin: lastFullMinute(laneMin[l]), readsPerMin: lastFullMinute(readMin[l]), lastHour: sumLast(laneMin[l], 60), readsLastHour: sumLast(readMin[l], 60) }])),
+        guard: { perSec: GUARD.PER_SEC, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,
+          day: GUARD.DAY, dayCap: dayCapOf(dayCap), dayLeft: Math.max(0, dayCapOf(dayCap) - daily.calls), inflight: GUARD.INFLIGHT, running,
           lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused,
           tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
@@ -787,6 +853,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (!found) { misses.set(key, Date.now()); if (misses.size > 5000) misses.delete(misses.keys().next().value); }
       return found;
     },
+    manualCall: n => manualCall(n),
     stop() { stopped = true; timers.forEach(clearInterval); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
   };
 }

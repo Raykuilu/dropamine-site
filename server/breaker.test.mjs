@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP, pausedProbeAt, PAUSE_PROBE, RESUME, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
 
-test('limites prudentes : 5 / s par défaut, plafond horaire loin des 36 000 de Blizzard', () => {
-  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 6); assert.ok(HOUR_CAP <= 20000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle');
+test('limites : 5 / s par défaut sur la voie principale, plafond horaire sous les 36 000 de Blizzard', () => {
+  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 5); assert.ok(HOUR_CAP <= 24000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle'); assert.ok(CRAWL.DISC_WORKERS <= 2);
 });
 
 test('attente progressive : 5 min, 10, 20, 40… jusqu’à 6 h, ±10 % d’aléa, Retry-After respecté, succès = remise à zéro', () => {
@@ -123,26 +123,32 @@ test('reprise automatique : refus pendant la montée → pause, sonde 6 h plus t
 });
 
 import { GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, HOUR_MAX } from './crawl-lib.mjs';
-test('garde-fous durs : plafonds bien sous les limites de Blizzard (100 / s, 36 000 / h)', () => {
-  assert.ok(GUARD.PER_SEC <= 5 && GUARD.PER_SEC < 100);
-  assert.ok(GUARD.HOUR <= 15000 && GUARD.HOUR < 36000 / 2, 'moins de la moitié de la limite horaire');
-  assert.ok(HOUR_CAP < GUARD.HOUR && GUARD.HOUR === HOUR_MAX, 'marge réservée aux visiteurs');
-  assert.ok(GUARD.DAY <= 200000 && GUARD.DAY < GUARD.HOUR * 24);
-  assert.ok(GUARD.INFLIGHT <= 4); assert.ok(CRAWL.RATE_MAX <= GUARD.PER_SEC, 'aucun réglage au-dessus du plafond dur');
+test('garde-fous durs : plafonds sous les limites de Blizzard (100 / s, 36 000 / h) avec marge (30/11)', () => {
+  assert.ok(GUARD.PER_SEC <= 7 && GUARD.MAIN_MAX + GUARD.DISC_MAX >= GUARD.PER_SEC && GUARD.MAIN_MAX <= 5 && GUARD.DISC_MAX <= 3);
+  assert.equal(GUARD.HOUR, 25000); assert.equal(HOUR_CAP, 24000); assert.ok(HOUR_CAP < GUARD.HOUR && GUARD.HOUR === HOUR_MAX, 'marge réservée au manuel');
+  assert.ok(GUARD.HARD <= 30000 && GUARD.HARD <= 36000 - 6000, 'garde dure : 6 000 de marge sous Blizzard'); assert.ok(GUARD.HARD_RESUME < GUARD.HARD);
+  assert.ok(GUARD.DAY <= 600000 && GUARD.DAY <= GUARD.HOUR * 24);
+  assert.ok(GUARD.INFLIGHT <= 4); assert.ok(CRAWL.RATE_MAX <= GUARD.MAIN_MAX, 'aucun réglage au-dessus du plafond dur');
   assert.ok(GUARD.TOKEN_GAP >= 3600e3);
 });
 test('étalement : un appel toutes les 1/rate s au moins, plus 0 à 40 % d’aléa, jamais plus vite que PER_SEC', () => {
   assert.equal(paceGap(5, () => 0), 200, 'jamais moins de 200 ms à 5 / s'); assert.equal(paceGap(5, () => 1), 280); assert.equal(paceGap(5, () => 0.5), 240);
-  assert.equal(paceGap(50, () => 0), 200, 'réglage trop haut : borné à 5 / s');
+  assert.equal(paceGap(50, () => 0), 200, 'réglage trop haut : borné à 5 / s sur la voie principale');
+  assert.equal(paceGap(50, () => 0, GUARD.DISC_MAX), 333, 'voie découverte : bornée à 3 / s');
   assert.equal(paceGap(1.25, () => 0), 800);
   assert.equal(paceGap(0), Infinity, 'en pause : aucun appel');
 });
 test('budget heure / jour : le fond s’arrête avant les visiteurs, la journée est un plafond pour tous', () => {
   assert.equal(budgetAllows({ hour: HOUR_CAP - 1, day: 0 }), null);
-  assert.equal(budgetAllows({ hour: HOUR_CAP, day: 0 }), 'heure', 'fond arrêté');
-  assert.equal(budgetAllows({ hour: HOUR_CAP, day: 0 }, 1, true), null, 'les visiteurs gardent leur marge');
-  assert.equal(budgetAllows({ hour: GUARD.HOUR, day: 0 }, 1, true), 'heure');
+  assert.equal(budgetAllows({ hour: HOUR_CAP, day: 0 }), 'heure', 'fond arrêté à 24 000');
+  assert.equal(budgetAllows({ hour: 27000, bg: 20000, day: 0 }), null, 'le fond se compte seul');
+  assert.equal(budgetAllows({ hour: HOUR_CAP, day: 0 }, 1, true), null, 'le manuel garde sa marge');
+  assert.equal(budgetAllows({ hour: GUARD.HARD, day: 0 }, 1, true), 'garde', 'garde dure : manuel compris');
+  assert.equal(budgetAllows({ hour: 100, bg: 0, day: 0, hard: true }), 'garde', 'garde dure en cours : relevé à 0');
   assert.equal(budgetAllows({ hour: 0, day: GUARD.DAY }, 1, true), 'jour');
+  assert.equal(budgetAllows({ hour: 0, day: 1000, dayCap: 1000 }, 1, true), 'jour', 'dayCap réglable');
+  assert.equal(budgetAllows({ hour: 0, day: 1000, dayCap: 10 ** 9 }), null);
+  assert.equal(budgetAllows({ hour: 0, day: GUARD.DAY, dayCap: 10 ** 9 }), 'jour', 'dayCap ne dépasse jamais DAY');
 });
 test('recherches des visiteurs : au plus LOOKUP_MIN par minute et LOOKUP_HOUR par heure', () => {
   const now = 10 * 3600e3;

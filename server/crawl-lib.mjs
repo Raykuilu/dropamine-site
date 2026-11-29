@@ -6,6 +6,7 @@ export const DAY = 864e5;
 export const CRAWL = {
   RATE: 5,              // appels Blizzard par seconde (≈ 18 000 / h) : loin de la limite Blizzard (36 000 / h) ; 28/11 : 9/s a mené à un blocage
   WORKERS: 4,
+  DISC_WORKERS: 2,      // 30/11 : lecteurs de la voie découverte (inconnus seulement)
   SOFT_RATE: 2,         // reprise en douceur après un blocage : 2 appels / s pendant 2 h           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
   RATE_MAX: 5,          // plafond du réglage admin = plafond dur GUARD.PER_SEC (29/11)
   CALLS_CHAR: 5,        // profil, métiers, équipement, statistiques, statistiques de hauts faits
@@ -95,7 +96,8 @@ export function discoverOrder(a, b) {
 // Régulateur du débit, recalculé chaque minute (comme la difficulté de Bitcoin, en très simple) :
 // un refus de Blizzard divise le débit par deux, chaque minute sans refus le remonte d'un demi-cran jusqu'au réglage ;
 // au-delà de HOUR_CAP appels sur l'heure glissante, le relevé de fond s'arrête (les visiteurs gardent leur marge jusqu'à HOUR_MAX).
-export const HOUR_CAP = 14000, HOUR_MAX = 15000;   // 29/11 : relevé de fond / total avec les visiteurs, deux régions comprises (Blizzard : 36 000 / h)
+// 30/11 (décision du user) : plafonds Blizzard (36 000 / h, 100 / s, pas de limite par jour publiée) moins une marge d'environ 30 %.
+export const HOUR_CAP = 24000, HOUR_MAX = 25000;   // relevé de fond / budget total visé (relevé + manuel), deux régions comprises
 // Garde-fous durs (29/11, après le blocage du 28/11 : voir blizzard-blocage.md). Appliqués par le code, aucun réglage ne les dépasse.
 //   PER_SEC     : appels par seconde au plus, toutes régions (Blizzard : 100 / s)
 //   HOUR / DAY  : appels par heure glissante et par jour UTC, toutes régions, visiteurs compris
@@ -103,17 +105,53 @@ export const HOUR_CAP = 14000, HOUR_MAX = 15000;   // 29/11 : relevé de fond / 
 //   JITTER      : aléa de 0 à +40 % sur l'écart entre deux appels (régulier, jamais en rafale, jamais plus vite que PER_SEC)
 //   TOKEN_GAP   : au plus une demande de jeton par heure ; le jeton (24 h) est gardé sur disque et réutilisé après un redémarrage
 //   LOOKUP_*    : recherches de visiteurs inconnues (5 appels chacune) par minute et par heure ; un nom introuvable n'est pas redemandé avant 24 h
-export const GUARD = { PER_SEC: 5, HOUR: HOUR_MAX, DAY: 200000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
-// écart entre deux appels pour un rythme donné (borné par PER_SEC) : jamais moins de 1/rate s, plus un aléa de 0 à +40 %
-export function paceGap(rate, rnd = Math.random) {
-  const r = Math.min(GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;
+//   HARD / HARD_RESUME : garde dure, tout compris (30 000 / h, 6 000 de marge sous Blizzard) ; reprise sous 28 000
+//   PER_SEC     : total des deux voies du relevé (principale ≤ MAIN_MAX + découverte ≤ DISC_MAX), borné à 7 / s
+//   DAY         : plafond dur par jour UTC ; le réglage dayCap ne peut que le baisser
+export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, HOUR: HOUR_MAX, HARD: 30000, HARD_RESUME: 28000, DAY: 600000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
+// écart entre deux appels d'une voie pour un rythme donné (borné par le plafond de la voie) : jamais moins de 1/rate s, plus un aléa de 0 à +40 %
+export function paceGap(rate, rnd = Math.random, max = GUARD.MAIN_MAX) {
+  const r = Math.min(max, GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;
   return Math.round(1000 / r * (1 + GUARD.JITTER * rnd()));
 }
-// budget : peut-on faire n appels de plus ? (heure glissante, jour UTC) — le fond s'arrête à HOUR_CAP, les visiteurs à HOUR
-export function budgetAllows({ hour, day }, n = 1, manual = false) {
-  if (day + n > GUARD.DAY) return 'jour';
-  if (hour + n > (manual ? GUARD.HOUR : HOUR_CAP)) return 'heure';
+// plafond par jour effectif : réglage dayCap (0 à DAY), DAY sinon
+export const dayCapOf = v => (Number.isInteger(v) && v >= 0 ? Math.min(GUARD.DAY, v) : GUARD.DAY);
+// budget : peut-on faire n appels de plus ? total = heure glissante tout compris, bg = relevé de fond seul, day = jour UTC.
+// Le fond s'arrête à HOUR_CAP (son budget fin est réglé par le frein) ; tout s'arrête à la garde dure (hard).
+export function budgetAllows({ hour, bg = hour, day, dayCap = GUARD.DAY, hard = false }, n = 1, manual = false) {
+  if (day + n > dayCapOf(dayCap)) return 'jour';
+  if (hard || hour + n > GUARD.HARD) return 'garde';
+  if (!manual && bg + n > HOUR_CAP) return 'heure';
   return null;
+}
+// rythmes des deux voies : la découverte prend ce que la principale laisse sous PER_SEC
+export function laneRates(main, disc) {
+  const m = Math.max(0, Math.min(GUARD.MAIN_MAX, main || 0));
+  return { main: m, disc: Math.max(0, Math.min(GUARD.DISC_MAX, disc || 0, GUARD.PER_SEC - m)) };
+}
+// Frein adaptatif (30/11, demande du user) : le relevé laisse toujours de la place au manuel (recherches des visiteurs,
+// connexions Battle.net, sondes, jeton). Réévalué chaque minute :
+//   réserve = max(RESERVE_MIN, 1,5 × manuel des 15 dernières minutes ramené à l'heure)
+//   budget du relevé = HOUR_MAX − manuel de la dernière heure − réserve ; rythme voulu = budget / 3 600 s, partagé 5:2
+//   le facteur suit en douceur (au plus −25 % ou +10 % par minute), plancher FLOOR / s tant que la garde dure n'est pas atteinte
+//   garde dure : total ≥ HARD → relevé à 0 et manuel en attente ; reprise progressive sous HARD_RESUME
+export const BRAKE = { RESERVE_MIN: 2000, RESERVE_X: 1.5, DOWN: 0.75, UP: 1.1, UP_MIN: 0.02, FLOOR: 0.5 };
+export function brakeStep(st, { manualHour, manual15, total, nominal }) {
+  const reserve = Math.max(BRAKE.RESERVE_MIN, Math.round(BRAKE.RESERVE_X * manual15 * 4));
+  const budget = Math.max(0, HOUR_MAX - manualHour - reserve);
+  let hard = !!st?.hard;
+  if (hard && total < GUARD.HARD_RESUME) hard = false; else if (!hard && total >= GUARD.HARD) hard = true;
+  const floorF = nominal > 0 ? Math.min(1, BRAKE.FLOOR / nominal) : 0;
+  const want = nominal > 0 ? Math.max(floorF, Math.min(1, budget / 3600 / nominal)) : 1;
+  let f = Number.isFinite(st?.factor) ? st.factor : 1;
+  if (st?.hard && !hard) f = floorF;                                    // sortie de la garde dure : on repart du plancher
+  f = want < f ? Math.max(want, f * BRAKE.DOWN) : Math.min(want, Math.max(f * BRAKE.UP, f + BRAKE.UP_MIN));
+  f = Math.max(floorF, Math.min(1, f));
+  const factor = hard ? 0 : Math.round(f * 1000) / 1000;
+  const level = nominal > 0 ? Math.round((1 - factor) * 100) : 0;
+  const reason = hard ? `garde dure : ${total} appels sur l'heure (≥ ${GUARD.HARD})`
+    : level > 0 ? `manuel ${manualHour} / h, réserve ${reserve} : budget du relevé ${budget} / h` : null;
+  return { factor, hard, reserve, budget, level, reason, factorRaw: hard ? f : factor };
 }
 // recherches de visiteurs : fenêtre glissante de dates (ms) ; renvoie la raison du refus ou null
 export function lookupAllowed(times, now = Date.now()) {
@@ -129,7 +167,7 @@ export function tokenDecision({ tok, exp, lastReq }, now = Date.now()) {
 export const slowDown = rate => Math.max(1, rate / 2);
 export const speedUp = (rate, target, since429) => (since429 > 60e3 && rate < target ? Math.min(target, rate + 0.5) : Math.min(rate, target));
 export function regMode({ rate, target, hourCalls, manualLastMin }) {
-  if (hourCalls >= HOUR_CAP) return 'pause';
+  if (hourCalls >= GUARD.HARD) return 'pause';
   if (rate < target) return 'ralenti';
   if (manualLastMin > rate * 60 * 0.2) return 'afflux';
   return 'normal';

@@ -77,7 +77,7 @@ test('régulateur : refus → débit / 2, remontée d’un demi-cran par minute,
   assert.equal(slowDown(9), 4.5); assert.equal(slowDown(1.5), 1, 'jamais sous 1 appel / s');
   assert.equal(speedUp(4.5, 9, 30e3), 4.5, 'moins d’une minute après un refus : on attend');
   assert.equal(speedUp(4.5, 9, 61e3), 5); assert.equal(speedUp(8.8, 9, 61e3), 9); assert.equal(speedUp(9, 6, 61e3), 6, 'réglage baissé dans l’admin');
-  assert.equal(regMode({ rate: 9, target: 9, hourCalls: HOUR_CAP, manualLastMin: 0 }), 'pause');
+  assert.equal(regMode({ rate: 9, target: 9, hourCalls: 30000, manualLastMin: 0 }), 'pause');
   assert.equal(regMode({ rate: 4.5, target: 9, hourCalls: 1000, manualLastMin: 0 }), 'ralenti');
   assert.equal(regMode({ rate: 9, target: 9, hourCalls: 1000, manualLastMin: 200 }), 'afflux');
   assert.equal(regMode({ rate: 9, target: 9, hourCalls: 1000, manualLastMin: 10 }), 'normal');
@@ -123,4 +123,16 @@ test('historique du site : les jours manquants entrent dans hist, sans écraser 
   assert.equal(JSON.parse(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/aa-bb').data).total, 1100, 'fiche du relevé gardée');
   const top = rankList(db, { region: 'eu', rs: 1, skill: 'total', sort: 'g1' }).rows.map(x => [x.p.key, x.g1]);
   assert.deepEqual(top, [['eu/aa-bb', 50], ['eu/gg-hh', 7]]);
+});
+
+import { pickFresh } from './crawl.mjs';
+test('voie découverte : seulement les inconnus, même ordre que la découverte ; rien → inactive', () => {
+  const db = openCrawlDb(':memory:');
+  addChars(db, [{ key: 'eu/a-b', level: 20 }, { key: 'eu/c-d', level: 60 }, { key: 'us/e-f', level: 50 }], 'guild', 100);
+  addChars(db, [{ key: 'eu/a-b' }], 'scout', 100);
+  assert.equal(pickFresh(db, new Set())?.key, 'eu/a-b', 'Scout d’abord');
+  assert.equal(pickFresh(db, new Set(['eu/a-b']))?.key, 'eu/c-d', 'puis les plus hauts niveaux');
+  assert.equal(pickFresh(db, new Set(['eu/a-b']), ['us'])?.key, 'us/e-f', 'régions ouvertes seulement');
+  saveChar(db, crawlPlayer('eu', 'c-d', api()), 100); saveChar(db, crawlPlayer('eu', 'a-b', api()), 100); saveChar(db, crawlPlayer('us', 'e-f', api()), 100);
+  assert.equal(pickFresh(db, new Set()), null, 'plus d’inconnus : aucune relecture prise');
 });

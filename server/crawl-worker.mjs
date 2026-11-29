@@ -46,6 +46,7 @@ const API = {
   guild: gkey => crawl.guild(gkey),
   rank: (r, pg, per) => crawl.rank(r, pg, per),
   lookup: (r, name) => crawl.lookup(r, name),
+  manualCall: n => crawl.manualCall(n),
   // tout ce qui est lu, déjà compressé (mise à jour du site) : refait au plus toutes les 10 min
   allGz() {
     if (!allCache || Date.now() - allCache.at > 10 * 60e3) {

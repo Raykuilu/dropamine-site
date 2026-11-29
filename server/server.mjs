@@ -94,7 +94,15 @@ async function syncRelay() {
   try { const s = await readRaw('data/settings.json', {}); const was = bnet.via; bnet.setOn(s?.relay === 1); if (bnet.via !== was) console.warn(`Battle.net (connexion) : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
   catch (err) { console.warn('réglage relais :', err.message); }
 }
-const oauthFetch = makeOauthFetch({ ua: BNET_UA, bnet });
+const oauthFetchRaw = makeOauthFetch({ ua: BNET_UA, bnet });
+// 30/11 : chaque appel Blizzard du fil principal est compté par le relevé (appels manuels) et passe sous sa garde dure
+// (30 000 / h tout compris) : au-delà, il attend 15 s au plus, puis « Blizzard momentanément injoignable ».
+async function bnetGate() {
+  if (!crawl) return;
+  const r = await crawl.call('manualCall', 1).catch(() => ({ ok: true }));
+  if (!r?.ok) throw Object.assign(new Error(`Battle.net : garde-fou (${r?.why ?? 'heure'})`), { bnetDown: true });
+}
+const oauthFetch = async (path, init) => { await bnetGate(); return oauthFetchRaw(path, init); };
 async function bnetToken(code) {
   const res = await oauthFetch('/token', {
     method: 'POST',
@@ -109,6 +117,7 @@ async function bnetUser(tok) {
   return res.ok ? res.json() : null;
 }
 async function bnetJson(region, path, tok, info = null) {
+  await bnetGate();
   const res = await fetch(bnet.url(region, path), { headers: bnet.headers({ Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }), signal: AbortSignal.timeout(15e3) });
   const rr = bnet.relayRefusal(res);   // refus du relais lui-même : comme une passerelle bloquée, sans repli vers le direct
   if ((res.status === 403 || rr) && info) info.blocked = true;
@@ -371,6 +380,7 @@ async function health() {
     c.crawl = { state: reason ? 'paused' : age < 2 ? 'ok' : age < 15 ? 'warn' : 'down', lastReadAt: st.lastReadAt ?? null, rate: st.rate, target: st.target, known: st.known, read: st.read, reason };
   }
   c.blizzard = b ? { state: b.blocked ? 'down' : b.open ? 'paused' : 'ok', ...b } : { state: 'unknown' };
+  if (st) Object.assign(c.crawl, { totalLastHour: st.totalLastHour, manualLastHour: st.manualLastHour, reserve: st.reserve, brake: st.brake, lanes: st.lanes, guard: st.guard });
   c.blizzard.relayLogin = { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host };   // connexion des visiteurs (fil principal) ; b.relay = relevé
   const wf = GH_STATE.lastWorkflow;
   c.github = { state: GH_STATE.error ? 'down' : !GH_STATE.at ? 'unknown' : wf?.conclusion === 'failure' ? 'down' : (GH_STATE.rateRemaining ?? 5000) < 500 ? 'warn' : 'ok',
