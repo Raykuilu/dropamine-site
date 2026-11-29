@@ -1623,7 +1623,9 @@ function renderCodex() {
     return;
   }
   // Ton rang : les rangs du joueur arrivent avec /hs/me-dash (déjà demandé à la connexion) ; on redessine à leur arrivée
-  if (Bnet.logged() && !MEDASH) loadMeDash().then(() => { if (state.view === 'stats') renderStats(); });
+  // seulement s'il y a des personnages à demander, et on ne redessine que si me-dash est vraiment arrivé : un compte connecté sans personnage
+  // (Blizzard bloqué : charsBlocked, ou aucun personnage) faisait boucler renderStats sans fin (promesses résolues aussitôt, page figée sur le squelette)
+  if (Bnet.logged() && !MEDASH && (Bnet.chars?.() || []).length) loadMeDash().then(m => { if (m && state.view === 'stats') renderStats(); });
   const s = j.stats || {}, B = cxBase(j), m = rsLabel(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
   const byRs = j.compare?.types || {}, kBy = j.known?.byRs || {};
   const chips = [1, 2, 3, 15].filter(id => byRs[id]?.n || kBy[id]?.n)
@@ -1659,7 +1661,13 @@ document.addEventListener('click', e => {
 });
 
 // la page Codex (?p=stats)
-function renderStats() { renderCodex(); }
+// garde-fou : plus de 30 dessins du Codex en 3 s = une boucle ; on s'arrête et on affiche l'erreur au lieu de figer la page
+let cxN = 0, cxT = 0;
+function renderStats() {
+  const now = Date.now(); if (now - cxT > 3000) { cxT = now; cxN = 0; }
+  if (++cxN > 30) { console.error('renderStats en boucle'); const b = $('#stats-panel'); if (b) b.innerHTML = oops('stats'); return; }
+  try { renderCodex(); } catch (e) { console.error(e); const b = $('#stats-panel'); if (b) b.innerHTML = oops('stats'); }
+}
 /* ---------- Classement ---------- */
 // panneaux de filtres du classement (téléphone) : bouton → panneau ; fond, ✕ ou Échap → fermé ; un choix re-dessine la page
 // le panneau est copié à la racine de la page (la page animée a un « transform » : un « fixed » dedans resterait coincé)
