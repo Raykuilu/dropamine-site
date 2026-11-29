@@ -29,7 +29,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -94,6 +94,7 @@ const BNET_UA = 'Dropamine/1.0 (+https://dropamine.app)';
 // relais (29/11, décision du user) : RELAY_URL / RELAY_KEY dans server/.env + réglage admin relay = 1 → tous les appels Blizzard
 // (jeton, userinfo, personnages du compte) sortent par le relais ; sinon en direct. Aucun repli : voir lib.makeBnet.
 const RELAY = relayFromEnv();
+preferIPv4();   // 29/11 : appels au relais en IPv4 (l'IPv6 du conteneur est inconnue du relais : 404 « not found », arrêt net)
 const bnet = makeBnet(RELAY);
 async function syncRelay() {
   try { const s = await readRaw('data/settings.json', {}); const was = bnet.via; bnet.setOn(s?.relay === 1); if (bnet.via !== was) console.warn(`Battle.net (connexion) : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
@@ -416,7 +417,8 @@ async function health() {
   }
   c.blizzard = b ? { state: b.blocked ? 'down' : b.open ? 'paused' : 'ok', ...b } : { state: 'unknown' };
   if (st) Object.assign(c.crawl, { autopilot: st.autopilot, watchdog: { restarts: WATCHDOG.restarts.filter(t => Date.now() - t < 3600e3).length, lastRestartAt: WATCHDOG.lastRestartAt, lastReason: WATCHDOG.lastReason }, totalLastHour: st.totalLastHour, manualLastHour: st.manualLastHour, reserve: st.reserve, brake: st.brake, lanes: st.lanes, guard: st.guard });
-  c.blizzard.relayLogin = { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host };   // connexion des visiteurs (fil principal) ; b.relay = relevé
+  c.blizzard.relayLogin = { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host };
+  c.relay = relayCheck(bnet.accessRefusals(now), b?.relay?.access ?? null, { on: bnet.via === 'relay' || b?.relay?.via === 'relay' });   // connexion des visiteurs (fil principal) ; b.relay = relevé
   const wf = GH_STATE.lastWorkflow;
   c.github = { state: GH_STATE.error ? 'down' : !GH_STATE.at ? 'unknown' : wf?.conclusion === 'failure' ? 'down' : (GH_STATE.rateRemaining ?? 5000) < 500 ? 'warn' : 'ok',
     lastWorkflow: wf, rateRemaining: GH_STATE.rateRemaining, rateResetAt: GH_STATE.rateResetAt, checkedAt: GH_STATE.at, error: GH_STATE.error };

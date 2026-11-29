@@ -1,5 +1,7 @@
 // api.dropamine.app — fonctions pures (testées sans réseau).
 import { createCipheriv, createDecipheriv, randomBytes as rnd } from 'node:crypto';
+import { setDefaultResultOrder, getDefaultResultOrder } from 'node:dns';
+import { setDefaultAutoSelectFamily, getDefaultAutoSelectFamily } from 'node:net';
 
 // Chiffrement (AES-256-GCM) des données sensibles gardées dans le dépôt public : seul le serveur a la clé.
 // Un aléa neuf à chaque chiffrement : deux fois la même valeur ne donnent jamais le même texte (aucun lien visible).
@@ -398,13 +400,22 @@ export function blizzardWaitMin(blizzard, now = Date.now()) {
 // En vol au même moment, au plus : relevé GUARD.INFLIGHT (4) + connexions LOGIN_INFLIGHT (2), sous le plafond du relais (8).
 export const RELAY_BUSY = { TRIES: 2, MIN: 1000, MAX: 3000, RELAY_INFLIGHT: 8 };
 export const LOGIN_INFLIGHT = 2;
+// 29/11 : le conteneur joignait parfois le relais en IPv6 (r1 a un AAAA) ; le relais n'autorise que des adresses connues et
+// répondait 404 « not found » (arrêt net). Appels sortants en IPv4 d'abord, sans essai parallèle en IPv6 (réglage par fil :
+// à appeler dans le fil principal ET dans le fil du relevé).
+export function preferIPv4() {
+  setDefaultResultOrder('ipv4first');
+  setDefaultAutoSelectFamily(false);
+  return { order: getDefaultResultOrder(), autoSelectFamily: getDefaultAutoSelectFamily() };
+}
 export const busyDelay = (rnd = Math.random()) => Math.round(RELAY_BUSY.MIN + rnd * (RELAY_BUSY.MAX - RELAY_BUSY.MIN));
 export function relayVerdict(status, body) {
   const msg = typeof body?.error === 'string' ? body.error : '';
   if (status === 503 && /plafond/i.test(msg)) return { kind: 'busy', why: msg };
   const until = typeof body?.until === 'string' ? Date.parse(body.until) : NaN;
   if (status === 503 && /pause/i.test(msg) && Number.isFinite(until)) return { kind: 'pause', until, why: msg };
-  return { kind: 'refus', why: msg || `réponse du relais (${status})` };
+  // 401 / 403 / 404 du relais lui-même : clé ou adresse d'appel refusée (29/11 : appels partis en IPv6, adresse inconnue du relais)
+  return { kind: 'refus', access: status === 401 || status === 403 || status === 404, status, why: msg || `réponse du relais (${status})` };
 }
 // appel Blizzard avec nouvel essai si le relais est plein ; { res, verdict } (verdict : null, ou nature de la réponse du relais)
 export async function relayRetry(doFetch, bnet, { tries = RELAY_BUSY.TRIES, wait = () => busyDelay(), sleep = ms => new Promise(r => setTimeout(r, ms)), onBusy = () => {} } = {}) {
@@ -415,6 +426,15 @@ export async function relayRetry(doFetch, bnet, { tries = RELAY_BUSY.TRIES, wait
     return { res, verdict };
   }
 }
+// /admin/health (29/11) : ligne « relais » ; down si le relais a refusé la clé ou l'adresse dans l'heure (connexions ou relevé)
+export function relayCheck(login, crawl, { on = true } = {}) {
+  if (!on) return { state: 'ok', on: false, refusalsLastHour: 0, last: null, message: null };
+  const n = (login?.lastHour ?? 0) + (crawl?.lastHour ?? 0);
+  const last = [login?.last, crawl?.last].filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
+  return { state: n ? 'down' : 'ok', on: true, refusalsLastHour: n, last,
+    message: n ? `le relais refuse la clé ou l'adresse du serveur (${n} fois dans l'heure, dernier : ${last?.status} ${last?.why ?? ''})`.trim() : null };
+}
+
 // au plus n tâches en cours ; les suivantes attendent leur tour
 export function makeLimiter(n) {
   let running = 0; const q = [];
@@ -465,6 +485,7 @@ function relayAddr(relay, params) {
 }
 export function makeBnet(relay = null) {
   let on = false;
+  const access = [];   // refus « clé ou adresse » du relais (horodatés), pour /admin/health
   const missing = () => Object.assign(new Error('relais activé mais RELAY_URL / RELAY_KEY absents ou invalides : aucun appel Blizzard'), { relayMissing: true });
   return {
     configured: !!relay,
@@ -499,7 +520,14 @@ export function makeBnet(relay = null) {
       if (!this.relayRefusal(res)) return null;
       let body = null;
       try { body = JSON.parse(await res.text()); } catch { /* corps illisible */ }
-      return relayVerdict(res.status, body);
+      const v = relayVerdict(res.status, body);
+      if (v.access) { access.push({ at: Date.now(), status: v.status, why: v.why }); if (access.length > 50) access.shift(); }
+      return v;
+    },
+    // refus « clé ou adresse » du relais dans l'heure : { lastHour, last: { at, status, why } | null }
+    accessRefusals(now = Date.now()) {
+      const recent = access.filter(e => now - e.at < 3600e3), last = access.at(-1);
+      return { lastHour: recent.length, last: last ? { at: new Date(last.at).toISOString(), status: last.status, why: last.why } : null };
     },
     // compteurs du relais (GET /health avec la clé) : adresse de sortie réelle
     async health(fetchImpl = globalThis.fetch) {

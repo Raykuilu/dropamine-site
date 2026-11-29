@@ -862,7 +862,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         blizzard: { forum: forum.id ? { ...forum } : null, ...brk.state(), tokenPaused: tokWait > Date.now(), probeAt: probe.at, probeStatus: probe.status, unblockedAt: probe.unblockedAt,
           probeBackoff: probeB.state(), tokenBackoff: { fails: tokFails, nextAt: tokWait > Date.now() ? new Date(tokWait).toISOString() : null },
           probeRegions: probe.regions,
-          relay: { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host, egress: bnet.via === 'relay' ? relayInfo.egress : null, checkedAt: relayInfo.checkedAt, error: relayInfo.error },
+          relay: { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host, access: bnet.accessRefusals(), egress: bnet.via === 'relay' ? relayInfo.egress : null, checkedAt: relayInfo.checkedAt, error: relayInfo.error },
           pause: pause ? { autoResume, full: fullRate(), rate: target, steps: Math.round(1 / RESUME.SHARE),
             nextProbeAt: nextPausedProbe() != null ? new Date(nextPausedProbe()).toISOString() : null,
             regions: Object.fromEntries(REGIONS.map(r => { const p = pause[r]; const iso = t => (Number.isFinite(t) ? new Date(t).toISOString() : null); return [r, {
