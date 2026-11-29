@@ -155,13 +155,6 @@ export function applySettings(cur, body) {
     if (!Number.isInteger(n) || n < lo || n > hi) return { error: k };
     out[k] = n;
   }
-  // sortie attendue du relais (pilote automatique) : une IPv4, ou vide pour l'enlever (la première sortie lue sera notée)
-  if (body?.expectedEgress != null) {
-    const v = String(body.expectedEgress).trim();
-    if (v === '') delete out.expectedEgress;
-    else if (!/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v) || v === '185.125.27.72') return { error: 'expectedEgress' };
-    else out.expectedEgress = v;
-  }
   return { registry: out, changed: JSON.stringify(out) !== JSON.stringify(cur ?? {}) };
 }
 // Vidage automatique de la file : le serveur relance la mise à jour toutes les heures tant qu'il reste

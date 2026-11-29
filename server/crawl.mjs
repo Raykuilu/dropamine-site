@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4 } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -291,7 +291,8 @@ export function crawlCounts(db, today = dayOf()) {
 }
 
 // ---------------------------------------------------------------------------------------------- moteur
-export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = console, relay = null }) {
+// expectedEgress : sortie attendue du relais (variable EXPECTED_EGRESS de server/.env, jamais dans le dépôt public) ; à défaut, apprise
+export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = console, relay = null, expectedEgress = null }) {
   // adresses Blizzard : en direct ou par le relais (réglage admin relay), voir lib.makeBnet ; aucun repli vers le direct
   const bnet = makeBnet(relay), relayInfo = { egress: null, checkedAt: null, error: null };
   mkdirSync(stateDir, { recursive: true });
@@ -376,8 +377,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const autolog = makeAutoLog(30);
   let recovery = null, apWasOpen = false, apCap = null;
   const EGRESS_FILE = join(stateDir, 'egress.json');
-  const egress = { expected: null, learned: null, seen: null, ok: false, checkedAt: null, stopped: false, error: null };
-  try { const e = JSON.parse(readFileSync(EGRESS_FILE, 'utf8')); if (isIPv4(e?.learned)) egress.learned = e.learned; } catch { /* rien de noté */ }
+  const egress = { expected: isIPv4(expectedEgress) && expectedEgress !== BLOCKED_EGRESS ? expectedEgress : null, learned: null, seen: null, ok: false, checkedAt: null, stopped: false, error: null };
+  try { const e = JSON.parse(readFileSync(EGRESS_FILE, 'utf8')); if (isIPv4(e?.learned) && e.learned !== BLOCKED_EGRESS) egress.learned = e.learned; } catch { /* rien de noté */ }
   const egressExpected = () => egress.expected || egress.learned;
   function decide(action, reason, { next = null, alert = false } = {}) {
     const e = autolog.add({ action, reason, next: Number.isFinite(next) ? new Date(next).toISOString() : next, alert });
@@ -683,7 +684,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   async function settings() {
     try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
-      autoResume = s.autoResume !== 0; egress.expected = isIPv4(s.expectedEgress) ? s.expectedEgress : null; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
+      autoResume = s.autoResume !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
   }

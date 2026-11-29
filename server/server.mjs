@@ -476,7 +476,7 @@ try {
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
 let crawl = null, crawlWorker = null;
 function startCrawlWorker() {
-  const w = crawlWorker = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY } });
+  const w = crawlWorker = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY, expectedEgress: (process.env.EXPECTED_EGRESS || '').trim() || null } });
   const calls = new Map(); let n = 0;
   w.on('message', async m => {
     if (m.type === 'res') { const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); }

@@ -52,12 +52,8 @@ test('sortie du relais : notée la première fois, arrêt net si différente ou 
   assert.ok(isIPv4('8.8.8.8') && !isIPv4('8.8.8') && !isIPv4('256.1.1.1') && !isIPv4(12));
 });
 
-test('réglage expectedEgress : IPv4 seulement, jamais l’adresse bloquée, vide = enlevé', () => {
-  assert.equal(applySettings({}, { expectedEgress: '203.0.113.17' }).registry.expectedEgress, '203.0.113.17');
-  assert.equal(applySettings({}, { expectedEgress: 'abc' }).error, 'expectedEgress');
-  assert.equal(applySettings({}, { expectedEgress: BLOCKED_EGRESS }).error, 'expectedEgress');
-  assert.equal(applySettings({ expectedEgress: '1.2.3.4' }, { expectedEgress: '' }).registry.expectedEgress, undefined);
-  assert.equal(applySettings({ expectedEgress: '1.2.3.4' }, { crawlRate: 3 }).registry.expectedEgress, '1.2.3.4', 'les autres réglages ne l’effacent pas');
+test('sortie attendue : jamais dans les réglages publics (data/settings.json), seulement EXPECTED_EGRESS de server/.env', () => {
+  assert.equal(applySettings({}, { expectedEgress: '203.0.113.17' }).registry.expectedEgress, undefined, 'ignorée par les réglages');
 });
 
 test('journal du pilote : plus récent d’abord, 30 entrées au plus, champs fixes', () => {
@@ -73,7 +69,8 @@ test('état public : journal du pilote présent, adresses de sortie retirées', 
   const st = { autopilot: { mode: 'running', recovery: null, log: [{ action: 'reprise' }], egress: { seen: '203.0.113.17', expected: '203.0.113.17', ok: true } }, blizzard: { relay: { host: 'x' } } };
   const pub = publicStatus(st);
   assert.equal(pub.autopilot.mode, 'running'); assert.equal(pub.autopilot.log.length, 1);
-  assert.equal(pub.autopilot.egress, undefined); assert.equal(pub.blizzard.relay, undefined);
+  assert.deepEqual(pub.autopilot.egress, { ok: true }, 'public : seulement ok'); assert.equal(pub.blizzard.relay, undefined);
+  assert.ok(!JSON.stringify(pub).includes('185.125'), 'aucune adresse IP dans l’état public');
   assert.ok(st.autopilot.egress, 'l’original (admin) garde la sortie');
 });
 
