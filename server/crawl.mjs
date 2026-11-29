@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
 import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
-import { makeBnet } from './lib.mjs';
+import { makeBnet, relayRetry } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -495,7 +495,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const daily = { day: dayOf(), calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0 };
   try { const d = JSON.parse(readFileSync(DAILY_FILE, 'utf8')); if (d?.day === daily.day) for (const k of ['calls', 'refused', 'fails', 'probes', 'tokens']) daily[k] = Number(d[k]) || 0; } catch { /* premier jour */ }
   let dailyDirty = false;
-  const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0 }); daily[k] += n; dailyDirty = true; };
+  const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0, relayBusy: 0 }); daily[k] = (daily[k] ?? 0) + n; dailyDirty = true; };
   const saveDaily = () => { if (!dailyDirty) return; dailyDirty = false; try { writeFileSync(DAILY_FILE, JSON.stringify(daily)); } catch { /* disque */ } };
   const pauseUntil = () => Math.max(tokWait, brk.until);
   const UA = 'Dropamine/1.0 (+https://dropamine.app)';   // le relevé se nomme auprès de Blizzard
@@ -508,8 +508,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq }), { mode: 0o600 }); } catch { /* disque */ } };
   async function tokenFetch() {
     tokLastReq = Date.now(); saveToken(); tally('tokens'); count(1, true);
-    try { return await fetch(bnet.url('oauth', '/token'), { method: 'POST', signal: AbortSignal.timeout(20e3), headers: bnet.headers({ 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }),
-      body: new URLSearchParams({ grant_type: 'client_credentials' }) }); }
+    try { const { res, verdict } = await relayRetry(() => fetch(bnet.url('oauth', '/token'), { method: 'POST', signal: AbortSignal.timeout(20e3), headers: bnet.headers({ 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }),
+      body: new URLSearchParams({ grant_type: 'client_credentials' }) }), bnet, { onBusy: () => tally('relayBusy') }); res.relayVerdict = verdict; return res; }
     catch { return { ok: false, status: 0 }; }
   }
   async function token() {
@@ -519,12 +519,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (d === 'wait' || Date.now() < tokWait) throw tokenPause('jeton Blizzard : une demande par heure au plus');
     if (bnet.via === 'relay' && !egress.ok) throw tokenPause('sortie du relais non vérifiée');
     tokReq = (async () => {
+      const prevReq = tokLastReq;
       const res = await tokenFetch();
+      if (res.relayVerdict?.kind === 'busy') { tokLastReq = prevReq; saveToken(); tokWait = Date.now() + 30e3; throw tokenPause('jeton Blizzard : relais plein, nouvel essai dans 30 s'); }   // pas parti chez Blizzard : ne compte pas comme la demande de l'heure
       if (!res.ok) {
         tokFails++; tally('fails'); tok = null; saveToken();
         const ra = retryAfterMs(res.headers?.get?.('retry-after'));
         tokWait = Date.now() + Math.max(GUARD.TOKEN_GAP, backoffDelay(tokFails), ra);
-        const rr = bnet.relayRefusal(res), net = bnet.relayNetError(res); brk.fail(rr ? 429 : res.status, Date.now(), ra); if (!net) refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
+        const rv = res.relayVerdict, rr = rv ? rv.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res); brk.fail(rr ? 429 : res.status, Date.now(), Math.max(ra || 0, rv?.kind === 'pause' ? rv.until - Date.now() : 0)); if (!net) refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
         log.warn(`jeton Blizzard refusé (${res.status}), pas de nouvelle demande avant ${new Date(tokWait).toISOString()}`);
         throw tokenPause(`jeton Blizzard refusé (${res.status})`);
       }
@@ -547,16 +549,18 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const rpath = `${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     return gate(async () => {
       if (Date.now() < brk.until || !regionOpen(region)) throw tokenPause("Blizzard en pause (refus arrivé pendant l’attente)");   // refus arrivé entre-temps : rien n’est envoyé
-      let res;
-      try { const url = bnet.url(region, rpath); res = await fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); }
+      let res, verdict;
+      // relais plein (503 « plafond du relais ») : rien n'est parti chez Blizzard, nouvel essai après 1 à 3 s (2 fois au plus), sans disjoncteur
+      try { const url = bnet.url(region, rpath); ({ res, verdict } = await relayRetry(async () => fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }), bnet, { onBusy: () => tally('relayBusy') })); }
       catch (err) { if (!err.tokenPause) { brk.fail(err.relayMissing ? 429 : 0); tally('fails'); if (bnet.via === 'direct' || err.relayMissing) refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // réseau : attente progressive ; relais absent : arrêt net, sans repli
-      const rr = bnet.relayRefusal(res), net = bnet.relayNetError(res);   // refus du relais : arrêt net ; 502 / 504 du relais : panne réseau
+      if (verdict?.kind === 'busy') { tally('relayBusy'); log.warn(`relais plein sur ${region}${path} après 3 essais : appel remis à plus tard, relevé non arrêté`); throw tokenPause(`relais plein (${region}${path})`); }
+      const rr = verdict ? verdict.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res);   // refus du relais : arrêt net (pause après 429 : jusqu'à until) ; 502 / 504 du relais : panne réseau
       if (res.status === 404 && !rr) { brk.ok(); onBreakerClosed(); return null; }
       if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
         tally('fails');
-        const ra = retryAfterMs(res.headers.get('retry-after'));
+        const ra = Math.max(retryAfterMs(res.headers.get('retry-after')) || 0, verdict?.kind === 'pause' ? verdict.until - Date.now() : 0);
         brk.fail(rr ? 429 : res.status, Date.now(), ra); refusal(region, res.status);
         log.warn(`Blizzard : ${res.status}${rr ? ` (relais : ${rr})` : ''} sur ${region}${path}, arrêt net du relevé jusqu'à ${new Date(brk.until).toISOString()}${ra ? ` (Retry-After ${Math.round(ra / 1000)} s)` : ''}`);
         note({ type: 'blizzard', state: 'pause', status: res.status });

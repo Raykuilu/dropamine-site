@@ -392,17 +392,53 @@ export function blizzardWaitMin(blizzard, now = Date.now()) {
   return at.length ? (Math.max(...at) - now) / 60e3 : null;
 }
 
+// ---------------------------------------------------------------- relais plein (29/11, pause de 20:24 UTC)
+// Le relais répond 503 « plafond du relais » au-delà de 8 appels par seconde ou 8 en vol : la requête n'est pas partie chez
+// Blizzard, ce n'est pas un refus. Attente courte (1 à 3 s) et nouvel essai, 2 fois au plus, sans toucher au disjoncteur.
+// En vol au même moment, au plus : relevé GUARD.INFLIGHT (4) + connexions LOGIN_INFLIGHT (2), sous le plafond du relais (8).
+export const RELAY_BUSY = { TRIES: 2, MIN: 1000, MAX: 3000, RELAY_INFLIGHT: 8 };
+export const LOGIN_INFLIGHT = 2;
+export const busyDelay = (rnd = Math.random()) => Math.round(RELAY_BUSY.MIN + rnd * (RELAY_BUSY.MAX - RELAY_BUSY.MIN));
+export function relayVerdict(status, body) {
+  const msg = typeof body?.error === 'string' ? body.error : '';
+  if (status === 503 && /plafond/i.test(msg)) return { kind: 'busy', why: msg };
+  const until = typeof body?.until === 'string' ? Date.parse(body.until) : NaN;
+  if (status === 503 && /pause/i.test(msg) && Number.isFinite(until)) return { kind: 'pause', until, why: msg };
+  return { kind: 'refus', why: msg || `réponse du relais (${status})` };
+}
+// appel Blizzard avec nouvel essai si le relais est plein ; { res, verdict } (verdict : null, ou nature de la réponse du relais)
+export async function relayRetry(doFetch, bnet, { tries = RELAY_BUSY.TRIES, wait = () => busyDelay(), sleep = ms => new Promise(r => setTimeout(r, ms)), onBusy = () => {} } = {}) {
+  for (let i = 0; ; i++) {
+    const res = await doFetch();
+    const verdict = await bnet.readRelay(res);
+    if (verdict?.kind === 'busy' && i < tries) { onBusy(i + 1); await sleep(wait()); continue; }
+    return { res, verdict };
+  }
+}
+// au plus n tâches en cours ; les suivantes attendent leur tour
+export function makeLimiter(n) {
+  let running = 0; const q = [];
+  return {
+    get running() { return running; },
+    async run(fn) {
+      while (running >= n) await new Promise(r => q.push(r));
+      running++;
+      try { return await fn(); } finally { running--; q.shift()?.(); }
+    },
+  };
+}
+
 // réseau en panne donne l'erreur « Battle.net injoignable » (bnetDown) : le retour de connexion va alors vers ?bnet=blocked,
 // où le site affiche « Blizzard est momentanément injoignable » (bnBlocked).
 export const OAUTH_BASE = 'https://oauth.battle.net';
-export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1.0 (+https://dropamine.app)', timeout = 15e3, bnet = makeBnet() } = {}) {
+export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1.0 (+https://dropamine.app)', timeout = 15e3, bnet = makeBnet(), limiter = null, retry = {} } = {}) {
   return async (path, init = {}) => {
-    let res;
-    try { res = await fetchImpl(bnet.url('oauth', path), { ...init, headers: bnet.headers({ 'User-Agent': ua, ...(init.headers || {}) }), signal: AbortSignal.timeout(timeout) }); }
+    let res, verdict;
+    const one = () => fetchImpl(bnet.url('oauth', path), { ...init, headers: bnet.headers({ 'User-Agent': ua, ...(init.headers || {}) }), signal: AbortSignal.timeout(timeout) });
+    try { ({ res, verdict } = await (limiter ? limiter.run(() => relayRetry(one, bnet, retry)) : relayRetry(one, bnet, retry))); }
     catch { throw Object.assign(new Error('Battle.net injoignable (réseau)'), { bnetDown: true }); }
     if (res.status === 403 || res.status === 429) throw Object.assign(new Error(`Battle.net injoignable (${res.status})`), { bnetDown: true, status: res.status });
-    const rr = bnet.relayRefusal(res);
-    if (rr) throw Object.assign(new Error(`Battle.net injoignable (relais : ${rr})`), { bnetDown: true, status: res.status });
+    if (verdict) throw Object.assign(new Error(`Battle.net injoignable (relais : ${verdict.kind === 'busy' ? 'plein' : verdict.why})`), { bnetDown: true, status: res.status, relay: verdict.kind });
     if (bnet.relayNetError(res)) throw Object.assign(new Error(`Battle.net injoignable (relais : réseau, ${res.status})`), { bnetDown: true, status: res.status });
     return res;
   };
@@ -456,6 +492,15 @@ export function makeBnet(relay = null) {
     // 30/11 : 502 / 504 marqués X-Relay = le relais n'a pas joint Blizzard (réseau, délai dépassé) : panne réseau, pas un refus.
     // Attente progressive habituelle (disjoncteur après 3 échecs d'affilée), sans remettre la région en pause.
     relayNetError(res) { return !!(on && relay && res && res.headers?.get?.('x-relay') === '1' && (res.status === 502 || res.status === 504)); },
+    // 29/11 (pause de 20:24 UTC) : nature d'une réponse propre au relais, d'après son corps JSON. null si ce n'en est pas une
+    // (ou 502 / 504, panne réseau). busy : « plafond du relais » (trop d'appels à la fois, rien n'est parti chez Blizzard) ;
+    // pause : « pause après un 429 » jusqu'à until ; refus : tout le reste, corps illisible compris (arrêt net, comme avant).
+    async readRelay(res) {
+      if (!this.relayRefusal(res)) return null;
+      let body = null;
+      try { body = JSON.parse(await res.text()); } catch { /* corps illisible */ }
+      return relayVerdict(res.status, body);
+    },
     // compteurs du relais (GET /health avec la clé) : adresse de sortie réelle
     async health(fetchImpl = globalThis.fetch) {
       if (!relay) return null;

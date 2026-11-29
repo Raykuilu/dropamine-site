@@ -29,7 +29,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -99,7 +99,9 @@ async function syncRelay() {
   try { const s = await readRaw('data/settings.json', {}); const was = bnet.via; bnet.setOn(s?.relay === 1); if (bnet.via !== was) console.warn(`Battle.net (connexion) : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
   catch (err) { console.warn('réglage relais :', err.message); }
 }
-const oauthFetchRaw = makeOauthFetch({ ua: BNET_UA, bnet });
+// 29/11 : connexions au plus LOGIN_INFLIGHT (2) appels en vol, tous comptes confondus ; relais plein : nouvel essai court
+const LOGIN_LIMIT = makeLimiter(LOGIN_INFLIGHT);
+const oauthFetchRaw = makeOauthFetch({ ua: BNET_UA, bnet, limiter: LOGIN_LIMIT });
 // 30/11 : chaque appel Blizzard du fil principal est compté par le relevé (appels manuels) et passe sous sa garde dure
 // (30 000 / h tout compris) : au-delà, il attend 15 s au plus, puis « Blizzard momentanément injoignable ».
 async function bnetGate() {
@@ -123,8 +125,8 @@ async function bnetUser(tok) {
 }
 async function bnetJson(region, path, tok, info = null) {
   await bnetGate();
-  const res = await fetch(bnet.url(region, path), { headers: bnet.headers({ Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }), signal: AbortSignal.timeout(15e3) });
-  const rr = bnet.relayRefusal(res);   // refus du relais lui-même : comme une passerelle bloquée, sans repli vers le direct (502 / 504 : erreur ci-dessous)
+  const { res, verdict } = await LOGIN_LIMIT.run(() => relayRetry(() => fetch(bnet.url(region, path), { headers: bnet.headers({ Authorization: `Bearer ${tok}`, 'User-Agent': BNET_UA }), signal: AbortSignal.timeout(15e3) }), bnet));
+  const rr = verdict;   // réponse propre au relais (relais encore plein après 2 essais compris)   // refus du relais lui-même : comme une passerelle bloquée, sans repli vers le direct (502 / 504 : erreur ci-dessous)
   if ((res.status === 403 || rr) && info) info.blocked = true;
   if (res.status === 404 || res.status === 403 || rr) return null;     // pas de personnage dans cette région (ou passerelle bloquée)
   if (!res.ok) throw new Error(`${path.split('?')[0]} → ${res.status}`);
