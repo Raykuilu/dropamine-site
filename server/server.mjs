@@ -28,7 +28,7 @@ import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -380,7 +380,7 @@ async function health() {
     c.crawl = { state: reason ? 'paused' : age < 2 ? 'ok' : age < 15 ? 'warn' : 'down', lastReadAt: st.lastReadAt ?? null, rate: st.rate, target: st.target, known: st.known, read: st.read, reason };
   }
   c.blizzard = b ? { state: b.blocked ? 'down' : b.open ? 'paused' : 'ok', ...b } : { state: 'unknown' };
-  if (st) Object.assign(c.crawl, { totalLastHour: st.totalLastHour, manualLastHour: st.manualLastHour, reserve: st.reserve, brake: st.brake, lanes: st.lanes, guard: st.guard });
+  if (st) Object.assign(c.crawl, { autopilot: st.autopilot, watchdog: { restarts: WATCHDOG.restarts.filter(t => Date.now() - t < 3600e3).length, lastRestartAt: WATCHDOG.lastRestartAt, lastReason: WATCHDOG.lastReason }, totalLastHour: st.totalLastHour, manualLastHour: st.manualLastHour, reserve: st.reserve, brake: st.brake, lanes: st.lanes, guard: st.guard });
   c.blizzard.relayLogin = { configured: bnet.configured, on: bnet.on, via: bnet.via, host: bnet.host };   // connexion des visiteurs (fil principal) ; b.relay = relevé
   const wf = GH_STATE.lastWorkflow;
   c.github = { state: GH_STATE.error ? 'down' : !GH_STATE.at ? 'unknown' : wf?.conclusion === 'failure' ? 'down' : (GH_STATE.rateRemaining ?? 5000) < 500 ? 'warn' : 'ok',
@@ -392,6 +392,48 @@ async function health() {
   c.errors = { state: e.fatal24h ? 'down' : e.errors24h ? 'warn' : 'ok', last24h: e.last24h, unseen: e.unseen, fatal24h: e.fatal24h };
   return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c };
 }
+// ---------------------------------------------------------------- pilote automatique (30/11)
+// Chien de garde du relevé : chaque minute, statut demandé au fil (30 s au plus). 3 silences d'affilée, ou aucune activité depuis
+// 15 min alors que rien n'est en pause → le fil est arrêté puis relancé (30 s plus tard, par le gestionnaire « exit »).
+// Au plus WATCHDOG.MAX relances par heure, ensuite une alerte seulement.
+// Alertes push admin : chaque décision importante du pilote (alert: true), une par incident (même action pas renvoyée dans l'heure).
+const WATCHDOG = { EVERY: 60e3, TIMEOUT: 30e3, MISSES: 3, IDLE: 15 * 60e3, MAX: 3, restarts: [], lastRestartAt: null, lastReason: null, misses: 0, alertedAt: 0 };
+const AP_ALERT = { lastAt: null, sent: new Map() };
+async function autopilotAlert(title, body, key) {
+  const now = Date.now(), last = AP_ALERT.sent.get(key) ?? 0;
+  if (now - last < 3600e3) return;
+  AP_ALERT.sent.set(key, now);
+  console.warn(new Date().toISOString(), 'pilote automatique :', title, '—', body);
+  await notify([...ADMIN_OWNERS].map(owner => ({ owner, msg: { title: `Dropamine : ${title}`, body, url: '/', tag: `autopilot-${key}` } }))).catch(err => console.warn('alerte pilote :', err.message));
+}
+function watchdogRestart(reason) {
+  const now = Date.now();
+  WATCHDOG.restarts = WATCHDOG.restarts.filter(t => now - t < 3600e3);
+  if (WATCHDOG.restarts.length >= WATCHDOG.MAX) {
+    if (now - WATCHDOG.alertedAt > 3600e3) { WATCHDOG.alertedAt = now; autopilotAlert('relevé bloqué', `${reason} ; déjà ${WATCHDOG.MAX} relances cette heure, plus de relance automatique avant la prochaine heure`, 'watchdog-max'); }
+    return;
+  }
+  WATCHDOG.restarts.push(now); WATCHDOG.lastRestartAt = new Date(now).toISOString(); WATCHDOG.lastReason = reason; WATCHDOG.misses = 0;
+  console.warn(new Date().toISOString(), 'chien de garde : relance du relevé —', reason);
+  autopilotAlert('relevé relancé', `chien de garde : ${reason}`, 'watchdog');
+  try { crawlWorker?.terminate(); } catch { /* déjà arrêté */ }
+}
+setInterval(async () => {
+  if (!crawl || !crawlWorker) return;
+  const st = await Promise.race([crawl.call('status').catch(() => null), new Promise(r => setTimeout(r, WATCHDOG.TIMEOUT, null))]);
+  WATCHDOG.misses = st ? 0 : WATCHDOG.misses + 1;
+  const why = watchdogVerdict(st, { misses: WATCHDOG.misses });   // silence répété, ou inactif alors que rien n'est en pause
+  if (why) watchdogRestart(why);
+  if (!st) return;
+  const ap = st.autopilot;
+  // alertes : nouvelles décisions marquées alert
+  const fresh = (ap?.log ?? []).filter(e => e.alert && (!AP_ALERT.lastAt || e.at > AP_ALERT.lastAt)).reverse();
+  if (ap?.log?.length) AP_ALERT.lastAt = ap.log[0].at;
+  for (const e of fresh) {
+    if (e.action === 'reprise') { for (const k of [...AP_ALERT.sent.keys()]) if (k !== 'watchdog' && k !== 'watchdog-max') AP_ALERT.sent.delete(k); }   // la reprise clôt l'incident
+    await autopilotAlert(e.action, `${e.reason ?? ''}${e.next ? ` (prochaine étape ${e.next.slice(11, 16)} UTC)` : ''}`, e.action);
+  }
+}, WATCHDOG.EVERY).unref();
 let blizzPrev = null;
 setInterval(async () => {
   const b = crawl ? (await crawl.call('status').catch(() => null))?.blizzard : null;
@@ -432,9 +474,9 @@ try {
 
 // relevé continu de tout le serveur WoW Forever (crawl.mjs), dans son propre fil (crawl-worker.mjs) pour ne jamais
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
-let crawl = null;
+let crawl = null, crawlWorker = null;
 function startCrawlWorker() {
-  const w = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY } });
+  const w = crawlWorker = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY } });
   const calls = new Map(); let n = 0;
   w.on('message', async m => {
     if (m.type === 'res') { const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); }
@@ -445,7 +487,7 @@ function startCrawlWorker() {
   // le fil s'arrête (erreur) : les appels en cours échouent, il est relancé 30 s plus tard
   w.on('exit', code => {
     for (const c of calls.values()) { clearTimeout(c.t); c.rej(new Error('relevé arrêté')); }
-    calls.clear(); crawl = null;
+    calls.clear(); crawl = null; crawlWorker = null;
     console.warn(`relevé serveur : fil arrêté (${code}), relance dans 30 s`);
     setTimeout(startCrawlWorker, 30e3).unref();
   });

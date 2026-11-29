@@ -137,7 +137,9 @@ return async function crawlRoute(req, res, url) {
 
 // état public du relevé : sans le relais (adresse, sortie), visible seulement dans l'admin (/admin/health)
 export function publicStatus(st) {
-  if (!st?.blizzard?.relay) return st;
-  const { relay, ...blizzard } = st.blizzard;
-  return { ...st, blizzard };
+  if (!st) return st;
+  let out = st;
+  if (st.blizzard?.relay) { const { relay, ...blizzard } = st.blizzard; out = { ...out, blizzard }; }
+  if (st.autopilot?.egress) { const { egress, ...autopilot } = st.autopilot; out = { ...out, autopilot }; }   // adresses : admin seulement
+  return out;
 }

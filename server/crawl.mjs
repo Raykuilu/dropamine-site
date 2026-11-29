@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE } from './crawl-lib.mjs';
+import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4 } from './crawl-lib.mjs';
 import { makeBnet } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -334,7 +334,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const nextSlot = { main: 0, disc: 0 }; let running = 0; const gateQ = [];
   const discNominal = () => { const base = pause ? fullRate() : adminRate; return target > 0 && base > 0 ? discAdmin * Math.min(1, rate / base) : 0; };
   const nominalRates = () => laneRates(rate, discNominal());
-  const laneEff = () => { const n = nominalRates(), f = brake.hard ? 0 : brake.factor; return { main: n.main * f, disc: n.disc * f }; };
+  const laneEff = () => { const n = nominalRates(), f = brake.hard ? 0 : brake.factor * (recovery?.factor ?? 1); return { main: n.main * f, disc: n.disc * f }; };
   const budgetNow = hard => { const h = callsLastHour(); return { hour: h, bg: h - manualLastHour(), day: daily.calls, dayCap, hard }; };
   async function take(n, manual = false, lane = 'main') {
     if (manual) manualWaiting++;
@@ -361,6 +361,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // appels faits par le fil principal (connexion Battle.net, personnages du compte) : comptés ici, sous la même garde dure
   async function manualCall(n = 1) {
     const t0 = Date.now();
+    if (bnet.via === 'relay' && !egress.ok) return { ok: false, why: 'sortie' };   // sortie du relais non vérifiée ou inattendue : rien ne part
     for (;;) {
       const why = budgetAllows(budgetNow(false), n, true);
       if (!why) { count(n, true); return { ok: true }; }
@@ -368,6 +369,69 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       await sleep(1000);
     }
   }
+  // ---------------------------------------------------------------- pilote automatique (30/11)
+  // Décisions prises seul et notées (autolog) : pause et reprise après panne réseau/relais (attente ≤ 30 min, /health du relais
+  // vérifié avant de reprendre), reprise douce après chaque disjoncteur, arrêt net si la sortie du relais n'est pas celle attendue,
+  // plafonds atteints et repris. Les vrais refus de Blizzard (403/429) gardent l'arrêt net et l'attente longue.
+  const autolog = makeAutoLog(30);
+  let recovery = null, apWasOpen = false, apCap = null;
+  const EGRESS_FILE = join(stateDir, 'egress.json');
+  const egress = { expected: null, learned: null, seen: null, ok: false, checkedAt: null, stopped: false, error: null };
+  try { const e = JSON.parse(readFileSync(EGRESS_FILE, 'utf8')); if (isIPv4(e?.learned)) egress.learned = e.learned; } catch { /* rien de noté */ }
+  const egressExpected = () => egress.expected || egress.learned;
+  function decide(action, reason, { next = null, alert = false } = {}) {
+    const e = autolog.add({ action, reason, next: Number.isFinite(next) ? new Date(next).toISOString() : next, alert });
+    log.warn(`pilote automatique : ${action}${reason ? ` (${reason})` : ''}${e.next ? `, prochaine étape ${e.next}` : ''}`);
+    note({ type: 'autopilot', action, alert });
+  }
+  // contrôle de la sortie du relais (/health) : appelé au démarrage, toutes les 10 min (1 min tant qu'elle n'est pas confirmée)
+  // et avant chaque reprise après une panne réseau. Renvoie true si l'on peut appeler Blizzard par le relais.
+  async function checkEgress() {
+    if (bnet.via !== 'relay') return true;
+    const h = await bnet.health();
+    relayInfo.checkedAt = new Date().toISOString(); relayInfo.egress = h?.egress ?? null; relayInfo.error = h?.error ?? null;
+    egress.checkedAt = relayInfo.checkedAt; egress.seen = h?.egress ?? null; egress.error = h?.error ?? null;
+    const d = egressDecision({ seen: egress.seen, expected: egressExpected() });
+    if (d === 'learn') { egress.learned = egress.seen; try { writeFileSync(EGRESS_FILE, JSON.stringify({ learned: egress.learned, at: egress.checkedAt })); } catch { /* disque */ } decide('sortie notée', 'première sortie du relais vérifiée, gardée comme référence'); }
+    if (d === 'ok' || d === 'learn') {
+      egress.ok = true;
+      if (egress.stopped) { egress.stopped = false; recovery = recoveryStart(brk.tripsLastHour(), Date.now()); decide('reprise', 'sortie du relais redevenue celle attendue ; reprise douce', { next: recovery.nextStepAt, alert: true }); }
+      return true;
+    }
+    egress.ok = false;
+    if (d === 'stop' && !egress.stopped) { egress.stopped = true; decide('arrêt sortie', "la sortie du relais n'est pas celle attendue : plus aucun appel Blizzard", { alert: true }); }
+    return false;   // 'unknown' : relais muet, on attend sans appeler Blizzard
+  }
+  // chaque 15 s : ouverture et fermeture du disjoncteur, reprise douce, plafonds
+  function autoTick() {
+    const now = Date.now(), open = now < brk.until;
+    if (open && !apWasOpen) {
+      const refus = brk.kind === 'refus';
+      decide(refus ? 'pause refus' : 'pause réseau', refus ? `Blizzard ou le relais refuse (arrêt net)${brk.blocked ? ', adresse bloquée' : ''}` : 'panne réseau ou relais injoignable : attente progressive (30 min au plus), relais vérifié avant de reprendre', { next: brk.until, alert: true });
+    }
+    if (!open && apWasOpen && brk.fails === 0) onBreakerClosed();   // refermé ailleurs (sonde réussie) : même reprise douce
+    apWasOpen = open || brk.fails >= 3;
+    if (recovery) { const r = recoveryTick(recovery, now); if (!r) decide('rythme plein', 'reprise douce terminée'); else if (r.factor !== recovery.factor) decide('palier', `reprise douce : ${Math.round(r.factor * 100)} %`, { next: r.nextStepAt }); recovery = r; }
+    const why = rate > 0 ? budgetAllows(budgetNow(brake.hard)) : null;
+    const cap = why === 'heure' || why === 'jour' ? why : null;
+    if (cap && cap !== apCap) decide('plafond', cap === 'jour' ? 'plafond du jour atteint : reprise à minuit UTC' : "plafond de l'heure atteint : reprise quand la fenêtre glissante le permet");
+    if (!cap && apCap) decide('reprise plafond', 'sous le plafond : le relevé repart');
+    apCap = cap;
+  }
+  // disjoncteur refermé après un essai réussi : reprise douce, 50 % (25 % si ça se répète)
+  function onBreakerClosed() {
+    if (!apWasOpen) return;
+    apWasOpen = false;
+    recovery = recoveryStart(brk.tripsLastHour(), Date.now());
+    decide('reprise', `essai réussi après la pause ; reprise douce à ${Math.round(recovery.factor * 100)} %`, { next: recovery.nextStepAt, alert: true });
+  }
+  const apMode = () => {
+    if (bnet.via === 'relay' && egress.stopped) return 'stopped-egress';
+    if (Date.now() < brk.until || brk.fails >= 3) return brk.kind === 'refus' ? 'paused' : 'waiting-net';
+    if (rate <= 0 || !openRegions().length) return 'paused';
+    if (apCap) return 'cap';
+    return recovery ? 'recovering' : 'running';
+  };
   // frein : réévalué chaque minute
   function brakeTick() {
     const n = nominalRates(), was = brake;
@@ -452,6 +516,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (d === 'reuse') return tok;
     if (tokReq) return tokReq;   // une seule demande à la fois, partagée par tous les appels
     if (d === 'wait' || Date.now() < tokWait) throw tokenPause('jeton Blizzard : une demande par heure au plus');
+    if (bnet.via === 'relay' && !egress.ok) throw tokenPause('sortie du relais non vérifiée');
     tokReq = (async () => {
       const res = await tokenFetch();
       if (!res.ok) {
@@ -471,7 +536,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // un appel Blizzard : jamais de réessai. Arrêt net de tout le relevé au premier 403 ou 429 (disjoncteur ouvert, et retour
   // en pause si la reprise automatique était en cours) ; 401 : jeton oublié, le prochain appel en redemande un (une fois par heure au plus).
   async function get(region, path, manual = false, lane = 'main') {
+    if (bnet.via === 'relay' && !egress.ok) throw tokenPause('sortie du relais non vérifiée ou inattendue');
     if (!brk.allow()) throw tokenPause('Blizzard en pause (disjoncteur)');
+    // essai après une panne réseau, par le relais : son /health d'abord (aucun appel Blizzard) ; muet ou sortie inattendue → on rattend
+    if (brk.fails >= 3 && brk.kind === 'net' && bnet.via === 'relay' && !(await checkEgress().catch(() => false))) { brk.fail(0); throw tokenPause('relais toujours injoignable'); }
     if (!regionOpen(region)) throw tokenPause(`relevé ${region} en pause`);
     await take(1, manual, lane);
     const sep = path.includes('?') ? '&' : '?';
@@ -482,7 +550,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       try { const url = bnet.url(region, rpath); res = await fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); }
       catch (err) { if (!err.tokenPause) { brk.fail(err.relayMissing ? 429 : 0); tally('fails'); if (bnet.via === 'direct' || err.relayMissing) refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // réseau : attente progressive ; relais absent : arrêt net, sans repli
       const rr = bnet.relayRefusal(res), net = bnet.relayNetError(res);   // refus du relais : arrêt net ; 502 / 504 du relais : panne réseau
-      if (res.status === 404 && !rr) { brk.ok(); return null; }
+      if (res.status === 404 && !rr) { brk.ok(); onBreakerClosed(); return null; }
       if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
@@ -499,7 +567,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         throw tokenPause(`${region}${path} → ${res.status}`);
       }
       if (!res.ok) throw new Error(`${region}${path} → ${res.status}`);
-      brk.ok();
+      brk.ok(); onBreakerClosed();
       return res.json();
     });
   }
@@ -611,11 +679,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   function setRelay(v) {
     const was = bnet.via; bnet.setOn(v);
     if (bnet.via !== was) { log.warn(`Blizzard : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
-    if (bnet.via === 'relay') bnet.health().then(h => { relayInfo.checkedAt = new Date().toISOString(); relayInfo.egress = h?.egress ?? null; relayInfo.error = h?.error ?? null; });
+    if (bnet.via === 'relay') checkEgress().catch(() => {});
   }
   async function settings() {
     try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
-      autoResume = s.autoResume !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
+      autoResume = s.autoResume !== 0; egress.expected = isIPv4(s.expectedEgress) ? s.expectedEgress : null; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
   }
@@ -659,6 +727,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // Renvoie { eu: { status, ok }, us: … } pour les régions testées, ou null si rien n'a été testé.
   async function probeBlizzard(force = false, regions = REGIONS) {
     if (probing) return null;   // jamais deux sondes en même temps
+    if (bnet.via === 'relay' && !egress.ok) return null;   // sortie du relais non vérifiée : aucune sonde
     if (!force && !(brk.blocked || tokFails > 0 || rate <= 0 || brk.fails > 0)) { probeB.ok(); return null; }
     const was = brk.blocked || tokFails > 0;
     probing = true; probe.at = new Date().toISOString();
@@ -772,7 +841,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(autoTick, 15e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
     for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
@@ -803,6 +872,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
           day: GUARD.DAY, dayCap: dayCapOf(dayCap), dayLeft: Math.max(0, dayCapOf(dayCap) - daily.calls), inflight: GUARD.INFLIGHT, running,
           lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused,
           tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
+        autopilot: { mode: apMode(), recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),
+          egress: { seen: egress.seen, expected: egressExpected(), ok: egress.ok, stopped: egress.stopped, checkedAt: egress.checkedAt } },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null };

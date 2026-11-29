@@ -253,24 +253,63 @@ export function pauseRefused(st, { now, status }) {
 
 // Disjoncteur du relevé : au bout de `threshold` échecs d'affilée, pause progressive (même règle que ci-dessus) ;
 // un seul essai à la fois ensuite (demi-ouvert). Un Retry-After ouvre la pause tout de suite, pour sa durée au moins.
+// 30/11 (pilote automatique) : une panne réseau ou du relais (5xx, 502/504, délai, relais injoignable) n'attend jamais plus de
+// NET_MAX ; un vrai refus (403/429 de Blizzard, refus du relais) garde l'attente longue (jusqu'à 6 h). kind = 'net' | 'refus'.
+export const BREAKER_NET_MAX = 30 * 60e3;
 export function makeBreaker({ threshold = 3, ...opts } = {}) {
-  const b = { fails: 0, trips: 0, until: 0, blocked: false, blockedSince: null, probing: false };
+  const b = { fails: 0, trips: 0, until: 0, blocked: false, blockedSince: null, probing: false, kind: null, tripTimes: [] };
   b.allow = (now = Date.now()) => {
     if (now < b.until) return false;
     if (b.fails >= threshold) { if (b.probing) return false; b.probing = true; }   // demi-ouvert : un seul essai à la fois
     return true;
   };
-  b.ok = () => { b.fails = 0; b.trips = 0; b.until = 0; b.probing = false; b.blocked = false; b.blockedSince = null; };
+  b.ok = () => { b.fails = 0; b.trips = 0; b.until = 0; b.probing = false; b.blocked = false; b.blockedSince = null; b.kind = null; };
+  b.tripsLastHour = (now = Date.now()) => b.tripTimes.filter(t => now - t < 3600e3).length;
   b.fail = (status, now = Date.now(), retryAfter = 0) => {
     b.fails++; b.probing = false;
+    const refus = status === 403 || status === 429;
+    if (refus || b.kind == null || b.fails === 1) b.kind = refus ? 'refus' : (b.kind === 'refus' && b.fails > 1 ? 'refus' : 'net');
+    const dopts = b.kind === 'net' ? { ...opts, max: Math.min(opts.max ?? BACKOFF.MAX, BREAKER_NET_MAX) } : opts;
     if (status === 403 && !b.blocked) { b.blocked = true; b.blockedSince = now; }
     if ((status === 403 || status === 429) && b.fails < threshold) b.fails = threshold;   // 29/11 : arrêt net au premier 403 ou 429
     if (now < b.until && b.fails > threshold) { if (retryAfter > 0) b.until = Math.max(b.until, now + retryAfter); return true; }   // déjà ouvert : les réponses encore en route ne doublent pas l'attente
-    if (b.fails >= threshold) { b.trips++; b.until = now + Math.max(backoffDelay(b.trips, opts), retryAfter || 0); return true; }   // disjoncte
+    if (b.fails >= threshold) { b.trips++; b.tripTimes = [...b.tripTimes.filter(t => now - t < 3600e3), now]; b.until = now + Math.max(backoffDelay(b.trips, dopts), retryAfter || 0); return true; }   // disjoncte
     if (retryAfter > 0) { b.until = Math.max(b.until, now + retryAfter); return true; }
     return false;
   };
-  b.state = (now = Date.now()) => ({ open: now < b.until, until: b.until > now ? new Date(b.until).toISOString() : null, fails: b.fails, trips: b.trips,
+  b.state = (now = Date.now()) => ({ open: now < b.until, until: b.until > now ? new Date(b.until).toISOString() : null, fails: b.fails, trips: b.trips, kind: b.kind, tripsLastHour: b.tripsLastHour(now),
     blocked: b.blocked, blockedSince: b.blockedSince ? new Date(b.blockedSince).toISOString() : null });
   return b;
+}
+
+// ---------------------------------------------------------------- pilote automatique (30/11, demande du user)
+// Reprise douce après un disjoncteur : 50 % du rythme (25 % après 3 ouvertures ou plus en une heure), +25 % toutes les 15 min
+// sans incident, jusqu'à 100 % (null = plus de limitation). S'applique aux deux voies, en plus du frein.
+export const RECOVERY = { START: 0.5, START_REPEAT: 0.25, REPEAT: 3, STEP: 0.25, EVERY: 15 * 60e3 };
+export function recoveryStart(tripsLastHour, now) {
+  return { factor: tripsLastHour >= RECOVERY.REPEAT ? RECOVERY.START_REPEAT : RECOVERY.START, nextStepAt: now + RECOVERY.EVERY };
+}
+export function recoveryTick(r, now) {
+  if (!r) return null;
+  const s = { ...r };
+  while (now >= s.nextStepAt) { s.factor = Math.min(1, s.factor + RECOVERY.STEP); s.nextStepAt += RECOVERY.EVERY; }
+  return s.factor >= 1 ? null : s;
+}
+// Sortie du relais (adresse vue par Blizzard, lue sur /health du relais). L'adresse bloquée du serveur n'est jamais acceptée.
+export const BLOCKED_EGRESS = '185.125.27.72';
+export const isIPv4 = v => typeof v === 'string' && /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v);
+// 'ok' | 'stop' (sortie inattendue ou bloquée) | 'learn' (pas d'attendue : on note celle-ci) | 'unknown' (relais muet ou réponse illisible)
+export function egressDecision({ seen, expected }) {
+  if (!isIPv4(seen)) return 'unknown';
+  if (seen === BLOCKED_EGRESS) return 'stop';
+  if (!isIPv4(expected)) return 'learn';
+  return seen === expected ? 'ok' : 'stop';
+}
+// journal des décisions du pilote : les plus récentes d'abord, MAX entrées
+export function makeAutoLog(max = 30) {
+  const log = [];
+  return {
+    add(e, now = Date.now()) { const x = { at: new Date(now).toISOString(), action: e.action, reason: e.reason ?? null, next: e.next ?? null, alert: !!e.alert }; log.unshift(x); if (log.length > max) log.length = max; return x; },
+    list: () => log.slice(),
+  };
 }

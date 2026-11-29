@@ -155,6 +155,13 @@ export function applySettings(cur, body) {
     if (!Number.isInteger(n) || n < lo || n > hi) return { error: k };
     out[k] = n;
   }
+  // sortie attendue du relais (pilote automatique) : une IPv4, ou vide pour l'enlever (la première sortie lue sera notée)
+  if (body?.expectedEgress != null) {
+    const v = String(body.expectedEgress).trim();
+    if (v === '') delete out.expectedEgress;
+    else if (!/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v) || v === '185.125.27.72') return { error: 'expectedEgress' };
+    else out.expectedEgress = v;
+  }
   return { registry: out, changed: JSON.stringify(out) !== JSON.stringify(cur ?? {}) };
 }
 // Vidage automatique de la file : le serveur relance la mise à jour toutes les heures tant qu'il reste
@@ -442,4 +449,19 @@ export function makeBnet(relay = null) {
       catch { return { error: 'réseau' }; }
     },
   };
+}
+
+// Chien de garde du relevé (30/11, pilote automatique) : décision pure à partir du statut du fil.
+// st = null : le fil n'a pas répondu (misses = nombre de silences d'affilée). Renvoie la raison d'une relance, ou null.
+export const WATCHDOG_RULES = { MISSES: 3, IDLE: 15 * 60e3 };
+export function watchdogVerdict(st, { now = Date.now(), misses = 0 } = {}) {
+  if (!st) return misses >= WATCHDOG_RULES.MISSES ? `le fil ne répond plus (${misses} min)` : null;
+  const ap = st.autopilot;
+  const shouldRun = (st.rate ?? 0) > 0 && !st.blizzard?.open && ['running', 'recovering'].includes(ap?.mode)
+    && (st.guard?.regionsOpen?.length ?? 0) > 0 && ((st.waiting ?? 0) + (st.due ?? 0)) > 0;
+  if (!shouldRun) return null;
+  const readyAt = Date.parse(st.boot?.readyAt ?? '') || now, lastRead = Date.parse(st.lastReadAt ?? '') || 0;
+  const recent = (st.perMin ?? []).slice(-10).reduce((a, b) => a + b, 0);
+  if (now - readyAt > WATCHDOG_RULES.IDLE && now - Math.max(lastRead, readyAt) > WATCHDOG_RULES.IDLE && recent === 0) return "aucune activité depuis 15 min alors que rien n'est en pause";
+  return null;
 }
