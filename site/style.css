@@ -2269,3 +2269,7 @@ ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
 .brand-logo:hover .sp-w,.brand-logo:hover .sp-bub circle{animation-iteration-count:infinite}
 /* chiffres clés de l'accueil : leur périmètre en titre (région · type de royaume · relevé) */
 .home-kpis .home-kpis-t{grid-column:1/-1;margin:0 0 calc(-1 * var(--sp-1));font-family:var(--display);font-weight:600;font-size:var(--fs-12);letter-spacing:.12em;color:var(--muted)}
+/* tuiles de l'accueil (variante 2) : sous-texte et barre de progression des fiches lues */
+.home-kpis .rk-kpi small{display:block;margin-top:2px;font-style:italic;font-size:var(--fs-14);color:var(--faint)}
+.home-kpis .hk-bar{display:block;height:4px;margin-top:var(--sp-2);border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.home-kpis .hk-bar i{display:block;height:100%;background:var(--gold)}

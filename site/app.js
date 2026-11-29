@@ -39,7 +39,7 @@ const I18N = {
   gPvp: ['PvP', 'JcJ'], gKb: ['Killing blows', 'Coups fatals'], gTopWeek: ['Biggest gains of the week', 'Plus gros gains de la semaine'], lvlH: ['LEVEL', 'NIVEAU'], 'tab.char': ['Character', 'Personnage'], 'tab.mine': ['My character', 'Mon personnage'], 'acct.in': ['Sign in', 'Se connecter'], 'acct.out': ['Sign out', 'Se déconnecter'],
   myChars: ['My characters', 'Mes personnages'],
   youHere: ['YOU', 'TOI'],
-  pulseDl: ['{n} downloads', '{n} téléchargements'], pulseChars: ['{n} characters read', '{n} personnages lus'], pulseGuilds: ['{n} guild{s}', '{n} guilde{s}'],
+  pulseDl: ['{n} downloads', '{n} téléchargements'], pulsePlayers: ['{n} players', '{n} joueurs'], pulseRead: ['{n} read', '{n} lus'], pulseGuilds: ['{n} guild{s}', '{n} guilde{s}'],
   pulseToday: ['updated today at {h}', "mis à jour aujourd'hui à {h}"], pulseOn: ['updated {d}', 'mis à jour le {d}'],
   tipSpare: ['Not in the total: as in the addon, only the weapon in hand and your class’s second skill count', "Hors total : comme dans l'addon, seules l'arme en main et la 2e compétence de ta classe comptent"],
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
@@ -107,8 +107,9 @@ const I18N = {
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   gFacAll: ['All', 'Toutes'],
-  pulseAll: ['all regions', 'toutes régions'], hkReadOn: ['read on {d}', 'relevé du {d}'],
-  hkKnown: ['characters known', 'personnages connus'], hkRead: ['characters read', 'personnages lus'], hkL60: ['known at level 60', 'connus au niveau 60'], hkGuilds: ['guilds known', 'guildes connues'],
+  pulseAll: ['all regions', 'toutes régions'], hkAll: ['All regions', 'Toutes régions'],
+  hkPlayers: ['Players', 'Joueurs'], hkPlayersS: ['spotted in game', 'repérés en jeu'], hkReadT: ['Read', 'Lus'], hkReadS: ['{p} % of players', '{p} % des joueurs'],
+  hkL60T: ['Level 60s read', 'Niveaux 60 lus'], hkL60S: ['{p} % of read', '{p} % des lus'], hkGuildsT: ['Guilds', 'Guildes'], hkGuildsS: ['of read players', 'des joueurs lus'],
   inRs: ['in {m}', 'en {m}'],
   rkKfTies: ['tied at the maximum', 'au niveau total max'], relLatest: ['Latest', 'Dernière'],
   pvKeepT: ['What we keep', 'Ce qu’on garde'], pvNeverT: ['What we never keep', 'Ce qu’on ne garde jamais'],
@@ -1043,16 +1044,29 @@ function homeFan(tj, line, me) {
 }
 // accueil visiteur (aperçu admin, maquette validée) : 4 chiffres clés réels sous le héros, les mêmes que l'en-tête du Codex
 // (une seule requête /hs/codex, partagée avec le Codex et gardée 10 min) + le dernier relevé
+// Chiffres de l'accueil (variante 2 validée par le user) : UNE base, toutes régions, lue dans /hs/status, pour la ligne « pulse »
+// et les 4 tuiles. Joueurs = tous les personnages repérés en jeu (known) ; lus = fiches lues (read) ; niveaux 60 lus (lvl60) ;
+// guildes des joueurs lus (guildsRead quand le serveur l'expose, sinon le compte des données du site).
+let GSTAT = null;
+// guildes des joueurs lus : guildsRead du serveur, sinon le compte des données du site (même valeur pour la ligne et la tuile)
+const siteGuilds = () => DATA.counts?.guilds ?? new Set(DATA.players.filter(p => p.guild).map(p => (p.region || 'eu') + '/' + p.guild.slug)).size;
+const loadGStat = () => Hs.get('/hs/status', 5 * 60e3).then(j => (GSTAT = j)).catch(() => null);
+function homeNums() {
+  const g = GSTAT; if (!g || !(g.known > 0)) return null;
+  return { players: g.known, read: g.read ?? 0, l60: g.lvl60 ?? 0, guilds: g.guildsRead ?? siteGuilds() };
+}
 function homeKpis() {
   let el = $('#home-kpis');
-  const rs = [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1, path = `/hs/codex?r=${state.region}&rs=${rs}`, j = Hs.peek(path);
   if (!el) { el = document.createElement('div'); el.id = 'home-kpis'; el.className = 'rk-kpis home-kpis'; $('#home .intro')?.after(el); }
-  if (!j) { el.innerHTML = ''; Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'home') homeKpis(); }).catch(() => el.remove()); return; }
-  const B = cxBase(j), readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
-  const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
-  // périmètre en titre ; « connus » = repérés (lus ou non), « lus » = fiche lue dans l'armurerie
-  el.innerHTML = `<p class="home-kpis-t">Forever ${state.region.toUpperCase()} · ${esc(rsLabel(j.rs || rs))}${readD ? ' · ' + t('hkReadOn', { d: esc(readD) }) + (Pause.paused() ? ' ' + t('rkKfPaused') : '') : ''}</p>`
-    + kpi(fmt(B.n), t('hkKnown')) + kpi(fmt(B.read), t('hkRead')) + kpi(fmt(B.lvl60), t('hkL60')) + kpi(fmt(B.guilds), t('hkGuilds'));
+  const N = homeNums();
+  if (!N) { el.innerHTML = ''; if (!GSTAT) loadGStat().then(j => { if (j && state.view === 'home') { homeKpis(); fillPulse(); } }); return; }
+  const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+  const kpi = (n, l, sub, bar) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span><small>${sub}</small>${bar != null ? `<i class="hk-bar"><i style="width:${Math.max(1, bar)}%"></i></i>` : ''}</div>`;
+  el.innerHTML = `<p class="home-kpis-t">${t('hkAll')}</p>`
+    + kpi(fmt(N.players), t('hkPlayers'), t('hkPlayersS'))
+    + kpi(fmt(N.read), t('hkReadT'), t('hkReadS', { p: pct(N.read, N.players) }), pct(N.read, N.players))
+    + kpi(fmt(N.l60), t('hkL60T'), t('hkL60S', { p: pct(N.l60, N.read) }))
+    + (N.guilds != null ? kpi(fmt(N.guilds), t('hkGuildsT'), t('hkGuildsS')) : '');
 }
 // Confidentialité (aperçu admin, maquette validée) : « Ce qu'on garde / Ce qu'on ne garde jamais » (repris du texte de la page)
 // et un sommaire en pastilles vers chaque rubrique, en tête de page
@@ -3838,12 +3852,15 @@ if (!LATEST_VER) fetch('https://api.github.com/repos/Raykuilu/Dropamine/releases
 // (re-remplie après applyStatic, qui réécrit les blocs traduits de l'accueil)
 function fillPulse() {
   if (DATA.players.length) {
-    const nGuilds = DATA.counts?.guilds ?? new Set(DATA.players.filter(p => p.guild).map(p => (p.region || 'eu') + '/' + p.guild.slug)).size;
+    const nGuilds = siteGuilds();
     const up = DATA.updated ? new Date(DATA.updated) : null;
     const when = up ? (up.toDateString() === new Date().toDateString()
       ? t('pulseToday', { h: up.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })
       : t('pulseOn', { d: up.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) })) : '';
-    $$('[data-pulse]').forEach(el => { el.innerHTML = `<i class="live"></i>${t('pulseDl', { n: fmt(CF_DOWNLOADS) })} · ${t('pulseChars', { n: fmt(DATA.counts?.players ?? DATA.players.length) })} · ${t('pulseGuilds', { n: nGuilds })} · ${t('pulseAll')}${when ? ' · ' + when : ''}`; });
+    const N = homeNums();
+    const nums = N ? `${t('pulsePlayers', { n: fmt(N.players) })} · ${t('pulseRead', { n: fmt(N.read) })} · ${t('pulseGuilds', { n: fmt(N.guilds) })}`
+      : `${t('pulseRead', { n: fmt(DATA.counts?.players ?? DATA.players.length) })} · ${t('pulseGuilds', { n: nGuilds })}`;
+    $$('[data-pulse]').forEach(el => { el.innerHTML = `<i class="live"></i>${t('pulseDl', { n: fmt(CF_DOWNLOADS) })} · ${nums} · ${t('pulseAll')}${when ? ' · ' + when : ''}`; });
   }
 }
 
