@@ -211,7 +211,8 @@ export function rowOut(db, r, extra = {}) {
   const p = merged(db, r.key, r.data ? JSON.parse(r.data) : null);
   if (!p) return null;
   delete p.history;
-  p.g1 = r.cg1 ?? r.g1 ?? 0; p.g7 = r.cg7 ?? r.g7 ?? 0;   // gains du niveau total (le site s'en sert quand l'historique manque)
+  p.g1 = r.cg1 ?? r.g1 ?? 0; p.g7 = r.cg7 ?? r.g7 ?? 0;
+  if (r.fetched != null) p.fetched = r.fetched;   // jour de la dernière lecture (fraîcheur, 29/11)   // gains du niveau total (le site s'en sert quand l'historique manque)
   return { ...extra, g1: r.g1 ?? 0, g7: r.g7 ?? 0, p };
 }
 const clsFilter = cls => (Number.isInteger(cls) && cls > 0 ? ' AND cls = ' + cls : '');
@@ -239,7 +240,7 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
     }
   }
   page = Math.max(1, Math.min(page, Math.max(1, Math.ceil(total / per))));
-  const one = st(db, 'SELECT key, data, g1 AS cg1, g7 AS cg7 FROM chars WHERE key = ?');
+  const one = st(db, 'SELECT key, data, fetched, g1 AS cg1, g7 AS cg7 FROM chars WHERE key = ?');
   const rows = st(db, `SELECT key, v, g1, g7 ${from} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per)
     .map(s => ({ ...one.get(s.key), v: s.v, g1: s.g1, g7: s.g7 }));
   // même valeur, même rang (1, 2, 2, 4…) ; classés par gain : rang = position
@@ -275,13 +276,19 @@ export function guildList(db, { region, rs, m = 'total', q = '', fac = null, pag
   const total = ranked.length, pages = Math.ceil(total / per);
   page = Math.max(1, Math.min(page, Math.max(1, pages)));
   return { region, rs, m, total, page, per, pages, rows: ranked.slice((page - 1) * per, page * per).map(({ nf, ...g }) => ({ ...g, v: typeof g.v === 'number' ? Math.round(g.v * 1e6) / 1e6 : g.v,
-    avg: g.n ? Math.round(g.total / g.n * 1e6) / 1e6 : 0 })) };   // moyenne exacte : avant, total / n entre entiers (SQL) tronquait et faussait l'ordre
+    avg: g.n ? Math.round(g.total / g.n * 1e6) / 1e6 : 0, fetched: guildFetched(db, g.key, rs) })) };   // moyenne exacte : avant, total / n entre entiers (SQL) tronquait et faussait l'ordre
 }
 
 // Classement des guildes dans une compétence, façon classement des personnages : score = moyenne de ses TOP meilleurs
 // membres lus dans cette compétence (une grosse guilde ne gagne pas au nombre, une petite d'élite peut passer devant).
 // Il faut au moins MIN membres classés pour figurer. cls : seulement les membres de cette classe ; fac : faction des membres.
 // sort = g1 | g7 : somme des gains de ses membres dans la compétence (seulement les guildes qui ont progressé).
+// fraîcheur d'une guilde (29/11) : médiane du jour de dernière lecture de ses membres lus (de ce type de royaume) ; null si aucun
+export function guildFetched(db, gkey, rs = null) {
+  const v = (rs != null ? st(db, 'SELECT fetched FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL AND fetched IS NOT NULL ORDER BY fetched').all(gkey, rs)
+    : st(db, 'SELECT fetched FROM chars WHERE guild = ? AND data IS NOT NULL AND fetched IS NOT NULL ORDER BY fetched').all(gkey)).map(r => r.fetched);
+  return v.length ? v[Math.floor((v.length - 1) / 2)] : null;
+}
 export const GUILD_TOP = 10, GUILD_MIN = 5, GUILD_MIN_CLS = 3;
 export function guildSkillList(db, { region, rs, skill = 'total', cls = null, fac = null, q = '', sort = null, page = 1, per = 50 }) {
   rs = pickRs(db, region, rs);
@@ -306,14 +313,14 @@ export function guildSkillList(db, { region, rs, skill = 'total', cls = null, fa
   page = Math.max(1, Math.min(page, Math.max(1, pages)));
   return { region, rs, skill, cls, fac, sort: by, top: GUILD_TOP, min, total, page, per, pages,
     rows: ranked.slice((page - 1) * per, page * per).map(({ nf, ...g }) => ({ ...g, slug: g.slug ?? g.key.split('/')[1], name: g.name ?? g.key.split('/')[1],
-      g1: g.g1 ?? 0, g7: g.g7 ?? 0 })) };
+      g1: g.g1 ?? 0, g7: g.g7 ?? 0, fetched: guildFetched(db, g.key, rs) })) };
 }
 
 // page d'une guilde : fiches complètes des membres lus de son type (sans historique), rang de la guilde
 export function guildFull(db, gkey) {
   const g = st(db, 'SELECT key, slug, name, faction, rs, region, n, l60, total, hk, prof, g7 FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey);
   if (!g) return { rs: null, rank: null, of: null, players: [] };
-  const players = st(db, 'SELECT key, data, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(gkey, g.rs)
+  const players = st(db, 'SELECT key, data, fetched, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(gkey, g.rs)
     .map(r => rowOut(db, r)?.p).filter(Boolean);
   const rank = st(db, 'SELECT COUNT(*) AS n FROM gagg WHERE region = ? AND rs = ? AND (total > ? OR (total = ? AND key < ?))').get(g.region, g.rs, g.total, g.total, g.key).n + 1;
   const of = st(db, 'SELECT COUNT(*) AS n FROM gagg WHERE region = ? AND rs = ?').get(g.region, g.rs).n;
@@ -323,7 +330,7 @@ export function guildFull(db, gkey) {
 // meilleurs gains : du jour (lus hier ou aujourd'hui), de la semaine, et guildes qui montent
 export function movers(db, { region, rs, n = 10, today }) {
   rs = pickRs(db, region, rs);
-  const q = (col, since) => db.prepare(`SELECT key, data, g1, g7 FROM chars WHERE region = ? AND rs = ? AND ${col} > 0 AND data IS NOT NULL${since ? ' AND fetched >= ' + since : ''} ORDER BY ${col} DESC, key LIMIT ?`).all(region, rs, n);
+  const q = (col, since) => db.prepare(`SELECT key, data, fetched, g1, g7 FROM chars WHERE region = ? AND rs = ? AND ${col} > 0 AND data IS NOT NULL${since ? ' AND fetched >= ' + since : ''} ORDER BY ${col} DESC, key LIMIT ?`).all(region, rs, n);
   return { region, rs,
     day: q('g1', today - 1).map(r => rowOut(db, r)).filter(Boolean),
     week: q('g7', today - 7).map(r => rowOut(db, r)).filter(Boolean),

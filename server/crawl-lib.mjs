@@ -83,6 +83,21 @@ export function histPoint(player) {
   const s = skillSnapshot(player);
   return { t: player.total, s, ...(player.stats?.hk != null ? { hk: player.stats.hk } : {}) };
 }
+// Joueurs qui progressent (29/11, validé par le user) : un personnage dont la lecture montre une progression depuis la
+// précédente (score, niveau ou compétences) est relu en priorité, d'abord après 2 h, puis 4, 8 et 16 h s'il ne bouge plus ;
+// ensuite il revient au rythme habituel (1 jour actif, 7 jours inactif). Plafonds, frein et pilote automatique inchangés.
+export const HOT = { BASE: 2 * 3600e3, MAX: 16 * 3600e3 };
+export function progressed(prevPlayer, player) {
+  if (!prevPlayer || !player) return false;
+  return (prevPlayer.level ?? 0) !== (player.level ?? 0) || moved(histPoint(prevPlayer), histPoint(player));
+}
+// prochaine relecture rapprochée : { at (ms) | null, n } ; n = relectures sans progression depuis la dernière
+export function hotNext(isProgress, prev = { at: null, n: 0 }, now = Date.now()) {
+  if (isProgress) return { at: now + HOT.BASE, n: 0 };
+  if (prev?.at == null) return { at: null, n: 0 };
+  const n = (prev.n ?? 0) + 1, delay = HOT.BASE * 2 ** n;
+  return delay > HOT.MAX ? { at: null, n: 0 } : { at: now + delay, n };
+}
 export function moved(prev, cur) {
   if (!prev) return false;                                   // premier passage : rien à comparer
   return prev.t !== cur.t || (prev.hk ?? 0) !== (cur.hk ?? 0) || JSON.stringify(prev.s) !== JSON.stringify(cur.s);

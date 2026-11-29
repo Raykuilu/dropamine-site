@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
+import { HOT, hotNext, progressed, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -38,10 +38,11 @@ export function openCrawlDb(file) {
     CREATE INDEX IF NOT EXISTS guilds_due ON guilds (roster_at);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
   `);
-  for (const col of ['name TEXT', 'surname TEXT', 'cls INTEGER', 'race INTEGER', 'faction TEXT', 'gname TEXT']) {
+  for (const col of ['name TEXT', 'surname TEXT', 'cls INTEGER', 'race INTEGER', 'faction TEXT', 'gname TEXT', 'hot_at INTEGER', 'hot_n INTEGER DEFAULT 0']) {
     try { db.exec(`ALTER TABLE chars ADD COLUMN ${col}`); } catch { /* déjà là */ }
   }
   db.exec('CREATE INDEX IF NOT EXISTS chars_known ON chars (region, cls)');
+  db.exec('CREATE INDEX IF NOT EXISTS chars_hot ON chars (hot_at)');   // relectures rapprochées des joueurs qui progressent
   db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
@@ -127,7 +128,9 @@ export async function importHistory(db, players, { today = dayOf(), batch = 2000
 }
 
 // enregistre une fiche lue : point d'historique du jour, « actif » s'il a progressé, prochain passage
-export function saveChar(db, player, today = dayOf()) {
+export function saveChar(db, player, today = dayOf(), now = Date.now()) {
+  const before = db.prepare('SELECT data, hot_at, hot_n FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
+  const hot = hotNext(progressed(before ? JSON.parse(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now);
   const pt = histPoint(player);
   const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
   const prevPt = prev ? { t: prev.t, s: JSON.parse(prev.s), ...(prev.hk != null ? { hk: prev.hk } : {}) } : null;
@@ -142,12 +145,12 @@ export function saveChar(db, player, today = dayOf()) {
       gone = 0, fails = 0, guild = excluded.guild, nf = excluded.nf, sf = excluded.sf, total = excluded.total, data = excluded.data`)
     .run(player.key, player.region, player.slug, player.level, today, today, nextVisit(today, active, !prevPt), active, gkey,
       fold(player.name), fold(player.surname), player.total, JSON.stringify(player));
-  db.prepare('UPDATE chars SET name = ?, surname = ?, cls = ?, race = ?, faction = ?, gname = ? WHERE key = ?')
-    .run(player.name ?? null, player.surname ?? null, player.classId ?? null, player.raceId ?? null, player.faction ?? null, player.guild?.name ?? null, player.key);
+  db.prepare('UPDATE chars SET name = ?, surname = ?, cls = ?, race = ?, faction = ?, gname = ?, hot_at = ?, hot_n = ? WHERE key = ?')
+    .run(player.name ?? null, player.surname ?? null, player.classId ?? null, player.raceId ?? null, player.faction ?? null, player.guild?.name ?? null, hot.at, hot.n, player.key);
   if (gkey) addGuild(db, player.region, player.guild.slug, player.guild.name, 'char');
   indexChar(db, player.key);
   recordCaps(db, player, prevPt, pt, today);
-  return { active: active != null && today - active <= CRAWL.ACTIVE_DAYS };
+  return { active: active != null && today - active <= CRAWL.ACTIVE_DAYS, hot: hot.at != null };
 }
 // introuvable (supprimé, renommé, sous le niveau 10) : conditions Blizzard, on efface tout ce qu'on savait
 export function setMedia(db, key, media, today = dayOf()) {
@@ -181,10 +184,13 @@ export function purgeOld(db, today = dayOf()) {
 let pickTurn = 0;
 // régions ouvertes (pause région par région) : fragment SQL construit sur la liste fermée eu / us
 export const regionSql = regions => (regions ? `AND region IN (${regions.filter(r => r === 'eu' || r === 'us').map(r => `'${r}'`).join(',') || "''"})` : '');
-export function pickWork(db, n, skip, today = dayOf(), regions = null) {
+export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Date.now()) {
   const out = [], R = regionSql(regions);
   const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key) && !out.some(o => o.key === r.key)) out.push(r); };
   const lim = n + skip.size;
+  // 29/11 : inscrits d'abord, puis les joueurs qui progressent (relecture rapprochée due), puis le reste comme avant
+  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND prio = 0 ${R} ORDER BY next_at LIMIT ?`).all(today, lim));
+  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND hot_at IS NOT NULL AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim));
   take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim));
   // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
   // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
@@ -263,15 +269,15 @@ export function guildMembers(db, gkey) {
   const g = db.prepare('SELECT key, name, members, roster_at FROM guilds WHERE key = ?').get(gkey);
   const agg = db.prepare('SELECT rs, faction FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey);
   const region = gkey.split('/')[0];
-  const rows = db.prepare(`SELECT key, name, surname, level, cls, race, faction, total, data IS NOT NULL AS isread FROM chars
+  const rows = db.prepare(`SELECT key, name, surname, level, cls, race, faction, total, fetched, data IS NOT NULL AS isread FROM chars
     WHERE gone = 0 AND region = ? AND (guild = ? OR (guild IS NULL AND gname = ?)) ORDER BY total DESC, level DESC LIMIT 2000`).all(region, gkey, g?.name ?? '');
   return { key: gkey, name: g?.name ?? null, roster: g?.members ?? null, rosterAt: g?.roster_at ?? null, rs: agg?.rs ?? null, faction: agg?.faction ?? null,
-    members: rows.map(r => ({ key: r.key, name: r.name, surname: r.surname, level: r.level, classId: r.cls, raceId: r.race, faction: r.faction, total: r.total, read: !!r.isread })) };
+    members: rows.map(r => ({ key: r.key, name: r.name, surname: r.surname, level: r.level, classId: r.cls, raceId: r.race, faction: r.faction, total: r.total, read: !!r.isread, fetched: r.isread ? r.fetched : null })) };   // fetched : jour de la dernière lecture
 }
 export function rankPage(db, region, page = 1, per = 50) {
   const n = db.prepare('SELECT COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL').get(region).n;
-  const rows = db.prepare('SELECT data FROM chars WHERE region = ? AND data IS NOT NULL ORDER BY total DESC, key LIMIT ? OFFSET ?').all(region, per, (page - 1) * per);
-  return { total: n, page, per, rows: rows.map((r, i) => { const p = JSON.parse(r.data); return { r: (page - 1) * per + i + 1, key: p.key, name: p.name, surname: p.surname, level: p.level, classId: p.classId, total: p.total, guild: p.guild?.name ?? null }; }) };
+  const rows = db.prepare('SELECT data, fetched FROM chars WHERE region = ? AND data IS NOT NULL ORDER BY total DESC, key LIMIT ? OFFSET ?').all(region, per, (page - 1) * per);
+  return { total: n, page, per, rows: rows.map((r, i) => { const p = JSON.parse(r.data); return { r: (page - 1) * per + i + 1, key: p.key, name: p.name, surname: p.surname, level: p.level, classId: p.classId, total: p.total, guild: p.guild?.name ?? null, fetched: r.fetched }; }) };
 }
 export function crawlCounts(db, today = dayOf()) {
   const one = sql => db.prepare(sql).get(today - CRAWL.ACTIVE_DAYS)?.n ?? 0;
