@@ -2110,6 +2110,10 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .chv h2{margin:2px 0 4px;font-family:var(--display);font-weight:700;font-size:clamp(var(--fs-28),3.2vw,var(--fs-40));letter-spacing:.04em;color:var(--gold);line-height:1.1}
 .chv-sub{margin:0 0 var(--sp-3);font-style:italic;font-size:var(--fs-16);color:var(--cream)}
 .chv-sub a{color:var(--cream);text-decoration:underline;text-decoration-color:var(--rim-lo);text-underline-offset:3px}
+.chv-fresh{display:flex;align-items:center;gap:6px;margin:calc(-1 * var(--sp-2)) 0 var(--sp-3);font-size:var(--fs-14, 14px);color:var(--muted)}
+.fdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:.1em;background:var(--faint)}
+.fdot.f0{background:var(--up)}.fdot.f1{background:#e0a84a}.fdot.f2{background:var(--faint)}
+.chv-fresh .fdot{margin-right:0}
 .chv-sub .cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 5px 0 2px;vertical-align:.08em}
 .chv-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .chv-act .seal,.chv-act .share{margin:0}

@@ -8,6 +8,7 @@
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
 // Options : --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>
+//           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -148,7 +149,7 @@ for (const mode of MODES) {
     const loaded = c.once('Page.loadEventFired');
     const [pUrl, pClick] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]];
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
-    await Promise.race([loaded, sleep(15e3)]); await sleep(3500);   // données de l'API (production) et rendu
+    await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
     if (pClick) { await c.send('Runtime.evaluate', { expression: `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }
     for (const w of WIDTHS) {
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
@@ -156,6 +157,7 @@ for (const mode of MODES) {
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
       checks++;
+      if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); const im = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }).catch(() => null); if (im) await writeFile(join(arg('shots'), `${pg}-${mode}-${w}.jpg`), Buffer.from(im.data, 'base64')); }
       for (const f of result.value || []) {
         let shot = '';
         if (f.rect && shots < 200) {

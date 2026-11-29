@@ -246,6 +246,8 @@ const I18N = {
   lvUp: ['<b>{n}</b> +{d} {s} <em>→ {v}</em>', '<b>{n}</b> +{d} {s} <em>→ {v}</em>'],
   lvFound: ['<b>{n}</b> got <em>{i}</em>', '<b>{n}</b> a obtenu <em>{i}</em>'], lvLoots: ['Latest loot', 'Derniers loots'], lvLootsSub: ['what players got, dated by their export', 'ce que les joueurs ont obtenu, daté par leur export'],
   lvRun: ['<b>{n}</b> plans {d} <em>· {w}</em>', '<b>{n}</b> propose {d} <em>· {w}</em>'],
+  frToday: ['read today', "relu aujourd'hui"], frYesterday: ['read yesterday', 'relu hier'], frDays: ['read {n} days ago', 'relu il y a {n} j'],
+  frQ: ['Scores are not live: Blizzard updates a character after it logs out of the game, then the Hiscores read it again.', "Les scores ne sont pas en direct : Blizzard met à jour un personnage après sa déconnexion du jeu, puis les Hiscores le relisent."],
   lvToday: ['today', "aujourd'hui"], lvYesterday: ['yesterday', 'hier'], lvDays: ['{n} d ago', 'il y a {n} j'],
   lvcDl: ['downloads', 'téléchargements'], lvcChars: ['characters', 'personnages'], lvcGuilds: ['guilds', 'guildes'], lvcRuns: ['planned outings', 'sorties prévues'], lvcItems: ['items in collection logs', 'objets dans les carnets'],
   lvRuns: ['Next outings', 'Prochaines sorties'], lvNoRun: ['No outing planned yet: be the first to propose one.', "Aucune sortie prévue pour l'instant : propose la première."],
@@ -1822,7 +1824,7 @@ function renderRank() {
   const row = ({ p, v, r, g1, g7, est }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk${rkC(r)}">${r ? fmt(r) : '–'}</span>
-      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${who(p)}</small></span></span>
+      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
@@ -2053,6 +2055,15 @@ function loadServerChar(k) {
 }
 const SERVER_FAIL = new Set();
 const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
+// Fraîcheur (aperçu admin) : jours depuis la dernière lecture de la fiche. `fetched` = numéro de jour (UTC, depuis 1970) ;
+// `readAt` (ms) pris en priorité s'il arrive. Vert = aujourd'hui, ambre = hier ou avant-hier, gris au-delà. Rien si le champ manque.
+const readDays = x => { const d = x?.readAt > 0 ? Math.floor(x.readAt / 864e5) : x?.fetched > 0 ? x.fetched : null;
+  return d == null ? null : Math.max(0, Math.floor(Date.now() / 864e5) - d); };
+const freshTxt = n => n === 0 ? t('frToday') : n === 1 ? t('frYesterday') : t('frDays', { n });
+const freshDot = x => { if (!preview()) return ''; const n = readDays(x); if (n == null) return '';
+  return `<i class="fdot f${n === 0 ? 0 : n <= 2 ? 1 : 2}" title="${esc(freshTxt(n))}" aria-label="${esc(freshTxt(n))}"></i>`; };
+const freshLine = x => { if (!preview()) return ''; const n = readDays(x); if (n == null) return '';
+  return `<p class="chv-fresh">${freshDot(x)}${freshTxt(n)}${qtip(t('frQ'))}</p>`; };
 const qtip = txt => txt ? `<button type="button" class="qtip" aria-label="${esc(t('qtipL'))} : ${esc(txt)}"><span aria-hidden="true">?</span><span class="qt" role="tooltip" aria-hidden="true">${esc(txt)}</span></button>` : '';
 // bulle « ? » : UNE bulle flottante posée dans <body>, en position fixe sous le bouton (ou au-dessus s'il n'y a pas la place).
 // Elle ne dépend plus du conteneur du « ? » : rien ne la coupe (overflow) ni ne la décale (ancêtre positionné), Codex compris.
@@ -2124,7 +2135,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${full(p)}</h2>
-      <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>
+      <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
       <div class="chv-act">${seal}${weekBadges(p)}${btns}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${d > 0 ? ' pend' : ''}" data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}${totalRank ? ` · ${ord(totalRank)}${of ? ' ' + t('chOf', { n: fmt(of) }) : ''}` : ''}</span></div>
@@ -2902,7 +2913,7 @@ function renderGuildListNew() {
   const list = podium ? j.rows.slice(3) : j.rows;
   const rows = list.map(x => { const v = val(x);
     return `<div class="row${x.r <= 3 ? ' top' : ''}" data-g="${esc(x.slug)}" role="row"><span class="rk${rkC(x.r)}">${fmt(x.r)}</span>`
-      + `<span class="nm"><span><b>${esc(x.name)}</b><small>${subOf(x)}</small></span></span>`
+      + `<span class="nm"><span><b>${esc(x.name)}</b><small>${freshDot(x)}${subOf(x)}</small></span></span>`
       + `<span class="lv">${fmt(membersOf(x))}</span>${bar(x)}`
       + `<span class="tot">${gains && v > 0 ? '+' : ''}${gv(v, x.slug)}${gapTxt(x)}</span></div>`; }).join('');
   const pod = x => `<div class="rk-pod g${x.r === 1 ? ' first' : ''}" data-g="${esc(x.slug)}" role="link" tabindex="0" style="--cc:${x.faction === 'HORDE' ? '#e0675a' : x.faction === 'ALLIANCE' ? '#7fa6e6' : 'var(--gold)'}">
@@ -3007,7 +3018,7 @@ function renderGuild() {
       const bar = tot ? tri(p) : gsk.prof ? `<span class="mbar"><i style="--w:${(100 * v / (p.professions.find(x => x.id === gsk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : gsk.wpn ? `<span class="mbar w"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
         : gsk.ratio ? `<span class="mbar b"><i style="--w:${(100 * Math.min(1, gsk.ratio(v, p))).toFixed(1)}%"></i></span>` : '<span class="c3"></span>';
-      return `<div class="row${r <= 3 ? ' top' : ''}" data-c="${esc(pkey(p))}" role="row"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b style="color:${CLASS_COL[p.classId] || 'inherit'}">${full(p)}</b><small>${esc(className(p))}${d > 0 ? ` · <span class="up">+${fmt(d)} ${t('d7s')}</span>` : ''}</small></span></span><span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>${bar}<span class="tot">${showVal(gsk, v, p)}</span></div>`;
+      return `<div class="row${r <= 3 ? ' top' : ''}" data-c="${esc(pkey(p))}" role="row"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b style="color:${CLASS_COL[p.classId] || 'inherit'}">${full(p)}</b><small>${freshDot(p)}${esc(className(p))}${d > 0 ? ` · <span class="up">+${fmt(d)} ${t('d7s')}</span>` : ''}</small></span></span><span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>${bar}<span class="tot">${showVal(gsk, v, p)}</span></div>`;
     }).join('');
     const UNREAD_MAX = 150;
     const unreadBox = unreadShown.length ? `<section class="gunread"><h3>${t('gUnread', { n: fmt(unreadShown.length) })} <small>${t('gUnreadSub')}</small></h3>
