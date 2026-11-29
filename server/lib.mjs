@@ -458,3 +458,20 @@ export function watchdogVerdict(st, { now = Date.now(), misses = 0 } = {}) {
   if (now - readyAt > WATCHDOG_RULES.IDLE && now - Math.max(lastRead, readyAt) > WATCHDOG_RULES.IDLE && recent === 0) return "aucune activité depuis 15 min alors que rien n'est en pause";
   return null;
 }
+
+// ---------------------------------------------------------------- Admin 4.0 : page Addon (30/11)
+// Résumé du dépôt de l'addon (release, tag, exécutions des workflows) et de CurseForge (cfwidget), pour GET /admin/addon.
+export const ADDON_WORKFLOWS = ['Package and release', 'Tests'];
+export function addonSummary({ release = null, tags = null, runs = null, cf = null, at = new Date().toISOString(), error = null } = {}) {
+  const rel = release && release.tag_name ? { tag: release.tag_name, name: release.name || release.tag_name, at: release.published_at ?? release.created_at ?? null,
+    url: release.html_url ?? null, downloads: (release.assets ?? []).reduce((a, x) => a + (Number(x.download_count) || 0), 0) } : null;
+  const workflows = (runs ?? []).filter(r => ADDON_WORKFLOWS.includes(r.name)).slice(0, 10).map(r => {
+    const t0 = Date.parse(r.run_started_at ?? r.created_at), t1 = Date.parse(r.updated_at);
+    return { name: r.name, status: r.status, conclusion: r.conclusion ?? null, at: r.updated_at ?? null,
+      duration: r.status === 'completed' && Number.isFinite(t0) && Number.isFinite(t1) ? Math.max(0, Math.round((t1 - t0) / 1000)) : null, url: r.html_url ?? null };
+  });
+  const files = (Array.isArray(cf?.files) ? cf.files : []).slice().sort((a, b) => String(b.uploaded_at).localeCompare(String(a.uploaded_at)))
+    .slice(0, 5).map(f => ({ name: f.display || f.name, at: f.uploaded_at ?? null, downloads: Number(f.downloads) || 0 }));
+  const curseforge = cf ? { downloads: Number(cf.downloads?.total) || null, at: cf.at ?? null, latest: files[0] ?? null, files } : null;
+  return { at, release: rel, tag: tags?.[0]?.name ?? rel?.tag ?? null, workflows, curseforge, error };
+}

@@ -27,8 +27,9 @@ import { createLimiter } from './ratelimit.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
+import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -54,6 +55,10 @@ const CFG = {
   admins: new Set(String(process.env.ADMIN_TAGS || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean)),
 };
 const isAdmin = s => !!s?.battletag && CFG.admins.has(String(s.battletag).toLowerCase());
+// ---------------------------------------------------------------- clés d'accès (passkeys, WebAuthn) de l'admin — Admin 4.0 (30/11)
+// Réservées aux comptes de ADMIN_TAGS ; enregistrement seulement depuis une session admin ouverte ; connexion = même session admin
+// que Battle.net. RP ID = domaine de l'API (api.dropamine.app), origin = PUBLIC_URL. Clés publiques dans .state/passkeys.json.
+const PASSKEY = (() => { const u = new URL(CFG.publicUrl); return { rpId: u.hostname, origin: u.origin, name: 'Dropamine admin', perMin: 10 }; })();
 const REGIONS = ['eu', 'us', 'tw'];
 const SESSION_HOURS = 12;
 
@@ -253,6 +258,14 @@ const COMMIT = (() => { try {
 } catch { return null; } })();
 // mesure d'audience maison (sans cookie ni IP) et journal des actions des comptes (30 jours), pour la page admin
 const AUDIT = createAnalytics(STATE_DIR);
+const PASSKEYS = makePasskeyStore(STATE_DIR + 'passkeys.json');
+const PK_CHALLENGES = makeChallenges({ ttl: 120e3 });
+const PK_TRIES = new Map();   // adresse → dates des essais (10 par minute au plus)
+function passkeyLimited(ip) {
+  const now = Date.now(), list = (PK_TRIES.get(ip) ?? []).filter(t => now - t < 60e3);
+  if (list.length >= PASSKEY.perMin) { PK_TRIES.set(ip, list); return true; }
+  list.push(now); PK_TRIES.set(ip, list); if (PK_TRIES.size > 2000) PK_TRIES.delete(PK_TRIES.keys().next().value); return false;
+}
 const ipOf = req => req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
 const RUNS_FILE = STATE_DIR + 'runs.json';
 let RUNS = null, runsDirty = false, runsQueue = Promise.resolve();
@@ -296,13 +309,29 @@ setInterval(async () => {
   try { await updateFile('data/runs.json', { runs: [] }, () => ({ registry: RUNS, changed: true }), 'Runs: backup'); }
   catch (err) { runsDirty = true; console.warn('copie des runs sur GitHub :', err.message); }
 }, 15 * 60e3).unref();
+// Admin 4.0 : page Addon — dépôt de l'addon (ADDON_REPO, Raykuilu/Dropamine par défaut) relu toutes les 10 min au plus, à la demande
+const ADDON_REPO = process.env.ADDON_REPO || 'Raykuilu/Dropamine';
+let ADDON = { t: 0, data: null, pending: null };
+const ghAny = path => fetch(`https://api.github.com${path}`, { headers: { Authorization: `Bearer ${CFG.ghToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'dropamine-api' }, signal: AbortSignal.timeout(15e3) });
+async function addonData() {
+  if (ADDON.data && Date.now() - ADDON.t < 10 * 60e3) return ADDON.data;
+  ADDON.pending ??= (async () => {
+    const errs = [];
+    const j = async (path, label) => { try { const r = await ghAny(`/repos/${ADDON_REPO}${path}`); if (r.ok) return r.json(); errs.push(`${label} : ${r.status}`); } catch (e) { errs.push(`${label} : ${e.message}`); } return null; };
+    const [release, tags, runs] = await Promise.all([j('/releases/latest', 'release'), j('/tags?per_page=1', 'tags'), j('/actions/runs?per_page=60', 'workflows')]);
+    ADDON = { t: Date.now(), data: addonSummary({ release, tags, runs: runs?.workflow_runs, cf: CF_RAW, error: errs.length ? errs.join(' ; ') : null }), pending: null };
+    return ADDON.data;
+  })();
+  try { return await ADDON.pending; } finally { ADDON.pending = null; }
+}
 // téléchargements CurseForge : relevés toutes les 3 h via cfwidget (la page CurseForge refuse les robots)
-let cfStats = { downloads: 593, at: null };
+let cfStats = { downloads: 593, at: null }, CF_RAW = null;
 async function cfRefresh() {
   try {
     const res = await fetch('https://api.cfwidget.com/wow/addons/dropamine', { headers: { 'User-Agent': 'dropamine-api' }, signal: AbortSignal.timeout(15e3) });
     const j = res.ok ? await res.json() : null, n = Number(j?.downloads?.total);
     if (Number.isFinite(n) && n >= cfStats.downloads) cfStats = { downloads: n, at: new Date().toISOString() };
+    if (j) CF_RAW = { downloads: j.downloads, files: Array.isArray(j.files) ? j.files : [], at: new Date().toISOString() };
   } catch (err) { console.warn('téléchargements CurseForge :', err.message); }
 }
 cfRefresh(); setInterval(cfRefresh, 3 * 3600e3).unref();
@@ -353,14 +382,18 @@ function rememberAdmin(s) {
   ADMIN_OWNERS.add(o); mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(ADMINS_FILE, JSON.stringify([...ADMIN_OWNERS]));
 }
 // GitHub : dernier workflow « mise à jour et publication » et quota, lus toutes les 10 min (jamais pendant une requête)
-const GH_STATE = { at: null, lastWorkflow: null, rateRemaining: null, rateResetAt: null, error: null, lastFailId: null };
+const GH_STATE = { at: null, lastWorkflow: null, rateRemaining: null, rateResetAt: null, error: null, lastFailId: null, lastSuccess: null, behind: null, behindError: null };
 async function pollGithub() {
   try {
     const res = await gh('/actions/runs?per_page=5');
     GH_STATE.rateRemaining = Number(res.headers.get('x-ratelimit-remaining')) || null;
     const reset = Number(res.headers.get('x-ratelimit-reset')); GH_STATE.rateResetAt = reset ? new Date(reset * 1000).toISOString() : null;
     if (!res.ok) throw new Error(`API GitHub → ${res.status}`);
-    const run = ((await res.json()).workflow_runs ?? []).find(r => r.status === 'completed');
+    const runs = (await res.json()).workflow_runs ?? [];
+    const run = runs.find(r => r.status === 'completed'), ok = runs.find(r => r.conclusion === 'success');
+    if (ok) GH_STATE.lastSuccess = { at: ok.updated_at, url: ok.html_url, name: ok.name };
+    // retard du code en service sur main (Admin 4.0) : commits de main absents du serveur
+    if (COMMIT) try { const c = await gh(`/compare/${COMMIT}...main`); if (c.ok) { GH_STATE.behind = Number((await c.json()).ahead_by) || 0; GH_STATE.behindError = null; } else { GH_STATE.behind = null; GH_STATE.behindError = c.status === 404 ? 'commit du serveur absent de main (historique réécrit ?)' : `API GitHub → ${c.status}`; } } catch (e) { GH_STATE.behindError = e.message; }
     GH_STATE.lastWorkflow = run ? { status: run.status, conclusion: run.conclusion, at: run.updated_at, url: run.html_url, name: run.name } : null;
     GH_STATE.error = null; GH_STATE.at = new Date().toISOString();
     if (run && run.conclusion === 'failure' && GH_STATE.lastFailId !== run.id) { GH_STATE.lastFailId = run.id; ERRORS.record('error', 'site', `workflow « ${run.name} » en échec`, { run: run.id }); }
@@ -386,7 +419,8 @@ async function health() {
   c.github = { state: GH_STATE.error ? 'down' : !GH_STATE.at ? 'unknown' : wf?.conclusion === 'failure' ? 'down' : (GH_STATE.rateRemaining ?? 5000) < 500 ? 'warn' : 'ok',
     lastWorkflow: wf, rateRemaining: GH_STATE.rateRemaining, rateResetAt: GH_STATE.rateResetAt, checkedAt: GH_STATE.at, error: GH_STATE.error };
   const lastError = wf && wf.conclusion !== 'success' ? `${wf.name} : ${wf.conclusion}` : null;
-  c.site = { state: !wf ? 'unknown' : lastError ? 'down' : 'ok', lastPublishAt: wf?.conclusion === 'success' ? wf.at : null, lastError };
+  c.site = { state: !wf ? 'unknown' : lastError ? 'down' : 'ok', lastPublishAt: wf?.conclusion === 'success' ? wf.at : null, lastError,
+    commit: COMMIT, at: GH_STATE.lastSuccess?.at ?? null, runUrl: GH_STATE.lastSuccess?.url ?? null, behind: GH_STATE.behind, behindError: GH_STATE.behindError };
   c.push = { state: PUSH_STATE.lastSendOk === false ? 'warn' : 'ok', subs: Object.values(SUBS).reduce((k, l) => k + (l?.length ?? 0), 0), lastSendAt: PUSH_STATE.lastSendAt, lastSendOk: PUSH_STATE.lastSendOk };
   const e = ERRORS.last24h();
   c.errors = { state: e.fatal24h ? 'down' : e.errors24h ? 'warn' : 'ok', last24h: e.last24h, unseen: e.unseen, fatal24h: e.fatal24h };
@@ -581,6 +615,64 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/push/key' && req.method === 'GET') return send(res, 200, { key: VAPID.publicKey }, { ...cors, 'Cache-Control': 'public, max-age=86400' });
     if (url.pathname === '/stats' && req.method === 'GET') return send(res, 200, { curseforge: cfStats }, { ...cors, 'Cache-Control': 'public, max-age=900' });
 
+    // clés d'accès de l'admin (WebAuthn) : enregistrement depuis une session admin, connexion sans Battle.net (mode appli)
+    if (url.pathname.startsWith('/auth/passkey/') && req.method === 'POST') {
+      const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+      const nc = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      if (passkeyLimited(ip)) return send(res, 429, { error: 'trop d’essais, réessaie dans une minute' }, { ...nc, 'Retry-After': '60' });
+      const s = session(req);
+      const fail = (status, error, why) => { AUDIT.log('passkey-refus', s?.battletag ?? '', why ?? error); ERRORS.record('warn', 'auth', `clé d'accès refusée : ${why ?? error}`); return send(res, status, { error }, nc); };
+      if (url.pathname === '/auth/passkey/register/options') {
+        if (!canManagePasskeys(s, CFG.admins)) return send(res, 404, { error: 'introuvable' }, nc);
+        const owner = ownerOf(s), challenge = PK_CHALLENGES.issue('reg', owner);
+        return send(res, 200, { challenge, rp: { id: PASSKEY.rpId, name: PASSKEY.name }, user: { id: b64u.enc(createHash('sha256').update(owner).digest().subarray(0, 16)), name: s.battletag, displayName: s.battletag },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 120000, attestation: 'none',
+          authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' },
+          excludeCredentials: PASSKEYS.list(owner).map(k => ({ type: 'public-key', id: k.id })) }, nc);
+      }
+      if (url.pathname === '/auth/passkey/register/verify') {
+        if (!canManagePasskeys(s, CFG.admins)) return send(res, 404, { error: 'introuvable' }, nc);
+        const body = await readBody(req), owner = ownerOf(s);
+        const ch = clientChallenge(body?.response?.clientDataJSON);
+        if (!PK_CHALLENGES.take(ch, 'reg', owner)) return fail(400, 'challenge inconnu, expiré ou déjà utilisé', 'challenge');
+        let k; try { k = verifyRegistration(body, { challenge: ch, origin: PASSKEY.origin, rpId: PASSKEY.rpId }); } catch (e) { return fail(400, 'clé refusée', e.message); }
+        const name = String(body?.name ?? '').trim().slice(0, 40) || 'Clé d’accès';
+        let pubKey; try { pubKey = PASSKEYS.add({ ...k, owner, bnetId: s.bnetId, battletag: s.battletag, name, createdAt: new Date().toISOString(), lastUsedAt: null }); } catch (e) { return fail(400, e.message); }
+        AUDIT.log('passkey-ajout', s.battletag, name);
+        ERRORS.record('warn', 'auth', `clé d'accès ajoutée : « ${name} »`);
+        return send(res, 200, { ok: true, key: pubKey }, nc);
+      }
+      if (url.pathname === '/auth/passkey/login/options') {
+        const challenge = PK_CHALLENGES.issue('login');
+        return send(res, 200, { challenge, rpId: PASSKEY.rpId, timeout: 120000, userVerification: 'required', allowCredentials: PASSKEYS.ids().map(k => ({ type: 'public-key', id: k.id, transports: k.transports })) }, nc);
+      }
+      if (url.pathname === '/auth/passkey/login/verify') {
+        const body = await readBody(req);
+        const ch = clientChallenge(body?.response?.clientDataJSON);
+        if (!PK_CHALLENGES.take(ch, 'login')) return fail(400, 'challenge inconnu, expiré ou déjà utilisé', 'challenge');
+        const stored = PASSKEYS.get(typeof body?.id === 'string' ? body.id : '');
+        if (!stored) return fail(403, 'clé inconnue', 'clé inconnue');
+        if (!isAdminTag(stored.battletag, CFG.admins)) return fail(403, 'clé inconnue', 'compte plus admin');
+        let r; try { r = verifyAuthentication(body, stored, { challenge: ch, origin: PASSKEY.origin, rpId: PASSKEY.rpId }); } catch (e) { return fail(403, 'clé refusée', e.message); }
+        PASSKEYS.touch(stored.id, r.signCount);
+        const id = randomBytes(24).toString('base64url');
+        sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: stored.bnetId || 'passkey', battletag: stored.battletag, characters: new Map(), viaPasskey: true });
+        AUDIT.log('login', stored.battletag, `clé d'accès « ${stored.name} »`);
+        ERRORS.record('warn', 'auth', `connexion admin par clé d'accès « ${stored.name} »`);
+        notify([...ADMIN_OWNERS].map(owner => ({ owner, msg: { title: 'Dropamine : connexion admin', body: `Clé d'accès « ${stored.name} » utilisée.`, url: '/', tag: 'passkey-login' } }))).catch(err => console.warn('alerte clé d’accès :', err.message));
+        return send(res, 200, { ok: true, to: '/admin' }, { ...nc, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
+      }
+      return send(res, 404, { error: 'introuvable' }, nc);
+    }
+    if (url.pathname === '/admin/passkeys' && req.method === 'GET' || url.pathname.startsWith('/admin/passkeys/') && req.method === 'DELETE') {
+      const s = session(req), nc = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      if (!canManagePasskeys(s, CFG.admins)) return send(res, 404, { error: 'introuvable' }, nc);
+      if (req.method === 'GET') return send(res, 200, PASSKEYS.list(ownerOf(s)), nc);
+      const kid = decodeURIComponent(url.pathname.slice('/admin/passkeys/'.length));
+      const ok = PASSKEYS.remove(kid, ownerOf(s));
+      if (ok) AUDIT.log('passkey-retrait', s.battletag, kid.slice(0, 12));
+      return send(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'introuvable' }, nc);
+    }
     // accès admin de secours sans Battle.net : lien à usage unique créé dans la console SSH (node server/admin-link.mjs)
     if (url.pathname === '/auth/admin-link' && req.method === 'GET') {
       const tag = [...CFG.admins][0];
@@ -691,6 +783,11 @@ const server = createServer(async (req, res) => {
         return send(res, 200, { ok: true, hunt: out.hunt }, cors);
       }
       // Admin v3 : journal des erreurs et état de santé (admin seulement, jamais en cache)
+      if (url.pathname === '/admin/addon' && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        return send(res, 200, await addonData(), { ...cors, 'Cache-Control': 'no-store' });
+      }
       if ((url.pathname === '/admin/errors' || url.pathname === '/admin/health') && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);

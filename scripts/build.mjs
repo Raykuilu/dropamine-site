@@ -38,6 +38,7 @@ const CHANGELOG_FR_URL = 'https://raw.githubusercontent.com/Raykuilu/Dropamine/m
 export async function token() {
   const id = process.env.BNET_CLIENT_ID, secret = process.env.BNET_CLIENT_SECRET;
   if (!id || !secret) throw new Error('BNET_CLIENT_ID / BNET_CLIENT_SECRET manquants');
+  BLIZZARD_CALLS.n++;
   const res = await fetch('https://oauth.battle.net/token', {
     method: 'POST',
     headers: { Authorization: 'Basic ' + Buffer.from(`${id}:${secret}`).toString('base64') },
@@ -47,11 +48,14 @@ export async function token() {
   return (await res.json()).access_token;
 }
 
+// appels réellement envoyés à Blizzard pendant ce build (jeton et réessais compris) : queue.runs[].calls (Admin 4.0)
+export const BLIZZARD_CALLS = { n: 0 };
 // allLocales : noms dans toutes les langues (objet { en_US, fr_FR, … }) au lieu d'une seule
 export async function get(tok, region, path, allLocales = false) {
   const sep = path.includes('?') ? '&' : '?';
   const url = `https://${region}.api.blizzard.com${path}${sep}namespace=profile-forever-${region}${allLocales ? '' : `&locale=${LOCALE[region] || 'en_US'}`}`;
   for (let attempt = 0; attempt < 3; attempt++) {
+    BLIZZARD_CALLS.n++;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}` } });
     if (res.status === 404) return null;                       // personnage < niveau 10, ou pas encore visible
     if (res.status === 429) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue; }
@@ -554,6 +558,7 @@ async function main() {
   for (const [k, d] of Object.entries(queue.guilds)) if (d < day - 60) delete queue.guilds[k];
   run.waiting = Object.keys(queue.players).length; run.published = players.length;
   run.notFound = Object.values(queue.gone).filter(d => d === day).length;
+  run.calls = BLIZZARD_CALLS.n;
   queue.runs = [run, ...(queue.runs ?? [])].slice(0, 20);
   await writeFile(join(ROOT, 'data/queue.json'), JSON.stringify({ _comment: 'File d\'attente des aperçus (scripts/build.mjs, QUEUE) : écrite par le relevé.', ...queue }));
   players.sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
