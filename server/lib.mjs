@@ -385,7 +385,7 @@ export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1
 }
 
 // Relais (29/11, décision du user) : l'adresse du serveur (185.125.27.72) est bloquée par Blizzard ; les appels peuvent sortir
-// par le relais relay.example.test (autre hébergement). Un seul point de construction des adresses Blizzard : bnet.url().
+// par le relais PHP relay.example.test (autre hébergement, sortie 203.0.113.17). Un seul point de construction des adresses Blizzard : bnet.url().
 // Relais utilisé seulement si RELAY_URL et RELAY_KEY sont présents (server/.env, jamais dans le dépôt) ET si le réglage admin
 // relay vaut 1. Aucun repli vers l'accès direct : réglage à 1 sans variables → aucun appel ; refus propre au relais (plafond,
 // pause après 429, clé refusée, Blizzard injoignable depuis le relais) → arrêt comme pour un 403 / 429. Garde-fous inchangés.
@@ -393,8 +393,15 @@ export const BNET_HOSTS = { eu: 'https://eu.api.blizzard.com', us: 'https://us.a
 export function relayFromEnv(env = process.env) {
   const url = String(env.RELAY_URL || '').trim().replace(/\/+$/, ''), key = String(env.RELAY_KEY || '').trim();
   if (!url || !key) return null;
-  try { if (new URL(url).protocol !== 'https:') return null; } catch { return null; }
+  try { const u = new URL(url); if (u.protocol !== 'https:' || u.search || u.hash) return null; } catch { return null; }
   return key.length >= 48 ? { url, key } : null;
+}
+// relais PHP (relay.example.test, sortie 203.0.113.17) : <GET|POST> RELAY_URL/?h=<eu|us|oauth>&p=<chemin + requête, encodés>,
+// santé : RELAY_URL/?health=1 ; RELAY_URL peut aussi désigner un script (…/relais.php)
+function relayAddr(relay, params) {
+  const u = new URL(relay.url);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  return u.href;
 }
 export function makeBnet(relay = null) {
   let on = false;
@@ -412,7 +419,7 @@ export function makeBnet(relay = null) {
       if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new Error(`chemin Blizzard invalide : ${path}`);
       if (!on) return base + path;
       if (!relay) throw missing();
-      return `${relay.url}/r/${target}${path}`;
+      return relayAddr(relay, { h: target, p: path });
     },
     headers(h = {}) { return on && relay ? { ...h, 'X-Relay-Key': relay.key } : h; },
     // réponse du relais lui-même (pas de Blizzard) : 503 plafond ou pause après 429, 502 Blizzard injoignable depuis le relais,
@@ -427,7 +434,7 @@ export function makeBnet(relay = null) {
     // compteurs du relais (GET /health avec la clé) : adresse de sortie réelle
     async health(fetchImpl = globalThis.fetch) {
       if (!relay) return null;
-      try { const r = await fetchImpl(`${relay.url}/health`, { headers: { 'X-Relay-Key': relay.key }, signal: AbortSignal.timeout(10e3) }); return r.ok ? await r.json() : { error: r.status }; }
+      try { const r = await fetchImpl(relayAddr(relay, { health: '1' }), { headers: { 'X-Relay-Key': relay.key }, signal: AbortSignal.timeout(10e3) }); return r.ok ? await r.json() : { error: r.status }; }
       catch { return { error: 'réseau' }; }
     },
   };

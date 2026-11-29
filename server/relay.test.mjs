@@ -25,8 +25,8 @@ test('relais : une seule construction des adresses (bnet.url)', () => {
   assert.deepEqual(b.headers({ A: '1' }), { A: '1' }, 'pas de clé en direct');
   b.setOn(true);
   assert.equal(b.via, 'relay');
-  assert.equal(b.url('us', '/profile/wow/character/x/y?namespace=profile-forever-us&locale=en_US'), 'https://relais.example.test/r/us/profile/wow/character/x/y?namespace=profile-forever-us&locale=en_US');
-  assert.equal(b.url('oauth', '/userinfo'), 'https://relais.example.test/r/oauth/userinfo');
+  assert.equal(b.url('us', '/profile/wow/character/x/y?namespace=profile-forever-us&locale=en_US'), 'https://relais.example.test/?h=us&p=%2Fprofile%2Fwow%2Fcharacter%2Fx%2Fy%3Fnamespace%3Dprofile-forever-us%26locale%3Den_US');
+  assert.equal(b.url('oauth', '/userinfo'), 'https://relais.example.test/?h=oauth&p=%2Fuserinfo');
   assert.deepEqual(b.headers({ A: '1' }), { A: '1', 'X-Relay-Key': KEY });
   assert.equal(b.host, 'relais.example.test');
   for (const t of ['tw', 'kr', 'forums', '']) assert.throws(() => b.url(t, '/x'), /inconnue/);
@@ -59,7 +59,7 @@ test('connexion Battle.net par le relais : adresse, clé, refus du relais = injo
   const seen = [];
   const fake = (status, type) => async (url, init) => { seen.push({ url, h: init.headers }); return fakeRes(status, type); };
   await makeOauthFetch({ fetchImpl: fake(200), ua: 'UA', bnet: b })('/token', { method: 'POST', headers: { Authorization: 'Basic x' } });
-  assert.equal(seen[0].url, 'https://relais.example.test/r/oauth/token');
+  assert.equal(seen[0].url, 'https://relais.example.test/?h=oauth&p=%2Ftoken');
   assert.deepEqual(seen[0].h, { 'User-Agent': 'UA', Authorization: 'Basic x', 'X-Relay-Key': KEY });
   await assert.rejects(makeOauthFetch({ fetchImpl: fake(503), bnet: b })('/token'), e => e.bnetDown && e.status === 503 && /relais/.test(e.message));
   await assert.rejects(makeOauthFetch({ fetchImpl: fake(404, 'text/plain'), bnet: b })('/userinfo'), e => e.bnetDown && /clé/.test(e.message));
@@ -85,4 +85,19 @@ test('état public : sans le relais', () => {
   assert.equal(pub.blizzard.blocked, true);
   assert.ok(st.blizzard.relay, 'l\'original reste intact');
   assert.equal(publicStatus(null), null);
+});
+
+test('relais PHP : forme d\'appel ?h=&p=, santé ?health=1, script nommé accepté', async () => {
+  const b = makeBnet({ url: 'https://r1.example.test/relais.php', key: KEY }); b.setOn(true);
+  const u = new URL(b.url('eu', '/data/wow/token/index?namespace=x&locale=y'));
+  assert.equal(u.origin + u.pathname, 'https://r1.example.test/relais.php');
+  assert.equal(u.searchParams.get('h'), 'eu');
+  assert.equal(u.searchParams.get('p'), '/data/wow/token/index?namespace=x&locale=y', 'chemin et requête dans p, intacts');
+  assert.equal([...u.searchParams.keys()].join(), 'h,p', 'aucun paramètre de Blizzard ne sort de p');
+  let seen = null;
+  const h = await b.health(async (url, init) => { seen = { url, key: init.headers['X-Relay-Key'] }; return { ok: true, json: async () => ({ egress: '203.0.113.17' }) }; });
+  assert.equal(seen.url, 'https://r1.example.test/relais.php?health=1');
+  assert.equal(seen.key, KEY);
+  assert.equal(h.egress, '203.0.113.17');
+  assert.equal(relayFromEnv({ RELAY_URL: 'https://r1.example.test/?h=eu', RELAY_KEY: KEY }), null, 'pas de requête dans RELAY_URL');
 });
