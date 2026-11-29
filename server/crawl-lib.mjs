@@ -131,11 +131,11 @@ export function laneRates(main, disc) {
 }
 // Frein adaptatif (30/11, demande du user) : le relevé laisse toujours de la place au manuel (recherches des visiteurs,
 // connexions Battle.net, sondes, jeton). Réévalué chaque minute :
-//   réserve = max(RESERVE_MIN, 1,5 × manuel des 15 dernières minutes ramené à l'heure)
+//   réserve = max(RESERVE_MIN, 0,5 × manuel des 15 dernières minutes ramené à l'heure)
 //   budget du relevé = HOUR_MAX − manuel de la dernière heure − réserve ; rythme voulu = budget / 3 600 s, partagé 5:2
 //   le facteur suit en douceur (au plus −25 % ou +10 % par minute), plancher FLOOR / s tant que la garde dure n'est pas atteinte
 //   garde dure : total ≥ HARD → relevé à 0 et manuel en attente ; reprise progressive sous HARD_RESUME
-export const BRAKE = { RESERVE_MIN: 2000, RESERVE_X: 1.5, DOWN: 0.75, UP: 1.1, UP_MIN: 0.02, FLOOR: 0.5 };
+export const BRAKE = { RESERVE_MIN: 2000, RESERVE_X: 0.5, DOWN: 0.75, UP: 1.1, UP_MIN: 0.02, FLOOR: 0.5 };
 export function brakeStep(st, { manualHour, manual15, total, nominal }) {
   const reserve = Math.max(BRAKE.RESERVE_MIN, Math.round(BRAKE.RESERVE_X * manual15 * 4));
   const budget = Math.max(0, HOUR_MAX - manualHour - reserve);

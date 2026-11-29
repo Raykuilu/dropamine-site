@@ -43,14 +43,14 @@ test('sans manuel : relevé sous 24 000 / h, total sous 25 000 / h', () => {
   assert.ok(r.at(-1).bgHour > 22000, 'le relevé utilise son budget');
 });
 
-test('manuel à 10 000 / h : le relevé descend en douceur jusqu’au plancher (réserve 1,5 × manuel), total loin de 30 000', () => {
+test('manuel à 10 000 / h : le relevé descend en douceur vers 10 000 / h (réserve 0,5 × manuel), total vers 20 000, loin de 30 000', () => {
   const r = simulate(t => (t < 120 ? 0 : 10000 / 60), 360);
   const after = r.slice(240);
   for (const x of r) assert.ok(x.total <= GUARD.HARD, `total ${x.total}`);
   for (let i = 1; i < r.length; i++) assert.ok(r[i].factor >= r[i - 1].factor * BRAKE.DOWN - 1e-9 || r[i].hard, 'au plus −25 % par minute');
-  const floorHour = BRAKE.FLOOR * 3600;
-  for (const x of after) { assert.ok(Math.abs(x.bgHour - floorHour) < 200, `relevé au plancher (${x.bgHour})`); assert.ok(x.total < 13000); }
-  assert.ok(after.every(x => x.level >= 90), 'frein ≥ 90 %');
+  const expected = HOUR_MAX - 10000 - 0.5 * 10000;   // 25 000 − manuel − réserve = 10 000
+  for (const x of after) { assert.ok(Math.abs(x.bgHour - expected) < 600, `relevé vers 10 000 / h (${x.bgHour})`); assert.ok(x.total < 21000 && x.total > 19000, `total ${x.total}`); }
+  assert.ok(after.every(x => x.level > 50 && x.level < 65), 'frein vers 60 %');
 });
 
 test('manuel en forte hausse : le total ne dépasse jamais 30 000 / h, relevé à 0 en garde dure, reprise sous 28 000', () => {
@@ -66,7 +66,7 @@ test('manuel en forte hausse : le total ne dépasse jamais 30 000 / h, relevé �
 test('le manuel retombe : le relevé remonte progressivement, sans à-coup', () => {
   const r = simulate(t => (t >= 60 && t < 120 ? 10000 / 60 : 0), 400);
   const low = r[119].factor, later = r[300].factor;
-  assert.ok(low < 0.2 && later > 0.9, `remonte (${low} → ${later})`);
+  assert.ok(low < 0.45 && later > 0.9, `remonte (${low} → ${later})`);
   for (let i = 120; i < r.length; i++) assert.ok(r[i].factor - r[i - 1].factor <= Math.max(r[i - 1].factor * (BRAKE.UP - 1), BRAKE.UP_MIN) + 1e-3, 'arrondi au millième');
 });
 
@@ -74,7 +74,7 @@ test('frein : niveau, réserve et raison', () => {
   const a = brakeStep(null, { manualHour: 0, manual15: 0, total: 0, nominal: 7 });
   assert.equal(a.reserve, BRAKE.RESERVE_MIN); assert.equal(a.budget, HOUR_MAX - BRAKE.RESERVE_MIN);
   const b = brakeStep({ factor: 1 }, { manualHour: 6000, manual15: 1500, total: 20000, nominal: 7 });
-  assert.equal(b.reserve, 9000); assert.equal(b.budget, 10000); assert.ok(b.level > 0 && b.reason.includes('manuel'));
+  assert.equal(b.reserve, 3000); assert.equal(b.budget, 16000); assert.ok(b.level > 0 && b.reason.includes('manuel'));
   const c = brakeStep({ factor: 0.5 }, { manualHour: 31000, manual15: 0, total: 31000, nominal: 7 });
   assert.equal(c.hard, true); assert.equal(c.factor, 0); assert.equal(c.level, 100); assert.match(c.reason, /garde dure/);
   assert.equal(brakeStep(c, { manualHour: 20000, manual15: 0, total: 29000, nominal: 7 }).hard, true, 'reste en garde dure au-dessus de 28 000');
