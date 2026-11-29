@@ -386,7 +386,7 @@ export function makeOauthFetch({ fetchImpl = globalThis.fetch, ua = 'Dropamine/1
 }
 
 // Relais (29/11, décision du user) : l'adresse du serveur (185.125.27.72) est bloquée par Blizzard ; les appels peuvent sortir
-// par le relais PHP relay.example.test (autre hébergement, sortie 203.0.113.17). Un seul point de construction des adresses Blizzard : bnet.url().
+// par le relais PHP (autre hébergement, autre adresse de sortie). Un seul point de construction des adresses Blizzard : bnet.url().
 // Relais utilisé seulement si RELAY_URL et RELAY_KEY sont présents (server/.env, jamais dans le dépôt) ET si le réglage admin
 // relay vaut 1. Aucun repli vers l'accès direct : réglage à 1 sans variables → aucun appel ; refus propre au relais (plafond,
 // pause après 429, clé refusée, Blizzard injoignable depuis le relais) → arrêt comme pour un 403 / 429. Garde-fous inchangés.
@@ -397,7 +397,7 @@ export function relayFromEnv(env = process.env) {
   try { const u = new URL(url); if (u.protocol !== 'https:' || u.search || u.hash) return null; } catch { return null; }
   return key.length >= 48 ? { url, key } : null;
 }
-// relais PHP (relay.example.test, sortie 203.0.113.17) : <GET|POST> RELAY_URL/?h=<eu|us|oauth>&p=<chemin + requête, encodés>,
+// relais PHP (autre hébergement) : <GET|POST> RELAY_URL/?h=<eu|us|oauth>&p=<chemin + requête, encodés>,
 // santé : RELAY_URL/?health=1 ; RELAY_URL peut aussi désigner un script (…/relais.php)
 function relayAddr(relay, params) {
   const u = new URL(relay.url);
