@@ -29,7 +29,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -498,7 +498,8 @@ async function readBody(req, max = 16e3) {   // max : 16 Ko par défaut ; la lig
   for await (const c of req) { size += c.length; if (size > max) throw new Error('requête trop grosse'); chunks.push(c); }
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
-const back = (status) => `${CFG.siteUrl}/?p=join&bnet=${status}`;
+// retour de connexion : vers l'origine mémorisée au login (cookie dto : 'admin' ou le site)
+const loginBack = (req, outcome, opts = {}) => loginReturn(parseCookies(req.headers.cookie).dto === 'admin' ? 'admin' : '', outcome, { siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl, ...opts });
 
 // outils internes facultatifs (hors dépôt) : chargés seulement s'ils sont présents sur le serveur
 let internal = null;
@@ -685,14 +686,14 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/auth/login' && req.method === 'GET') {
       const state = randomBytes(18).toString('base64url');
       const q = new URLSearchParams({ client_id: CFG.clientId, response_type: 'code', scope: 'openid wow.profile', state, redirect_uri: `${CFG.publicUrl}/auth/callback` });
-      // ?to=admin : retour sur la page admin (api.dropamine.app/admin) après la connexion, au lieu du site (liste fermée : pas de redirection ouverte)
-      const to = url.searchParams.get('to') === 'admin' ? 'admin' : '';
+      // ?to=admin (ou ?return=admin) : retour sur la page admin (api.dropamine.app/admin), y compris en cas d'échec (liste fermée : pas de redirection ouverte)
+      const to = loginOrigin(url.searchParams);
       return send(res, 302, '', { Location: `https://oauth.battle.net/authorize?${q}`, 'Set-Cookie': [cookie('dstate', seal(state), 600), cookie('dto', to, to ? 600 : 0)] });
     }
 
     if (url.pathname === '/auth/callback' && req.method === 'GET') {
       const expected = unseal(parseCookies(req.headers.cookie).dstate);
-      if (!expected || expected !== url.searchParams.get('state') || !url.searchParams.get('code')) return send(res, 302, '', { Location: back('error') });
+      if (!expected || expected !== url.searchParams.get('state') || !url.searchParams.get('code')) return send(res, 302, '', { Location: loginBack(req, 'error'), 'Set-Cookie': [cookie('dstate', '', 0), cookie('dto', '', 0)] });
       const tok = await bnetToken(url.searchParams.get('code'));
       const charInfo = {};
       const [user, characters] = await Promise.all([bnetUser(tok), accountCharacters(tok, charInfo)]);
@@ -703,8 +704,8 @@ const server = createServer(async (req, res) => {
       AUDIT.log('login', user?.battletag ?? '', `${characters.length} personnage(s)`);
       rememberAdmin(sessions.get(id));
       // le jeton Battle.net n'est pas gardé : seule la liste des personnages l'est, pour la durée de la session
-      const toAdmin = parseCookies(req.headers.cookie).dto === 'admin';
-      return send(res, 302, '', { Location: toAdmin ? `${CFG.publicUrl}/admin` : back('ok'), 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600), cookie('dstate', '', 0), cookie('dto', '', 0)] });
+      // depuis /admin avec un compte non admin : retour sur /admin avec « accès refusé »
+      return send(res, 302, '', { Location: loginBack(req, 'ok', { admin: isAdmin(sessions.get(id)) }), 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600), cookie('dstate', '', 0), cookie('dto', '', 0)] });
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
@@ -882,7 +883,11 @@ const server = createServer(async (req, res) => {
   } catch (err) {
     console.error(new Date().toISOString(), req.method, url.pathname, err.message);
     ERRORS.record('error', 'http', err, { route: url.pathname, method: req.method });
-    if (url.pathname === '/auth/callback') return send(res, 302, '', { Location: back(err.bnetDown ? 'blocked' : 'error') });   // Blizzard refuse (403, 429, réseau) : message dédié sur le site
+    // Blizzard refuse (403, 429, réseau, relais en pause) : message dédié, sur le site ou sur /admin selon l'origine du login
+    if (url.pathname === '/auth/callback') {
+      const waitMin = err.bnetDown && crawl ? blizzardWaitMin((await Promise.race([crawl.call('status').catch(() => null), new Promise(r => setTimeout(r, 2000, null))]))?.blizzard) : null;
+      return send(res, 302, '', { Location: loginBack(req, err.bnetDown ? 'blocked' : 'error', { waitMin }), 'Set-Cookie': [cookie('dstate', '', 0), cookie('dto', '', 0)] });
+    }
     return send(res, 500, { error: 'erreur du service' }, cors);
   }
 });

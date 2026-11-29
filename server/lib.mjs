@@ -369,6 +369,29 @@ export function keepSiteHunt(entry, prev) {
 
 // Connexion Battle.net des visiteurs : une seule adresse, oauth.battle.net (29/11, décision du user). Plus de repli vers les
 // anciennes adresses régionales quand Blizzard refuse le serveur : ce serait contourner son blocage. Un refus (403) ou un
+// Retour de la connexion Battle.net (29/11) : l'origine du login est mémorisée (liste fermée, pas de redirection ouverte) :
+// 'admin' (api.dropamine.app/admin, ?to=admin ou ?return=admin) ou le site. Échec ou refus : retour à cette origine.
+export const loginOrigin = params => (params?.get?.('to') === 'admin' || params?.get?.('return') === 'admin') ? 'admin' : '';
+// outcome : 'ok' | 'error' | 'blocked' (Battle.net injoignable) ; admin : la session ouverte est-elle admin ; waitMin : attente annoncée
+export function loginReturn(origin, outcome, { siteUrl, publicUrl, admin = false, waitMin = null } = {}) {
+  if (origin !== 'admin') return `${siteUrl}/?p=join&bnet=${outcome === 'ok' || outcome === 'blocked' ? outcome : 'error'}`;
+  const to = `${publicUrl}/admin`;
+  if (outcome === 'ok') return admin ? to : `${to}?login=acces-refuse`;
+  if (outcome === 'blocked') {
+    const w = Number.isFinite(waitMin) && waitMin > 0 ? Math.min(60, Math.ceil(waitMin)) : null;
+    return `${to}?login=blizzard-indisponible${w ? `&wait=${w}` : ''}`;
+  }
+  return `${to}?login=erreur`;
+}
+// minutes avant la fin de la pause Blizzard (disjoncteur ou pause du jeton), d'après le statut du relevé ; null si inconnue
+export function blizzardWaitMin(blizzard, now = Date.now()) {
+  if (!blizzard) return null;
+  const at = [blizzard.until, blizzard.pause?.nextProbeAt, blizzard.tokenBackoff?.nextAt]
+    .map(v => typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN)
+    .filter(t => Number.isFinite(t) && t > now);
+  return at.length ? (Math.max(...at) - now) / 60e3 : null;
+}
+
 // réseau en panne donne l'erreur « Battle.net injoignable » (bnetDown) : le retour de connexion va alors vers ?bnet=blocked,
 // où le site affiche « Blizzard est momentanément injoignable » (bnBlocked).
 export const OAUTH_BASE = 'https://oauth.battle.net';
