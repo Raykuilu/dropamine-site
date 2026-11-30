@@ -5,11 +5,14 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { charByKey, searchChars, guildMembers, rankPage } from './crawl.mjs';
-import { rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf } from './hs-index.mjs';
+import { syncRulesetsFile, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { wall, weekSkill, quantiles, compare, scoreParts, pendingList } from './hs-stats.mjs';
 
 const FILE = join(workerData.stateDir, 'crawl.db');
+// styles de jeu classés, réglables (fichier écrit par le fil du relevé)
+const RS_FILE = join(workerData.stateDir, 'rulesets.json');
+syncRulesetsFile(RS_FILE); setInterval(() => syncRulesetsFile(RS_FILE), 60e3).unref();
 let db = null;
 // ouverte au premier appel (au tout premier démarrage, la base est créée par le fil du relevé)
 function base() {

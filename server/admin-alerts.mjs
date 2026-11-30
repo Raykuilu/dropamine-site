@@ -17,6 +17,7 @@ export const ALERT_TYPES = {
   resume: { level: 'info', page: 'releve', label: 'Reprise du relevé' },
   step: { level: 'info', page: 'releve', label: 'Palier de reprise' },
   cap: { level: 'info', page: 'releve', label: 'Plafond atteint ou levé' },
+  discovery: { level: 'critical', page: 'releve', label: 'Hardcore : nouveau style de jeu ou nouveau champ Blizzard' },
   passkeyLogin: { level: 'security', page: 'reglages', label: 'Connexion par clé d’accès', locked: true },
   passkeyAdd: { level: 'security', page: 'reglages', label: 'Nouvelle clé d’accès', locked: true },
 };

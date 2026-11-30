@@ -10,8 +10,26 @@
 // Mêmes règles que le site (site/app.js, SKILLS) : valeur > 0, armes estimées exclues, K/D à partir de 20 combats.
 // Les types de royaume ne sont jamais mélangés : chaque liste est filtrée par région ET type.
 import { isoDay } from './crawl-lib.mjs';
+import { readFileSync, statSync } from 'node:fs';
 
 export const RULESETS = [1, 2, 3, 15];
+// 30/11 (préparation Hardcore) : styles de jeu classés réglables sans déploiement (data/settings.json → rulesets).
+// Le fil du relevé les applique et les écrit dans .state/rulesets.json ; les autres fils (lectures, statistiques) relisent ce fichier.
+// Le tableau est modifié sur place : les imports existants (RULESETS) voient la nouvelle liste.
+export function setRulesets(list) {
+  if (!Array.isArray(list) || !list.length || list.some(n => !Number.isInteger(n) || n <= 0)) return false;
+  const next = [...new Set(list)].slice(0, 20);
+  if (next.length === RULESETS.length && next.every((n, i) => n === RULESETS[i])) return false;
+  RULESETS.splice(0, RULESETS.length, ...next);
+  return true;
+}
+let rsFileAt = 0;
+export function syncRulesetsFile(file) {
+  try {
+    const st = statSync(file); if (st.mtimeMs === rsFileAt) return false; rsFileAt = st.mtimeMs;
+    return setRulesets(JSON.parse(readFileSync(file, 'utf8')).rulesets);
+  } catch { return false; }
+}
 export const STAT_KEYS = ['killingBlows', 'kills', 'quests', 'dungeons', 'flights'];
 export const INDEX_VERSION = '3';
 // requêtes préparées une fois par base (les recompiler à chaque appel coûtait l'essentiel du temps)

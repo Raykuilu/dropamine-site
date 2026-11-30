@@ -140,6 +140,7 @@ export function publicStatus(st) {
   if (!st) return st;
   let out = st;
   if (st.blizzard?.relay) { const { relay, ...blizzard } = st.blizzard; out = { ...out, blizzard }; }
-  if (st.autopilot?.egress) out = { ...out, autopilot: { ...st.autopilot, egress: { ok: !!st.autopilot.egress.ok } } };   // adresses : admin seulement (/admin/health)
+  if (st.autopilot?.egress) out = { ...out, autopilot: { ...st.autopilot, egress: { ok: !!st.autopilot.egress.ok } } };
+  if (st.hardcore) { const { hardcore, ...rest } = out; out = rest; }   // préparation Hardcore : rien de public   // adresses : admin seulement (/admin/health)
   return out;
 }

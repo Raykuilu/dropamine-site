@@ -157,6 +157,13 @@ export function applySettings(cur, body) {
     if (!Number.isInteger(n) || n < lo || n > hi) return { error: k };
     out[k] = n;
   }
+  // 30/11 (Hardcore) : listes de styles de jeu, réglables sans déploiement (rulesets = classés, hcRulesets = Hardcore)
+  for (const k of ['rulesets', 'hcRulesets']) {
+    if (body?.[k] == null) continue;
+    const v = body[k];
+    if (!Array.isArray(v) || v.length > 20 || v.some(n => !Number.isInteger(n) || n <= 0 || n >= 10000) || (k === 'rulesets' && !v.length)) return { error: k };
+    out[k] = [...new Set(v)];
+  }
   return { registry: out, changed: JSON.stringify(out) !== JSON.stringify(cur ?? {}) };
 }
 // Vidage automatique de la file : le serveur relance la mise à jour toutes les heures tant qu'il reste

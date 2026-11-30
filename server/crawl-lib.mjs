@@ -49,6 +49,8 @@ export function rosterMembers(region, roster) {
 }
 
 // fiche légère d'un personnage (même calcul que la mise à jour du site, sans réputations, rendu 3D ni équipement détaillé)
+// Hardcore (30/11) : drapeaux du profil gardés tels quels quand Blizzard les donne (is_ghost, is_self_found)
+export const hcFlags = p => ({ ...(typeof p?.is_ghost === 'boolean' ? { isGhost: p.is_ghost } : {}), ...(typeof p?.is_self_found === 'boolean' ? { isSelfFound: p.is_self_found } : {}) });
 export function crawlPlayer(region, slug, c) {
   const s = score(c, null);
   const p = c.profile;
@@ -62,6 +64,7 @@ export function crawlPlayer(region, slug, c) {
     ruleset: p.ruleset?.name ?? null, rulesetId: p.ruleset?.id ?? null,
     ...rest, stats, preview: true, via: 'crawl',
     lastLogin: p.last_login_timestamp ?? null,   // pour sauter une relecture complète si le joueur ne s'est pas connecté
+    ...hcFlags(p),   // Hardcore (préparation) : fantôme, Self-Found, seulement s'ils sont présents dans le profil
   };
 }
 // Relecture légère (28/11) : le profil seul (1 appel) suffit si le personnage ne s'est pas connecté depuis la dernière
@@ -75,7 +78,7 @@ export function unchangedSince(prev, profile) {
 export function refreshFromProfile(prev, profile) {
   const p = profile;
   return { ...prev, guild: p.guild ? { name: p.guild.name, slug: p.guild.slug } : null, faction: p.faction?.type ?? prev.faction,
-    ruleset: p.ruleset?.name ?? prev.ruleset, rulesetId: p.ruleset?.id ?? prev.rulesetId, lastLogin: p.last_login_timestamp ?? prev.lastLogin };
+    ruleset: p.ruleset?.name ?? prev.ruleset, rulesetId: p.ruleset?.id ?? prev.rulesetId, lastLogin: p.last_login_timestamp ?? prev.lastLogin, ...hcFlags(p) };
 }
 
 // point d'historique du jour (même format que data/history) et « a-t-il progressé ? »

@@ -506,6 +506,12 @@ setInterval(async () => {
   const fresh = AP_ALERT.lastAt == null ? [] : (ap?.log ?? []).filter(e => e.at > AP_ALERT.lastAt).reverse();
   AP_ALERT.lastAt = ap?.log?.[0]?.at ?? AP_ALERT.lastAt ?? '';
   for (const e of fresh) for (const m of autopilotToAlerts(e, ALERTS)) alertOut(m);
+  // Hardcore (préparation) : nouveau style de jeu ou nouveau champ du profil vu par le relevé → une alerte admin chacun (jamais rejouée au démarrage)
+  const hw = st.hardcore?.watch?.alerts ?? [];
+  const hwFresh = AP_ALERT.hcAt == null ? [] : hw.filter(a => a.at > AP_ALERT.hcAt);
+  AP_ALERT.hcAt = hw.at(-1)?.at ?? AP_ALERT.hcAt ?? '';
+  for (const a of hwFresh) alertOut(ALERTS.open(`hcw-${a.kind}-${a.id ?? a.field}`, 'discovery', a.kind === 'ruleset' ? 'Nouveau style de jeu Blizzard' : 'Nouveau champ du profil Blizzard',
+    a.kind === 'ruleset' ? `style ${a.id} (${a.name ?? 'sans nom'}) vu sur ${a.key}` : `« ${a.field} » vu sur ${a.key}`));
 }, WATCHDOG.EVERY).unref();
 let blizzPrev = null;
 setInterval(async () => {

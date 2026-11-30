@@ -11,7 +11,7 @@ import { preferIPv4 } from './lib.mjs';
 preferIPv4();   // appels au relais en IPv4 (29/11 : l'IPv6 du conteneur est inconnue du relais)
 
 const REGIONS = ['eu', 'us'];
-const RULESETS = [1, 2, 3, 15];
+import { RULESETS } from './hs-index.mjs';   // réglable (data/settings.json), appliqué par le relevé dans ce même fil
 const waiting = new Map(); let n = 0;
 const readRaw = (path, fallback) => new Promise(res => {
   const id = ++n; waiting.set(id, res);

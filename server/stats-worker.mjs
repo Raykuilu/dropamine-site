@@ -8,13 +8,15 @@ import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { allPlayers, knownCounts } from './crawl.mjs';
 import { computeStats } from './stats-lib.mjs';
-import { RULESETS } from './hs-index.mjs';
+import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
+const RS_FILE = join(workerData.stateDir, 'rulesets.json');   // styles de jeu classés, réglables
+syncRulesetsFile(RS_FILE); setInterval(() => syncRulesetsFile(RS_FILE), 60e3).unref();
 const EVERY = 30 * 60e3, FIRST = workerData.firstDelay ?? 60e3, KEEP = 30 * 864e5;
 // journal : chaque avertissement ou erreur du fil part aussi au journal des erreurs du fil principal (errors.mjs)
 for (const level of ['warn', 'error']) {

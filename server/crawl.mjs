@@ -12,7 +12,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
-import { openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
+import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
 import { HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry } from './lib.mjs';
 
@@ -38,11 +39,19 @@ export function openCrawlDb(file) {
     CREATE INDEX IF NOT EXISTS guilds_due ON guilds (roster_at);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
   `);
-  for (const col of ['name TEXT', 'surname TEXT', 'cls INTEGER', 'race INTEGER', 'faction TEXT', 'gname TEXT', 'hot_at INTEGER', 'hot_n INTEGER DEFAULT 0']) {
+  for (const col of ['name TEXT', 'surname TEXT', 'cls INTEGER', 'race INTEGER', 'faction TEXT', 'gname TEXT', 'hot_at INTEGER', 'hot_n INTEGER DEFAULT 0',
+    'hc INTEGER DEFAULT 0', 'hc_mode TEXT', 'hc_state TEXT', 'alive_at INTEGER', 'dead_at INTEGER']) {   // Hardcore (préparation, 30/11)
     try { db.exec(`ALTER TABLE chars ADD COLUMN ${col}`); } catch { /* déjà là */ }
   }
   db.exec('CREATE INDEX IF NOT EXISTS chars_known ON chars (region, cls)');
-  db.exec('CREATE INDEX IF NOT EXISTS chars_hot ON chars (hot_at)');   // relectures rapprochées des joueurs qui progressent
+  db.exec('CREATE INDEX IF NOT EXISTS chars_hot ON chars (hot_at)');
+  // Hardcore (préparation, 30/11) : morts vues par l'API (source api) ou remontées par l'addon (source addon), rien de public
+  db.exec(`CREATE TABLE IF NOT EXISTS hc_deaths (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, region TEXT, name TEXT, level INTEGER, cls INTEGER,
+      race INTEGER, guild TEXT, mode TEXT, alive_at INTEGER, dead_at INTEGER, logout_at INTEGER, signal TEXT, confirmed INTEGER DEFAULT 0,
+      zone TEXT, cause TEXT, at INTEGER, source TEXT NOT NULL DEFAULT 'api', created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS hc_deaths_key ON hc_deaths (key);
+    CREATE INDEX IF NOT EXISTS hc_deaths_at ON hc_deaths (dead_at);
+    CREATE INDEX IF NOT EXISTS chars_hc ON chars (hc, hc_state);`);   // relectures rapprochées des joueurs qui progressent
   db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
@@ -128,8 +137,12 @@ export async function importHistory(db, players, { today = dayOf(), batch = 2000
 }
 
 // enregistre une fiche lue : point d'historique du jour, « actif » s'il a progressé, prochain passage
+// Hardcore (préparation, 30/11) : styles Hardcore (réglage hcRulesets) ; vide tant qu'aucun n'est connu → rien ne se passe
+export const HC_CONF = { rulesets: [] };
+const hcOf = (row, data) => ({ hc: row?.hc === 1, mode: row?.hc_mode ?? null, state: row?.hc_state ?? null, signal: null,
+  rulesetId: data?.rulesetId ?? null, isGhost: data?.isGhost, isSelfFound: data?.isSelfFound, deaths: data?.stats?.deaths });
 export function saveChar(db, player, today = dayOf(), now = Date.now()) {
-  const before = db.prepare('SELECT data, hot_at, hot_n FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
+  const before = db.prepare('SELECT data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
   const hot = hotNext(progressed(before ? JSON.parse(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now);
   const pt = histPoint(player);
   const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
@@ -150,7 +163,28 @@ export function saveChar(db, player, today = dayOf(), now = Date.now()) {
   if (gkey) addGuild(db, player.region, player.guild.slug, player.guild.name, 'char');
   indexChar(db, player.key);
   recordCaps(db, player, prevPt, pt, today);
-  return { active: active != null && today - active <= CRAWL.ACTIVE_DAYS, hot: hot.at != null };
+  const hc = saveHc(db, player, before, now);
+  return { hc, active: active != null && today - active <= CRAWL.ACTIVE_DAYS, hot: hot.at != null };
+}
+// état Hardcore après une lecture : colonnes hc*, et une ligne hc_deaths à la première détection d'une mort
+function saveHc(db, player, before, now) {
+  const prevS = before ? hcOf(before, JSON.parse(before.data)) : null;
+  const r = hcState(prevS, hcOf(null, player), HC_CONF.rulesets);
+  if (!r) return null;
+  db.prepare('UPDATE chars SET hc = 1, hc_mode = ?, hc_state = ?, alive_at = CASE WHEN ? = \'alive\' THEN ? ELSE alive_at END, dead_at = CASE WHEN ? THEN ? ELSE dead_at END WHERE key = ?')
+    .run(r.mode, r.state, r.state, now, r.death ? 1 : 0, now, player.key);
+  if (r.death) db.prepare(`INSERT INTO hc_deaths (key, region, name, level, cls, race, guild, mode, alive_at, dead_at, logout_at, signal, confirmed, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?)`)
+    .run(player.key, player.region, player.name ?? null, player.level ?? null, player.classId ?? null, player.raceId ?? null, player.guild?.name ?? null,
+      r.mode, before?.alive_at ?? null, now, Number(player.lastLogin) || null, r.signal, r.signal === 'ghost' ? 1 : 0, now);
+  return r;
+}
+// mort remontée par l'addon (préparé : l'addon ne l'envoie pas encore) ; rien de public
+export function addAddonDeath(db, key, region, raw, now = Date.now()) {
+  const x = addonDeath(raw); if (!x) return false;
+  db.prepare(`INSERT INTO hc_deaths (key, region, name, level, mode, zone, cause, at, dead_at, signal, confirmed, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'addon', 0, 'addon', ?)`).run(key ?? null, region ?? null, x.name, x.level, x.mode, x.zone, x.cause, x.at, x.at, now);
+  return true;
 }
 // introuvable (supprimé, renommé, sous le niveau 10) : conditions Blizzard, on efface tout ce qu'on savait
 export function setMedia(db, key, media, today = dayOf()) {
@@ -161,6 +195,8 @@ export function setMedia(db, key, media, today = dayOf()) {
 }
 export const needsMedia = (p, today = dayOf()) => !p.mediaAt || today - p.mediaAt >= 7;
 export function goneChar(db, key, today = dayOf()) {
+  // Hardcore : un vivant introuvable devient « disparu » (jamais « mort » sur un 404)
+  db.prepare("UPDATE chars SET hc_state = 'gone' WHERE key = ? AND hc = 1 AND (hc_state IS NULL OR hc_state != 'dead')").run(key);
   db.prepare('UPDATE chars SET gone = ?, data = NULL, total = NULL, fetched = NULL, next_at = ?, nf = NULL, sf = NULL, name = NULL, surname = NULL, cls = NULL, race = NULL, faction = NULL, gname = NULL WHERE key = ?').run(today, today + CRAWL.GONE_RETRY, key);
   db.prepare('DELETE FROM hist WHERE key = ?').run(key);
   indexChar(db, key);
@@ -383,6 +419,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const autolog = makeAutoLog(30);
   let recovery = null, apWasOpen = false, apCap = null;
   const EGRESS_FILE = join(stateDir, 'egress.json');
+  // Hardcore (préparation) : veille des styles et des champs du profil, alerte admin à la première apparition
+  const hcWatch = makeHcWatch(join(stateDir, 'hc-watch.json'));
+  const RS_FILE = join(stateDir, 'rulesets.json');
   const egress = { expected: isIPv4(expectedEgress) && expectedEgress !== BLOCKED_EGRESS ? expectedEgress : null, learned: null, seen: null, ok: false, checkedAt: null, stopped: false, error: null };
   try { const e = JSON.parse(readFileSync(EGRESS_FILE, 'utf8')); if (isIPv4(e?.learned) && e.learned !== BLOCKED_EGRESS) egress.learned = e.learned; } catch { /* rien de noté */ }
   const egressExpected = () => egress.expected || egress.learned;
@@ -586,6 +625,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
     const profile = await get(w.region, base, manual, lane);
     if (!profile) { goneChar(db, w.key); note({ type: 'gone', key: w.key, manual }); return; }
+    for (const a of hcWatch.observe(profileSignals(profile), RULESETS, w.key)) { log.warn(`Hardcore (veille) : ${a.kind === 'ruleset' ? `style de jeu inconnu ${a.id} (${a.name ?? '?'})` : `nouveau champ du profil « ${a.field} »`} sur ${a.key}`); note({ type: 'hc-watch', ...a }); }
     const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
     const prev = old ? JSON.parse(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
@@ -694,6 +734,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   async function settings() {
     try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
+      if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
+      HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       autoResume = s.autoResume !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
@@ -883,6 +925,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
           day: GUARD.DAY, dayCap: dayCapOf(dayCap), dayLeft: Math.max(0, dayCapOf(dayCap) - daily.calls), inflight: GUARD.INFLIGHT, running,
           lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused,
           tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
+        // Hardcore (préparation) : admin seulement, retiré de /hs/status (publicStatus)
+        hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get(), deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
         autopilot: { mode: apMode(), recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),
           egress: { seen: egress.seen, expected: egressExpected(), ok: egress.ok, stopped: egress.stopped, checkedAt: egress.checkedAt } },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
