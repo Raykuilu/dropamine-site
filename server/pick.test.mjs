@@ -86,3 +86,32 @@ test('jauge : retard de la boucle du fil en millisecondes, dans le statut', () =
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /loop: loopStat \?\? loopSnapshot\(loopH\)/); assert.match(src, /setInterval\(loopTick, 60e3\)/);
 });
+
+test('temps des tâches : fenêtres de 10 min, les plus longues d’abord, branché sur les tâches du fil et les appels du fil principal', async () => {
+  const { makeTaskTimes, TASK_WINDOW, CRAWL, GUARD } = await import('./crawl-lib.mjs');
+  let t = 0; const tt = makeTaskTimes(() => t);
+  tt.add('pickWork', 0.4); tt.add('saveChar', 3); tt.add('saveChar', 5); tt.add('scores:global', 480);
+  let s = tt.snapshot();
+  assert.deepEqual(Object.keys(s.now), ['scores:global', 'saveChar', 'pickWork']);
+  assert.deepEqual(s.now.saveChar, { n: 2, avg: 4, max: 5, total: 8 }); assert.equal(s.prev, null);
+  t += TASK_WINDOW; tt.add('pickWork', 1); s = tt.snapshot();
+  assert.deepEqual(Object.keys(s.now), ['pickWork']); assert.ok(s.prev['scores:global'], 'fenêtre précédente gardée');
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), w = readFileSync(new URL('./crawl-worker.mjs', import.meta.url), 'utf8');
+  for (const k of ['saveChar', 'addChars(guilde)', 'pickWork', 'pickFresh', 'scores:attente', 'scores:global', 'scores:top', 'guildes', 'comptes']) assert.ok(src.includes(`sync('${k}'`), k);
+  assert.match(src, /tasks: tasks\.snapshot\(\)/);
+  assert.match(w, /crawl\.taskTime\('api:' \+ m\.fn, performance\.now\(\) - a\)/, 'statut, flux, export de repli, fiches : partie synchrone mesurée');
+  assert.equal(CRAWL.DISC_WORKERS, 4); assert.equal(GUARD.INFLIGHT, 4);
+});
+
+test('chien de garde : pas de relance pendant le démarrage du fil (seed, index), relance ensuite comme avant', async () => {
+  const { watchdogVerdict, WATCHDOG_RULES } = await import('./lib.mjs');
+  const now = 1e12;
+  assert.equal(watchdogVerdict(null, { now, misses: 3, startedAt: now - 4 * 60e3 }), null, 'démarrage depuis 4 min : silence attendu');
+  assert.match(watchdogVerdict(null, { now, misses: 3, startedAt: now - WATCHDOG_RULES.BOOT_GRACE - 1 }), /ne répond plus/, 'après le délai de grâce : relance');
+  assert.match(watchdogVerdict(null, { now, misses: 3 }), /ne répond plus/, 'sans heure de démarrage : comme avant');
+  assert.equal(watchdogVerdict(null, { now, misses: 2, startedAt: now - 60 * 60e3 }), null);
+  assert.equal(WATCHDOG_RULES.BOOT_GRACE, 10 * 60e3);
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(srv, /watchdogVerdict\(st, \{ misses: WATCHDOG\.misses, startedAt: crawlStartedAt \}\)/);
+  assert.match(srv, /function startCrawlWorker\(\) \{\n  crawlStartedAt = Date\.now\(\);/);
+});

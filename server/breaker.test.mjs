@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP, pausedProbeAt, PAUSE_PROBE, RESUME, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
 
 test('limites : 5 / s par défaut sur la voie principale, plafond horaire sous les 36 000 de Blizzard', () => {
-  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 5); assert.ok(HOUR_CAP <= 31000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle'); assert.ok(CRAWL.DISC_WORKERS <= 2);
+  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 5); assert.ok(HOUR_CAP <= 31000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle'); assert.ok(CRAWL.DISC_WORKERS <= 4);
 });
 
 test('attente progressive : 5 min, 10, 20, 40… jusqu’à 6 h, ±10 % d’aléa, Retry-After respecté, succès = remise à zéro', () => {

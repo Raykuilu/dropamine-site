@@ -6,7 +6,7 @@ export const DAY = 864e5;
 export const CRAWL = {
   RATE: 5,              // appels Blizzard par seconde (≈ 18 000 / h) : loin de la limite Blizzard (36 000 / h) ; 28/11 : 9/s a mené à un blocage
   WORKERS: 4,
-  DISC_WORKERS: 2,      // 30/11 : lecteurs de la voie découverte (inconnus seulement)
+  DISC_WORKERS: 4,      // 30/11 : lecteurs de la voie découverte (inconnus seulement) ; 2 → 4 (2 ne remplissaient plus 4,2 / s), en vol toujours ≤ GUARD.INFLIGHT
   SOFT_RATE: 2,         // reprise en douceur après un blocage : 2 appels / s pendant 2 h           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
   RATE_MAX: 5,          // plafond du réglage admin = plafond dur GUARD.PER_SEC (29/11)
   CALLS_CHAR: 4,        // découverte (30/11) : profil, métiers, équipement, statistiques de hauts faits (Défense estimée, /statistics à la 1re relecture complète)
@@ -405,4 +405,18 @@ export function callKind(path) {
   const m = p.match(/^\/profile\/wow\/character\/[^/]+(\/.*)?$/);
   if (m) return CHAR_PARTS[m[1] ?? ''] ?? 'other';
   return 'other';
+}
+
+// temps des tâches synchrones du fil du relevé (30/11, chasse au p99 de la boucle) : fenêtres de 10 min ; snapshot = la fenêtre
+// courante et la précédente, par tâche { n, avg, max, total } en ms, triées par max (les plus longues d'abord)
+export const TASK_WINDOW = 10 * 60e3;
+export function makeTaskTimes(now = () => Date.now()) {
+  let cur = { at: now(), t: {} }, prev = null;
+  const roll = () => { if (now() - cur.at >= TASK_WINDOW) { prev = cur; cur = { at: now(), t: {} }; } };
+  const view = w => Object.fromEntries(Object.entries(w?.t ?? {}).sort((a, b) => b[1].max - a[1].max).slice(0, 15)
+    .map(([k, v]) => [k, { n: v.n, avg: Math.round(v.total / v.n * 10) / 10, max: Math.round(v.max * 10) / 10, total: Math.round(v.total) }]));
+  return {
+    add(name, ms) { roll(); const e = cur.t[name] ??= { n: 0, total: 0, max: 0 }; e.n++; e.total += ms; if (ms > e.max) e.max = ms; },
+    snapshot() { roll(); return { since: new Date(cur.at).toISOString(), now: view(cur), prev: prev ? view(prev) : null }; },
+  };
 }

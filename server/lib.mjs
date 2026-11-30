@@ -558,9 +558,11 @@ export function makeBnet(relay = null) {
 
 // Chien de garde du relevé (30/11, pilote automatique) : décision pure à partir du statut du fil.
 // st = null : le fil n'a pas répondu (misses = nombre de silences d'affilée). Renvoie la raison d'une relance, ou null.
-export const WATCHDOG_RULES = { MISSES: 3, IDLE: 15 * 60e3 };
-export function watchdogVerdict(st, { now = Date.now(), misses = 0 } = {}) {
-  if (!st) return misses >= WATCHDOG_RULES.MISSES ? `le fil ne répond plus (${misses} min)` : null;
+export const WATCHDOG_RULES = { MISSES: 3, IDLE: 15 * 60e3, BOOT_GRACE: 10 * 60e3 };   // BOOT_GRACE (30/11) : seed, purge, index au démarrage
+export function watchdogVerdict(st, { now = Date.now(), misses = 0, startedAt = null } = {}) {
+  // 30/11 : pendant les BOOT_GRACE premières minutes d'un fil pas encore prêt, son silence n'est pas une panne (double démarrage du 30/11)
+  const booting = Number.isFinite(startedAt) && now - startedAt < WATCHDOG_RULES.BOOT_GRACE && !st?.boot?.readyAt;
+  if (!st) return misses >= WATCHDOG_RULES.MISSES && !booting ? `le fil ne répond plus (${misses} min)` : null;
   const ap = st.autopilot;
   const shouldRun = (st.rate ?? 0) > 0 && !st.blizzard?.open && ['running', 'recovering'].includes(ap?.mode)
     && (st.guard?.regionsOpen?.length ?? 0) > 0 && ((st.waiting ?? 0) + (st.due ?? 0)) > 0;

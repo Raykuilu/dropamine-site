@@ -497,7 +497,7 @@ setInterval(async () => {
   if (!crawl || !crawlWorker) return;
   const st = await Promise.race([crawl.call('status').catch(() => null), new Promise(r => setTimeout(r, WATCHDOG.TIMEOUT, null))]);
   WATCHDOG.misses = st ? 0 : WATCHDOG.misses + 1;
-  const why = watchdogVerdict(st, { misses: WATCHDOG.misses });   // silence répété, ou inactif alors que rien n'est en pause
+  const why = watchdogVerdict(st, { misses: WATCHDOG.misses, startedAt: crawlStartedAt });   // silence répété, ou inactif alors que rien n'est en pause
   if (why) watchdogRestart(why);
   if (!st) return;
   // chien de garde : relevé reparti (réponse et activité) 5 min après la dernière relance → clôture de l'incident
@@ -558,7 +558,9 @@ try {
 // relevé continu de tout le serveur WoW Forever (crawl.mjs), dans son propre fil (crawl-worker.mjs) pour ne jamais
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
 let crawl = null, crawlWorker = null;
+let crawlStartedAt = null;   // 30/11 : délai de grâce du chien de garde au démarrage du fil
 function startCrawlWorker() {
+  crawlStartedAt = Date.now();
   const w = crawlWorker = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY, expectedEgress: (process.env.EXPECTED_EGRESS || '').trim() || null } });
   const calls = new Map(); let n = 0;
   w.on('message', async m => {

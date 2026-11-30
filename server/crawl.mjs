@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
+import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -780,13 +780,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
     const profile = await get(w.region, base, manual, lane);
     reads24.add(manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due')));
-    if (!profile) { reads24.add('gone'); goneChar(db, w.key); note({ type: 'gone', key: w.key, manual }); return; }
+    if (!profile) { reads24.add('gone'); sync('goneChar', () => goneChar(db, w.key)); note({ type: 'gone', key: w.key, manual }); return; }
     for (const a of hcWatch.observe(profileSignals(profile), RULESETS, w.key)) { log.warn(`Hardcore (veille) : ${a.kind === 'ruleset' ? `style de jeu inconnu ${a.id} (${a.name ?? '?'})` : `nouveau champ du profil « ${a.field} »`} sur ${a.key}`); note({ type: 'hc-watch', ...a }); }
     const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
     const prev = old ? JSON.parse(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
       const same = refreshFromProfile(prev, profile);
-      saveChar(db, same); light++; reads24.add('light'); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
+      sync('saveChar', () => saveChar(db, same)); light++; reads24.add('light'); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
       note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
         guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
       return;
@@ -798,7 +798,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       get(w.region, `${base}/professions`, manual, lane), get(w.region, `${base}/equipment`, manual, lane), estDef ? null : get(w.region, `${base}/statistics`, manual, lane), get(w.region, `${base}/achievements/statistics`, manual, lane)]);
     const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
     if (prev?.mediaAt) Object.assign(player, { avatar: prev.avatar, inset: prev.inset, render: prev.render, mediaAt: prev.mediaAt });
-    const { active } = saveChar(db, player); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
+    const { active } = sync('saveChar', () => saveChar(db, player)); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
     note({ type: 'char', key: player.key, name: player.name, surname: player.surname, cls: player.classId, level: player.level, total: player.total,
       guild: player.guild?.name ?? null, faction: player.faction ?? null, rs: player.rulesetId ?? null, active, manual, first: !prev });
     // images (30/11, validé par le user) : plus jamais en relevé de fond ; à la demande d'un visiteur ou quand la fiche est ouverte (seenMedia)
@@ -807,7 +807,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   async function readGuild(g) {
     const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`);
     const members = rosterMembers(g.region, roster);
-    addChars(db, members.map(m => ({ ...m, gkey: g.key })), g.src === 'follow' ? 'follow' : 'guild');
+    sync('addChars(guilde)', () => addChars(db, members.map(m => ({ ...m, gkey: g.key })), g.src === 'follow' ? 'follow' : 'guild'));
     db.prepare('UPDATE guilds SET roster_at = ?, members = ? WHERE key = ?').run(dayOf(), roster ? (roster.members ?? []).length : 0, g.key);
     note({ type: 'guild', key: g.key, name: roster?.guild?.name ?? g.slug, faction: roster?.guild?.faction?.type ?? null, members: members.length });
   }
@@ -820,7 +820,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       try {
         const g = turn++ % 2 === 0 ? dueGuild(db, dayOf(), open) : null;
         if (g && !inflight.has(g.key)) { inflight.add(g.key); busy++; try { await readGuild(g); } finally { inflight.delete(g.key); busy--; } continue; }
-        const [w] = pickWork(db, 1, inflight, dayOf(), open);
+        const [w] = sync('pickWork', () => pickWork(db, 1, inflight, dayOf(), open));
         if (!w) { const g2 = dueGuild(db, dayOf(), open); if (g2 && !inflight.has(g2.key)) { inflight.add(g2.key); busy++; try { await readGuild(g2); } finally { inflight.delete(g2.key); busy--; } } else await sleep(30e3); continue; }
         inflight.add(w.key); busy++;
         try { await readChar(w); }
@@ -842,7 +842,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const open = openRegions();
       if (!(laneEff().disc > 0) || !open.length) { await sleep(10e3); continue; }
       let w = null;
-      try { w = pickFresh(db, inflight, open); } catch (err) { errors++; lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(5e3); continue; }
+      try { w = sync('pickFresh', () => pickFresh(db, inflight, open)); } catch (err) { errors++; lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(5e3); continue; }
       discovering = !!w;
       if (!w) { await sleep(30e3); continue; }
       inflight.add(w.key); busy++;
@@ -917,10 +917,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // Score global : refait pour tout le monde toutes les 30 min (quelques secondes ; seul le relevé attend, jamais le site)
   let pendingFull = true;   // premier passage complet, puis seulement les nouveaux
-  function scores() { try { const n = refreshPending(db, pendingFull); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
-    try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
-    try { const t = Date.now(); keenN = refreshKeen(db); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
+  function scores() { try { const n = sync('scores:attente', () => refreshPending(db, pendingFull)); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
+    try { const t = Date.now(), n = sync('scores:global', () => computeScores(db)); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
+    try { const t = Date.now(); keenN = sync('scores:top', () => refreshKeen(db)); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
   let keenN = null; const mediaBusy = new Set();
+  // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
+  const tasks = makeTaskTimes();
+  const sync = (name, fn) => { const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); } };
   // 30/11 : retard de la boucle du fil du relevé (ms), sur la dernière minute complète : p50, p99, max, moyenne
   const loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable();
   let loopStat = null;
@@ -929,7 +932,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
   // réseau »). Calculés au plus une fois toutes les COUNTS_TTL, jamais à chaque appel.
   const COUNTS_TTL = 5 * 60e3; let countsCache = null;
-  const countsNow = () => { if (!countsCache || Date.now() - countsCache.at > COUNTS_TTL) countsCache = { at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } }; return countsCache.v; };
+  const countsNow = () => { if (!countsCache || Date.now() - countsCache.at > COUNTS_TTL) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
@@ -1057,7 +1060,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     }
     if (changed) { savePause(); applyTarget(); }
   }
-  function guildsAgg() { try { refreshGuilds(db); } catch (err) { log.warn('guildes agrégées :', err.message); } }
+  function guildsAgg() { try { sync('guildes', () => refreshGuilds(db)); } catch (err) { log.warn('guildes agrégées :', err.message); } }
   (async () => {
     await timed('settings', settings); await timed('seed', seed); await timed('purge', () => purgeOld(db));
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
@@ -1078,6 +1081,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   return {
     db,
     reloadSettings: () => settings(),
+    taskTime: (name, ms) => tasks.add(name, ms),   // appels venus du fil principal (crawl-worker.mjs)
     // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours
     // (une fois par jour et par fiche au plus, SEEN_DAY_MAX fiches par jour : voir markSeen)
     async seen(k) {
@@ -1109,7 +1113,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         totalLastHour: calls, manualLastHour: manualLastHour(), reserve: brake.reserve, brake: { level: brake.level, reason: brake.reason, hard: brake.hard, budget: brake.budget },
         interest: { keen: keenN, discovering, roster: { ...rosterSignal } },
         last24h: { calls: calls24.total(), reads: reads24.total() },   // 30/11 : où va chaque appel
-        loop: loopStat ?? loopSnapshot(loopH),   // 30/11 : retard de la boucle du fil (ms)   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
+        loop: loopStat ?? loopSnapshot(loopH),   // 30/11 : retard de la boucle du fil (ms)
+        tasks: tasks.snapshot(),   // 30/11 : temps des tâches synchrones du fil (ms), les plus longues d'abord   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
         lanes: Object.fromEntries(['main', 'disc'].map(l => [l === 'disc' ? 'discovery' : 'main', { rate: Math.round(laneEff()[l] * 100) / 100, nominal: Math.round(nominalRates()[l] * 100) / 100,
           perMin: lastFullMinute(laneMin[l]), readsPerMin: lastFullMinute(readMin[l]), lastHour: sumLast(laneMin[l], 60), readsLastHour: sumLast(readMin[l], 60) }])),
         guard: { perSec: GUARD.PER_SEC, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,
