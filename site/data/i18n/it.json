@@ -443,7 +443,7 @@
   "fsFail": "Non inviato: {c}.",
   "fsPerm": "Accesso alla cartella negato: clicca di nuovo su Sincronizza e consenti la lettura.",
   "fsNone": "Nessun Dropamine.lua trovato in «{d}»: scegli la cartella del gioco (World of Warcraft) o la sua cartella WTF.",
-  "fsOld": "Il tuo addon non prepara ancora la sincronizzazione: aggiornalo o incolla la tua riga /drop hiscores.",
+  "fsOld": "Il tuo addon è troppo vecchio per la sincronizzazione: aggiornalo alla 3.15.0 o successiva su {u}, poi /reload in gioco. Nel frattempo incolla qui sotto la tua riga /drop hiscores.",
   "fsNoMatch": "Nessuno dei tuoi personaggi Battle.net è nel file (trovati: {n}). Entra una volta con loro, poi /reload.",
   "fsErr": "Impossibile leggere il file. Incolla invece la tua riga /drop hiscores.",
   "hkUnit": "UO",

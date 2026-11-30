@@ -950,8 +950,7 @@ function fsMine(list, chars) {
   return [...best.values()];
 }
 let fsMsg = '', fsBusy = false, fsAsked = false;
-function fsyncHtml() {
-  if (!preview()) return '';
+function fsyncHtml() {   // ouvert à tous (addon 3.15.0 et plus)
   const dirOk = FileSync.supported();
   if (dirOk && !fsAsked) { fsAsked = true; FileSync.load().then(h => { if (h) render(false); }); }   // dossier retenu d'une visite précédente
   const d = dirOk ? FileSync.name() : '';
@@ -978,7 +977,7 @@ async function fsRun(pickFirst, file) {
     else if (r.need === 'none') fsMsg = t('fsNone', { d: esc(r.dir) });
     else {
       const bad = r.files.find(f => f.error), ex = fsExports(r.files);
-      if (!ex.hasExport) fsMsg = bad && !ex.hasDb ? t('fsErr') : t('fsOld');
+      if (!ex.hasExport) fsMsg = bad && !ex.hasDb ? t('fsErr') : t('fsOld', { u: '<a href="https://www.curseforge.com/wow/addons/dropamine" target="_blank" rel="noopener noreferrer">CurseForge</a>' });
       else {
         const mine = fsMine(ex.list, Bnet.chars());
         if (!mine.length) fsMsg = t('fsNoMatch', { n: esc([...new Set(ex.list.map(e => e.name))].join(', ') || '–') });
@@ -4201,7 +4200,7 @@ Object.assign(I18N, {
   fsOk: ['{n} characters synced: {c}.', '{n} personnages synchronisés : {c}.'], fsOk1: ['1 character synced: {c}.', '1 personnage synchronisé : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
   fsPerm: ['Access to the folder was refused: click Sync again and allow reading.', 'Accès au dossier refusé : clique de nouveau sur Synchroniser et autorise la lecture.'],
   fsNone: ['No Dropamine.lua found in “{d}”: choose the game folder (World of Warcraft) or its WTF folder.', 'Aucun Dropamine.lua trouvé dans « {d} » : choisis le dossier du jeu (World of Warcraft) ou son dossier WTF.'],
-  fsOld: ['Your addon does not prepare the sync yet: update it, or paste your /drop hiscores line.', 'Ton addon ne prépare pas encore la synchronisation : mets-le à jour, ou colle ta ligne /drop hiscores.'],
+  fsOld: ['Your addon is too old for the sync: update it to 3.15.0 or later on {u}, then /reload in game. Meanwhile, paste your /drop hiscores line below.', 'Ton addon est trop ancien pour la synchronisation : mets-le à jour (3.15.0 ou plus) sur {u}, puis /reload en jeu. En attendant, colle ta ligne /drop hiscores ci-dessous.'],
   fsNoMatch: ['None of your Battle.net characters is in the file (found: {n}). Log in once with them, then /reload.', 'Aucun personnage de ton compte Battle.net dans le fichier (trouvés : {n}). Connecte-toi une fois avec eux, puis /reload.'],
   fsErr: ['The file could not be read. Paste your /drop hiscores line instead.', 'Fichier illisible. Colle plutôt ta ligne /drop hiscores.'],
   syUpT: ["Paste your line from the game", "Coller ta ligne du jeu"],
