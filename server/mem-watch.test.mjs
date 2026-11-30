@@ -1,0 +1,45 @@
+// 30/11 : mémoire dans le statut, journal des arrêts, interrupteur statsCompute, envois du fil des statistiques par fichier
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { heapInfo, memLimit, memSnapshot, makeExitLog, mb } from './mem-watch.mjs';
+import { applySettings } from './lib.mjs';
+
+test('mémoire : tas du fil, limite du conteneur (cgroup v2 / v1), relevé en Mo', () => {
+  const h = heapInfo(); assert.ok(h.used > 0 && h.limit >= h.used);
+  assert.equal(memLimit(f => (f.endsWith('memory.max') ? '1073741824\n' : '')), 1024);
+  assert.equal(memLimit(f => (f.endsWith('memory.max') ? 'max\n' : '536870912')), 512, 'v2 illimité, v1 lu');
+  assert.equal(memLimit(() => { throw new Error('absent'); }), null);
+  const s = memSnapshot({ usage: { rss: 300 * 1024 * 1024, heapUsed: 50 * 1024 * 1024 }, heaps: { crawl: { used: 120 } }, limit: 1024, now: 0 });
+  assert.deepEqual(s, { at: '1970-01-01T00:00:00.000Z', rss: 300, heapMain: 50, heaps: { crawl: { used: 120 } }, limit: 1024 });
+  assert.equal(mb(NaN), null);
+});
+
+test('journal des arrêts : écrit tout de suite, borné ; relevés de mémoire gardés sur disque', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'exits-'));
+  const log = makeExitLog(dir, { keepExits: 3, keepMem: 2 });
+  for (let i = 0; i < 5; i++) log.record('fil arrêté', { thread: 'relevé', code: i });
+  assert.equal(readFileSync(join(dir, 'exits.jsonl'), 'utf8').trim().split('\n').length, 5);
+  makeExitLog(dir, { keepExits: 3 });   // redémarrage : tronqué
+  const lines = readFileSync(join(dir, 'exits.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(lines.map(l => l.code), [2, 3, 4]); assert.equal(lines[0].reason, 'fil arrêté');
+  log.sample({ rss: 1 }); log.sample({ rss: 2 }); log.sample({ rss: 3 });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'mem.json'), 'utf8')).map(x => x.rss), [2, 3]); assert.equal(log.last().rss, 3);
+  assert.deepEqual(makeExitLog(dir, { keepMem: 2 }).samples().map(x => x.rss), [2, 3], 'relus au redémarrage');
+});
+
+test('branchement : interrupteur statsCompute, mémoire dans le statut, envois par fichier, arrêts notés', () => {
+  assert.equal(applySettings({}, { statsCompute: 0 }).registry.statsCompute, 0); assert.equal(applySettings({}, { statsCompute: 2 }).error, 'statsCompute');
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(srv, /if \('statsCompute' in body\) setStatsCompute\(/, 'appliqué à l’enregistrement, sans redémarrage');
+  assert.match(srv, /m\.type === 'job' && !STATS_COMPUTE/); assert.match(srv, /crawlCall\('setStatsJobs', on\)/);
+  assert.match(cr, /setStatsJobs\(on\) \{ const t = on \? Date\.now\(\) : 0;/, 'à 0 : le relevé reprend l’ancien calcul tout de suite');
+  assert.match(srv, /if \(fn === 'status'\) \{ const r = await call\(fn, \.\.\.args\); if \(r\) \{ MEM\.crawl = r\.heap \?\? null; r\.mem = memNow\(\); \}/);
+  assert.match(sw, /if \(!COMPUTE\) return;/); assert.match(sw, /BIG\.has\(name\)/); assert.match(sw, /type: 'mem', heap: heapInfo\(\)/);
+  assert.match(cr, /job-\(scores\|pending\|guilds\)\\\.json\$/, 'seuls les fichiers de calcul attendus sont lus');
+  for (const r of ["'signal ' + sig", "'arrêt du processus'", "'exception'", "'promesse rejetée'"]) assert.ok(srv.includes(r), r);
+  assert.equal((srv.match(/EXITS\.record\('fil arrêté'/g) ?? []).length, 3, 'relevé, statistiques, lecture');
+  assert.match(srv, /throw err; \}\);/, 'promesse rejetée : comportement de Node inchangé (arrêt)');
+});

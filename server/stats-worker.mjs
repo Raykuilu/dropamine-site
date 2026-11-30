@@ -6,6 +6,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { heapInfo } from './mem-watch.mjs';
 import { allPlayers, knownCounts, buildExportGz, EXPORT_TTL, crawlCounts } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
@@ -64,7 +65,19 @@ let exp = null;
 // Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
 const JOBS = { counts: 5 * 60e3, guilds: 10 * 60e3, scores: 30 * 60e3 };
 let pendingAll = true;
-const job = (name, fn) => { try { const t = Date.now(); const data = fn(); parentPort.postMessage({ type: 'job', job: name, data, ms: Date.now() - t }); } catch (err) { console.warn(`calcul ${name} :`, err.message); } };
+// 30/11 (soir) : interrupteur statsCompute (envoyé par le fil principal) ; gros résultats écrits dans .state/job-<nom>.json
+// (fichier temporaire puis renommage) et seul le chemin voyage : plus de gros tableaux copiés de fil en fil
+let COMPUTE = true;
+const BIG = new Set(['scores', 'pending', 'guilds']);
+const job = (name, fn) => {
+  if (!COMPUTE) return;
+  try {
+    const t = Date.now(), data = fn();
+    if (BIG.has(name)) { const file = join(workerData.stateDir, `job-${name}.json`); writeFileSync(file + '.tmp', JSON.stringify(data)); renameSync(file + '.tmp', file); parentPort.postMessage({ type: 'job', job: name, file, ms: Date.now() - t }); }
+    else parentPort.postMessage({ type: 'job', job: name, data, ms: Date.now() - t });
+  } catch (err) { console.warn(`calcul ${name} :`, err.message); }
+};
+setInterval(() => parentPort.postMessage({ type: 'mem', heap: heapInfo() }), 60e3).unref?.();
 const jobCounts = () => job('counts', () => ({ ...crawlCounts(base()), hcSums: base().prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() }));
 const jobGuilds = () => job('guilds', () => guildsCompute(base()));
 const jobScores = () => { job('scores', () => scoreCompute(base())); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
@@ -72,6 +85,7 @@ setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }
 setTimeout(() => { jobGuilds(); setInterval(jobGuilds, JOBS.guilds).unref?.(); }, 90e3).unref?.();
 setTimeout(() => { jobScores(); setInterval(jobScores, JOBS.scores).unref?.(); }, 150e3).unref?.();
 parentPort.on('message', m => {
+  if (m?.type === 'config') { COMPUTE = m.compute !== false; return; }
   if (m?.type !== 'export') return;
   try {
     if (!exp || Date.now() - exp.at > EXPORT_TTL) exp = { at: Date.now(), gz: buildExportGz(base(), m.status ?? null) };

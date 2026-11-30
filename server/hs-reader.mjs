@@ -23,7 +23,9 @@ function base() {
   return db;
 }
 
+import { heapInfo } from './mem-watch.mjs';
 export const READS = {
+  mem: () => heapInfo(),   // 30/11 : tas de ce fil (statut)
   search: (q, limit, rs) => searchChars(base(), q, limit, rs),
   rsinfo: r => ({ region: r, ...rulesetCounts(base(), r) }),
   rankList: o => rankList(base(), o),

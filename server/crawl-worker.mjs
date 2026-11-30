@@ -31,6 +31,7 @@ const API = {
   reloadSettings: () => crawl.reloadSettings(),
   seen: k => crawl.seen(k),
   applyCounts: v => crawl.applyCounts(v),
+  setStatsJobs: on => crawl.setStatsJobs(on),
   applyScores: r => crawl.applyScores(r),
   applyPending: c => crawl.applyPending(c),
   applyGuilds: l => crawl.applyGuilds(l),

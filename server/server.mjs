@@ -34,6 +34,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
+import { heapInfo, memLimit, memSnapshot, makeExitLog } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
 import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
 
@@ -258,6 +259,15 @@ const STATE_DIR = fileURLToPath(new URL('./.state/', import.meta.url));
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 process.on('uncaughtExceptionMonitor', (err, origin) => ERRORS.record('fatal', 'process', err, { origin }));
+// 30/11 : journal des arrêts et de la mémoire (.state/exits.jsonl, .state/mem.json) — raison et mémoire au moment de l'arrêt
+const EXITS = makeExitLog(STATE_DIR), MEM_LIMIT = memLimit(), MEM = { stats: null, reader: null, crawl: null };
+const memNow = () => memSnapshot({ heaps: { main: heapInfo(), crawl: MEM.crawl, stats: MEM.stats, reader: MEM.reader }, limit: MEM_LIMIT });
+process.on('uncaughtExceptionMonitor', (err, origin) => EXITS.record('exception', { origin, message: String(err?.message ?? err).slice(0, 300), mem: memNow() }));
+// promesse rejetée sans gestion : notée, puis même comportement que Node par défaut (arrêt), pour ne rien masquer
+process.on('unhandledRejection', err => { EXITS.record('promesse rejetée', { message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); throw err; });
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { EXITS.record('signal ' + sig, { mem: memNow() }); process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]); });
+process.on('exit', code => EXITS.record('arrêt du processus', { code, mem: EXITS.last() }));
+setInterval(() => EXITS.sample(memNow()), 60e3).unref();
 const STARTED_AT = new Date().toISOString();
 const COMMIT = (() => { try {
   const root = fileURLToPath(new URL('../.git/', import.meta.url)), head = readFileSync(root + 'HEAD', 'utf8').trim();
@@ -559,6 +569,17 @@ try {
 // relevé continu de tout le serveur WoW Forever (crawl.mjs), dans son propre fil (crawl-worker.mjs) pour ne jamais
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
 let crawl = null, crawlWorker = null;
+// 30/11 : interrupteur des calculs du fil des statistiques (réglage statsCompute, 1 par défaut), sans redémarrage
+let STATS_COMPUTE = true;
+function setStatsCompute(on) {
+  on = !!on; if (on === STATS_COMPUTE) return;
+  STATS_COMPUTE = on;
+  statsW?.postMessage({ type: 'config', compute: on });
+  crawlCall('setStatsJobs', on).catch(() => {});
+  console.warn(`calculs lourds : ${on ? 'fil des statistiques' : 'relevé (ancien calcul)'}`);
+}
+SETTINGS.get().then(s => setStatsCompute(s?.statsCompute !== 0)).catch(() => {});
+setInterval(() => { if (reader) reader.call('mem').then(h => { MEM.reader = h; }, () => {}); }, 60e3).unref();
 let crawlStartedAt = null;
 let crawlCall = async () => { throw new Error('relevé absent'); };   // 30/11 : délai de grâce du chien de garde au démarrage du fil
 function startCrawlWorker() {
@@ -575,6 +596,7 @@ function startCrawlWorker() {
   w.on('exit', code => {
     for (const c of calls.values()) { clearTimeout(c.t); c.rej(new Error('relevé arrêté')); }
     calls.clear(); crawl = null; crawlWorker = null;
+    EXITS.record('fil arrêté', { thread: 'relevé', code, mem: memNow() });
     console.warn(`relevé serveur : fil arrêté (${code}), relance dans 30 s`);
     setTimeout(startCrawlWorker, 30e3).unref();
   });
@@ -583,12 +605,14 @@ function startCrawlWorker() {
     calls.set(id, { res, rej, t }); w.postMessage({ type: 'call', id, fn, args });
   });
   crawlCall = call;   // 30/11 : résultats du fil des statistiques transmis au relevé
+  setTimeout(() => call('setStatsJobs', STATS_COMPUTE).catch(() => {}), 5e3).unref?.();   // interrupteur statsCompute
   crawl = {
     // lectures du site : fil de lecture séparé (hs-reader.mjs), sinon le relevé lui-même
     call: async (fn, ...args) => {
       // statistiques : toujours la dernière version calculée en tâche de fond (jamais de calcul pendant une requête)
       if (fn === 'stats' && statsW) return statsOf(...args);
       if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
+      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz' && statsW) { try { return await exportGz(); } catch (err) { console.warn('export (fil des statistiques) :', err.message); } }   // repli : l'ancien chemin
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
@@ -629,11 +653,14 @@ function startStats() {
   statsW = w;
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
+    else if (m.type === 'mem') MEM.stats = m.heap;
+    else if (m.type === 'job' && !STATS_COMPUTE) { /* interrupteur à 0 : résultat ignoré */ }
     else if (m.type === 'job') { const fn = { counts: 'applyCounts', scores: 'applyScores', pending: 'applyPending', guilds: 'applyGuilds' }[m.job]; if (fn && crawlWorker) crawlCall(fn, m.data).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));
-  w.on('exit', code => { statsW = null; console.warn(`statistiques : fil arrêté (${code}), relance dans 30 s`); setTimeout(startStats, 30e3).unref(); });
+  w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); console.warn(`statistiques : fil arrêté (${code}), relance dans 30 s`); setTimeout(startStats, 30e3).unref(); });
+  w.postMessage({ type: 'config', compute: STATS_COMPUTE });
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
 function startHelper(file, label, set) {
@@ -644,6 +671,7 @@ function startHelper(file, label, set) {
   w.on('exit', code => {
     for (const c of calls.values()) { clearTimeout(c.t); c.rej(new Error(`${label} arrêté`)); }
     calls.clear(); set(null);
+    EXITS.record('fil arrêté', { thread: label, code, mem: memNow() });
     console.warn(`${label} : fil arrêté (${code}), relance dans 30 s`);
     setTimeout(() => startHelper(file, label, set), 30e3).unref();
   });
@@ -933,6 +961,7 @@ const server = createServer(async (req, res) => {
           if (out?.error) return send(res, 400, { error: out.error }, cors);
           if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite
           if (r.changed) crawlWorker?.postMessage({ type: 'call', id: 0, fn: 'reloadSettings', args: [] });   // relevé : tout de suite aussi
+          if ('statsCompute' in body) setStatsCompute(out.registry.statsCompute !== 0);   // interrupteur des calculs du fil des statistiques
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
         }
         if (url.pathname === '/admin/guild') {

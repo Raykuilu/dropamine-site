@@ -10,6 +10,7 @@
 // Le site publie ensuite ceux qui sont actifs (export /hs/active) et peut chercher dans tout le serveur (/hs/search, /hs/char).
 import { DatabaseSync } from 'node:sqlite';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { heapInfo } from './mem-watch.mjs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -947,6 +948,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // 30/11 : dernier résultat reçu du fil des statistiques ; au démarrage, l'heure du démarrage : le repli (ancien calcul dans ce fil)
   // n'a lieu que si rien n'arrive dans le délai (mesuré le 30/11 à 17:50 : sans cela, Score global 26 s, guildes 14 s et comptes
   // 10 s refaits ici juste après chaque redémarrage, avant le premier envoi du fil des statistiques)
+  // résultat du fil des statistiques : soit les données, soit { file } (.state/job-<nom>.json, écrit par lui)
+  const jobData = x => { if (!x?.file) return x; const f = String(x.file); if (!f.startsWith(stateDir) || !/job-(scores|pending|guilds)\.json$/.test(f)) throw new Error('fichier de calcul inattendu'); return JSON.parse(readFileSync(f, 'utf8')); };
   const jobsAt = { scores: Date.now(), guilds: Date.now(), counts: Date.now() };
   const countsNow = () => { if (!countsCache && Date.now() - jobsAt.counts <= 15 * 60e3) return {};   // premiers comptes : envoyés par le fil des statistiques (≈ 20 s)
     if (!countsCache || (Date.now() - countsCache.at > COUNTS_TTL && Date.now() - jobsAt.counts > 15 * 60e3)) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
@@ -1101,14 +1104,16 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     reloadSettings: () => settings(),
     taskTime: (name, ms) => tasks.add(name, ms),   // appels venus du fil principal (crawl-worker.mjs)
     // 30/11 : résultats calculés par le fil des statistiques (lecture seule), écrits ici par lots (le fil rend la main entre deux lots)
+    // statsCompute (30/11) : à 0, le relevé reprend l'ancien calcul tout de suite (délais remis à zéro) ; à 1, il attend le fil des statistiques
+    setStatsJobs(on) { const t = on ? Date.now() : 0; jobsAt.scores = t; jobsAt.guilds = t; jobsAt.counts = t; return !!on; },
     applyCounts(v) { if (v && typeof v === 'object') { countsCache = { at: Date.now(), v }; jobsAt.counts = Date.now(); } return true; },
     async applyScores(r) {
-      const a = performance.now(); const n = await scoreApply(db, r); tasks.add('scores:global (lots)', performance.now() - a); jobsAt.scores = Date.now();
+      r = jobData(r); const a = performance.now(); const n = await scoreApply(db, r); tasks.add('scores:global (lots)', performance.now() - a); jobsAt.scores = Date.now();
       try { keenN = sync('scores:top', () => refreshKeen(db)); } catch (err) { log.warn('top des classements :', err.message); }
       return n;
     },
-    async applyPending(changes) { const a = performance.now(); const n = await pendingApply(db, changes ?? []); tasks.add('scores:attente (lots)', performance.now() - a); return n; },
-    applyGuilds(list) { const n = sync('guildes (écriture)', () => guildsApply(db, list ?? [])); jobsAt.guilds = Date.now(); return n; },
+    async applyPending(changes) { changes = jobData(changes); const a = performance.now(); const n = await pendingApply(db, changes ?? []); tasks.add('scores:attente (lots)', performance.now() - a); return n; },
+    applyGuilds(list) { list = jobData(list); const n = sync('guildes (écriture)', () => guildsApply(db, list ?? [])); jobsAt.guilds = Date.now(); return n; },
     // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours
     // (une fois par jour et par fiche au plus, SEEN_DAY_MAX fiches par jour : voir markSeen)
     async seen(k) {
@@ -1141,7 +1146,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         interest: { keen: keenN, discovering, roster: { ...rosterSignal } },
         last24h: { calls: calls24.total(), reads: reads24.total() },   // 30/11 : où va chaque appel
         loop: loopStat ?? loopSnapshot(loopH),   // 30/11 : retard de la boucle du fil (ms)
-        tasks: tasks.snapshot(),   // 30/11 : temps des tâches synchrones du fil (ms), les plus longues d'abord   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
+        tasks: tasks.snapshot(),   // 30/11 : temps des tâches synchrones du fil (ms), les plus longues d'abord
+        heap: heapInfo(),   // 30/11 : tas de ce fil (Mo) ; le fil principal ajoute rss et les autres fils (status.mem)   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
         lanes: Object.fromEntries(['main', 'disc'].map(l => [l === 'disc' ? 'discovery' : 'main', { rate: Math.round(laneEff()[l] * 100) / 100, nominal: Math.round(nominalRates()[l] * 100) / 100,
           perMin: lastFullMinute(laneMin[l]), readsPerMin: lastFullMinute(readMin[l]), lastHour: sumLast(laneMin[l], 60), readsLastHour: sumLast(readMin[l], 60) }])),
         guard: { perSec: GUARD.PER_SEC, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,
