@@ -3,7 +3,7 @@
   "maxPreviews": 9843,
   "crawlRate": 3,
   "blizzardThread": 60873,
-  "relay": 0,
+  "relay": 1,
   "autoResume": 0,
   "discoveryRate": 2
 }
