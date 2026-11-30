@@ -794,7 +794,7 @@ function syncCard(p, runs) {
   const sc = syncCode(p, runs), last = p.dropamineAt ? new Date(p.dropamineAt) : null;
   const lastTxt = last ? t('syLast', { d: last.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : t('syNever');
   return `<section class="dcard dsync"><h3>${t('syTitle')}</h3><div class="sync2">
-    <div><h4>${t('syUpT')}</h4><p class="note">${t('syUpHow')} · ${lastTxt}</p>
+    <div>${fsyncHtml()}<h4>${t('syUpT')}</h4><p class="note">${t('syUpHow')} · ${lastTxt}</p>
       <textarea id="syncline" spellcheck="false" placeholder="${t('upPh')}"></textarea>
       <button class="btn gold" type="button" data-syncup>${t('sySend')}</button>${syncMsg ? `<p class="msg">${syncMsg}</p>` : ''}</div>
     <div><h4>${t('syDownT')}</h4><p class="note">${sc.code ? t('syDownWhat', { h: sc.hunt, r: sc.runs }) : t('syDownNone')}</p>
@@ -806,6 +806,168 @@ document.addEventListener('click', async e => {
   if (up) { const v = $('#syncline')?.value; if (!v || !v.trim()) return; up.setAttribute('disabled', ''); syncMsg = (await Bnet.upload(v)).msg; renderDash(); return; }
   const cp = e.target.closest('[data-synccopy]');
   if (cp) navigator.clipboard?.writeText(cp.previousElementSibling.textContent).then(() => { cp.textContent = t('copied'); setTimeout(() => { cp.textContent = t('syCopy'); }, 1600); }).catch(() => {});
+});
+/* ---------- Synchroniser : lire le fichier de l'addon (aperçu admin, Chrome / Edge) ---------- */
+// Lecteur de SavedVariables : DONNÉES seulement (tables, chaînes, nombres, booléens, nil), jamais exécutées ;
+// tout autre mot (appel de fonction, opérateur…) fait échouer la lecture.
+function luaSaved(txt) {
+  const s = String(txt), out = {}; let i = 0;
+  const err = m => { throw new Error(`lua: ${m} (${i})`); };
+  const ws = () => { for (;;) {
+    const c = s[i];
+    if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === ';' || c === '﻿') i++;
+    else if (c === '-' && s[i + 1] === '-') { const lg = /^--\[(=*)\[/.exec(s.slice(i, i + 24)); const e = lg ? s.indexOf(']' + lg[1] + ']', i) : s.indexOf('\n', i); i = e < 0 ? s.length : e + (lg ? lg[1].length + 2 : 1); }
+    else return; } };
+  const isLong = () => /^\[=*\[/.test(s.slice(i, i + 24));
+  const str = () => {
+    const q = s[i++]; let r = '';
+    for (;;) {
+      const c = s[i++]; if (c === undefined) err('chaîne');
+      if (c === q) return r;
+      if (c !== '\\') { r += c; continue; }
+      const d = s[i++];
+      if (d === 'n') r += '\n'; else if (d === 't') r += '\t'; else if (d === 'r') r += '\r';
+      else if (/\d/.test(d)) { let n = d; while (n.length < 3 && /\d/.test(s[i])) n += s[i++]; r += String.fromCharCode(+n); }
+      else r += d;   // \\ \" \' et saut de ligne échappé
+    } };
+  const longStr = () => {
+    const m = /^\[(=*)\[/.exec(s.slice(i, i + 24)), close = ']' + m[1] + ']', e = s.indexOf(close, i + m[0].length);
+    if (e < 0) err('chaîne longue');
+    const r = s.slice(i + m[0].length, e); i = e + close.length; return r[0] === '\n' ? r.slice(1) : r; };
+  const num = () => { const m = /^-?(?:0[xX][0-9a-fA-F]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)/.exec(s.slice(i, i + 48)); if (!m) err('valeur'); i += m[0].length; return Number(m[0]); };
+  const word = w => s.startsWith(w, i) && !/\w/.test(s[i + w.length] || '');
+  const val = () => {
+    ws(); const c = s[i];
+    if (c === '{') return table();
+    if (c === '"' || c === "'") return str();
+    if (c === '[' && isLong()) return longStr();
+    if (word('true')) { i += 4; return true; } if (word('false')) { i += 5; return false; } if (word('nil')) { i += 3; return null; }
+    return num(); };
+  const table = () => {
+    i++; const obj = {}, arr = []; let keyed = false;
+    for (;;) {
+      ws(); if (s[i] === '}') { i++; break; }
+      if (i >= s.length) err('}');
+      let k = null, v;
+      if (s[i] === '[' && !isLong()) { i++; k = val(); ws(); if (s[i++] !== ']') err(']'); ws(); if (s[i++] !== '=') err('='); v = val(); }
+      else { const m = /^[A-Za-z_]\w*/.exec(s.slice(i, i + 128)); let j = i + (m ? m[0].length : 0); while (s[j] === ' ' || s[j] === '\t') j++;
+        if (m && !['true', 'false', 'nil'].includes(m[0]) && s[j] === '=' && s[j + 1] !== '=') { k = m[0]; i = j + 1; v = val(); } else v = val(); }
+      if (k == null) arr.push(v); else if (v !== null) { obj[k] = v; keyed = true; }
+      ws(); if (s[i] === ',') i++;
+    }
+    if (!keyed) return arr;
+    arr.forEach((v, n) => { if (v !== null) obj[n + 1] = v; });
+    return obj; };
+  for (;;) {
+    ws(); if (i >= s.length) return out;
+    const m = /^[A-Za-z_]\w*/.exec(s.slice(i, i + 128)); if (!m) err('nom');
+    i += m[0].length; ws(); if (s[i++] !== '=') err('=');
+    out[m[0]] = val();
+  }
+}
+const FileSync = (() => {
+  const supported = () => typeof window.showDirectoryPicker === 'function' && window.isSecureContext;
+  // le dossier choisi (un « handle », jamais son contenu) est gardé dans IndexedDB pour les visites suivantes
+  const db = () => new Promise((ok, ko) => { const r = indexedDB.open('dropamine-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+  const idb = async (mode, fn) => { const d = await db(); return new Promise((ok, ko) => { const tx = d.transaction('h', mode), q = fn(tx.objectStore('h')); tx.oncomplete = () => ok(q?.result); tx.onerror = () => ko(tx.error); }); };
+  let dir = null, loaded = false;
+  const load = async () => { if (!loaded) { loaded = true; dir = await idb('readonly', st => st.get('wow')).catch(() => null) || null; } return dir; };
+  const save = h => idb('readwrite', st => st.put(h, 'wow')).catch(() => {});
+  // ne descend que dans les dossiers du chemin WTF/Account/<compte>/SavedVariables (à partir du dossier du jeu, d'une
+  // version _classic_… , de WTF, d'Account, d'un compte ou de SavedVariables) ; ne lit que Dropamine.lua
+  const STEP = /^(_\w+_|WTF|Account|SavedVariables)$/i;
+  async function find(d, depth = 0, parent = '') {
+    const out = [];
+    if (/^SavedVariables$/i.test(d.name)) { try { out.push({ h: await d.getFileHandle('Dropamine.lua'), account: parent }); } catch { /* pas d'addon sur ce compte */ } return out; }
+    if (depth > 5) return out;
+    for await (const h of d.values()) {
+      if (h.kind !== 'directory') continue;
+      if (STEP.test(h.name) || /^Account$/i.test(d.name)) out.push(...await find(h, depth + 1, /^Account$/i.test(d.name) ? h.name : parent));
+    }
+    return out;
+  }
+  async function pick() {
+    const h = await window.showDirectoryPicker({ id: 'dropamine-wow', mode: 'read' });
+    dir = h; loaded = true; await save(h); return h;
+  }
+  // lecture seule ; à appeler depuis un clic (le navigateur peut redemander l'accès)
+  async function read() {
+    const d = await load(); if (!d) return { need: 'pick' };
+    let perm = await d.queryPermission({ mode: 'read' });
+    if (perm === 'prompt') perm = await d.requestPermission({ mode: 'read' });
+    if (perm !== 'granted') return { need: 'perm' };
+    const files = await find(d);
+    if (!files.length) return { need: 'none', dir: d.name };
+    const res = [];
+    for (const f of files) {
+      const file = await f.h.getFile();
+      if (file.size > 30e6) continue;   // garde-fou : un fichier de SavedVariables fait au plus quelques Mo
+      try { res.push({ account: f.account, at: file.lastModified, vars: luaSaved(await file.text()) }); } catch (e) { res.push({ account: f.account, at: file.lastModified, error: String(e.message || e) }); }
+    }
+    return { dir: d.name, files: res };
+  }
+  return { supported, load, pick, read, name: () => dir?.name || '' };
+})();
+// lignes prêtes à l'envoi dans DropamineDB.export (addon 3.14+) : { name, region, line, at } ; rien d'autre n'est lu ni envoyé
+function fsExports(files) {
+  const out = []; let hasDb = false, hasExport = false;
+  for (const f of files) {
+    const db = f.vars?.DropamineDB; if (!db || typeof db !== 'object') continue;
+    hasDb = true;
+    const ex = db.export; if (!ex || typeof ex !== 'object') continue;
+    hasExport = true;
+    for (const e of Object.values(ex)) if (e && typeof e.line === 'string' && /^DROP(AMINE-HS1|:HS2):/.test(e.line) && e.line.length < 8000)
+      out.push({ name: String(e.name || ''), region: String(e.region || '').toLowerCase(), line: e.line, at: +e.at || 0 });
+  }
+  return { list: out, hasDb, hasExport };
+}
+// seulement les personnages du compte Battle.net connecté (même région, même prénom) ; la plus récente si doublon
+function fsMine(list, chars) {
+  const fold = x => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const best = new Map();
+  for (const e of list) {
+    const c = chars.find(c => fold(c.name) === fold(e.name) && (!e.region || c.region === e.region)); if (!c) continue;
+    if (!best.has(c.key) || best.get(c.key).at < e.at) best.set(c.key, { ...e, key: c.key, label: c.name });
+  }
+  return [...best.values()];
+}
+let fsMsg = '', fsBusy = false, fsAsked = false;
+function fsyncHtml() {
+  if (!preview()) return '';
+  if (!FileSync.supported()) return `<p class="note fs-alt">${t('fsAlt')}</p>`;
+  if (!fsAsked) { fsAsked = true; FileSync.load().then(h => { if (h) render(false); }); }   // dossier retenu d'une visite précédente
+  const d = FileSync.name();
+  return `<div class="fsync"><div class="fs-row"><button class="btn gold" type="button" data-fsync${fsBusy ? ' disabled' : ''}>${t(fsBusy ? 'fsBusy' : 'fsBtn')}</button>
+    ${d ? `<span class="fs-dir">${t('fsDir', { d: esc(d) })} · <a href="#" data-fspick>${t('fsChange')}</a></span>` : `<span class="fs-dir">${t('fsFirst')}</span>`}</div>
+    <p class="fs-how">${t('fsHow')}</p>${fsMsg ? `<p class="msg" role="status">${fsMsg}</p>` : ''}<p class="fs-or">${t('fsOr')}</p></div>`;
+}
+async function fsRun(pickFirst) {
+  if (fsBusy) return; fsBusy = true; fsMsg = ''; render(false);
+  try {
+    if (pickFirst || !(await FileSync.load())) await FileSync.pick();
+    const r = await FileSync.read();
+    if (r.need === 'pick') fsMsg = '';
+    else if (r.need === 'perm') fsMsg = t('fsPerm');
+    else if (r.need === 'none') fsMsg = t('fsNone', { d: esc(r.dir) });
+    else {
+      const bad = r.files.find(f => f.error), ex = fsExports(r.files);
+      if (!ex.hasExport) fsMsg = bad && !ex.hasDb ? t('fsErr') : t('fsOld');
+      else {
+        const mine = fsMine(ex.list, Bnet.chars());
+        if (!mine.length) fsMsg = t('fsNoMatch', { n: esc([...new Set(ex.list.map(e => e.name))].join(', ') || '–') });
+        else {
+          const done = [], fail = [];
+          for (const e of mine) { const u = await Bnet.upload(e.line); (u.ok ? done : fail).push(`${esc(e.label)}${u.ok ? '' : ' (' + esc(u.msg) + ')'}`); }
+          fsMsg = [done.length ? t('fsOk', { n: done.length, c: done.join(', ') }) : '', fail.length ? t('fsFail', { c: fail.join(', ') }) : ''].filter(Boolean).join(' ');
+        }
+      }
+    }
+  } catch (e) { fsMsg = e?.name === 'AbortError' ? '' : t('fsErr'); }
+  fsBusy = false; render(false);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fsync], [data-fspick]'); if (!b) return;
+  e.preventDefault(); fsRun(b.hasAttribute('data-fspick'));
 });
 function startCard(me) {
   const exp = me.some(p => p.dropamineAt), shared = me.some(p => p.dropamine?.hunt?.length || p.dropamine?.collection?.items?.length);
@@ -3979,6 +4141,17 @@ Object.assign(I18N, {
   upPitch: ['In game, type /drop hiscores, copy the export (Ctrl+C) and paste it here. Your real weapon skills replace the estimate.',
     'En jeu, tape /drop hiscores, copie la ligne (Ctrl+C) et colle-la ici. Tes vraies compétences d\'armes remplacent l\'estimation.'],
   syTitle: ["Sync with the game", "Synchroniser avec le jeu"],
+  fsBtn: ['Sync', 'Synchroniser'], fsBusy: ['Reading…', 'Lecture…'], fsDir: ['Folder: {d}', 'Dossier : {d}'], fsChange: ['change', 'changer'],
+  fsFirst: ['First time: choose your World of Warcraft folder.', 'La première fois : choisis ton dossier World of Warcraft.'],
+  fsHow: ['Reads Dropamine.lua in the WTF folder of the game, on this computer, read-only. WoW writes this file when you log out or type /reload.', 'Lit Dropamine.lua dans le dossier WTF du jeu, sur cet ordinateur, en lecture seule. WoW écrit ce fichier à la déconnexion ou au /reload.'],
+  fsOr: ['or paste your line:', 'ou colle ta ligne :'],
+  fsAlt: ['Direct sync works in Chrome and Edge on a computer. Here, paste your /drop hiscores line.', 'La synchronisation directe marche dans Chrome et Edge sur ordinateur. Ici, colle ta ligne /drop hiscores.'],
+  fsOk: ['{n} character(s) synced: {c}.', '{n} personnage(s) synchronisé(s) : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
+  fsPerm: ['Access to the folder was refused: click Sync again and allow reading.', 'Accès au dossier refusé : clique de nouveau sur Synchroniser et autorise la lecture.'],
+  fsNone: ['No Dropamine.lua found in “{d}”: choose the game folder (World of Warcraft) or its WTF folder.', 'Aucun Dropamine.lua trouvé dans « {d} » : choisis le dossier du jeu (World of Warcraft) ou son dossier WTF.'],
+  fsOld: ['Your addon does not prepare the sync yet: update it, or paste your /drop hiscores line.', 'Ton addon ne prépare pas encore la synchronisation : mets-le à jour, ou colle ta ligne /drop hiscores.'],
+  fsNoMatch: ['None of your Battle.net characters is in the file (found: {n}). Log in once with them, then /reload.', 'Aucun personnage de ton compte Battle.net dans le fichier (trouvés : {n}). Connecte-toi une fois avec eux, puis /reload.'],
+  fsErr: ['The file could not be read. Paste your /drop hiscores line instead.', 'Fichier illisible. Colle plutôt ta ligne /drop hiscores.'],
   syUpT: ["Paste your line from the game", "Coller ta ligne du jeu"],
   syUpHow: ["In game: /drop app → Send to site, Ctrl+C", "Dans le jeu : /drop app → Envoyer au site, Ctrl+C"],
   syLast: ["last sent {d}", "dernier envoi le {d}"],
@@ -4047,7 +4220,7 @@ const Bnet = (() => {
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" data-bn="claim">${t('bnAdd')}</button><button class="btn ghost" data-bn="release">${t('bnRemove')}</button></div>`
         : `<p class="msg">${t(me.charsBlocked ? 'bnBlocked' : 'bnNone')}</p>`}
       ${msg ? `<p class="msg">${msg}</p>` : ''}
-      ${chars.length ? `<div class="paste"><h3>${t('upTitle')}</h3><p>${esc(t('upPitch')).replace('/drop hiscores', '<code>/drop hiscores</code>')}</p>
+      ${chars.length ? `<div class="paste"><h3>${t('upTitle')}</h3>${fsyncHtml()}<p>${esc(t('upPitch')).replace('/drop hiscores', '<code>/drop hiscores</code>')}</p>
         <textarea id="hsline" spellcheck="false" placeholder="${t('upPh')}"></textarea>
         <button class="btn gold" data-bn="upload">${t('upSend')}</button>${upMsg ? `<p class="msg">${upMsg}</p>` : ''}</div>` : ''}
       ${me.admin ? `<div class="paste scout"><h3>Scout</h3><p>${t('scPitch')}</p>

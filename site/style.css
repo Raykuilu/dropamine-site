@@ -1423,6 +1423,8 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 
 /* « Moi » : guichet unique avec le jeu (coller ta ligne / copier pour le jeu) */
 .dsync{margin-top:16px}
+.fsync{margin:6px 0 4px}.fs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.fs-dir{color:var(--muted);font-size:var(--fs-14);overflow-wrap:anywhere}.fs-dir a{color:var(--gold)}
+.fsync .fs-how{margin:8px 0 0;font-size:var(--fs-14);line-height:1.45;color:var(--muted)}.fsync .msg{margin:8px 0 0}.fs-or{margin:12px 0 0;color:var(--faint);font-style:italic;font-size:var(--fs-14)}
 .sync2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
 .sync2 h4{margin:0 0 6px;font-family:var(--display);color:var(--gold);font-size:17px}
 .sync2 textarea{width:100%;box-sizing:border-box;min-height:64px;margin:6px 0 8px;padding:8px;border-radius:6px;border:1px solid var(--line-2);background:#0e0b07;color:var(--cream);font:13px/1.4 ui-monospace,Consolas,monospace;resize:vertical}
