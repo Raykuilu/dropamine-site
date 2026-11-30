@@ -989,7 +989,7 @@ function startCard(me) {
 // Plus jamais l'index complet (24 Mo) à la connexion.
 let MEDASH = null, medashLoad = null;
 function loadMeDash(force) {
-  const keys = (Bnet.chars?.() || []).map(c => c.key).slice(0, 10);
+  const keys = (Bnet.keys?.() || []).slice(0, 10);
   if (!keys.length) return Promise.resolve(null);
   if (medashLoad && !force) return medashLoad;
   return medashLoad = Hs.get('/hs/me-dash?k=' + keys.map(encodeURIComponent).join(',')).then(j => {
@@ -1032,7 +1032,7 @@ function renderDashNow(box) {
   const me = Bnet.mine();
   $('#home').classList.toggle('logged', !!me.length);
   if (!me.length) {
-    if (Bnet.logged?.() && !MEDASH && (Bnet.chars?.() || []).length) { box.hidden = false; $('#home').classList.add('logged'); box.innerHTML = loadingBox(4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
+    if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.add('logged'); box.innerHTML = loadingBox(4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
     if (Bnet.logged?.()) {
       // compte connecté sans personnage affichable : serveur muet, ou personnages pas encore relevés → on le dit
       const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && acc.every(c => !MEDASH[c.key]);
@@ -1145,6 +1145,7 @@ function renderHome() {
   renderLive();
   fillPulse();
 
+  $$('.bridge a[href="?p=join"]').forEach(a => { a.style.display = Bnet.registered?.() ? 'none' : ''; });   // .btn impose display : hidden ne suffit pas
   const tp = `/hs/rank?r=${state.region}&skill=total${state.rs ? '&rs=' + state.rs : ''}&pg=1&per=10`, tj = Hs.peek(tp);
   if (!tj && !DATA.loading) Hs.get(tp).then(j => { remember(j.rows.map(x => x.p)); if (state.view === 'home') renderHome(); }).catch(() => {});
   const all = tj ? tj.rows.map(x => ({ p: DATA.players.find(q => pkey(q) === pkey(x.p)) || x.p, v: x.v, r: x.r })) : rankBy(SKILLS[0], inRegion().filter(p => !state.rs || p.rulesetId === state.rs)), top = all.slice(0, 5);
@@ -1152,7 +1153,7 @@ function renderHome() {
   // connecté : ton meilleur personnage, sous le top 5 s'il n'y figure pas
   // connecté : toujours ton meilleur personnage inscrit, même absent de la liste du site (bas niveau) ou d'un autre type de royaume
   // (rang dans son propre type, avec la mention « en JcJ ») ; MEDASH arrive après le premier dessin : on redessine à son arrivée
-  if (Bnet.logged?.() && !MEDASH && (Bnet.chars?.() || []).length) loadMeDash().then(() => { if (state.view === 'home' && MEDASH) renderHome(); });
+  if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) loadMeDash().then(() => { if (state.view === 'home' && MEDASH) renderHome(); });
   const shownRs = tj?.rs || state.rs;
   const mdBest = MEDASH ? Object.entries(MEDASH).filter(([, c]) => c?.ranks?.total?.r && (c.p?.region || 'eu') === state.region)
     .sort((a, b) => (b[1].ranks.total.v ?? b[1].p?.total ?? 0) - (a[1].ranks.total.v ?? a[1].p?.total ?? 0)) : [];
@@ -1806,7 +1807,7 @@ function renderCodex() {
   // Ton rang : les rangs du joueur arrivent avec /hs/me-dash (déjà demandé à la connexion) ; on redessine à leur arrivée
   // seulement s'il y a des personnages à demander, et on ne redessine que si me-dash est vraiment arrivé : un compte connecté sans personnage
   // (Blizzard bloqué : charsBlocked, ou aucun personnage) faisait boucler renderStats sans fin (promesses résolues aussitôt, page figée sur le squelette)
-  if (Bnet.logged() && !MEDASH && (Bnet.chars?.() || []).length) loadMeDash().then(m => { if (m && state.view === 'stats') renderStats(); });
+  if (Bnet.logged() && !MEDASH && (Bnet.keys?.() || []).length) loadMeDash().then(m => { if (m && state.view === 'stats') renderStats(); });
   const s = j.stats || {}, B = cxBase(j), m = rsLabel(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
   const byRs = j.compare?.types || {}, kBy = j.known?.byRs || {};
   const chips = [1, 2, 3, 15].filter(id => byRs[id]?.n || kBy[id]?.n)
@@ -4307,7 +4308,11 @@ const Bnet = (() => {
     return res;
   }
   const chars = () => (me?.characters || []).filter(c => c.level >= 10);
-  return { show, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
+  // personnages à suivre sur l'accueil (« toi », tableau de bord) : aussi les inscrits au niveau inconnu (Blizzard injoignable :
+  // /me les rend depuis le registre, souvent avec level 0) ; jamais les masqués
+  const keys = () => (me?.characters || []).filter(c => !c.optout && (c.level >= 10 || c.registered)).map(c => c.key);
+  const registered = () => (me?.characters || []).some(c => c.registered && !c.optout);
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
