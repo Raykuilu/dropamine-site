@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
+import { makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -70,11 +70,22 @@ export function addChars(db, items, src, today = dayOf()) {
       level = MAX(level, excluded.level), name = COALESCE(excluded.name, name), surname = COALESCE(excluded.surname, surname),
       cls = COALESCE(excluded.cls, cls), race = COALESCE(excluded.race, race), faction = COALESCE(excluded.faction, faction),
       gname = COALESCE(excluded.gname, gname), nf = COALESCE(nf, excluded.nf), sf = COALESCE(sf, excluded.sf), guild = COALESCE(excluded.guild, guild)`);
-  let n = 0;
+  // signal d'activité des listes de guilde (30/11, validé par le user) : pour un personnage déjà lu, niveau de la liste comparé au
+  // niveau connu. Monté → relu dès demain. Inchangé, sous 60, sans intérêt particulier ni progression ces 7 jours → relu à
+  // fetched + ROSTER_IDLE (28 jours, sous les 30 jours de Blizzard). Rien d'autre ne change.
+  const known = db.prepare('SELECT level, fetched, next_at, prio, active_at, hc FROM chars WHERE key = ? AND fetched IS NOT NULL AND gone = 0');
+  const soon = db.prepare('UPDATE chars SET next_at = MIN(next_at, ?) WHERE key = ?'), later = db.prepare('UPDATE chars SET next_at = ? WHERE key = ?');
+  let n = 0; const sig = { up: 0, idle: 0 };
   db.exec('BEGIN');
   try {
     for (const it of items) {
       if (!validCharKey(it.key)) continue;
+      const k = Number.isInteger(it.level) ? known.get(it.key) : null;
+      if (k) {
+        if (it.level > (k.level ?? 0)) { soon.run(today + CRAWL.REFRESH_KEEN, it.key); sig.up++; }
+        else if (it.level === k.level && it.level < 60 && !(k.active_at != null && today - k.active_at <= 7)
+          && !isKeen(db, it.key, { prio: k.prio, hc: k.hc === 1 }, today) && k.next_at < k.fetched + CRAWL.ROSTER_IDLE) { later.run(k.fetched + CRAWL.ROSTER_IDLE, it.key); sig.idle++; }
+      }
       const [region, slug] = it.key.split('/');
       ins.run(it.key, region, slug, src, SRC_PRIO[src] ?? 9, it.level ?? 0, today, today, it.name ?? null, it.surname ?? null, it.cls ?? null,
         it.race ?? null, it.faction ?? null, it.gname ?? null, it.name ? fold(it.name) : null, it.surname ? fold(it.surname) : null, it.gkey ?? null);
@@ -82,8 +93,10 @@ export function addChars(db, items, src, today = dayOf()) {
     }
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
+  rosterSignal.up += sig.up; rosterSignal.idle += sig.idle;
   return n;
 }
+export const rosterSignal = { up: 0, idle: 0 };   // depuis le démarrage : relus le lendemain (niveau monté), repoussés à 28 jours
 export function addGuild(db, region, slug, name, src) {
   if (!slug) return;
   db.prepare(`INSERT INTO guilds (key, region, slug, name, src) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = COALESCE(excluded.name, name)`)
@@ -146,13 +159,14 @@ const hcOf = (row, data) => ({ hc: row?.hc === 1, mode: row?.hc_mode ?? null, st
   rulesetId: data?.rulesetId ?? null, isGhost: data?.isGhost, isSelfFound: data?.isSelfFound, deaths: data?.stats?.deaths });
 export function saveChar(db, player, today = dayOf(), now = Date.now()) {
   const before = db.prepare('SELECT data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
-  const hot = hotNext(progressed(before ? JSON.parse(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now);
+  const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
+  const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
+  // relectures rapprochées (2, 4, 8, 16 h) : personnages d'intérêt seulement (30/11, validé par le user) ; les autres gardent leur rythme
+  const hot = keen ? hotNext(progressed(before ? JSON.parse(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now) : { at: null, n: 0 };
   const pt = histPoint(player);
   const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
   const prevPt = prev ? { t: prev.t, s: JSON.parse(prev.s), ...(prev.hk != null ? { hk: prev.hk } : {}) } : null;
-  const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
   const active = moved(prevPt, pt) ? today : (old?.active_at ?? null);
-  const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
   db.prepare('INSERT INTO hist (key, d, t, s, hk) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key, d) DO UPDATE SET t = excluded.t, s = excluded.s, hk = excluded.hk')
     .run(player.key, today, pt.t, JSON.stringify(pt.s), pt.hk ?? null);
   const gkey = player.guild?.slug ? `${player.region}/${player.guild.slug.toLowerCase()}` : null;
@@ -264,19 +278,20 @@ let pickTurn = 0;
 export const regionSql = regions => (regions ? `AND region IN (${regions.filter(r => r === 'eu' || r === 'us').map(r => `'${r}'`).join(',') || "''"})` : '');
 export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Date.now()) {
   const out = [], R = regionSql(regions);
-  const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key) && !out.some(o => o.key === r.key)) out.push(r); };
+  // why (30/11) : raison de la lecture, pour les compteurs sur 24 h (reg, hot, prio, fresh, due)
+  const take = (rows, why) => { for (const r of rows) if (out.length < n && !skip.has(r.key) && !out.some(o => o.key === r.key)) out.push({ ...r, why }); };
   const lim = n + skip.size;
   // 29/11 : inscrits d'abord, puis les joueurs qui progressent (relecture rapprochée due), puis le reste comme avant
-  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND prio = 0 ${R} ORDER BY next_at LIMIT ?`).all(today, lim));
-  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND hot_at IS NOT NULL AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim));
-  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim));
+  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND prio = 0 ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'reg');
+  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND hot_at IS NOT NULL AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
+  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
   // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
   // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
   const fresh = () => {
-    take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim));
-    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim));
+    take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim), 'fresh');
+    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim), 'fresh');
   };
-  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim));
+  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
@@ -583,6 +598,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const daily = { day: dayOf(), calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0 };
   try { const d = JSON.parse(readFileSync(DAILY_FILE, 'utf8')); if (d?.day === daily.day) for (const k of ['calls', 'refused', 'fails', 'probes', 'tokens']) daily[k] = Number(d[k]) || 0; } catch { /* premier jour */ }
   let dailyDirty = false;
+  // compteurs sur 24 h (30/11) : appels par type (profil, métiers, équipement, statistiques, hauts faits, image, liste de guilde,
+  // jeton, sonde, visiteur) et lectures par raison (reg, hot, prio, fresh, due, visiteur) et par sorte (légère, complète, découverte, introuvable)
+  const calls24 = makeCounter24(), reads24 = makeCounter24();
   const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0, relayBusy: 0 }); daily[k] = (daily[k] ?? 0) + n; dailyDirty = true; };
   const saveDaily = () => { if (!dailyDirty) return; dailyDirty = false; try { writeFileSync(DAILY_FILE, JSON.stringify(daily)); } catch { /* disque */ } };
   const pauseUntil = () => Math.max(tokWait, brk.until);
@@ -595,7 +613,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   try { const t = JSON.parse(readFileSync(TOKEN_FILE, 'utf8')); if (t?.tok && t.exp > Date.now()) { tok = t.tok; tokExp = t.exp; } if (Number.isFinite(t?.lastReq)) tokLastReq = t.lastReq; } catch { /* pas de jeton gardé */ }
   const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq }), { mode: 0o600 }); } catch { /* disque */ } };
   async function tokenFetch() {
-    tokLastReq = Date.now(); saveToken(); tally('tokens'); count(1, true);
+    tokLastReq = Date.now(); saveToken(); tally('tokens'); count(1, true); calls24.add('token');
     try { const { res, verdict } = await relayRetry(() => fetch(bnet.url('oauth', '/token'), { method: 'POST', signal: AbortSignal.timeout(20e3), headers: bnet.headers({ 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }),
       body: new URLSearchParams({ grant_type: 'client_credentials' }) }), bnet, { onBusy: () => tally('relayBusy') }); res.relayVerdict = verdict; return res; }
     catch { return { ok: false, status: 0 }; }
@@ -633,6 +651,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (brk.fails >= 3 && brk.kind === 'net' && bnet.via === 'relay' && !(await checkEgress().catch(() => false))) { brk.fail(0); throw tokenPause('relais toujours injoignable'); }
     if (!regionOpen(region)) throw tokenPause(`relevé ${region} en pause`);
     await take(1, manual, lane);
+    calls24.add(manual ? 'visitor' : callKind(path));
     const sep = path.includes('?') ? '&' : '?';
     const rpath = `${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     return gate(async () => {
@@ -668,19 +687,21 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   async function readChar(w, manual = false, lane = 'main') {
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
     const profile = await get(w.region, base, manual, lane);
-    if (!profile) { goneChar(db, w.key); note({ type: 'gone', key: w.key, manual }); return; }
+    reads24.add(manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due')));
+    if (!profile) { reads24.add('gone'); goneChar(db, w.key); note({ type: 'gone', key: w.key, manual }); return; }
     for (const a of hcWatch.observe(profileSignals(profile), RULESETS, w.key)) { log.warn(`Hardcore (veille) : ${a.kind === 'ruleset' ? `style de jeu inconnu ${a.id} (${a.name ?? '?'})` : `nouveau champ du profil « ${a.field} »`} sur ${a.key}`); note({ type: 'hc-watch', ...a }); }
     const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
     const prev = old ? JSON.parse(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
       const same = refreshFromProfile(prev, profile);
-      saveChar(db, same); light++; lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
+      saveChar(db, same); light++; reads24.add('light'); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
       note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
         guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
       return;
     }
     // découverte (30/11) : 4 appels, sans /statistics (Défense estimée) ; lu à la première relecture complète ou à la demande d'un visiteur
     const estDef = !prev && !manual;
+    reads24.add(prev ? 'full' : 'discovery');
     const [professions, equipment, statistics, achStats] = await Promise.all([
       get(w.region, `${base}/professions`, manual, lane), get(w.region, `${base}/equipment`, manual, lane), estDef ? null : get(w.region, `${base}/statistics`, manual, lane), get(w.region, `${base}/achievements/statistics`, manual, lane)]);
     const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
@@ -839,7 +860,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       let worst = null, worstRa = 0;
       for (const r of regions) {
         if (budgetAllows({ hour: callsLastHour(), day: daily.calls }, 1, true)) { out[r] = { status: 'budget', ok: false }; continue; }
-        tally('probes'); count(1, true);
+        tally('probes'); count(1, true); calls24.add('probe');
         let st, ra = 0;
         let rr = null;
         try { const gw = await fetch(bnet.url(r, '/data/wow/token/index'), { headers: bnet.headers({ 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }); st = gw.status; ra = retryAfterMs(gw.headers.get('retry-after')); rr = bnet.relayRefusal(gw); }
@@ -971,7 +992,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
               refusedAt: p.refusedAt, refusedStatus: p.refusedStatus, cycles: p.cycles ?? 0 }]; })) } : null },
         today: { ...daily, day: isoDay(daily.day) },
         totalLastHour: calls, manualLastHour: manualLastHour(), reserve: brake.reserve, brake: { level: brake.level, reason: brake.reason, hard: brake.hard, budget: brake.budget },
-        interest: { keen: keenN, discovering },   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
+        interest: { keen: keenN, discovering, roster: { ...rosterSignal } },
+        last24h: { calls: calls24.total(), reads: reads24.total() },   // 30/11 : où va chaque appel   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
         lanes: Object.fromEntries(['main', 'disc'].map(l => [l === 'disc' ? 'discovery' : 'main', { rate: Math.round(laneEff()[l] * 100) / 100, nominal: Math.round(nominalRates()[l] * 100) / 100,
           perMin: lastFullMinute(laneMin[l]), readsPerMin: lastFullMinute(readMin[l]), lastHour: sumLast(laneMin[l], 60), readsLastHour: sumLast(readMin[l], 60) }])),
         guard: { perSec: GUARD.PER_SEC, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,

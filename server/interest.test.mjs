@@ -107,3 +107,39 @@ test('Défense estimée : liste à part servie (est=1), notée comme absente dan
   assert.match(routes, /est: url\.searchParams\.get\('est'\) === '1' && \/\^\(w\|defense\$\)\/\.test\(skill\)/);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sk WHERE skill = '~defense' AND key = 'eu/es-t'").get().n, 1);
 });
+
+test('compteurs sur 24 h : par type d’appel, cases d’une heure qui glissent', async () => {
+  const { makeCounter24, callKind } = await import('./crawl-lib.mjs');
+  let t = 1000 * 3600e3; const c = makeCounter24(() => t);
+  c.add('profile'); c.add('profile'); c.add('roster', 3);
+  t += 23 * 3600e3; c.add('profile');
+  assert.deepEqual(c.total(), { profile: 3, roster: 3 });
+  t += 3600e3; assert.deepEqual(c.total(), { profile: 1 }, 'plus de 24 h : sorti');
+  assert.equal(callKind('/profile/wow/character/te-ji'), 'profile');
+  assert.equal(callKind('/profile/wow/character/te-ji/achievements/statistics'), 'achStats');
+  assert.equal(callKind('/profile/wow/character/te-ji/character-media'), 'media');
+  assert.equal(callKind('/data/wow/guild/les-g/roster'), 'roster');
+  assert.equal(callKind('/data/wow/token/index'), 'other');
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /calls24\.add\(manual \? 'visitor' : callKind\(path\)\)/);
+  assert.match(src, /last24h: \{ calls: calls24\.total\(\), reads: reads24\.total\(\) \}/);
+});
+
+test('listes de guilde : niveau monté → relu demain ; inchangé sous 60, sans intérêt ni progrès → 28 jours', async () => {
+  const { rosterSignal } = await import('./crawl.mjs');
+  const db = openCrawlDb(':memory:');
+  const R = (k, level) => ({ key: k, level });
+  for (const [k, l] of [['eu/up-a', 30], ['eu/same-b', 30], ['eu/l60-c', 60], ['eu/act-d', 30], ['eu/seen-e', 30]]) { saveChar(db, P(k, { level: l }), today - 20); saveChar(db, P(k, { level: l }), today); }
+  db.exec(`UPDATE chars SET active_at = ${today - 1} WHERE key = 'eu/act-d'`);
+  _resetSeenDay(); markSeen(db, 'eu/seen-e', today);
+  const before = { ...rosterSignal };
+  addChars(db, [R('eu/up-a', 31), R('eu/same-b', 30), R('eu/l60-c', 60), R('eu/act-d', 30), R('eu/seen-e', 30), R('eu/new-f', 40)], 'guild', today + 2);
+  assert.equal(next(db, 'eu/up-a'), today + 3, 'niveau monté : relu le lendemain de la liste');
+  assert.equal(next(db, 'eu/same-b'), today + CRAWL.ROSTER_IDLE, '28 jours après sa lecture');
+  assert.ok(CRAWL.ROSTER_IDLE < CRAWL.KEEP_DAYS, 'avant la purge des 30 jours');
+  assert.equal(next(db, 'eu/l60-c'), today + 14, 'niveau 60 : aucun signal');
+  assert.equal(next(db, 'eu/act-d'), today + 14, 'a progressé ces 7 jours : inchangé');
+  assert.equal(next(db, 'eu/seen-e'), today + 1, 'vu sur le site : inchangé');
+  assert.equal(db.prepare("SELECT fetched FROM chars WHERE key = 'eu/new-f'").get().fetched, null, 'nouveau : simplement ajouté');
+  assert.deepEqual({ up: rosterSignal.up - before.up, idle: rosterSignal.idle - before.idle }, { up: 1, idle: 1 });
+});

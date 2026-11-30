@@ -20,6 +20,7 @@ export const CRAWL = {
   SEEN_DAYS: 14,        // « vu sur le site » : fiche ouverte ces 14 derniers jours
   SEEN_DAY_MAX: 5000,   // au plus 5 000 nouveaux « vus » par jour (un robot ne peut pas faire tout relire chaque jour)
   ACTIVE_DAYS: 14,      // « actif » : a progressé ces 14 derniers jours
+  ROSTER_IDLE: 28,      // membre sous 60 dont le niveau ne bouge pas (liste de guilde) : relu 28 jours après sa lecture
   ROSTER_DAYS: 7,       // jours entre deux lectures de la liste d'une guilde (30/11 : 3 → 7, la file a déjà 1 M de personnages)
   KEEP_DAYS: 30,        // conditions Blizzard : rien de plus vieux que 30 jours
   GONE_RETRY: 30,       // un personnage introuvable n'est retenté qu'après 30 jours
@@ -353,4 +354,23 @@ export function makeAutoLog(max = 30) {
     add(e, now = Date.now()) { const x = { at: new Date(now).toISOString(), action: e.action, reason: e.reason ?? null, next: e.next ?? null, alert: !!e.alert }; log.unshift(x); if (log.length > max) log.length = max; return x; },
     list: () => log.slice(),
   };
+}
+
+// compteurs sur 24 h glissantes (30/11) : 24 cases d'une heure ; total() = somme des 24 dernières heures, par clé
+export function makeCounter24(now = () => Date.now()) {
+  const slots = Array(24).fill(null);
+  return {
+    add(k, n = 1) { const h = Math.floor(now() / 3600e3), i = h % 24; if (slots[i]?.h !== h) slots[i] = { h, c: {} }; slots[i].c[k] = (slots[i].c[k] ?? 0) + n; },
+    total() { const h = Math.floor(now() / 3600e3), out = {}; for (const s of slots) if (s && h - s.h < 24) for (const [k, v] of Object.entries(s.c)) out[k] = (out[k] ?? 0) + v; return out; },
+  };
+}
+// type d'un appel Blizzard d'après son chemin
+const CHAR_PARTS = { '': 'profile', '/professions': 'professions', '/equipment': 'equipment', '/statistics': 'statistics', '/achievements/statistics': 'achStats',
+  '/character-media': 'media', '/pvp-summary': 'pvp', '/reputations': 'reputations' };
+export function callKind(path) {
+  const p = String(path).split('?')[0];
+  if (/^\/data\/wow\/guild\/[^/]+\/roster$/.test(p)) return 'roster';
+  const m = p.match(/^\/profile\/wow\/character\/[^/]+(\/.*)?$/);
+  if (m) return CHAR_PARTS[m[1] ?? ''] ?? 'other';
+  return 'other';
 }

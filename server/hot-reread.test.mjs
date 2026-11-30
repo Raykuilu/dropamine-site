@@ -22,6 +22,9 @@ test('délai rapproché : 2 h après une progression, puis 4, 8, 16 h, puis ryth
   assert.ok(HOT.MAX <= 24 * H);
 });
 
+// 30/11 : relectures rapprochées réservées aux personnages d'intérêt ; ici, « vus sur le site »
+const keen = (db, ...keys) => { for (const k of keys) db.prepare('INSERT OR REPLACE INTO seen (key, at) VALUES (?, ?)').run(k, today); };
+
 test('progression : score, niveau ou compétences ; première lecture : non', () => {
   const a = P('eu/a-b', { total: 1000 });
   assert.equal(progressed(null, a), false);
@@ -32,7 +35,7 @@ test('progression : score, niveau ou compétences ; première lecture : non', ()
 
 test('ordre : inscrits dus, puis progressions dues (les plus anciennes d’abord), puis le reste', () => {
   const db = openCrawlDb(':memory:');
-  addChars(db, [{ key: 'eu/reg-a' }], 'reg');
+  addChars(db, [{ key: 'eu/reg-a' }], 'reg'); keen(db, 'eu/hot-b', 'eu/hot-c');
   saveChar(db, P('eu/reg-a'), today - 3, T0 - 30 * H);
   for (const k of ['eu/hot-b', 'eu/hot-c', 'eu/idle-d', 'eu/act-e']) saveChar(db, P(k), today - 3, T0 - 30 * H);
   // hot-b et hot-c progressent (deuxième lecture avec un score plus haut), à des heures différentes
@@ -47,14 +50,14 @@ test('ordre : inscrits dus, puis progressions dues (les plus anciennes d’abord
   assert.deepEqual(order.slice(0, 3), ['eu/reg-a', 'eu/hot-c', 'eu/hot-b'], 'inscrit, puis progressions par ancienneté');
   assert.equal(order[3], 'eu/act-e', 'puis les actifs dus, comme avant');
   // pas encore dû : pas de passe-droit
-  const db2 = openCrawlDb(':memory:');
+  const db2 = openCrawlDb(':memory:'); keen(db2, 'eu/hot-z');
   saveChar(db2, P('eu/hot-z'), today - 1, T0 - 30 * H); saveChar(db2, P('eu/hot-z', { total: 1100 }), today, T0 - 1 * H);
   assert.deepEqual(pickWork(db2, 1, new Set(), today, null, T0), [], 'relu il y a 1 h : attend ses 2 h');
   assert.equal(pickWork(db2, 1, new Set(), today, null, T0 + 1.5 * H)[0]?.key, 'eu/hot-z', 'dû après 2 h');
 });
 
 test('sans progression le délai s’allonge, puis plus de passe-droit ; un inactif garde son délai long', () => {
-  const db = openCrawlDb(':memory:');
+  const db = openCrawlDb(':memory:'); keen(db, 'eu/p-q');
   saveChar(db, P('eu/p-q'), today - 1, T0 - 40 * H);
   saveChar(db, P('eu/p-q', { total: 1050 }), today, T0);   // progression
   const at = () => db.prepare("SELECT hot_at FROM chars WHERE key = 'eu/p-q'").get().hot_at;
@@ -63,7 +66,7 @@ test('sans progression le délai s’allonge, puis plus de passe-droit ; un inac
   for (let i = 0; i < 4; i++) { saveChar(db, P('eu/p-q', { total: 1050 }), today, t); const a = at(); gaps.push(a == null ? null : (a - t) / H); if (a) t = a; }
   assert.deepEqual(gaps, [4, 8, 16, null]);
   const row = db.prepare("SELECT next_at FROM chars WHERE key = 'eu/p-q'").get();
-  assert.equal(row.next_at, today + CRAWL.REFRESH_ACTIVE_60, 'retour au rythme habituel des actifs (niveau 60 : 3 jours)');
+  assert.equal(row.next_at, today + CRAWL.REFRESH_KEEN, 'retour à son rythme (personnage d’intérêt : chaque jour)');
   saveChar(db, P('eu/i-j'), today - 20, T0 - 500 * H); saveChar(db, P('eu/i-j'), today, T0);
   assert.equal(db.prepare("SELECT hot_at FROM chars WHERE key = 'eu/i-j'").get().hot_at, null, 'inactif : pas de relecture rapprochée');
   assert.equal(db.prepare("SELECT next_at FROM chars WHERE key = 'eu/i-j'").get().next_at, today + CRAWL.REFRESH_IDLE);
@@ -82,4 +85,12 @@ test('fetched (jour de dernière lecture) : fiche, classement, membres de guilde
   const src = readFileSync(new URL('./hs-index.mjs', import.meta.url), 'utf8');
   assert.equal(src.split('fetched: guildFetched(db, g.key, rs)').length - 1, 2, '/hs/guilds : les deux listes');
   assert.ok(src.includes("SELECT key, data, fetched, g1 AS cg1, g7 AS cg7 FROM chars WHERE key = ?"), '/hs/rank complet : fetched lu');
+});
+
+test('30/11 : un personnage sans intérêt particulier qui progresse garde son rythme (pas de relecture rapprochée)', () => {
+  const db = openCrawlDb(':memory:');
+  saveChar(db, P('eu/pl-ain'), today - 1, T0 - 40 * H);
+  saveChar(db, P('eu/pl-ain', { total: 1050 }), today, T0);
+  const r = db.prepare("SELECT hot_at, next_at FROM chars WHERE key = 'eu/pl-ain'").get();
+  assert.equal(r.hot_at, null); assert.equal(r.next_at, today + CRAWL.REFRESH_ACTIVE_60, 'actif niveau 60 : 3 jours');
 });
