@@ -86,3 +86,13 @@ test('pilote : branché chaque minute, statut (route, secours, palier), 403 en d
   assert.match(src, /if \(fallback\.active && v\) return;/, 'le réglage relais = 1 reste la règle, le pilote revient seul');
   assert.match(src, /paceGap\(r, Math\.random, slot === 'disc' \? GUARD\.DISC_BOOST_MAX : GUARD\.MAIN_TIER_MAX\)/, 'plafonds des voies alignés');
 });
+
+test('statut : comptes (1,1 M de lignes) en cache 5 min, jamais recalculés à chaque appel (incident de 15:24)', async () => {
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const COUNTS_TTL = 5 \* 60e3;/);
+  assert.match(src, /const \{ hcSums, \.\.\.c \} = countsNow\(\)/);
+  const body = src.slice(src.indexOf('    status() {'), src.indexOf('    status() {') + 6000);
+  assert.doesNotMatch(body, /crawlCounts\(db\)|FROM chars WHERE hc = 1/, 'aucun parcours complet dans status()');
+  const { openCrawlDb, startCrawl } = await import('./crawl.mjs');
+  assert.equal(typeof startCrawl, 'function'); assert.ok(openCrawlDb(':memory:'));
+});

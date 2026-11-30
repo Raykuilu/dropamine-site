@@ -898,6 +898,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
     try { const t = Date.now(); keenN = refreshKeen(db); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
   let keenN = null; const mediaBusy = new Set();
+  // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
+  // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
+  // réseau »). Calculés au plus une fois toutes les COUNTS_TTL, jamais à chaque appel.
+  const COUNTS_TTL = 5 * 60e3; let countsCache = null;
+  const countsNow = () => { if (!countsCache || Date.now() - countsCache.at > COUNTS_TTL) countsCache = { at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } }; return countsCache.v; };
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
@@ -1058,7 +1063,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       return true;
     },   // 30/11 : enregistrés sur le serveur, appliqués tout de suite
     status() {
-      const c = crawlCounts(db), calls = callsLastHour();
+      const { hcSums, ...c } = countsNow(), calls = callsLastHour();   // hcSums : Hardcore, admin seulement
       const manual = manualLastMin();
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
@@ -1084,7 +1089,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
           lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused,
           tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
         // Hardcore (préparation) : admin seulement, retiré de /hs/status (publicStatus)
-        hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get(), deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
+        hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...hcSums, deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
         autopilot: { mode: apMode(), recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),
           egress: { seen: egress.seen, expected: egressExpected(), ok: egress.ok, stopped: egress.stopped, checkedAt: egress.checkedAt },
           route: fallback.active ? 'direct (secours)' : bnet.via,   // 30/11 : l'admin affiche « sortie directe (secours) »
