@@ -35,7 +35,9 @@ test('branchement : interrupteur statsCompute, mémoire dans le statut, envois p
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(srv, /if \('statsCompute' in body\) setStatsCompute\(/, 'appliqué à l’enregistrement, sans redémarrage');
   assert.match(srv, /m\.type === 'job' && !STATS_COMPUTE/); assert.match(srv, /crawlCall\('setStatsJobs', on\)/);
-  assert.match(cr, /setStatsJobs\(on\) \{ const t = on \? Date\.now\(\) : 0;/, 'à 0 : le relevé reprend l’ancien calcul tout de suite');
+  assert.match(cr, /setStatsJobs\(on\) \{ const t = on \? Date\.now\(\) : 0; jobsAt\.scores = t; jobsAt\.guilds = t; return !!on; \}/, 'à 0 : le relevé reprend les gros calculs tout de suite, pas les comptes');
+  assert.match(sw, /if \(!COMPUTE && BIG\.has\(name\)\) return;/, 'comptes toujours calculés par le fil des statistiques');
+  assert.match(srv, /m\.type === 'job' && !STATS_COMPUTE && m\.job !== 'counts'/);
   assert.match(srv, /if \(fn === 'status'\) \{ const r = await call\(fn, \.\.\.args\); if \(r\) \{ MEM\.crawl = r\.heap \?\? null; r\.mem = memNow\(\); \}/);
   assert.match(sw, /if \(!COMPUTE\) return;/); assert.match(sw, /BIG\.has\(name\)/); assert.match(sw, /type: 'mem', heap: heapInfo\(\)/);
   assert.match(cr, /job-\(scores\|pending\|guilds\)\\\.json\$/, 'seuls les fichiers de calcul attendus sont lus');

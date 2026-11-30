@@ -73,7 +73,7 @@ let pendingAll = true;
 let COMPUTE = true;
 const BIG = new Set(['scores', 'pending', 'guilds']);
 const job = (name, fn) => {
-  if (!COMPUTE) return;
+  if (!COMPUTE && BIG.has(name)) return;   // l'interrupteur ne coupe que les gros calculs ; les comptes (légers) continuent toujours
   try {
     const t = Date.now(), data = fn();
     if (BIG.has(name)) { const file = join(workerData.stateDir, `job-${name}.json`); writeFileSync(file + '.tmp', JSON.stringify(data)); renameSync(file + '.tmp', file); parentPort.postMessage({ type: 'job', job: name, file, ms: Date.now() - t }); }

@@ -1129,7 +1129,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     taskTime: (name, ms) => tasks.add(name, ms),   // appels venus du fil principal (crawl-worker.mjs)
     // 30/11 : résultats calculés par le fil des statistiques (lecture seule), écrits ici par lots (le fil rend la main entre deux lots)
     // statsCompute (30/11) : à 0, le relevé reprend l'ancien calcul tout de suite (délais remis à zéro) ; à 1, il attend le fil des statistiques
-    setStatsJobs(on) { const t = on ? Date.now() : 0; jobsAt.scores = t; jobsAt.guilds = t; jobsAt.counts = t; return !!on; },
+    setStatsJobs(on) { const t = on ? Date.now() : 0; jobsAt.scores = t; jobsAt.guilds = t; return !!on; },   // 30/11 (soir) : les comptes viennent toujours du fil des statistiques (à 0 : 5 à 15 s dans le relevé, statut lent)
     applyCounts(v) { if (v && typeof v === 'object') { countsCache = { at: Date.now(), v }; jobsAt.counts = Date.now(); } return true; },
     async applyScores(r) {
       r = jobData(r); const a = performance.now(); const n = await scoreApply(db, r); tasks.add('scores:global (lots)', performance.now() - a); jobsAt.scores = Date.now();
