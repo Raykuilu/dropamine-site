@@ -585,6 +585,7 @@ html.static .pulse .live{animation:none}
 .secnav{position:sticky;top:var(--navh,78px);z-index:5;display:flex;gap:6px;flex-wrap:wrap;margin:clamp(16px,2vw,22px) 0 0;padding:8px 10px;border:1px solid var(--rim-lo);border-radius:999px;background:rgba(18,13,8,.88);backdrop-filter:blur(6px);width:max-content;max-width:100%}
 .secnav a{font-family:var(--display);font-variant:small-caps;letter-spacing:.08em;font-size:15px;color:var(--muted);padding:5px 12px;border-radius:999px;text-decoration:none}
 .secnav a:hover{color:var(--cream);background:rgba(196,154,92,.12)}
+.secnav a.on{color:var(--ink);background:var(--gold)}
 .cat{margin-top:clamp(22px,3vw,34px);padding:18px 20px 16px;border-radius:var(--radius);background:linear-gradient(180deg,#2a2a1c,#1b1a12);border:1px solid #050302;box-shadow:inset 0 0 0 1px rgba(196,154,92,.28),inset 0 0 40px rgba(0,0,0,.5);scroll-margin-top:120px}
 .cathead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid rgba(196,154,92,.22)}
 .cathead .sub{margin:0}
@@ -2169,7 +2170,7 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .chv-kpis b small{font-size:var(--fs-16);color:var(--muted)}
 body.pv #char .secnav{display:inline-flex;gap:0;padding:0;margin:0 0 var(--sp-4);border:1px solid var(--line-2);border-radius:var(--r-pill);overflow-x:auto;max-width:100%;scrollbar-width:none}
 body.pv #char .secnav a{padding:0 var(--sp-4);min-height:40px;display:inline-flex;align-items:center;border-radius:var(--r-pill);white-space:nowrap;font-family:var(--display);font-size:var(--fs-14);letter-spacing:.08em;color:var(--muted)}
-body.pv #char .secnav a:first-child{background:var(--gold);color:var(--ink)}
+body.pv #char .secnav a.on{background:var(--gold);color:var(--ink)}   /* onglet actif : celui de la section visible (plus toujours le premier) */
 .chv-total h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-2) var(--sp-3)}
 .chv-total h3 small{font-style:italic;font-family:var(--serif);font-size:var(--fs-14);letter-spacing:0;color:var(--muted);text-transform:none}
 .chv-tn{margin-left:auto;font-family:var(--num);font-size:var(--fs-20);color:var(--gold)}

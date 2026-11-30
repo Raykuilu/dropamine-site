@@ -2400,6 +2400,7 @@ function renderChar() {
   const picker = mine.length > 1 && mine.includes(p)
     ? `<div class="mine-pick"><span>${t('myChars')}</span>${mine.map(m => `<span class="chip ${m === p ? 'on' : ''}" data-c="${esc(pkey(m))}">${full(m)} <small>${m.level}</small></span>`).join('')}</div>` : '';
   $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
+  requestAnimationFrame(secSpy);   // fiche redessinée (fiche complète arrivée) : l'onglet de la section visible
   if (p.dropamine?.collection?.items?.length) fillClog(p);
 }
 
@@ -2542,7 +2543,7 @@ function secNav(p) {
   const items = [['sec-skills', t('skillsT')], [book ? 'sec-book' : null, t('dbTitle')], [d.hunt?.length || Bnet.isMine(pkey(p)) ? 'sec-hunt' : null, t('dbHunt')],
     [armoryStat(p, 'hk') != null || st.pvpDeaths != null ? 'sec-pvp' : null, t('pvpT')], ['sec-adv', t('advT')],
     [p.reps?.length ? 'sec-reps' : null, t('repsT')]].filter(([id]) => id);
-  return `<nav class="secnav">${items.map(([id, l]) => `<a href="#${id}" data-sec="${id}">${l}</a>`).join('')}</nav>`;
+  return `<nav class="secnav">${items.map(([id, l], i) => `<a href="#${id}" data-sec="${id}"${i ? '' : ' class="on" aria-current="true"'}>${l}</a>`).join('')}</nav>`;   // le 1er actif, puis suivi au défilement (secSpy)
 }
 function advPanel(p, hist, gained) {
   const st = p.stats || {};
@@ -4013,7 +4014,41 @@ const relShort = html => { const plain = html.replace(/<[^>]+>/g, ''), first = (
       `<p class="rel-more">${t('fullHistory')} <a href="https://github.com/Raykuilu/Dropamine/blob/main/${LANG === 'fr' ? 'CHANGELOG.fr.md' : 'CHANGELOG.md'}" rel="noopener">GitHub</a>.</p>`;
   }
 }
-document.addEventListener('click', e => { const a = e.target.closest('[data-sec]'); if (!a) return; e.preventDefault(); document.getElementById(a.dataset.sec)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); });
+// Sous-menu de sections (fiche : Compétences · Carnet · JcJ · Aventure… ; pages À propos) : l'onglet cliqué devient actif tout de suite,
+// puis il suit la section visible au défilement (sous l'en-tête collant, qui se cache et revient) ; aria-current sur l'actif.
+let secLock = 0;
+function secSet(nav, id) {
+  let on = null;
+  for (const a of nav.querySelectorAll('[data-sec]')) { const y = a.dataset.sec === id; a.classList.toggle('on', y); if (y) { a.setAttribute('aria-current', 'true'); on = a; } else a.removeAttribute('aria-current'); }
+  // sous-menu qui défile en largeur (téléphone) : l'onglet actif reste visible, sans faire défiler la page
+  if (on && nav.scrollWidth > nav.clientWidth) { const l = on.offsetLeft - nav.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft || r > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = Math.max(0, l - 16); }
+}
+function secSpy() {
+  if (Date.now() < secLock) return;
+  for (const nav of document.querySelectorAll('.view.on .secnav, .view.on .pv-toc')) {
+    const links = [...nav.querySelectorAll('[data-sec]')], secs = links.map(a => document.getElementById(a.dataset.sec)).filter(Boolean);
+    if (!secs.length) continue;
+    // repère : un peu sous le sous-menu collant (lui-même sous l'en-tête, qui se cache en descendant et revient en remontant) ;
+    // une marge d'un cinquième d'écran, pour que la section amenée par un clic reste active quand l'en-tête se cache
+    const line = nav.getBoundingClientRect().bottom + Math.max(48, innerHeight * 0.2);
+    let cur = secs[0];
+    for (const sct of secs) if (sct.getBoundingClientRect().top <= line) cur = sct;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = secs[secs.length - 1];   // tout en bas : la dernière section
+    secSet(nav, cur.id);
+  }
+}
+let secRaf = 0;
+addEventListener('scroll', () => { if (!secRaf) secRaf = requestAnimationFrame(() => { secRaf = 0; secSpy(); }); }, { passive: true });
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-sec]'); if (!a) return; e.preventDefault();
+  const nav = a.closest('.secnav, .pv-toc'); if (nav) secSet(nav, a.dataset.sec);
+  // pendant le défilement doux, l'onglet cliqué reste actif ; le suivi reprend à la fin réelle du défilement (scrollend), 2,5 s au plus
+  secLock = Date.now() + 2500;
+  const free = () => { removeEventListener('scrollend', free); if (secLock) { secLock = 0; secSpy(); } };
+  addEventListener('scrollend', free);
+  document.getElementById(a.dataset.sec)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  setTimeout(free, 2600);
+});
 document.addEventListener('click', e => {
   const gt = e.target.closest('[data-gt]'); if (gt) { state.gt = gt.dataset.gt; renderGuild(); animate($('#guild')); return; }
   const gfa = e.target.closest('[data-gfac]'); if (gfa) { state.gfac = gfa.dataset.gfac; state.gpg = 1; renderGuild(); animate($('#guild')); return; }
@@ -4534,6 +4569,7 @@ function render(push) {
   if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = loadingBox(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
   markNav();
+  requestAnimationFrame(secSpy);   // sous-menu de sections : l'onglet de la section visible
   Bnet.header();
   document.body.classList.add('pv');   // présentation de la maquette validée : pages de lecture à 760 px, états communs, contrôles segmentés
   if (state.view === 'privacy') privacyPv();
