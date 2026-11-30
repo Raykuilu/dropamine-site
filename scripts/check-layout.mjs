@@ -141,6 +141,11 @@ const CHECK = `(() => {
       out.push({ kind: 'texte coupé sans …', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
     }
   }
+  // barres du Score global (fiche) : au moins 40 % de la largeur de leur carte (une barre collée à la note laisse un grand vide)
+  if (W >= 1000) for (const q of document.querySelectorAll('ul.chv-sc .qbar')) {
+    const card = q.closest('.cx-card, .chv-total, .panel'), r = q.getBoundingClientRect(); if (!card || !r.width) continue;
+    const cw = card.getBoundingClientRect().width; if (r.width < 0.4 * cw) { out.push({ kind: 'barre de score trop courte', el: path(q), detail: Math.round(r.width) + ' px sur ' + Math.round(cw) + ' px (' + Math.round(100 * r.width / cw) + ' %)', rect: [r.left, r.top + scrollY, r.width, r.height] }); break; }
+  }
   // Grilles à plusieurs colonnes (écran ≥ 1000 px) : pas de vide de plus de 48 px sous une carte (ou une colonne de cartes)
   // à côté d'une voisine plus haute, ni entre deux cartes empilées d'une même colonne. Générique : toute grille ou rangée flex
   // de la page dont au moins deux enfants (≥ 200 × 100 px) sont côte à côte.

@@ -912,7 +912,14 @@ const FileSync = (() => {
     }
     return { dir: d.name, files: res };
   }
-  return { supported, load, pick, read, name: () => dir?.name || '' };
+  // fichier choisi (<input type=file>) ou déposé : tous les navigateurs, aucun accès à un dossier ; la même lecture
+  async function readFile(file) {
+    if (!file) return { need: 'pick' };
+    if (!/\.lua$/i.test(file.name) || file.size > 30e6) return { need: 'notlua', name: file.name };
+    try { return { files: [{ account: '', at: file.lastModified, vars: luaSaved(await file.text()) }] }; }
+    catch (e) { return { files: [{ account: '', at: file.lastModified, error: String(e.message || e) }] }; }
+  }
+  return { supported, load, pick, read, readFile, name: () => dir?.name || '' };
 })();
 // lignes prêtes à l'envoi dans DropamineDB.export (addon 3.14+) : { name, region, line, at } ; rien d'autre n'est lu ni envoyé
 function fsExports(files) {
@@ -940,19 +947,28 @@ function fsMine(list, chars) {
 let fsMsg = '', fsBusy = false, fsAsked = false;
 function fsyncHtml() {
   if (!preview()) return '';
-  if (!FileSync.supported()) return `<p class="note fs-alt">${t('fsAlt')}</p>`;
-  if (!fsAsked) { fsAsked = true; FileSync.load().then(h => { if (h) render(false); }); }   // dossier retenu d'une visite précédente
-  const d = FileSync.name();
-  return `<div class="fsync"><div class="fs-row"><button class="btn gold" type="button" data-fsync${fsBusy ? ' disabled' : ''}>${t(fsBusy ? 'fsBusy' : 'fsBtn')}</button>
-    ${d ? `<span class="fs-dir">${t('fsDir', { d: esc(d) })} · <a href="#" data-fspick>${t('fsChange')}</a></span>` : `<span class="fs-dir">${t('fsFirst')}</span>`}</div>
-    <p class="fs-how">${t('fsHow')}</p>${fsMsg ? `<p class="msg" role="status">${fsMsg}</p>` : ''}<p class="fs-or">${t('fsOr')}</p></div>`;
+  const dirOk = FileSync.supported();
+  if (dirOk && !fsAsked) { fsAsked = true; FileSync.load().then(h => { if (h) render(false); }); }   // dossier retenu d'une visite précédente
+  const d = dirOk ? FileSync.name() : '';
+  // 1) le fichier Dropamine.lua : bouton ou glisser-déposer (Firefox, Safari, Chrome, Edge ; un jeu sous Program Files ne gêne pas)
+  const path = ['World of Warcraft', '_forever_', 'WTF', 'Account', esc(t('fsAcct')), 'SavedVariables', 'Dropamine.lua'].join('\\');
+  const file = `<div class="fs-row"><label class="btn gold fs-file${fsBusy ? ' off' : ''}"><input type="file" accept=".lua" data-fsfile${fsBusy ? ' disabled' : ''}>${t(fsBusy ? 'fsBusy' : 'fsFile')}</label><span class="fs-dir">${t('fsDrop')}</span></div>
+    <p class="fs-how">${t('fsPath', { p: `<code class="fs-path">${path}</code>` })} ${t('fsRemember')}</p>`;
+  // 2) Chrome et Edge : le dossier du jeu, choisi une fois (refusé par le navigateur sous Program Files : on le dit)
+  const folder = !dirOk ? '' : d
+    ? `<div class="fs-row fs-alt2"><button class="btn ghost" type="button" data-fsync${fsBusy ? ' disabled' : ''}>${t('fsBtn')}</button><span class="fs-dir">${t('fsDir', { d: esc(d) })} · <a href="#" data-fspick>${t('fsChange')}</a></span></div>`
+    : `<p class="fs-how fs-alt2"><a href="#" data-fspick>${t('fsDirOpt')}</a></p>`;
+  return `<div class="fsync">${file}${folder}${fsMsg ? `<p class="msg" role="status">${fsMsg}</p>` : ''}<p class="fs-how">${t('fsHow')}</p><p class="fs-or">${t('fsOr')}</p></div>`;
 }
-async function fsRun(pickFirst) {
+async function fsRun(pickFirst, file) {
   if (fsBusy) return; fsBusy = true; fsMsg = ''; render(false);
+  let picking = false;
   try {
-    if (pickFirst || !(await FileSync.load())) await FileSync.pick();
-    const r = await FileSync.read();
+    let r;
+    if (file) r = await FileSync.readFile(file);
+    else { picking = pickFirst || !(await FileSync.load()); if (picking) await FileSync.pick(); picking = false; r = await FileSync.read(); }
     if (r.need === 'pick') fsMsg = '';
+    else if (r.need === 'notlua') fsMsg = t('fsNotLua', { n: esc(r.name) });
     else if (r.need === 'perm') fsMsg = t('fsPerm');
     else if (r.need === 'none') fsMsg = t('fsNone', { d: esc(r.dir) });
     else {
@@ -968,13 +984,22 @@ async function fsRun(pickFirst) {
         }
       }
     }
-  } catch (e) { fsMsg = e?.name === 'AbortError' ? '' : t('fsErr'); }
+  } catch (e) {
+    // dossier refusé ou abandonné (Chrome et Edge refusent les dossiers sous Program Files : « fichiers système ») : on bascule vers le fichier
+    fsMsg = picking ? t('fsSysHint') : e?.name === 'AbortError' ? '' : t('fsErr');
+  }
   fsBusy = false; render(false);
+  if (picking) $('[data-fsfile]')?.focus();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-fsync], [data-fspick]'); if (!b) return;
   e.preventDefault(); fsRun(b.hasAttribute('data-fspick'));
 });
+document.addEventListener('change', e => { const i = e.target.closest?.('[data-fsfile]'); if (!i) return; const f = i.files?.[0]; i.value = ''; if (f) fsRun(false, f); });
+// glisser-déposer Dropamine.lua sur la carte
+document.addEventListener('dragover', e => { const z = e.target.closest?.('.fsync'); if (!z) return; e.preventDefault(); z.classList.add('fs-over'); });
+document.addEventListener('dragleave', e => { const z = e.target.closest?.('.fsync'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('fs-over'); });
+document.addEventListener('drop', e => { const z = e.target.closest?.('.fsync'); if (!z) return; e.preventDefault(); z.classList.remove('fs-over'); const f = e.dataTransfer?.files?.[0]; if (f) fsRun(false, f); });
 function startCard(me) {
   const exp = me.some(p => p.dropamineAt), shared = me.some(p => p.dropamine?.hunt?.length || p.dropamine?.collection?.items?.length);
   const steps = [
@@ -2193,7 +2218,7 @@ function skillItems0(p, peers) {
   return items;
 }
 const tipOf = it => `<b>${esc(it.name)}</b><span>${it.key === 'level' ? `${it.rank} / ${it.max}` : t('tipRank', { r: it.rank, m: it.max })}</span>`
-  + (it.tier ? `<span class="tier">${esc(it.tier)}</span>` : '') + (it.r ? `<span class="rk">${t('tipPlace', { r: ord(it.r) })}</span>` : '')
+  + (it.tier ? `<span class="tier">${esc(it.tier)}</span>` : '')   // pas de rang par compétence (validé par le user) : le rang réel est celui du Score global
   + (it.est ? `<span class="est">${it.estTip || t('tipEst')}</span>` : '') + (it.spare ? `<span class="est">${t('tipSpare')}</span>` : '')
   + (it.pend ? `<span class="est">${t('pendTip', { v: it.pend })}</span>` : '');
 
@@ -2285,11 +2310,10 @@ const isMyChar = k => (Bnet.chars?.() || []).some(c => c.key === k);
 // En-tête de chapitre : rendu 3D Blizzard s'il existe (p.render), sinon grandes icônes de classe et de race ; 4 chiffres clés avec leur rang ;
 // onglets en contrôle segmenté ; Niveau total (barre 3 couleurs + légende) ; cartes Combat et Métiers ; Score global en 2 colonnes ; En chiffres.
 const pvLine = it => `<div class="sline pvl g-${it.group}${it.est ? ' est' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}">
-  <span class="sic2">${it.key === 'level' ? '' : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`}</span>
+  <span class="sic2">${it.key === 'level' ? (it.cls ? `<img width="56" height="56" src="${esc(it.cls)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '') : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`}</span>
   <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}</small></span>
   <span class="sbar"><i style="--w:${Math.min(100, 100 * it.rank / it.max).toFixed(1)}%"></i>${it.pend ? `<i class="pend" style="--w:${Math.min(100, 100 * it.pend / it.max).toFixed(1)}%"></i>` : ''}</span>
-  <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span>
-  <span class="spl">${it.r ? ord(it.r) : '–'}</span></div>`;
+  <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span></div>`;
 function charPv(p, peers, { picker, desc, totalRank, hist }) {
   const st = p.stats || {}, R = p.ranks || {}, rs = rsLabel(p.rulesetId) || '';
   const fac = p.faction === 'HORDE' ? 'Horde' : p.faction === 'ALLIANCE' ? 'Alliance' : '';
@@ -2298,12 +2322,12 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
   const art = p.render
     ? `<div class="chv-art render"><div class="fig" style="background-image:url('${esc(p.render)}')" role="img" aria-label="${full(p)}"></div></div>`
     : `<div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(p))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(p))}" decoding="async">` : ''}</div>`;
-  const kpi = (v, l, r, small = '') => v == null ? '' : `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}${r ? ' · ' + ord(r) : ''}</span></div>`;
+  const kpi = (v, l, r, small = '', of = 0) => v == null ? '' : `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}${r ? ' · ' + ord(r) + (of ? ' ' + t('chOf', { n: fmt(of) }) : '') : ''}</span></div>`;
   const kpis = [
-    R.score ? kpi(SCORE_SK.show(R.score.v), t('scoreT'), R.score.r, '/ 100') : '',
-    p.defense ? (p.defenseEst ? kpi(fmt(p.defense), `${t('defense')} · ${t('est')}`) : kpi(fmt(p.defense), t('defense'), R.defense?.r)) : '',
-    st.quests != null ? kpi(fmt(st.quests), t('quests'), R.quests?.r) : '',
-    st.flights != null ? kpi(fmt(st.flights), t('flights'), R.flights?.r) : ''].join('');
+    R.score ? kpi(SCORE_SK.show(R.score.v), t('scoreT'), R.score.r, '/ 100', R.score.of) : '',
+    p.defense ? kpi(fmt(p.defense), p.defenseEst ? `${t('defense')} · ${t('est')}` : t('defense')) : '',
+    st.quests != null ? kpi(fmt(st.quests), t('quests')) : '',
+    st.flights != null ? kpi(fmt(st.flights), t('flights')) : ''].join('');
   const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
   const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>`;
   const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
@@ -2313,7 +2337,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
       <div class="chv-act">${seal}${weekBadges(p)}${btns}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${d > 0 ? ' pend' : ''}" data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
-      <span>${t('total')}${totalRank ? ` · ${ord(totalRank)}${of ? ' ' + t('chOf', { n: fmt(of) }) : ''}` : ''}</span></div>
+      <span>${t('total')}</span></div>
     ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
   // Niveau total : barre 3 couleurs et sa légende
   const left = Math.max(0, (p.max || 2460) - shown);
@@ -2327,7 +2351,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
     <section class="cx-card"><h3>${t('professions')}</h3>${profs.length ? `<div class="slist">${profs.map(pvLine).join('')}</div>` : `<p class="cx-mut">${t('chNoProf')}</p>`}</section></div>`;
   // Score global en 2 colonnes, En chiffres (+ progression)
   const parts = p.scoreParts || {}, sp = SCORE_PARTS.filter(([k]) => parts[k] != null);
-  const score = sp.length ? `<section class="cx-card"><h3>${t('scoreT')}${qtip(capF(t('scoreNote')) + '. ' + t('scoreMax'))}<small>${t('chScoreSub', { m: esc(rs) })}</small></h3>
+  const score = sp.length ? `<section class="cx-card"><h3>${t('scoreT')}${qtip(capF(t('scoreNote')) + '. ' + t('scoreMax'))}<small>${t('chScoreSub', { m: esc(rs) })}</small>${R.score?.r ? `<span class="chv-tn">${ord(R.score.r)}${R.score.of ? ' ' + t('chOf', { n: fmt(R.score.of) }) : ''}</span>` : ''}</h3>
     <ul class="qlist sc-list chv-sc">${sp.map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}${k === 'defense' && parts.defenseEst ? ` <em class="sc-est" title="${esc(t('tipEstDef'))}">${t('est')}</em>` : ''}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('')}</ul></section>` : '';
   const num = (v, l) => v == null ? '' : `<div class="chv-n"><b>${fmt(v)}</b><span>${l}</span></div>`;
   const nums = [num(st.quests, t('quests')), num(st.kills, t('kills')), num(st.dungeons, t('dungeons')), num(st.flights, t('flights')), num(st.fish, t('fish')), num(st.deaths, t('deaths'))].join('');
@@ -2415,13 +2439,17 @@ function hsBook(p) {
   const d = p.dropamine || {}, fr = LANG === 'fr';
   const book = { collection: d.collection, achievements: d.achievements, played: p.played, playedText: p.played ? playedText(p.played) : '',
     records: d.records, hunt: d.hunt?.map(h => ({ ...h, name: huntName(h, p.dropamine?.lc) })), stats: { ...(p.stats || {}), hk: armoryStat(p, 'hk') }, reps: p.reps || [] };
+  // Score global : la note, le rang réel et la note de chaque stat (le seul rang de l'image)
+  const RS = p.ranks?.score, sv = RS?.v ?? p.score, parts = p.scoreParts || {};
+  if (sv != null) book.score = { v: SCORE_SK.show(sv), rank: RS?.r ? `${ord(RS.r)}${RS.of ? ' ' + t('chOf', { n: fmt(RS.of) }) : ''}` : '',
+    parts: SCORE_PARTS.filter(([k]) => parts[k] != null).map(([k, l]) => [capF(l()) + (k === 'defense' && parts.defenseEst ? ` (${t('est')})` : ''), parts[k], qTier(parts[k])]) };
   return { book, BL: fr
-    ? { locale: 'fr-FR', li: 1, sessionS: 'Session', dayS: 'Jour', hourS: 'Heure', kb: 'Coups fatals', pvpDeaths: 'Tué par joueurs', duels: 'Duels G / P', dungeons: 'Donjons', reps: 'Réputations', factions: 'factions', title: 'Progression Dropamine', log: 'Carnet', ach: 'Succès', played: 'Temps de jeu', hk: 'Victoires honorables', week: 'cette sem.',
+    ? { locale: 'fr-FR', li: 1, score: 'Score global', sessionS: 'Session', dayS: 'Jour', hourS: 'Heure', kb: 'Coups fatals', pvpDeaths: 'Tué par joueurs', duels: 'Duels G / P', dungeons: 'Donjons', reps: 'Réputations', factions: 'factions', title: 'Progression Dropamine', log: 'Carnet', ach: 'Succès', played: 'Temps de jeu', hk: 'Victoires honorables', week: 'cette sem.',
         rec: 'Records', sessions: 'sessions', session: 'Meilleure session', day: 'Meilleur jour', hour: 'Meilleure heure', combo: 'Plus long combo',
         pvp: 'JcJ', honorWeek: 'Honneur semaine', honor: "Points d'honneur", highest: 'Rang le plus haut', dk: 'Vict. déshonorantes',
         hunt: 'Objets recherchés', found: 'trouvé', tries: 'essais', kills: 'Créatures tuées', quests: 'Quêtes', deaths: 'Morts', flights: 'Trajets aériens', armory: 'Armurerie', inviteT: 'Complète ta progression',
         invite1: 'Carnet, records, objets recherchés : tape', invite2: '/drop hiscores en jeu, colle ta ligne sur le site.' }
-    : { locale: 'en-US', li: 0, sessionS: 'Session', dayS: 'Day', hourS: 'Hour', kb: 'Killing blows', pvpDeaths: 'Killed by players', duels: 'Duels W / L', dungeons: 'Dungeons', reps: 'Reputations', factions: 'factions', title: 'Dropamine progress', log: 'Collection log', ach: 'Achievements', played: 'Played', hk: 'Honorable kills', week: 'this week',
+    : { locale: 'en-US', li: 0, score: 'Overall score', sessionS: 'Session', dayS: 'Day', hourS: 'Hour', kb: 'Killing blows', pvpDeaths: 'Killed by players', duels: 'Duels W / L', dungeons: 'Dungeons', reps: 'Reputations', factions: 'factions', title: 'Dropamine progress', log: 'Collection log', ach: 'Achievements', played: 'Played', hk: 'Honorable kills', week: 'this week',
         rec: 'Records', sessions: 'sessions', session: 'Best session', day: 'Best day', hour: 'Best hour', combo: 'Longest combo',
         pvp: 'PvP', honorWeek: 'Honor this week', honor: 'Honor points', highest: 'Highest rank', dk: 'Dishonorable kills',
         hunt: 'Wanted items', found: 'found', tries: 'tries', kills: 'Creatures killed', quests: 'Quests', deaths: 'Deaths', flights: 'Flights taken', armory: 'Armory', inviteT: 'Complete your progress',
@@ -4154,6 +4182,11 @@ Object.assign(I18N, {
   upPitch: ['In game, type /drop hiscores, copy the export (Ctrl+C) and paste it here. Your real weapon skills replace the estimate.',
     'En jeu, tape /drop hiscores, copie la ligne (Ctrl+C) et colle-la ici. Tes vraies compétences d\'armes remplacent l\'estimation.'],
   syTitle: ["Sync with the game", "Synchroniser avec le jeu"],
+  fsFile: ['Choose Dropamine.lua', 'Choisir Dropamine.lua'], fsDrop: ['or drop the file here', 'ou glisse le fichier ici'], fsAcct: ['ACCOUNT', 'COMPTE'],
+  fsPath: ['The file is here: {p}.', 'Le fichier est ici : {p}.'], fsRemember: ['Your browser remembers the last folder opened: next time, two clicks are enough.', 'Ton navigateur retient le dernier dossier ouvert : la fois suivante, deux clics suffisent.'],
+  fsDirOpt: ['Chrome, Edge: or choose the game folder once', 'Chrome, Edge : ou choisis une fois le dossier du jeu'],
+  fsSysHint: ['The browser refused this folder (a game installed under Program Files counts as “system files” for it): choose the Dropamine.lua file instead, with the button above.', 'Le navigateur a refusé ce dossier (un jeu installé sous Program Files est pour lui un « fichier système ») : choisis plutôt le fichier Dropamine.lua, avec le bouton ci-dessus.'],
+  fsNotLua: ['“{n}” is not Dropamine.lua: choose the file in SavedVariables.', '« {n} » n’est pas Dropamine.lua : choisis le fichier dans SavedVariables.'],
   fsBtn: ['Sync', 'Synchroniser'], fsBusy: ['Reading…', 'Lecture…'], fsDir: ['Folder: {d}', 'Dossier : {d}'], fsChange: ['change', 'changer'],
   fsFirst: ['First time: choose your World of Warcraft folder.', 'La première fois : choisis ton dossier World of Warcraft.'],
   fsHow: ['Reads Dropamine.lua in the WTF folder of the game, on this computer, read-only. WoW writes this file when you log out or type /reload.', 'Lit Dropamine.lua dans le dossier WTF du jeu, sur cet ordinateur, en lecture seule. WoW écrit ce fichier à la déconnexion ou au /reload.'],

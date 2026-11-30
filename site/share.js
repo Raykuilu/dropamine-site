@@ -1,6 +1,6 @@
 // Image Hiscores d'un personnage (1200×630) : portrait 3D + parchemin façon classement OSRS,
 // avec la touche Dropamine (ruban trois couleurs, sceau-goutte, barres de couleur par groupe).
-// window.DropShare.draw(canvas, player, { rows:[{name,img,v,max,rank,week,group,total}], L:{title,sub,cols[4],date}, book, BL })
+// window.DropShare.draw(canvas, player, { rows:[{name,img,v,max,week,group,total}], L:{title,sub,cols[4],date}, book:{ score:{v,rank,parts}, … }, BL })
 // Double page : compétences à gauche, carnet Dropamine à droite (ce que l'armurerie n'a pas, plus quelques stats armurerie).
 (() => {
   const W = 1200, H = 630;
@@ -84,12 +84,12 @@
   }
   const fmtN = (n, loc) => Math.round(n).toLocaleString(loc || undefined);
 
-  // page de gauche : les compétences (nom + mini-barre de couleur, niveau / max, rang)
+  // page de gauche : les compétences (nom + mini-barre de couleur, niveau / max) ; plus de rang par compétence (validé par le user) :
+  // le rang réel est celui du Score global, page de droite
   function skills(rows, icons, logo, L) {
-    const { lx: x, lw: w } = PAGE, cLvl = x + w - 86, cMax = x + w - 82, cRank = x + w - 2;
+    const { lx: x, lw: w } = PAGE, cLvl = x + w - 50, cMax = x + w - 46;
     head(x, w, PAGE.top + 18, null, L.cols[0], null);
-    T(L.cols[2].toUpperCase(), cLvl + 22, PAGE.top + 18, 13, SOFT, { f: NARROW, w: 700, a: 'right' });
-    T(L.cols[1].toUpperCase(), cRank, PAGE.top + 18, 13, SOFT, { f: NARROW, w: 700, a: 'right' });
+    T(L.cols[2].toUpperCase(), x + w, PAGE.top + 18, 13, SOFT, { f: NARROW, w: 700, a: 'right' });
     const top = PAGE.top + 50, rh = (PAGE.bottom - 14 - top) / rows.length;
     rows.forEach((r, i) => {
       const y = top + i * rh;
@@ -102,15 +102,15 @@
       if (r.total && r.parts) { let xx = bx; for (const [k, gname] of [['level', 'lvl'], ['combat', 'wpn'], ['professions', 'prf']]) { const ww = bw * (r.parts[k] || 0) / r.max; g.fillStyle = COL[gname][0]; g.fillRect(xx, by, ww, 4); xx += ww; } }
       else { g.fillStyle = grad(bx, 0, bx + bw, 0, [[0, COL[r.group][0]], [1, COL[r.group][1]]]); rr(bx, by, Math.max(4, bw * Math.min(1, r.v / r.max)), 4, 2); g.fill(); }
       T(r.vText, cLvl, y, 20, INK, { f: NARROW, w: 700, a: 'right' });
-      const mw = T('/' + r.maxText, cMax, y, 13, SOFT, { f: NARROW, max: 44, min: 10 });
+      T('/' + r.maxText, cMax, y, 13, SOFT, { f: NARROW, max: 44, min: 10 });
       if (r.week > 0) T('+' + r.week, cMax, y - 15, 12, GREEN, { f: NARROW, w: 700 });
-      // le rang prend la place restante à droite du maximum (rangs à 4 ou 5 chiffres : police réduite, jamais de chevauchement)
-      T(r.rank ? r.rankText : '—', cRank, y, 20, r.rank === 1 ? GOLD : INK, { f: NARROW, w: r.rank === 1 ? 700 : 400, a: 'right', max: cRank - cMax - mw - 6, min: 11 });
     });
   }
 
   // page de droite : l'armurerie d'abord (JcJ, combats, réputations), puis le carnet déclaré par le joueur.
   // Si la page déborde, on allège le déclaré (chasse, records) ; l'armurerie reste toujours.
+  // notes du Score global : blanc → vert → bleu → violet → orange, comme la fiche (tons foncés, lisibles sur le parchemin)
+  const QINK = { q1: '#7a7062', q2: '#3f8a2e', q3: '#2c68b8', q4: '#7d3fb8', q5: '#d06a0c' };
   const REP_INK = ['#9a2a1a', '#9a2a1a', '#b5561e', '#8a7020', '#3f7a26', '#2f7a5a', '#24706e', '#1f5f8a'];
   function book(B0, BL, BI, logo, preview) {
     const B = B0, { rx: x, rw: w } = PAGE, loc = BL.locale, st = B.stats || {};
@@ -121,6 +121,24 @@
     });
     const S = [];   // [hauteur, dessin(y)]
     S.push([28, y => { T(BL.title, x, y + 18, 24, '#3a2410', { f: SC, w: 700 }); }]);
+    // 0) Score global : note sur 100, rang réel (« 1er sur 54 979 »), puis la note de chaque stat (couleurs de la fiche, foncées pour le papier)
+    if (B.score) {
+      const sp = B.noScoreParts ? [] : B.score.parts || [];
+      S.push([34 + Math.ceil(sp.length / 2) * 19, y => {
+        head(x, w, y + 14, BI.score, BL.score, null);
+        let rx = x + w;
+        if (B.score.rank) rx -= T(B.score.rank, rx, y + 12, 16, INK2, { f: NARROW, w: 700, a: 'right' }) + 12;
+        rx -= T('/ 100', rx, y + 12, 13, SOFT, { f: NARROW, a: 'right' }) + 5;
+        T(B.score.v, rx, y + 12, 26, '#3a2410', { f: NARROW, w: 700, a: 'right' });
+        sp.forEach(([k, v, q], i) => {
+          const cx = x + (i % 2) * (w / 2 + 8), cw = w / 2 - 8, yy = y + 42 + Math.floor(i / 2) * 19, col = QINK[q] || INK;
+          T(k, cx, yy, 15, INK2, { f: NARROW, max: cw - 104 });
+          rr(cx + cw - 94, yy - 8, 62, 5, 2.5); g.fillStyle = '#5a3a1026'; g.fill();
+          rr(cx + cw - 94, yy - 8, Math.max(5, 62 * Math.min(1, v / 100)), 5, 2.5); g.fillStyle = col; g.fill();
+          T(fmtN(v, loc), cx + cw, yy, 15, col, { f: NARROW, w: 700, a: 'right' });
+        });
+      }]);
+    }
     // 1) armurerie : JcJ d'abord
     const n = v => v != null ? fmtN(v, loc) : null;
     const arm = [[BL.hk, n(st.hk)], [BL.kb, n(st.killingBlows)], [BL.pvpDeaths, n(st.pvpDeaths)],
@@ -202,7 +220,7 @@
     // trop haut ? on allège le déclaré, puis les réputations
     const room = PAGE.bottom - PAGE.top - S[0][0] - 10, need = S.slice(1).reduce((a, [h]) => a + h, 0) + 8 * (S.length - 2);
     if (need > room) {
-      const steps = [{ huntMax: 1 }, { repMax: 2 }, { huntMax: 0 }, { repMax: 1 }, { noRecords: true }];
+      const steps = [{ huntMax: 1 }, { repMax: 2 }, { huntMax: 0 }, { repMax: 1 }, { noRecords: true }, { noScoreParts: true }];
       const k = (B0.fitStep ?? -1) + 1;
       if (k < steps.length) return book({ ...B0, ...steps.slice(0, k + 1).reduce((a, o) => ({ ...a, ...o }), {}), fitStep: k }, BL, BI, logo, preview);
     }
@@ -266,7 +284,7 @@
     T(L.date, px + 32, H - 24, 15, SOFT);
     T('dropamine.app', W - 30, H - 24, 16, SOFT, { a: 'right' });
   }
-  const BOOK_ICONS = { ach: 'achievement_general', col: 'inv_box_02', time: 'inv_misc_pocketwatch_01', pvp: 'inv_bannerpvp_02', rec: 'inv_misc_note_01', hunt: 'ability_hunter_snipershot', kills: 'ability_warrior_rampage', quests: 'inv_misc_book_08', deaths: 'ability_rogue_feigndeath', flights: 'ability_mount_gryphon_01', rep: 'inv_misc_tabardpvp_01' };
+  const BOOK_ICONS = { score: 'inv_misc_trophy_argent', ach: 'achievement_general', col: 'inv_box_02', time: 'inv_misc_pocketwatch_01', pvp: 'inv_bannerpvp_02', rec: 'inv_misc_note_01', hunt: 'ability_hunter_snipershot', kills: 'ability_warrior_rampage', quests: 'inv_misc_book_08', deaths: 'ability_rogue_feigndeath', flights: 'ability_mount_gryphon_01', rep: 'inv_misc_tabardpvp_01' };
   const iconUrl = n => `https://render.worldofwarcraft.com/eu/icons/56/${n}.jpg`;
   window.DropShare = { draw };
 })();

@@ -1448,6 +1448,10 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 /* « Moi » : guichet unique avec le jeu (coller ta ligne / copier pour le jeu) */
 .dsync{margin-top:16px}
 .fsync{margin:6px 0 4px}.fs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.fs-dir{color:var(--muted);font-size:var(--fs-14);overflow-wrap:anywhere}.fs-dir a{color:var(--gold)}
+.fs-file{position:relative;overflow:hidden;cursor:pointer}.fs-file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.fs-file.off{opacity:.6;pointer-events:none}
+.fs-file:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.fsync{border:1px dashed transparent;border-radius:var(--r-card);transition:border-color .15s,background .15s}.fsync.fs-over{border-color:var(--rim);background:rgba(196,154,92,.06)}
+.fs-path{font-size:var(--fs-12);overflow-wrap:anywhere}.fs-alt2{margin-top:10px}
 .fsync .fs-how{margin:8px 0 0;font-size:var(--fs-14);line-height:1.45;color:var(--muted)}.fsync .msg{margin:8px 0 0}.fs-or{margin:12px 0 0;color:var(--faint);font-style:italic;font-size:var(--fs-14)}
 .sync2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
 .sync2 h4{margin:0 0 6px;font-family:var(--display);color:var(--gold);font-size:17px}
@@ -2264,12 +2268,14 @@ body.pv .skills a[data-gsk="score"] .sic,body.pv .skills a[data-gsk="total"] .si
 
 /* ---------- Fiche (aperçu) : aucune colonne ne déborde de sa carte, de 360 à 1920 px (scripts/check-layout.mjs) ---------- */
 .chv-2>.cx-card,.chv-total{container-type:inline-size;min-width:0}
-.sline.pvl{grid-template-columns:32px minmax(0,1.4fr) minmax(40px,1fr) auto minmax(36px,auto);gap:10px}
+.sline.pvl{grid-template-columns:32px minmax(0,1.4fr) minmax(40px,1fr) auto;gap:10px}   /* plus de colonne de rang */
 .sline.pvl .sv{white-space:nowrap}
 .sline.pvl .spl{white-space:nowrap;text-align:right}
-ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
-@container (max-width:560px){ ul.chv-sc{grid-template-columns:minmax(0,1fr)} }
-@container (max-width:420px){ .sline.pvl{grid-template-columns:28px minmax(0,1fr) auto auto;column-gap:8px} .sline.pvl .sbar{grid-column:2/-1;grid-row:2} }
+/* Score global : une seule colonne ; la barre prend toute la place entre le libellé (largeur commune) et la note */
+ul.chv-sc{grid-template-columns:minmax(0,1fr)}
+ul.chv-sc li{grid-template-columns:minmax(0,11em) minmax(64px,1fr) 40px}
+@media (max-width:560px){ ul.chv-sc li{grid-template-columns:minmax(0,9em) minmax(48px,1fr)} }
+@container (max-width:420px){ .sline.pvl{grid-template-columns:28px minmax(0,1fr) auto;column-gap:8px} .sline.pvl .sbar{grid-column:2/-1;grid-row:2} }
 @media (max-width:1099px){ .chv-2{grid-template-columns:minmax(0,1fr)} }
 
 /* ---------- Débordements trouvés par scripts/check-layout.mjs et signalés par le user ---------- */

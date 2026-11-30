@@ -67,3 +67,22 @@ test('fsMine : uniquement les personnages du compte Battle.net, la ligne la plus
   assert.equal(mine[0].key, 'eu/testeur-exemple');
   assert.match(mine[0].line, /t=1795600000/);
 });
+
+// fichier choisi ou déposé (tous navigateurs) : même lecture, rien d'autre que Dropamine.lua
+const rf = (() => { const a = src.indexOf('  async function readFile(file) {'); assert.ok(a >= 0, 'readFile'); const b = src.indexOf('\n  }\n', a) + 4; return src.slice(a, b); })();
+const readFile = new Function(`${fn('luaSaved')}return (${rf.trim().replace(/^async function readFile/, 'async function')});`)();
+const fileOf = (name, text, at = 1795600000000) => ({ name, size: text.length, lastModified: at, text: async () => text });
+
+test('fichier Dropamine.lua choisi : lu comme le dossier, lignes du compte seulement', async () => {
+  const r = await readFile(fileOf('Dropamine.lua', SAMPLE));
+  assert.equal(r.files.length, 1);
+  const ex = fsExports(r.files);
+  assert.ok(ex.hasExport);
+  assert.ok(ex.list.some(e => e.name === 'Testeur' && e.line.startsWith('DROP:HS2:')));
+});
+
+test('autre fichier que .lua, ou code Lua : refusé', async () => {
+  assert.equal((await readFile(fileOf('Dropamine.txt', SAMPLE))).need, 'notlua');
+  const bad = await readFile(fileOf('Dropamine.lua', 'DropamineDB = { x = os.execute("calc") }'));
+  assert.ok(bad.files[0].error);
+});
