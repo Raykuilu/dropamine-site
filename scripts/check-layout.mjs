@@ -33,6 +33,8 @@ const PAGES = {
   'rank-down': ['/?p=rank', '', 'js:window.scrollTo(0, 900)'],
   'rank-up': ['/?p=rank', '', 'js:(window.scrollTo(0, 900), setTimeout(() => window.scrollTo(0, 820), 400))'],
   'acct-menu': ['/?p=rank', '', "js:document.querySelector('#acct-menu')?.hidden !== false && document.querySelector('#acct')?.click()"],
+  // accueil, « En ce moment » : fil de 8 lignes | sorties + guildes qui montent (3 guildes), comme en production ; colonnes alignées
+  'home-live': ['/', "js:(() => { const g = document.querySelector('.lv-grid'); if (!g) return; const s = g.querySelector('.lv-side'), f = g.querySelector('.lv-feed ul'); if (f && f.children[0]) while (f.children.length < 8) f.append(f.children[0].cloneNode(true)); if (s && !s.querySelector('.lv-guilds')) s.insertAdjacentHTML('beforeend', '<section class=\"panel\"><div class=\"cathead\"><h3 class=\"sub\">Rising guilds</h3></div><ul class=\"dlist lv-guilds\">' + '<li><a><b>Clear Skies</b><small>228 active</small><span class=\"up\">+11,694</span></a></li>'.repeat(3) + '</ul></section>'); })()", '.lv-grid'],
   'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; const long = { ...ps[4], key: 'eu/long-test', slug: 'long-test', name: 'Phrimoxanthellus', surname: 'Shatterpulsevanguardian' }; b.skiller = b.skiller.map(() => [row(3, 46), { p: long, v: 31 }, row(5, 12)]); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-skiller'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
@@ -131,6 +133,20 @@ const CHECK = `(() => {
     // texte coupé sans « … »
     if (/hidden|clip/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1 && cs.textOverflow !== 'ellipsis' && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) {
       out.push({ kind: 'texte coupé sans …', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
+    }
+  }
+  // colonnes côte à côte (accueil : fil « En ce moment » | sorties + guildes) : hauts et bas alignés, cartes empilées à écart égal
+  for (const g of document.querySelectorAll('.lv-grid')) {
+    const kids = [...g.children].filter(k => k.getBoundingClientRect().height > 0);
+    if (kids.length < 2 || new Set(kids.map(k => Math.round(k.getBoundingClientRect().left))).size < 2) continue;   // une seule colonne
+    const R = kids.map(k => k.getBoundingClientRect()), gr = g.getBoundingClientRect();
+    const dTop = Math.max(...R.map(r => r.top)) - Math.min(...R.map(r => r.top)), dBot = Math.max(...R.map(r => r.bottom)) - Math.min(...R.map(r => r.bottom));
+    if (dTop > 2 || dBot > 2) out.push({ kind: 'colonnes non alignées', el: path(g), detail: 'haut ±' + Math.round(dTop) + ' px, bas ±' + Math.round(dBot) + ' px', rect: [gr.left, gr.top + scrollY, gr.width, gr.height] });
+    for (const col of kids.filter(k => !k.matches('.panel'))) {   // colonne faite de plusieurs cartes
+      const cards = [...col.children].filter(c => c.getBoundingClientRect().height > 0); if (cards.length < 2) continue;
+      const gaps = cards.slice(1).map((c, i) => Math.round(c.getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom));
+      const lastBot = cards.at(-1).getBoundingClientRect().bottom, colBot = col.getBoundingClientRect().bottom;
+      if (Math.max(...gaps) - Math.min(...gaps) > 2 || gaps.some(x => x > 24) || colBot - lastBot > 2) out.push({ kind: 'vide entre les cartes', el: path(col), detail: 'écarts ' + gaps.join('/') + ' px, bas ' + Math.round(colBot - lastBot) + ' px', rect: [gr.left, gr.top + scrollY, gr.width, gr.height] });
     }
   }
   return out;

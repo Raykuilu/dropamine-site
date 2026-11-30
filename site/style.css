@@ -827,8 +827,11 @@ html.static .pulse .live{animation:none}
 .lv-count div+div::before{content:"";position:absolute;left:0;top:18%;bottom:18%;width:1px;background:linear-gradient(transparent,rgba(196,154,92,.35),transparent)}
 .lv-count b{font-family:var(--num);font-weight:700;font-size:clamp(26px,3vw,38px);line-height:1;color:var(--gold);text-shadow:0 0 18px rgba(232,200,138,.18)}
 .lv-count span{font-family:var(--display);font-variant:small-caps;letter-spacing:.08em;font-size:14px;color:var(--muted);text-align:center}
-.lv-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
-.lv-side{display:grid;gap:16px}
+/* fil | sorties + guildes : mêmes haut et bas ; à droite, la dernière carte remplit la hauteur (plus de vide flottant ni de débordement) */
+.lv-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.lv-side{display:flex;flex-direction:column;gap:16px}
+.lv-side>.panel{margin:0}
+.lv-side>.panel:last-child{flex:1 1 auto}
 .lvbox .panel{padding:16px 18px}
 .lvbox .cathead .sub{display:flex;align-items:center;gap:10px}
 .lv-feed .cathead i.live{width:8px;height:8px;border-radius:50%;background:#5f9a4a;animation:live 2.4s infinite;flex:none}
