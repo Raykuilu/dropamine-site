@@ -1167,7 +1167,7 @@ function renderHome() {
   const you = me && !top.includes(me) ? `<div class="you-sep">${t('youHere')}</div>${line(me, ' you')}` : '';
   if (tj && top.length && !DATA.loading && !DATA.failed) { homeFan(tj, line, me); return; }   // public : plus de liste de rangs 1 ex æquo (correctif)
   $('#home-top').innerHTML = DATA.loading ? loadingBox(5) : DATA.failed ? failed() : top.length
-    ? top.map(x => line(x, pkey(x.p) === Bnet.best() ? ' you' : '')).join('') + you
+    ? (bkTop => top.map(x => line(x, pkey(x.p) === bkTop ? ' you' : '')).join(''))(Bnet.best()) + you
     : nobody();
 }
 // ---- « Où en es-tu ? » en éventail (public, audit point 10), plus de liste de rangs ex æquo ----
@@ -2347,7 +2347,7 @@ function renderChar() {
     // un de mes personnages, pas encore lu par le relevé : « Lecture en cours… » plutôt que « introuvable »
     if (!p && isMyChar(want)) { $('#char-panel').innerHTML = notRead('char:' + want); return; }
   }
-  if (!p && !want) p = DATA.players.find(x => pkey(x) === Bnet.best());
+  if (!p && !want) { const bk = Bnet.best(); p = bk ? DATA.players.find(x => pkey(x) === bk) : undefined; }
   if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}</div>`; return; }
   state.c = pkey(p);
   if (!p._full) {
@@ -4278,8 +4278,9 @@ const Bnet = (() => {
     await load(); draw(); header();
   });
   // Compte connecté : bouton de l'en-tête, onglet « Mon personnage », fiches à soi
-  const mine = () => me ? DATA.players.filter(p => me.characters?.some(c => c.key === pkey(p)) && !p.optout) : [];
-  const best = () => [...mine()].sort((a, b) => b.total - a.total)[0] ? pkey([...mine()].sort((a, b) => b.total - a.total)[0]) : '';
+  // un seul passage sur l'index (≈ 50 000 personnages une fois l'index complet chargé) : appelées à chaque dessin
+  const mine = () => { if (!me) return []; const ks = new Set((me.characters || []).map(c => c.key)); return DATA.players.filter(p => !p.optout && ks.has(pkey(p))); };
+  const best = () => { let b = null; for (const p of mine()) if (!b || p.total > b.total) b = p; return b ? pkey(b) : ''; };
   const isMine = key => mine().some(p => pkey(p) === key);
   function header() {
     const a = $('#acct'); if (!a) return;
@@ -4290,7 +4291,8 @@ const Bnet = (() => {
     sp.textContent = tag || t('acct.in');
     a.title = me ? t('foot.join') : t('acct.in');
     // téléphone : l'icône de classe du meilleur personnage (inscrit d'abord) à la place de la silhouette
-    const bp = me ? DATA.players.find(p => pkey(p) === best()) : null, c0 = (me?.characters || []).find(c => c.registered && !c.optout) || me?.characters?.[0];
+    // best() parcourt tout l'index : calculé UNE fois (dans find(), il était rappelé pour chaque joueur : 50 000² opérations, Firefox figé)
+    const bk = me ? best() : '', bp = bk ? DATA.players.find(p => pkey(p) === bk) : null, c0 = (me?.characters || []).find(c => c.registered && !c.optout) || me?.characters?.[0];
     const src = bp ? clsIcon(bp) : c0?.classId ? clsIcon(c0) : '';
     let ci = a.querySelector('img.acct-cls');
     if (src) { if (!ci) { ci = document.createElement('img'); ci.className = 'acct-cls'; ci.alt = ''; ci.width = ci.height = 40; ci.decoding = 'async'; ci.referrerPolicy = 'no-referrer'; a.prepend(ci); } if (ci.getAttribute('src') !== src) ci.src = src; }
