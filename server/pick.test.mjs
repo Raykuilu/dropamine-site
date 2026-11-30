@@ -1,0 +1,88 @@
+// 30/11 : choix du prochain personnage (pickWork) indexé et arrêté dès qu'il a trouvé ; export construit hors du fil du relevé ;
+// jauge du retard de la boucle. Mesuré en production : ≈ 470 ms par choix avant (1,1 M de lignes), < 1 ms après (base de test).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { openCrawlDb, pickWork, buildExportGz, EXPORT_TTL, loopSnapshot } from './crawl.mjs';
+
+const today = 20800, now = today * 864e5;
+// base de test : inconnus, lus dus / pas dus, inscrits, sources sûres, actifs, relectures rapprochées
+function fill(db) {
+  const ins = db.prepare('INSERT INTO chars (key, region, slug, src, prio, level, found, fetched, next_at, active_at, gone, data, hot_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)');
+  for (let i = 0; i < 400; i++) {
+    const read = i < 200, region = i % 3 ? 'eu' : 'us';
+    const prio = i < 4 ? 0 : i % 11 === 0 ? 1 : i % 13 === 0 ? 3 : i % 5 === 0 ? 9 : 4;
+    ins.run(`${region}/c-${i}`, region, `c-${i}`, 'guild', prio, 10 + (i % 50), today - 2, read ? today - 1 : null,
+      read ? today - (i % 4) + (i % 9 === 0 ? 5 : 0) : today - 1, read && i % 6 === 0 ? today - (i % 20) : null, read ? '{}' : null,
+      read && i % 8 === 0 ? now + (i - 100) * 60e3 : null);
+  }
+}
+// l'ancienne version (avant le 30/11), pour comparer l'ordre
+function oldPick(db, n, skip, regions = null) {
+  const out = [], R = regions ? `AND region IN (${regions.map(r => `'${r}'`).join(',')})` : '';
+  const take = rows => { for (const r of rows) if (out.length < n && !skip.has(r.key) && !out.includes(r.key)) out.push(r.key); };
+  const lim = n + skip.size;
+  take(db.prepare(`SELECT key FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND prio = 0 ${R} ORDER BY next_at LIMIT ?`).all(today, lim));
+  take(db.prepare(`SELECT key FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND hot_at IS NOT NULL AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim));
+  take(db.prepare(`SELECT key FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - 14, lim));
+  return out;
+}
+
+test('pickWork : même ordre que l’ancienne version (inscrits, progressions, sources sûres, actifs)', () => {
+  const db = openCrawlDb(':memory:'); fill(db);
+  const keys = (n, skip, r) => pickWork(db, n, skip, today, r, now).map(w => w.key);
+  for (const n of [1, 3, 8, 20]) for (const skip of [new Set(), new Set(['eu/c-1', 'eu/c-2', 'us/c-0'])]) for (const r of [null, ['eu'], ['us']]) {
+    const old = oldPick(db, n, skip, r);
+    if (old.length === n) assert.deepEqual(keys(n, skip, r), old, `n=${n} skip=${skip.size} r=${r}`);   // trouvés avant la découverte : identiques
+    else assert.deepEqual(keys(n, skip, r).slice(0, old.length), old, 'complété ensuite par la découverte ou les dus, comme avant');
+  }
+});
+
+test('pickWork : s’arrête dès qu’il a trouvé, et chaque requête de relecture passe par son index partiel (EXPLAIN)', () => {
+  const db = openCrawlDb(':memory:'); fill(db);
+  const seen = []; const prep = db.prepare.bind(db);
+  const spy = new Proxy(db, { get: (o, k) => (k === 'prepare' ? sql => { seen.push(sql); return prep(sql); } : (typeof o[k] === 'function' ? o[k].bind(o) : o[k])) });
+  pickWork(spy, 1, new Set(), today, null, now);
+  assert.equal(seen.length, 1, 'un inscrit dû : une seule requête');
+  seen.length = 0; pickWork(spy, 1, new Set(['eu/c-1', 'eu/c-2', 'us/c-0', 'us/c-3']), today, null, now);
+  assert.ok(seen.length <= 2, 'progression trouvée : deux requêtes au plus');
+  // toutes les formes de requête, et leur plan
+  seen.length = 0; db.exec('UPDATE chars SET hot_at = NULL; UPDATE chars SET next_at = next_at + 100 WHERE fetched IS NOT NULL');
+  pickWork(spy, 1, new Set(), today, null, now); pickWork(spy, 1, new Set(), today, null, now);
+  const plan = sql => db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...Array((sql.match(/\?/g) ?? []).length).fill(1)).map(x => x.detail).join(' | ');
+  const want = { 'prio = 0': 'chars_pick_prio', 'hot_at <= ?': 'chars_pick_hot', 'prio <= 3': 'chars_pick_prio', 'prio > 3': 'chars_pick_act', 'fetched IS NOT NULL AND gone = 0 AND next_at <= ? ': 'chars_pick_due' };
+  const all = [...new Set(seen)];
+  for (const [frag, idx] of Object.entries(want)) {
+    const sql = all.find(s => s.includes(frag) && s.includes(`INDEXED BY ${idx}`));
+    assert.ok(sql, `requête « ${frag} » vue`);
+    const p = plan(sql);
+    assert.match(p, new RegExp(idx), `${frag} : ${p}`);
+    assert.doesNotMatch(p, /chars_due/, `${frag} : plus l'ancien index`);
+    if (frag !== 'hot_at <= ?') assert.doesNotMatch(p, /TEMP B-TREE/, `${frag} : pas de tri temporaire (${p})`);   // hot : tri d'une poignée de lignes
+  }
+});
+
+test('index partiels créés à l’ouverture, sans erreur à la deuxième ouverture', () => {
+  const db = openCrawlDb(':memory:');
+  const idx = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'chars_pick_%'").all().map(r => r.name).sort();
+  assert.deepEqual(idx, ['chars_pick_act', 'chars_pick_due', 'chars_pick_hot', 'chars_pick_prio']);
+});
+
+test('export /hs/all.gz : même contenu { at, status, players }, construit par le fil des statistiques, 10 min de cache', () => {
+  const db = openCrawlDb(':memory:');
+  const j = JSON.parse(gunzipSync(buildExportGz(db, { known: 3 }, Date.parse('2026-11-30T16:00:00Z'))).toString('utf8'));
+  assert.deepEqual(Object.keys(j), ['at', 'status', 'players']); assert.equal(j.at, '2026-11-30T16:00:00.000Z'); assert.deepEqual(j.status, { known: 3 }); assert.deepEqual(j.players, []);
+  assert.equal(EXPORT_TTL, 10 * 60e3);
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(srv, /if \(fn === 'allGz' && statsW\) \{ try \{ return await exportGz\(\); \}/, 'le fil principal demande l’export au fil des statistiques');
+  assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null\)/);
+});
+
+test('jauge : retard de la boucle du fil en millisecondes, dans le statut', () => {
+  const h = { percentile: p => (p === 50 ? 2e6 : 35e6), max: 120e6, mean: 3.33e6 };
+  assert.deepEqual(loopSnapshot(h), { p50: 2, p99: 35, max: 120, mean: 3.3 });
+  assert.deepEqual(loopSnapshot({ percentile: () => NaN, max: NaN, mean: NaN }), { p50: null, p99: null, max: null, mean: null });
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /loop: loopStat \?\? loopSnapshot\(loopH\)/); assert.match(src, /setInterval\(loopTick, 60e3\)/);
+});

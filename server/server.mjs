@@ -584,6 +584,7 @@ function startCrawlWorker() {
       // statistiques : toujours la dernière version calculée en tâche de fond (jamais de calcul pendant une requête)
       if (fn === 'stats' && statsW) return statsOf(...args);
       if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
+      if (fn === 'allGz' && statsW) { try { return await exportGz(); } catch (err) { console.warn('export (fil des statistiques) :', err.message); } }   // repli : l'ancien chemin
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
       if (reader && READ_FNS.has(fn)) {
@@ -606,12 +607,25 @@ function logFromWorker(m, source) {
   const level = src === 'blizzard' && /403|401|refus/i.test(msg) ? 'error' : (m.level === 'error' ? 'error' : 'warn');
   ERRORS.record(level, src, msg);
 }
+// /hs/all.gz (30/11) : construit par le fil des statistiques (jamais par le fil du relevé) ; le statut du relevé y est joint
+const exportCalls = new Map(); let exportN = 0;
+async function exportGz() {
+  const status = await crawl.call('status');
+  return new Promise((res, rej) => {
+    const w = statsW; if (!w) return rej(new Error('statistiques indisponibles'));
+    const id = ++exportN, t = setTimeout(() => { exportCalls.delete(id); rej(new Error('délai dépassé')); }, 280e3);
+    exportCalls.set(id, { res, rej, t }); w.postMessage({ type: 'export', id, status });
+  });
+}
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
 function startStats() {
   const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR } });
   statsW = w;
-  w.on('message', m => { if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats'); });
+  w.on('message', m => {
+    if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
+    else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
+  });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));
   w.on('exit', code => { statsW = null; console.warn(`statistiques : fil arrêté (${code}), relance dans 30 s`); setTimeout(startStats, 30e3).unref(); });
 }

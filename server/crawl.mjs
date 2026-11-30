@@ -9,6 +9,8 @@
 //
 // Le site publie ensuite ceux qui sont actifs (export /hs/active) et peut chercher dans tout le serveur (/hs/search, /hs/char).
 import { DatabaseSync } from 'node:sqlite';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
@@ -56,6 +58,12 @@ export function openCrawlDb(file) {
     CREATE INDEX IF NOT EXISTS hc_deaths_at ON hc_deaths (dead_at);
     CREATE INDEX IF NOT EXISTS chars_hc ON chars (hc, hc_state);`);   // relectures rapprochées des joueurs qui progressent
   db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
+  // 30/11 (pickWork mesuré à ≈ 470 ms par choix sur 1,1 M de lignes) : index partiels sur les seules fiches lues (≈ 90 000),
+  // dans l'ordre exact des requêtes de pickWork ; plus aucun parcours des inconnus ni tri temporaire
+  db.exec(`CREATE INDEX IF NOT EXISTS chars_pick_prio ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pick_hot ON chars (hot_at) WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pick_due ON chars (next_at) WHERE fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pick_act ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL;`);
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
@@ -184,6 +192,14 @@ export function saveChar(db, player, today = dayOf(), now = Date.now()) {
   const hc = saveHc(db, player, before, now);
   return { hc, active: active != null && today - active <= CRAWL.ACTIVE_DAYS, hot: hot.at != null };
 }
+// export /hs/all.gz (30/11) : { at, status, players } compressé ; construit par le fil des statistiques (stats-worker.mjs),
+// gardé EXPORT_TTL. Même contenu qu'avant (l'ancien chemin du fil du relevé, crawl-worker allGz, reste en repli).
+export const EXPORT_TTL = 10 * 60e3;
+export function buildExportGz(db, status, now = Date.now()) {
+  return gzipSync(JSON.stringify({ at: new Date(now).toISOString(), status, players: allPlayers(db) }), { level: 6 });
+}
+// histogramme perf_hooks (nanosecondes) → millisecondes arrondies au dixième
+export const loopSnapshot = h => { const ms = v => (Number.isFinite(v) ? Math.round(v / 1e5) / 10 : null); return { p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max), mean: ms(h.mean) }; };
 // relectures selon l'intérêt (30/11, validé par le user) : tous les jours pour un inscrit (prio 0), un Hardcore, un personnage
 // du top CRAWL.TOP d'un classement (table keen, refaite chaque heure) ou dont la fiche a été ouverte sur le site ces SEEN_DAYS jours
 export function isKeen(db, key, { prio = null, hc = false } = {}, today = dayOf()) {
@@ -280,18 +296,25 @@ export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Dat
   const out = [], R = regionSql(regions);
   // why (30/11) : raison de la lecture, pour les compteurs sur 24 h (reg, hot, prio, fresh, due)
   const take = (rows, why) => { for (const r of rows) if (out.length < n && !skip.has(r.key) && !out.some(o => o.key === r.key)) out.push({ ...r, why }); };
-  const lim = n + skip.size;
-  // 29/11 : inscrits d'abord, puis les joueurs qui progressent (relecture rapprochée due), puis le reste comme avant
-  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND prio = 0 ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'reg');
-  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND hot_at IS NOT NULL AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
-  take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? AND (prio <= 3 OR active_at >= ?) ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
+  const lim = n + skip.size, full = () => out.length >= n;
+  // 29/11 : inscrits d'abord, puis les joueurs qui progressent (relecture rapprochée due), puis le reste comme avant.
+  // 30/11 : on s'arrête dès que n personnages sont trouvés (avant : toutes les requêtes à chaque choix) ; index partiels imposés
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'reg');
+  if (full()) return out;
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
+  if (full()) return out;
+  // sources sûres (prio ≤ 3) puis actifs ces 14 jours : même ordre qu'avant (prio, puis next_at), en deux requêtes indexées
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio <= 3 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'prio');
+  if (full()) return out;
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_act WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL AND prio > 3 AND next_at <= ? AND active_at >= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
+  if (full()) return out;
   // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
   // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
   const fresh = () => {
     take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim), 'fresh');
     if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim), 'fresh');
   };
-  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
+  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_due WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
@@ -898,6 +921,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
     try { const t = Date.now(); keenN = refreshKeen(db); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
   let keenN = null; const mediaBusy = new Set();
+  // 30/11 : retard de la boucle du fil du relevé (ms), sur la dernière minute complète : p50, p99, max, moyenne
+  const loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable();
+  let loopStat = null;
+  const loopTick = () => { loopStat = loopSnapshot(loopH); loopH.reset(); };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
   // réseau »). Calculés au plus une fois toutes les COUNTS_TTL, jamais à chaque appel.
@@ -1043,7 +1070,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(autoTick, 15e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(autoTick, 15e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
     for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
@@ -1081,7 +1108,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         today: { ...daily, day: isoDay(daily.day) },
         totalLastHour: calls, manualLastHour: manualLastHour(), reserve: brake.reserve, brake: { level: brake.level, reason: brake.reason, hard: brake.hard, budget: brake.budget },
         interest: { keen: keenN, discovering, roster: { ...rosterSignal } },
-        last24h: { calls: calls24.total(), reads: reads24.total() },   // 30/11 : où va chaque appel   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
+        last24h: { calls: calls24.total(), reads: reads24.total() },   // 30/11 : où va chaque appel
+        loop: loopStat ?? loopSnapshot(loopH),   // 30/11 : retard de la boucle du fil (ms)   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
         lanes: Object.fromEntries(['main', 'disc'].map(l => [l === 'disc' ? 'discovery' : 'main', { rate: Math.round(laneEff()[l] * 100) / 100, nominal: Math.round(nominalRates()[l] * 100) / 100,
           perMin: lastFullMinute(laneMin[l]), readsPerMin: lastFullMinute(readMin[l]), lastHour: sumLast(laneMin[l], 60), readsLastHour: sumLast(readMin[l], 60) }])),
         guard: { perSec: GUARD.PER_SEC, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,

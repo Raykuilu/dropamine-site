@@ -6,7 +6,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { allPlayers, knownCounts } from './crawl.mjs';
+import { allPlayers, knownCounts, buildExportGz, EXPORT_TTL } from './crawl.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
@@ -55,5 +55,13 @@ function rebuild() {
 try { const s = JSON.parse(readFileSync(SAVED, 'utf8')); if (Date.now() - s.at < KEEP) { cache = s; publish(); } } catch { /* pas encore de version gardée */ }
 setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, cache ? FIRST : 5e3).unref?.();
 
-// le fil reste vivant (minuteries) ; il ne reçoit pas de requêtes
-parentPort.on('message', () => {});
+// export /hs/all.gz (30/11) : construit ici, plus dans le fil du relevé (≈ plusieurs secondes de blocage à chaque fois).
+// Même contenu qu'avant ({ at, status, players }), même cache de 10 min ; status = celui du relevé, transmis par le fil principal.
+let exp = null;
+parentPort.on('message', m => {
+  if (m?.type !== 'export') return;
+  try {
+    if (!exp || Date.now() - exp.at > EXPORT_TTL) exp = { at: Date.now(), gz: buildExportGz(base(), m.status ?? null) };
+    parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });
+  } catch (err) { parentPort.postMessage({ type: 'export:res', id: m.id, err: err.message }); }
+});
