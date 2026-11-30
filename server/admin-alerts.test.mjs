@@ -97,6 +97,8 @@ test('séparation : alertes techniques seulement vers l’appli admin, jamais ve
   assert.ok(deliver.includes('isAdminTag(sub.battletag, CFG.admins)'), 'compte plus admin : rien');
   assert.match(src, /if \(req\.headers\.origin !== CFG\.siteUrl\) return send\(res, 403/, '/push/subscribe : seulement depuis le site');
   assert.match(src, /url\.pathname\.startsWith\('\/admin\/push\/'\)/);
+  assert.ok(src.includes('siteSubs: SUBS[owner]?.length ?? 0'), 'devices : nombre d’abonnements du site de ce compte');
+  assert.equal(ALERT_TYPES.watchdog.page, 'releve', 'pas de page Santé dans l’admin');
   assert.match(src, /alertOut\(ALERTS\.security\('passkeyLogin'/); assert.match(src, /alertOut\(ALERTS\.security\('passkeyAdd'/);
   assert.match(src, /ALERTS\.open\('blizzard', 'refusal'/); assert.match(src, /ALERTS\.close\('blizzard'/);
   assert.match(src, /ALERTS\.open\('watchdog', 'watchdog'/);

@@ -730,7 +730,7 @@ const server = createServer(async (req, res) => {
         const body = await readBody(req).catch(() => null);
         return send(res, 200, { ok: APUSH.removeEndpoint(String(body?.endpoint ?? '')) }, nc);
       }
-      if (sub === 'devices' && req.method === 'GET') return send(res, 200, { devices: APUSH.devices(owner) }, nc);
+      if (sub === 'devices' && req.method === 'GET') return send(res, 200, { devices: APUSH.devices(owner), siteSubs: SUBS[owner]?.length ?? 0 }, nc);   // siteSubs : abonnements du site de ce compte (push.json)
       if (sub.startsWith('devices/') && req.method === 'DELETE') {
         const ok = APUSH.removeId(owner, decodeURIComponent(sub.slice('devices/'.length)));
         if (ok) AUDIT.log('push-admin-off', s.battletag);
