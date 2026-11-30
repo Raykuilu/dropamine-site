@@ -111,7 +111,8 @@ test('historique du site : les jours manquants entrent dans hist, sans écraser 
   assert.deepEqual(r, { points: 2, fiches: 0, chars: 2, reindexed: 1 }, 'le 28 du relevé est gardé, la fiche non lue n’est pas recalculée');
   assert.equal(db.prepare('SELECT t FROM hist WHERE key = ? AND d = ?').get('eu/aa-bb', D).t, 1100, 'le point du relevé n’est pas écrasé');
   const row = rankList(db, { region: 'eu', rs: 1, skill: 'total' }).rows[0];
-  assert.equal(row.g1, 50); assert.equal(row.g7, 50);
+  // 30/11 : le point importé (ancien, premier de l'historique) ne sert pas de base : pas de gain tant qu'il n'y a pas deux points valables
+  assert.equal(row.g1, 0); assert.equal(row.g7, 0);
   assert.deepEqual(await importHistory(db, site, { yieldFn: async () => {} }), { points: 0, fiches: 0, chars: 0, reindexed: 0 }, 'relancé : rien de nouveau');
   // fiche du site pour un joueur jamais lu par le relevé : reprise avec sa date ; trop vieille (plus de 30 jours) : ignorée ; déjà lue : jamais remplacée
   const F = (key, total, fetched) => ({ ...P(key, total), fetched, history: [{ d: isoDay(D - 1), ...histPoint(P(key, total - 7)) }, { d: isoDay(D), ...histPoint(P(key, total)) }] });
@@ -122,7 +123,7 @@ test('historique du site : les jours manquants entrent dans hist, sans écraser 
   assert.equal(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/ii-jj')?.data ?? null, null, 'plus de 30 jours : pas reprise');
   assert.equal(JSON.parse(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/aa-bb').data).total, 1100, 'fiche du relevé gardée');
   const top = rankList(db, { region: 'eu', rs: 1, skill: 'total', sort: 'g1' }).rows.map(x => [x.p.key, x.g1]);
-  assert.deepEqual(top, [['eu/aa-bb', 50], ['eu/gg-hh', 7]]);
+  assert.deepEqual(top, [], '30/11 : historiques importés (premier point ancien) : pas encore de gain du jour');
 });
 
 import { pickFresh } from './crawl.mjs';

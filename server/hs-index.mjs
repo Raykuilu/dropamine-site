@@ -64,14 +64,30 @@ export function histDiff(complete, a, b) {
   if (complete || !a.s || !b.s) return b.t - a.t;
   return Object.keys(b.s).filter(k => k[0] !== 'w' && a.s[k] != null).reduce((n, k) => n + (b.s[k] - a.s[k]), 0);
 }
+// 30/11 (gains suspects : rattrapages après des points recopiés, fiche ancienne à la découverte) : points qui comptent pour un gain.
+// Point récent (r renseigné) : seulement une lecture complète (r = 1). Point ancien (r absent, avant les marqueurs) : transition,
+// accepté s'il n'est ni le premier de l'historique ni identique au précédent (une recopie). Les autres points sont ignorés.
+// Un gain du jour exige que le dernier point soit lui-même valable, à 36 h au plus du précédent, connexions (ll) à 36 h au plus.
+const samePoint = (a, b) => a.t === b.t && (a.hk ?? null) === (b.hk ?? null) && JSON.stringify(a.s) === JSON.stringify(b.s);
+export function gainPoints(hist) {
+  if (!Array.isArray(hist)) return [];
+  return hist.filter((h, i) => (h.r != null ? h.r === 1 : i > 0 && !samePoint(hist[i - 1], h)));
+}
+const dayMs = d => (typeof d === 'number' ? d * 864e5 : Date.parse(d));
+export const GAIN_SPAN = 1.5 * 864e5;
+const dayPair = (a, b) => dayMs(b.d) - dayMs(a.d) <= GAIN_SPAN && !(a.ll && b.ll && b.ll - a.ll > GAIN_SPAN);
 export function gains(hist, complete) {
   if (!hist || hist.length < 2) return { g1: 0, g7: 0 };
-  const b = hist[hist.length - 1], a = hist[hist.length - 2];
-  const g1 = Date.parse(b.d) - Date.parse(a.d) <= 1.5 * 864e5 ? histDiff(complete, a, b) : 0;
-  const cut = new Date(Date.parse(b.d) - 7 * 864e5).toISOString().slice(0, 10);
-  const g7 = histDiff(complete, [...hist].reverse().find(x => x.d <= cut) || hist[0], b);
+  const v = gainPoints(hist), last = hist[hist.length - 1];
+  if (v.length < 2) return { g1: 0, g7: 0 };
+  const b = v[v.length - 1], a = v[v.length - 2];
+  if (b !== last) return { g1: 0, g7: Math.max(0, histDiff(complete, weekBase(v, b), b) || 0) };
+  const g1 = dayPair(a, b) ? histDiff(complete, a, b) : 0;
+  const g7 = histDiff(complete, weekBase(v, b), b);
   return { g1: Math.max(0, g1 || 0), g7: Math.max(0, g7 || 0) };
 }
+// départ du gain sur 7 jours : le dernier point valable d'au moins 7 jours avant b, sinon le premier valable
+function weekBase(v, b) { const cut = dayMs(b.d) - 7 * 864e5; return [...v].reverse().find(x => dayMs(x.d) <= cut) || v[0]; }
 
 export function openIndex(db) {
   // ancienne forme de la table de classement : refaite (elle se reconstruit depuis les fiches)
@@ -133,21 +149,22 @@ export function indexChar(db, key) {
   // le Score global (skill = 'score') est refait en tâche de fond pour tout le monde (hs-stats.mjs) : gardé ici tant que la fiche existe
   st(db, row?.data ? "DELETE FROM sk WHERE key = ? AND skill != 'score'" : 'DELETE FROM sk WHERE key = ?').run(key);
   if (!row?.data) { st(db, 'UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ?').run(key); return; }
-  const hist = st(db, 'SELECT d, t, s, hk FROM hist WHERE key = ? ORDER BY d').all(key);
+  const hist = st(db, 'SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d').all(key);
   writeIndex(db, key, row.region, merged(db, key, JSON.parse(row.data)), hist);
 }
 // clé de l'instantané quotidien (hist.s) d'une compétence classée ; les autres prennent le gain du niveau total
 const snapKey = sk => sk === 'level' ? 'l' : sk === 'defense' ? 'd' : /^[pw][a-z0-9]+$/.test(sk) && sk !== 'pvprank' && sk !== 'played' ? sk : null;
 export function skillGains(hist, sk, total) {
   const key = snapKey(sk); if (!key || hist.length < 2) return total;
-  const b = hist[hist.length - 1], a = hist[hist.length - 2];
+  const v = gainPoints(hist), last = hist[hist.length - 1];
+  if (v.length < 2) return { g1: 0, g7: 0 };
+  const b = v[v.length - 1], a = v[v.length - 2];
   const diff = (x, y) => (y.s?.[key] != null && x.s?.[key] != null ? Math.max(0, y.s[key] - x.s[key]) : 0);
-  const cut = new Date(Date.parse(b.d) - 7 * 864e5).toISOString().slice(0, 10);
-  return { g1: Date.parse(b.d) - Date.parse(a.d) <= 1.5 * 864e5 ? diff(a, b) : 0, g7: diff([...hist].reverse().find(x => x.d <= cut) || hist[0], b) };
+  return { g1: b === last && dayPair(a, b) ? diff(a, b) : 0, g7: diff(weekBase(v, b), b) };   // mêmes règles que gains()
 }
 // hist : lignes brutes de la table hist (d en jours, s en JSON)
 function writeIndex(db, key, region, p, rawHist, table = 'sk') {
-  const hist = rawHist.map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s) }));
+  const hist = rawHist.map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), hk: h.hk ?? null, r: h.r ?? null, ll: h.ll ?? null }));
   const raw = rawHist.map((h, i) => ({ d: h.d, t: h.t, s: hist[i].s, hk: h.hk ?? null }));   // jours en nombres : dates d'arrivée
   const tg = gains(hist, p.complete), { g1, g7 } = tg;
   const rs = RULESETS.includes(p.rulesetId) ? p.rulesetId : 0;
@@ -168,7 +185,7 @@ export async function reindexAll(db, { batch = 2000, yieldFn = () => new Promise
   const ov = new Map(db.prepare('SELECT key, data FROM ov').all().map(r => [r.key, r.data]));
   const rows = db.prepare('SELECT key, region, data FROM chars WHERE data IS NOT NULL ORDER BY key').all();
   const histOf = new Map();
-  for (const h of db.prepare('SELECT key, d, t, s, hk FROM hist ORDER BY key, d').iterate()) (histOf.get(h.key) ?? histOf.set(h.key, []).get(h.key)).push(h);
+  for (const h of db.prepare('SELECT key, d, t, s, hk, r, ll FROM hist ORDER BY key, d').iterate()) (histOf.get(h.key) ?? histOf.set(h.key, []).get(h.key)).push(h);
   db.exec(`DROP TABLE IF EXISTS sk_tmp; CREATE TABLE sk_tmp (region TEXT, rs INTEGER, skill TEXT, v REAL, key TEXT, cls INTEGER, fac TEXT, g1 REAL, g7 REAL, at INTEGER NOT NULL DEFAULT ${AT_NONE}, pre INTEGER NOT NULL DEFAULT 0);`);
   for (let i = 0; i < rows.length; i += batch) {
     db.exec('BEGIN');

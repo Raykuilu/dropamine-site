@@ -19,8 +19,12 @@ test('valeurs classées : mêmes règles que le site', () => {
 
 test('gains : veille et 7 jours', () => {
   const h = [{ d: '2026-11-20', t: 900, s: { l: 58 } }, { d: '2026-11-27', t: 980, s: { l: 59 } }, { d: '2026-11-28', t: 1000, s: { l: 60 } }];
-  assert.deepEqual(gains(h, true), { g1: 20, g7: 100 });
-  assert.deepEqual(gains([h[0], h[2]], true), { g1: 0, g7: 100 }, 'points trop espacés : pas de gain du jour');
+  // 30/11 : le premier point (fiche peut-être ancienne à la découverte) ne sert jamais de base
+  assert.deepEqual(gains(h, true), { g1: 20, g7: 20 });
+  assert.deepEqual(gains([h[0], h[2]], true), { g1: 0, g7: 0 }, 'premier point exclu : plus qu’un point valable');
+  assert.deepEqual(gains([{ ...h[0], r: 1 }, { ...h[1], r: 1 }, { ...h[2], r: 1 }], true), { g1: 20, g7: 100 }, 'lectures complètes : le premier compte');
+  assert.deepEqual(gains([{ ...h[1], r: 1 }, { ...h[2], r: 0 }], true), { g1: 0, g7: 0 }, 'dernier point recopié : pas de gain du jour');
+  assert.deepEqual(gains([{ ...h[1], r: 1, ll: 1 }, { ...h[2], r: 1, ll: 1 + 3 * 864e5 }], true).g1, 0, 'connexions à plus de 36 h : pas un gain d’un jour');
   assert.deepEqual(gains(h.slice(-1), true), { g1: 0, g7: 0 });
 });
 

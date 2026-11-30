@@ -2,7 +2,7 @@
 // (centiles), le face-à-face des types de royaume. Toujours par région ET type de royaume : jamais de chiffres mélangés.
 // Les passages de cap (niveau 60, total maximal, métier à 300) sont notés dans `ms` au moment où le relevé les voit ;
 // comme tout le relevé, ils sont effacés après 30 jours (conditions Blizzard).
-import { pickRs, rowOut } from './hs-index.mjs';
+import { pickRs, rowOut , gainPoints } from './hs-index.mjs';
 
 const DAY = 864e5;
 const iso = d => new Date(d * DAY).toISOString().slice(0, 10);
@@ -102,8 +102,11 @@ export function weekGains(db, { region, rs, today }) {
   rs = pickRs(db, region, rs);
   const mon = mondayOf(today), skill = weekSkillOf(today), path = '$.' + (skill === 'defense' ? 'd' : skill);
   // départ : le dernier point avant lundi, sinon le premier de la semaine ; arrivée : le dernier point
-  const rows = st(db, `SELECT h.key, h.d, json_extract(h.s, ?) AS v FROM hist h
+  // 30/11 : seuls les points valables comptent (gainPoints : lecture complète, ou point ancien ni premier ni recopié)
+  const all = st(db, `SELECT h.key, h.d, h.t, h.s, h.hk, h.r, json_extract(h.s, ?) AS v FROM hist h
       WHERE h.d >= ? AND h.key IN (SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ?) ORDER BY h.key, h.d`).all(path, mon - 7, region, rs, skill);
+  const rows = [];
+  for (let i = 0; i < all.length;) { let j = i; while (j < all.length && all[j].key === all[i].key) j++; rows.push(...gainPoints(all.slice(i, j))); i = j; }
   const gain = new Map();
   let key = null, base = null, last = null, first = Infinity;
   const close = () => { if (key != null && base != null && last != null && last > base) gain.set(key, last - base); };
