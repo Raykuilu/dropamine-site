@@ -406,6 +406,10 @@ export function blizzardWaitMin(blizzard, now = Date.now()) {
 // Blizzard, ce n'est pas un refus. Attente courte (1 à 3 s) et nouvel essai, 2 fois au plus, sans toucher au disjoncteur.
 // En vol au même moment, au plus : relevé GUARD.INFLIGHT (4) + connexions LOGIN_INFLIGHT (2), sous le plafond du relais (8).
 export const RELAY_BUSY = { TRIES: 2, MIN: 1000, MAX: 3000, RELAY_INFLIGHT: 8 };
+// 30/11 : après un 429 de Blizzard passé par le relais, le relais se met en pause 15 min (STOP_429_S) ; notre pause s'aligne
+// dessus (sinon notre essai à 5 min tombe sur un 503 « pause » du relais, inutile)
+export const RELAY_STOP_429 = 15 * 60e3;
+export const pauseAfter429 = (via, retryAfter = 0) => Math.max(retryAfter || 0, via === 'relay' ? RELAY_STOP_429 : 0);
 export const LOGIN_INFLIGHT = 2;
 // 29/11 : le conteneur joignait parfois le relais en IPv6 (r1 a un AAAA) ; le relais n'autorise que des adresses connues et
 // répondait 404 « not found » (arrêt net). Appels sortants en IPv4 d'abord, sans essai parallèle en IPv6 (réglage par fil :

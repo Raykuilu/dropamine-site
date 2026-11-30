@@ -38,6 +38,8 @@ const CHANGELOG_FR_URL = 'https://raw.githubusercontent.com/Raykuilu/Dropamine/m
 export async function token() {
   const id = process.env.BNET_CLIENT_ID, secret = process.env.BNET_CLIENT_SECRET;
   if (!id || !secret) throw new Error('BNET_CLIENT_ID / BNET_CLIENT_SECRET manquants');
+  if (blizzardOff()) throw new Error('BLIZZARD=off : aucun appel Blizzard');
+  await pace();
   BLIZZARD_CALLS.n++;
   const res = await fetch('https://oauth.battle.net/token', {
     method: 'POST',
@@ -50,11 +52,25 @@ export async function token() {
 
 // appels réellement envoyés à Blizzard pendant ce build (jeton et réessais compris) : queue.runs[].calls (Admin 4.0)
 export const BLIZZARD_CALLS = { n: 0 };
+// 30/11 : les 429 tombaient pendant les runs de mise à jour (rafales depuis GitHub, même client que le serveur).
+// Tout appel Blizzard du build passe par pace() : au plus BUILD_PACE.PER_SEC départs par seconde, régulièrement espacés
+// (pas de rafale au démarrage) ; BLIZZARD=off (push, lancements du serveur) : aucun appel du tout.
+export const BUILD_PACE = { PER_SEC: 4 };
+export const blizzardOff = (env = process.env) => String(env.BLIZZARD ?? '').toLowerCase() === 'off';
+let paceNext = 0;
+export async function pace(now = () => Date.now(), sleep = ms => new Promise(r => setTimeout(r, ms))) {
+  const gap = 1000 / BUILD_PACE.PER_SEC, t = now(), at = Math.max(t, paceNext);
+  paceNext = at + gap;
+  if (at > t) await sleep(at - t);
+}
+export const _resetPace = () => { paceNext = 0; };
 // allLocales : noms dans toutes les langues (objet { en_US, fr_FR, … }) au lieu d'une seule
 export async function get(tok, region, path, allLocales = false) {
   const sep = path.includes('?') ? '&' : '?';
   const url = `https://${region}.api.blizzard.com${path}${sep}namespace=profile-forever-${region}${allLocales ? '' : `&locale=${LOCALE[region] || 'en_US'}`}`;
+  if (blizzardOff()) throw new Error('BLIZZARD=off : aucun appel Blizzard');
   for (let attempt = 0; attempt < 3; attempt++) {
+    await pace();
     BLIZZARD_CALLS.n++;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}` } });
     if (res.status === 404) return null;                       // personnage < niveau 10, ou pas encore visible
@@ -434,7 +450,9 @@ async function main() {
   const registry = await readJson(join(ROOT, 'data/registry.json'), { characters: [] });
   const uploads = await readJson(join(ROOT, 'data/uploads.json'), {});
   const guilds = (await readJson(join(ROOT, 'data/guilds.json'), { guilds: [] })).guilds ?? [];
-  const tok = await token();
+  const OFFLINE = blizzardOff();   // push ou lancement du serveur : construire et publier sans lire Blizzard
+  if (OFFLINE) console.log('BLIZZARD=off : aucun appel Blizzard (fiches et historiques repris tels quels)');
+  const tok = OFFLINE ? null : await token();
   const today = new Date().toISOString().slice(0, 10);
   const players = [];
 
@@ -460,7 +478,11 @@ async function main() {
   // file d'attente (mode « off ») : guildes suivies et Scout y entrent ; puis les guildes des joueurs connus (un seul niveau)
   const queue = { ...emptyQueue(), ...(await readJson(join(ROOT, 'data/queue.json'), emptyQueue())) };
   let plan, fresh = [], qAdd = 0, run, srvPlayers = [];
-  if (mode === 'off') {
+  if (mode === 'off' && OFFLINE) {
+    const keep = prevList.filter(p => p.preview && !regKeys.has(p.key) && !optout.has(p.key));
+    plan = { keep, refresh: [], count: keep.length };
+    run = { t: new Date().toISOString(), mode, offline: true, added: 0, refreshed: 0, kept: keep.length, fresh: 0, previews: plan.count };
+  } else if (mode === 'off') {
     plan = planPreviews(prevList, regKeys, optout, day);
     const shown = new Set([...regKeys, ...plan.keep.map(p => p.key), ...plan.refresh.map(e => e.key)]);
     const rosterItems = async (gkey, via) => {
@@ -503,7 +525,10 @@ async function main() {
 
   // relevé précédent : pour dater les nouveaux loots
   const prevPlayers = new Map(prevList.map(p => [p.key, p]));
+  const srvByKey = new Map((srv?.players ?? []).map(p => [p.key, p]));
   await pool(entries, 6, async e => {
+    // sans Blizzard : la dernière fiche publiée, sinon (nouvel inscrit) celle du relevé serveur s'il l'a déjà lue
+    if (OFFLINE) { const old = prevPlayers.get(e.key) ?? srvByKey.get(e.key); if (old) players.push(old); return; }
     // une erreur passagère de l'API (500, délai) ne fait plus échouer tout le relevé : on garde la dernière fiche,
     // ou le nouveau retourne dans la file pour le relevé suivant
     let c;
@@ -622,8 +647,7 @@ async function main() {
   try {
     const { updateItems } = await import('./items.mjs');
     const { updateArt } = await import('./items.mjs');
-    await updateItems(tok, players, 800);
-    await updateArt(tok);
+    if (!OFFLINE) { await updateItems(tok, players, 200); await updateArt(tok); }   // lissé par pace() ; 200 objets par run au plus
   } catch (err) { console.warn(`· objets non mis à jour (${err.message})`); }
 }
 

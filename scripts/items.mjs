@@ -7,6 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
+import { pace, BLIZZARD_CALLS } from './build.mjs';   // cadence commune des appels Blizzard du build
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ITEMS_FILE = join(ROOT, 'site/data/items.json');          // publié : noms et infobulles en anglais et en français
@@ -72,6 +73,8 @@ export function parseAtlasName(raw) {
 async function api(tok, path, ns) {
   const url = `https://eu.api.blizzard.com${path}?namespace=${ns}`;
   for (let attempt = 0; attempt < 4; attempt++) {
+    await pace();   // même cadence que le reste du build (scripts/build.mjs)
+    BLIZZARD_CALLS.n++;
     const res = await fetch(url, { headers: { Authorization: `Bearer ${tok}` } });
     if (res.status === 404) return null;
     if (res.status === 429 || res.status >= 500) { await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); continue; }

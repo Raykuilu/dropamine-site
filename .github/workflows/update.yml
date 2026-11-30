@@ -9,9 +9,20 @@ on:
     - cron: "17 5 * * *"   # 05:17 UTC, outside the busy hour: full rebuild
     - cron: "41 1,7,9,13,17,21,23 * * *"   # light check, Switzerland (winter time): 8:41, 10:41, 14:41, 18:41, 22:41, 0:41, 2:41; nothing 3h-8h
   workflow_dispatch:
+    inputs:
+      blizzard:
+        description: "Lire Blizzard (on) ou seulement construire et publier (off)"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
   push:
     branches: [main]
     paths: ["site/**", "scripts/**", "data/registry.json", "data/uploads.json", "data/settings.json", "data/guilds.json"]
+
+# 30/11 : un seul run à la fois (les 429 tombaient pendant des runs en double) ; un push remplace le run en cours
+concurrency:
+  group: update-hiscores
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: write
@@ -57,6 +68,9 @@ jobs:
         env:
           BNET_CLIENT_ID: ${{ secrets.BNET_CLIENT_ID }}
           BNET_CLIENT_SECRET: ${{ secrets.BNET_CLIENT_SECRET }}
+          # Blizzard seulement sur le planning (ou lancement à la main avec blizzard=on) ; un push ou un lancement du serveur ne lit
+          # que nos propres données (export du relevé, dernières fiches publiées) : aucun appel Blizzard
+          BLIZZARD: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.blizzard == 'on')) && 'on' || 'off' }}
         run: node scripts/build.mjs
 
       - name: Commit daily history

@@ -15,7 +15,7 @@ import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quanti
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
 import { HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
-import { makeBnet, relayRetry } from './lib.mjs';
+import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -571,7 +571,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         tokFails++; tally('fails'); tok = null; saveToken();
         const ra = retryAfterMs(res.headers?.get?.('retry-after'));
         tokWait = Date.now() + Math.max(GUARD.TOKEN_GAP, backoffDelay(tokFails), ra);
-        const rv = res.relayVerdict, rr = rv ? rv.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res); brk.fail(rr ? 429 : res.status, Date.now(), Math.max(ra || 0, rv?.kind === 'pause' ? rv.until - Date.now() : 0)); if (!net) refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
+        const rv = res.relayVerdict, rr = rv ? rv.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res); brk.fail(rr ? 429 : res.status, Date.now(), Math.max(ra || 0, rv?.kind === 'pause' ? rv.until - Date.now() : 0, res.status === 429 ? pauseAfter429(bnet.via) : 0)); if (!net) refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
         log.warn(`jeton Blizzard refusé (${res.status}), pas de nouvelle demande avant ${new Date(tokWait).toISOString()}`);
         throw tokenPause(`jeton Blizzard refusé (${res.status})`);
       }
@@ -605,7 +605,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
         tally('fails');
-        const ra = Math.max(retryAfterMs(res.headers.get('retry-after')) || 0, verdict?.kind === 'pause' ? verdict.until - Date.now() : 0);
+        const ra = Math.max(retryAfterMs(res.headers.get('retry-after')) || 0, verdict?.kind === 'pause' ? verdict.until - Date.now() : 0,
+          res.status === 429 ? pauseAfter429(bnet.via) : 0);   // 429 relayé : pause alignée sur celle du relais (15 min)
         brk.fail(rr ? 429 : res.status, Date.now(), ra); refusal(region, res.status);
         log.warn(`Blizzard : ${res.status}${rr ? ` (relais : ${rr})` : ''} sur ${region}${path}, arrêt net du relevé jusqu'à ${new Date(brk.until).toISOString()}${ra ? ` (Retry-After ${Math.round(ra / 1000)} s)` : ''}`);
         note({ type: 'blizzard', state: 'pause', status: res.status });
