@@ -32,6 +32,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
   sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
 import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
 
@@ -200,12 +201,16 @@ async function deleteHistory(key) {
 }
 const refreshSite = () => gh('/actions/workflows/update.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main' }) }).catch(() => {});
 // vidage automatique de la file : toutes les 10 min on regarde s'il faut relancer (une fois par heure au plus, voir queueDue)
-const readRaw = async (path, fallback) => {
+const ghRaw = async (path, fallback) => {
   const res = await gh(`/contents/${path}?ref=main`, { headers: { Accept: 'application/vnd.github.raw+json' } });
   if (res.status === 404) return fallback;
   if (!res.ok) throw new Error(`lecture de ${path} (${res.status})`);
   return res.json();
 };
+// 30/11 (décision du user) : réglages de l'admin sur le serveur (.state/settings.json), plus de commit GitHub ni de run ;
+// data/settings.json sur GitHub n'est lu qu'une fois, au premier démarrage (voir settings-store.mjs)
+const SETTINGS = makeSettingsStore(fileURLToPath(new URL('./.state/settings.json', import.meta.url)), { bootstrap: () => ghRaw(SETTINGS_PATH, {}) });
+const readRaw = (path, fallback) => (path === SETTINGS_PATH ? SETTINGS.get() : ghRaw(path, fallback));
 async function autoRun() {
   try {
     const runs = await gh('/actions/workflows/update.yml/runs?per_page=1').then(r => r.ok ? r.json() : null);
@@ -559,7 +564,7 @@ function startCrawlWorker() {
   w.on('message', async m => {
     if (m.type === 'res') { const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); }
     else if (m.type === 'log') logFromWorker(m, 'crawl');
-    else if (m.type === 'readRaw') { const data = await readRaw(m.path, m.fallback).catch(() => m.fallback); w.postMessage({ type: 'readRaw:res', id: m.id, data }); }
+    else if (m.type === 'readRaw') { const data = await readRaw(m.path, m.fallback).catch(() => (m.path === SETTINGS_PATH ? null : m.fallback)); w.postMessage({ type: 'readRaw:res', id: m.id, data }); }   // réglages illisibles : null, le relevé garde les siens
   });
   w.on('error', err => console.warn('relevé serveur (fil) :', err.message));
   // le fil s'arrête (erreur) : les appels en cours échouent, il est relancé 30 s plus tard
@@ -901,9 +906,10 @@ const server = createServer(async (req, res) => {
         if (url.pathname === '/admin/run') { await refreshSite(); return send(res, 200, { ok: true }, cors); }
         if (url.pathname === '/admin/settings') {
           let out = null;
-          const r = await updateFile('data/settings.json', {}, d => (out = applySettings(d, body)).error ? { changed: false } : out, 'Hiscores: settings (admin)');
+          const r = await SETTINGS.update(d => (out = applySettings(d, body)).error ? { changed: false } : out);   // disque du serveur : pas de commit, pas de run
           if (out?.error) return send(res, 400, { error: out.error }, cors);
-          if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite ; le relevé suit à sa prochaine lecture (10 min au plus)
+          if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite
+          if (r.changed) crawlWorker?.postMessage({ type: 'call', id: 0, fn: 'reloadSettings', args: [] });   // relevé : tout de suite aussi
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
         }
         if (url.pathname === '/admin/guild') {

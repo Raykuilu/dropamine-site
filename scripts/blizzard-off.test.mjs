@@ -32,11 +32,14 @@ test('débit lissé : un appel tous les 1/PER_SEC, jamais de rafale', async () =
   _resetPace();
 });
 
-test('workflow : concurrence, push sans Blizzard, lecture seulement planifiée ou demandée', () => {
+test('workflow : aucun appel Blizzard depuis GitHub, un seul run, réglages sans run', () => {
   const y = readFileSync(new URL('../.github/workflows/update.yml', import.meta.url), 'utf8');
   assert.match(y, /^concurrency:\s*\n\s+group: update-hiscores\s*\n\s+cancel-in-progress: \$\{\{ github\.event_name == 'push' \}\}/m);
-  assert.match(y, /BLIZZARD: \$\{\{ \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.blizzard == 'on'\)\) && 'on' \|\| 'off' \}\}/);
-  assert.match(y, /blizzard:[\s\S]*?default: "off"/, 'lancement manuel : sans Blizzard par défaut');
+  assert.match(y, /BLIZZARD: "off"/);
+  assert.doesNotMatch(y, /BNET_CLIENT|check\.mjs|BLIZZARD: \$\{\{/, 'ni identifiants, ni vérification légère, ni lecture conditionnelle');
+  const paths = y.match(/paths: \[(.*)\]/)[1];
+  assert.doesNotMatch(paths, /settings\.json/, 'un réglage enregistré ne lance plus de run');
+  assert.match(paths, /scripts\/\*\*/);
   const items = readFileSync(new URL('./items.mjs', import.meta.url), 'utf8');
   assert.match(items, /await pace\(\)/, 'objets : même rythme');
 });

@@ -1,25 +1,18 @@
 name: Update hiscores and deploy
 
-# Once a day (and on demand): fetch registered characters from the Blizzard API,
-# commit the daily history, then publish the site on GitHub Pages.
-# 7 times a day (none early morning): a light check (3 small API calls per character, compared with the live site);
-# the full rebuild only runs when the armory changed (it updates when a player logs out).
+# 30/11 (décision du user) : GitHub Actions n'appelle plus jamais Blizzard. La mise à jour reprend nos propres données
+# (export du relevé serveur /hs/all.gz, dernières fiches publiées), écrit l'historique du jour et publie le site sur GitHub Pages.
+# Les réglages de l'admin restent sur le serveur : leur enregistrement ne lance plus de run.
 on:
   schedule:
-    - cron: "17 5 * * *"   # 05:17 UTC, outside the busy hour: full rebuild
-    - cron: "41 1,7,9,13,17,21,23 * * *"   # light check, Switzerland (winter time): 8:41, 10:41, 14:41, 18:41, 22:41, 0:41, 2:41; nothing 3h-8h
+    - cron: "17 5 * * *"   # 05:17 UTC : mise à jour du jour
+    - cron: "41 1,7,9,13,17,21,23 * * *"   # republication depuis le relevé serveur (Suisse, heure d'hiver : 8:41 … 2:41)
   workflow_dispatch:
-    inputs:
-      blizzard:
-        description: "Lire Blizzard (on) ou seulement construire et publier (off)"
-        type: choice
-        options: ["off", "on"]
-        default: "off"
   push:
     branches: [main]
-    paths: ["site/**", "scripts/**", "data/registry.json", "data/uploads.json", "data/settings.json", "data/guilds.json"]
+    paths: ["site/**", "scripts/**", "data/registry.json", "data/uploads.json", "data/guilds.json"]
 
-# 30/11 : un seul run à la fois (les 429 tombaient pendant des runs en double) ; un push remplace le run en cours
+# un seul run à la fois (les 429 tombaient pendant des runs en double) ; un push remplace le run en cours
 concurrency:
   group: update-hiscores
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -30,25 +23,7 @@ permissions:
   id-token: write
 
 jobs:
-  check:
-    if: github.event_name == 'schedule' && github.event.schedule != '17 5 * * *'
-    runs-on: ubuntu-latest
-    outputs:
-      changed: ${{ steps.check.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - id: check
-        env:
-          BNET_CLIENT_ID: ${{ secrets.BNET_CLIENT_ID }}
-          BNET_CLIENT_SECRET: ${{ secrets.BNET_CLIENT_SECRET }}
-        run: node scripts/check.mjs
-
   build:
-    needs: check
-    if: always() && (needs.check.result == 'skipped' || needs.check.outputs.changed == 'true')
     runs-on: ubuntu-latest
     # une reconstruction à la fois (la vérification horaire, elle, ne fait jamais attendre une ligne collée)
     concurrency:
@@ -64,13 +39,10 @@ jobs:
       - name: Tests
         run: node --test scripts/*.test.mjs server/*.test.mjs
 
-      - name: Fetch characters and compute scores
+      - name: Build from our own data (no Blizzard call)
         env:
-          BNET_CLIENT_ID: ${{ secrets.BNET_CLIENT_ID }}
-          BNET_CLIENT_SECRET: ${{ secrets.BNET_CLIENT_SECRET }}
-          # Blizzard seulement sur le planning (ou lancement à la main avec blizzard=on) ; un push ou un lancement du serveur ne lit
-          # que nos propres données (export du relevé, dernières fiches publiées) : aucun appel Blizzard
-          BLIZZARD: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.blizzard == 'on')) && 'on' || 'off' }}
+          # aucun identifiant Blizzard ici : build.mjs refuse tout appel (BLIZZARD=off)
+          BLIZZARD: "off"
         run: node scripts/build.mjs
 
       - name: Commit daily history

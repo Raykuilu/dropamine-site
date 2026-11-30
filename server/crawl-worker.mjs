@@ -28,6 +28,7 @@ const crawl = startCrawl({ ...workerData, readRaw });
 let allCache = null, statsCache = null;
 const API = {
   status: () => crawl.status(),
+  reloadSettings: () => crawl.reloadSettings(),
   feed: since => ({ status: crawl.status(), events: crawl.feed(since) }),
   search: (q, limit, rs) => crawl.search(q, limit, rs),
   rsinfo: r => crawl.rsinfo(r),

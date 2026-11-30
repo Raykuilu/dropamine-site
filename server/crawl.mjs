@@ -734,7 +734,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (bnet.via === 'relay') checkEgress().catch(() => {});
   }
   async function settings() {
-    try { const s = await readRaw('data/settings.json', {}); forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
+    try { const s = await readRaw('data/settings.json', null); if (!s || typeof s !== 'object') return;   // lecture ratée : réglage courant gardé
+      forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       autoResume = s.autoResume !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
@@ -902,6 +903,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   })();
   return {
     db,
+    reloadSettings: () => settings(),   // 30/11 : enregistrés sur le serveur, appliqués tout de suite
     status() {
       const c = crawlCounts(db), calls = callsLastHour();
       const manual = manualLastMin();
