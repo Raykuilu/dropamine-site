@@ -388,6 +388,13 @@ html:not([data-lang=fr]) [lang=fr],html[data-lang=fr] [lang=en]{display:none!imp
   .tools{gap:6px}
 }
 #foot-coffee[hidden]{display:none}
+/* nouvelle version en ligne : petit bandeau en bas, au-dessus de la barre d'onglets du téléphone */
+.newver{position:fixed;left:50%;transform:translateX(-50%);width:max-content;bottom:calc(16px + env(safe-area-inset-bottom));z-index:70;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:8px 8px 8px 14px;border:1px solid var(--line-2);border-radius:var(--r-card);background:#16110c;box-shadow:var(--shadow-menu);color:var(--cream);font-size:var(--fs-14)}
+.newver span{min-width:0}
+.newver .btn{flex:none;min-height:36px;padding:0 14px}
+.newver .nv-x{all:unset;cursor:pointer;flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:8px;color:var(--muted);font-size:20px}
+.newver .nv-x:hover,.newver .nv-x:focus-visible{color:var(--gold)}
+@media (max-width:720px){ .newver{bottom:calc(84px + env(safe-area-inset-bottom))} }
 /* ---------- Panneau de compétences, comme dans l'addon ---------- */
 .dpanel{margin-top:clamp(20px,2.6vw,28px);padding:18px 18px 14px;border-radius:var(--radius);background:linear-gradient(180deg,#2a2a1c,#1b1a12);border:1px solid #050302;box-shadow:inset 0 0 0 1px rgba(196,154,92,.28),inset 0 0 40px rgba(0,0,0,.5)}
 .dpanel .sub{margin-bottom:14px}

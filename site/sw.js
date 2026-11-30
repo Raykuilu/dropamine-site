@@ -1,8 +1,9 @@
 // Dropamine : application installable. Démarrage rapide et consultation hors connexion.
-// - pages et données (data/*.json) : réseau d'abord, copie en cache si le réseau manque ;
+// - pages et données (data/*.json) : réseau d'abord, copie en cache si le réseau manque ; la page est relue sans le cache HTTP
+//   (GitHub Pages : max-age=600), pour qu'une mise en ligne soit vue tout de suite (app.js?v=… et style.css?v=… changent avec elle) ;
 // - fichiers du site (css, js, polices, icônes) : cache d'abord, rafraîchi en arrière-plan ;
 // - API (api.dropamine.app) et Battle.net : jamais en cache (toujours en direct).
-const VERSION = 'v2';
+const VERSION = 'v3';   // v3 : page relue sans cache HTTP, anciennes empreintes purgées
 const SHELL = `shell-${VERSION}`, DATA = `data-${VERSION}`, IMG = `img-${VERSION}`;
 const PRECACHE = ['./', 'index.html', 'Dropamine-Logo.png', 'icons/icon-192.png', 'manifest.webmanifest'];
 
@@ -17,7 +18,8 @@ self.addEventListener('activate', e => {
 async function networkFirst(req, cacheName) {
   const cache = await caches.open(cacheName);
   try {
-    const res = await fetch(req);
+    // page : revalidée auprès du serveur (304 si rien n'a changé) au lieu d'une copie HTTP de 10 min
+    const res = await fetch(req, req.mode === 'navigate' ? { cache: 'no-cache' } : undefined);
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch {
@@ -30,6 +32,9 @@ async function staleWhileRevalidate(req, cacheName, max = 0) {
   const net = fetch(req).then(async res => {
     if (res.ok || res.type === 'opaque') {
       await cache.put(req, res.clone());
+      // fichier du site à empreinte (app.js?v=…) : les versions précédentes du même fichier ne servent plus
+      const u = new URL(req.url);
+      if (cacheName === SHELL && u.searchParams.has('v')) for (const k of await cache.keys()) { const o = new URL(k.url); if (o.pathname === u.pathname && o.search !== u.search) await cache.delete(k); }
       if (max) { const keys = await cache.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(k); }
     }
     return res;

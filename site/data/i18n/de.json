@@ -413,6 +413,8 @@
   "rkKfRead": "zuletzt gelesen",
   "rkKfPaused": "(pausiert)",
   "rkGapTip": "Abstand zum 1.",
+  "newVer": "Eine neue Version von Dropamine ist verfügbar.",
+  "newVerGo": "Neu laden",
   "bnSrvDown": "Der Server ist kurz nicht erreichbar. Versuche es in einer Minute erneut.",
   "tipEstDef": "Geschätzt: Verteidigung zum Höchstwert gezählt, bis das Arsenal erneut gelesen wird (beim nächsten Einloggen)",
   "estSepDef": "GESCHÄTZT · OHNE RANG BIS ZUM NÄCHSTEN LESEN DES ARSENALS",

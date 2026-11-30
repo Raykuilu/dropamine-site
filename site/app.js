@@ -54,6 +54,7 @@ const I18N = {
   tilesEst: ['hatched tiles: weapons estimated, waiting for the Dropamine export', "tuiles hachurées : armes estimées, en attente de la ligne Dropamine"],
   tipRank: ['Rank {r} / {m}', 'Rang {r} / {m}'], tipPlace: ['{r} in the Hiscores', '{r} au classement'],
   tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'],
+  newVer: ['A new version of Dropamine is available.', 'Une nouvelle version de Dropamine est disponible.'], newVerGo: ['Reload', 'Recharger'],
   bnSrvDown: ['The server is briefly unavailable. Try again in a minute.', 'Le serveur est momentanément indisponible. Réessaie dans une minute.'],
   tipEstDef: ['Estimated: Defense counted at its maximum until the armory is read again (when the character logs in)', 'Estimée : Défense comptée au maximum jusqu’à la prochaine lecture de l’armurerie (à la reconnexion du personnage)'],
   estSepDef: ['ESTIMATED · NOT RANKED UNTIL THE ARMORY IS READ AGAIN', 'ESTIMÉES · SANS RANG JUSQU’À LA PROCHAINE LECTURE DE L’ARMURERIE'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
@@ -4864,6 +4865,30 @@ Promise.all([
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+// Nouvelle version en ligne alors que l'onglet (ou l'appli installée) tourne avec l'ancienne : la page est relue sans cache
+// au retour sur l'onglet (et toutes les 10 min s'il reste ouvert) ; si son app.js?v=… ou style.css?v=… a changé, petit bandeau
+// « Nouvelle version · Recharger ». Rien en local (pas d'empreinte).
+const SITE_VER = (() => { const v = f => (document.querySelector(`[src^="${f}?v="],[href^="${f}?v="]`)?.getAttribute(f.endsWith('.js') ? 'src' : 'href') || '').split('?v=')[1] || ''; return v('app.js') + v('style.css'); })();
+let verAt = Date.now(), verShown = false;
+async function checkVersion(force) {
+  if (!SITE_VER || verShown || document.hidden || (!force && Date.now() - verAt < 10 * 60e3)) return;
+  verAt = Date.now();
+  try {
+    const h = await (await fetch('./', { cache: 'no-cache' })).text();
+    const v = f => (h.match(new RegExp(`${f.replace('.', '\\.')}\\?v=([0-9a-f]+)`)) || [])[1] || '';
+    const now = v('app.js') + v('style.css');
+    if (!now || now === SITE_VER) return;
+    verShown = true;
+    navigator.serviceWorker?.getRegistration?.().then(r => r?.update()).catch(() => {});
+    const b = document.createElement('div'); b.className = 'newver'; b.setAttribute('role', 'status');
+    b.innerHTML = `<span>${t('newVer')}</span><button type="button" class="btn gold">${t('newVerGo')}</button><button type="button" class="nv-x" aria-label="${t('close')}">×</button>`;
+    b.querySelector('.btn').onclick = () => location.reload();
+    b.querySelector('.nv-x').onclick = () => b.remove();
+    document.body.append(b);
+  } catch (e) { /* hors ligne : on réessaiera */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(Date.now() - verAt > 60e3); });
+setInterval(() => checkVersion(false), 60e3);
 // bouton « Installer l'app » quand le navigateur le propose (Android, Chrome, Edge) ; sur iPhone : Partager → Sur l'écran d'accueil
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const b = $('#install'); if (b) b.hidden = false; fitNav(); });
