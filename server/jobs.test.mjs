@@ -70,3 +70,9 @@ test('branchement : calculs dans le fil des statistiques, écriture dans le rele
   assert.match(cr, /if \(Date\.now\(\) - jobsAt\.scores < 45 \* 60e3\) return;/, 'repli : ancien calcul si le fil des statistiques se tait');
   assert.match(cr, /ROSTER_BATCH/, 'listes de guilde par lots');
 });
+
+test('démarrage : le repli n’a lieu que si le fil des statistiques n’a rien envoyé dans le délai (pas juste après un redémarrage)', () => {
+  const cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(cr, /const jobsAt = \{ scores: Date\.now\(\), guilds: Date\.now\(\), counts: Date\.now\(\) \};/);
+  assert.match(cr, /if \(!countsCache && Date\.now\(\) - jobsAt\.counts <= 15 \* 60e3\) return \{\};/, 'premiers comptes : attendus du fil des statistiques');
+});

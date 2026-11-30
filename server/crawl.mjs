@@ -944,8 +944,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
   // réseau »). Calculés au plus une fois toutes les COUNTS_TTL, jamais à chaque appel.
   const COUNTS_TTL = 5 * 60e3; let countsCache = null;
-  const jobsAt = { scores: 0, guilds: 0, counts: 0 };   // 30/11 : dernier résultat reçu du fil des statistiques
-  const countsNow = () => { if (!countsCache || (Date.now() - countsCache.at > COUNTS_TTL && Date.now() - jobsAt.counts > 15 * 60e3)) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
+  // 30/11 : dernier résultat reçu du fil des statistiques ; au démarrage, l'heure du démarrage : le repli (ancien calcul dans ce fil)
+  // n'a lieu que si rien n'arrive dans le délai (mesuré le 30/11 à 17:50 : sans cela, Score global 26 s, guildes 14 s et comptes
+  // 10 s refaits ici juste après chaque redémarrage, avant le premier envoi du fil des statistiques)
+  const jobsAt = { scores: Date.now(), guilds: Date.now(), counts: Date.now() };
+  const countsNow = () => { if (!countsCache && Date.now() - jobsAt.counts <= 15 * 60e3) return {};   // premiers comptes : envoyés par le fil des statistiques (≈ 20 s)
+    if (!countsCache || (Date.now() - countsCache.at > COUNTS_TTL && Date.now() - jobsAt.counts > 15 * 60e3)) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
