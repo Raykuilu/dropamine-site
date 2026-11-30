@@ -1128,7 +1128,7 @@ function renderDashNow(box) {
     const mg = md?.guild, mates = mg ? null : DATA.players.filter(x => x.guild?.slug === p.guild.slug && (x.region || 'eu') === (p.region || 'eu'));
     // rang au Score global dans la guilde (serveur : scoreRank) ; sinon, parmi les membres connus qui ont un score
     const byScore = mates && typeof p.score === 'number' ? mates.filter(x => typeof x.score === 'number').sort((a, b) => b.score - a.score) : [];
-    const gr = mg ? mg.scoreRank : byScore.indexOf(p) + 1, gn = mg ? mg.members : mates.length;
+    const gr = mg ? mg.scoreRank : byScore.indexOf(p) + 1, gn = mg ? mg.scored ?? mg.members : byScore.length;
     if (mg) remember((mg.movers || []).map(o => Object.assign(o.p, { g1: o.g1, g7: o.g7 })));
     const movers = mg ? (mg.movers || []).map(o => ({ x: o.p, g: o.g7 })) : mates.map(x => ({ x, g: gain7(x) })).filter(o => o.g > 0).sort((a, b) => b.g - a.g).slice(0, 3);
     guildCard = `<section class="dcard"><h3>${esc(p.guild.name)}</h3><p class="dg">${gr ? t('dashGuildRank', { r: ord(gr), n: gn }) : ''}</p>
@@ -1146,7 +1146,7 @@ function renderDashNow(box) {
     // maquette du site complet validée (aperçu admin) : bandeau « Salut » à 4 chiffres clés, progression 30 jours, guilde, sorties,
     // dernière version de l'addon ; les autres cartes (chasse, carnet, marches, synchronisation) suivent, rien n'est perdu
     const R = md?.ranks || p.ranks || {}, sc = R.score, left = Math.max(0, (p.max || 2460) - p.total);
-    const mg = md?.guild, gRank = mg?.scoreRank, gN = mg?.members;   // rang au Score global dans la guilde (plus au niveau total)
+    const mg = md?.guild, gRank = mg?.scoreRank, gN = mg?.scored ?? mg?.members;   // « n° 3 sur 14 » : parmi les membres classés au Score global   // rang au Score global dans la guilde (plus au niveau total)
     const kpi = (v, l, small = '') => `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}</span></div>`;
     const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
       <p class="rk-sub">${full(p)} · ${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
