@@ -377,12 +377,14 @@ const hydrate = (db, row) => {
 // history: false (30/11, statistiques) : sans charger la table des historiques (des millions de points, ≈ 1 Go au total)
 // trim (30/11, soir) : sans les champs que les statistiques n'utilisent pas (armes, réputations, addon, images, loots…)
 export const STATS_DROP = ['weaponList', 'weapons', 'weaponsSource', 'reps', 'dropamine', 'dropamineAt', 'loots', 'render', 'inset', 'mediaAt', 'pvpArmory', 'played', 'playedAt', 'lastLogin', 'via', 'preview', 'complete', 'max', 'equippedItems'];
-export function allPlayers(db, { history = true, trim = false } = {}) {
+export function allPlayers(db, { history = true, trim = false, region = null } = {}) {
   const hist = new Map();
   if (history) for (const h of db.prepare('SELECT key, d, t, s, hk, r, ll FROM hist ORDER BY key, d').iterate())
     (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) });
   const out = [];
-  for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
+  // region (30/11) : une seule région à la fois (fil des statistiques : pic de mémoire divisé), même filtre que p.region || 'eu'
+  const rows = region ? db.prepare("SELECT key, data, fetched FROM chars WHERE data IS NOT NULL AND COALESCE(json_extract(data, '$.region'), 'eu') = ?").iterate(region) : db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate();
+  for (const r of rows) {
     const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched;
     if (trim) for (const k of STATS_DROP) delete p[k];
     out.push(p);

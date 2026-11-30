@@ -57,7 +57,7 @@ test('mémoire : statistiques sans historique, export fiche par fiche (même tex
   const before = JSON.stringify({ at: new Date(0).toISOString(), status: { a: 1 }, players: allPlayers(db) });
   assert.equal(gunzipSync(buildExportGz(db, { a: 1 }, 0)).toString(), before, 'export : exactement le même texte');
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true \}\)/);
+  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true, region: x \}\)/);
   assert.match(srv, /if \(fn === 'stats'\) return statsW \? statsOf\(\.\.\.args\) : null;/, '/hs/stats : jamais calculé dans le relevé');
 });
 
@@ -70,9 +70,14 @@ test('marge mémoire : statistiques identiques avec les fiches allégées ; cach
   const noAt = o => { const { at, ...r } = o; return r; };
   assert.deepEqual(noAt(computeStats(allPlayers(db, { history: false, trim: true }), 'eu')), noAt(computeStats(allPlayers(db, { history: false }), 'eu')), 'mêmes statistiques (hors heure du calcul)');
   assert.ok(allPlayers(db, { trim: true, history: false }).every(p => STATS_DROP.every(k => !(k in p))));
+  // 30/11 (nuit) : statistiques une région à la fois, mêmes résultats
+  saveChar(db, { key: 'us/u-1', region: 'us', slug: 'u-1', name: 'u', surname: 's', level: 50, total: 900, rulesetId: 1, classId: 2, stats: {} }, 20800);
+  assert.deepEqual(allPlayers(db, { history: false, region: 'us' }).map(p => p.key), ['us/u-1']);
+  assert.equal(allPlayers(db, { history: false, region: 'eu' }).length, 30);
+  assert.deepEqual(noAt(computeStats(allPlayers(db, { history: false, trim: true, region: 'eu' }), 'eu')), noAt(computeStats(allPlayers(db, { history: false, trim: true }), 'eu')), 'une région seule : mêmes statistiques');
   const cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), rd = readFileSync(new URL('./hs-reader.mjs', import.meta.url), 'utf8');
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
   assert.match(cr, /PRAGMA cache_size = -16384;/); assert.match(rd, /PRAGMA cache_size = -16384;/);
-  assert.match(srv, /const STATS_HEAP_MB = 450;/); assert.match(srv, /maxYoungGenerationSizeMb: 16/);
-  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true \}\)/);
+  assert.match(srv, /const STATS_HEAP_MB = 600;/); assert.match(srv, /maxYoungGenerationSizeMb: 16/);
+  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true, region: x \}\)/);
 });

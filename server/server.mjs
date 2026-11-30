@@ -648,7 +648,7 @@ async function exportGz() {
 }
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
-const STATS_HEAP_MB = 450;   // 30/11 (soir) : 700 → 450, tas mesuré ≈ 213 Mo au pic ; ramasse-miettes plus tôt, pic plus bas   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
+const STATS_HEAP_MB = 600;   // 30/11 (nuit) : 450 → 600 : à 450 le premier calcul débordait (arrêts 20:45 et 21:09, rss ≈ 1,13–1,2 Go au moment de l'arrêt) ; avec le calcul par région, pic attendu ≤ ≈ 1,35 Go   // 30/11 (soir) : 700 → 450   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
 function startStats() {
   // 30/11 (soir) : tas plafonné (STATS_HEAP_MB) : s'il déborde, seul ce fil s'arrête (le site reste en ligne), relancé 15 min plus tard
   const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR }, resourceLimits: { maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 } });

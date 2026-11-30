@@ -32,15 +32,19 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const all = allPlayers(d, { history: false, trim: true }), by = {}, codex = {};   // 30/11 (soir) : les statistiques n'utilisent pas l'historique (≈ 1 Go de moins)
-  addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
+  const by = {}, codex = {};
+  // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
+  // Chaque calcul ne regarde que sa région : résultat identique. Sans historique (≈ 1 Go de moins).
   for (const x of REGIONS) {
+    let all = allPlayers(d, { history: false, trim: true, region: x });
+    addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
     codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };   // Codex : niveaux 1 à 60 et personnages connus par type
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null };
     }
+    all = null;   // libéré avant la région suivante
   }
   return { at: Date.now(), by, codex };
 }
