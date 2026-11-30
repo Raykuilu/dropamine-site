@@ -110,6 +110,7 @@ const I18N = {
   rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
+  armLink: ['View on the Armory', 'Voir sur l’armurerie'],
   atOn: ['reached {d}', 'atteint le {d}'], atLatest: ['by {d} at the latest', 'au plus tard le {d}'], atBefore: ['before tracking began', 'avant le relevé'],
   gFacAll: ['All', 'Toutes'],
   pulseAll: ['all regions', 'toutes régions'], hkAll: ['All regions', 'Toutes régions'],
@@ -647,6 +648,11 @@ $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 /* ---------- Morceaux réutilisés ---------- */
 const full = p => `${esc(p.name)} ${esc(p.surname)}`;
 const who = p => `${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}`;
+// armurerie officielle de WoW Forever (pas de royaume) : …/{langue}/forever/{région}/armory/character/{nom} et …/armory/guild/{guilde}
+const ARM_LOC = { en: 'en-gb', fr: 'fr-fr', de: 'de-de', es: 'es-es', it: 'it-it', pt: 'pt-br', ru: 'ru-ru' };
+const armUrl = (kind, region, slug) => `https://worldofwarcraft.blizzard.com/${ARM_LOC[LANG] || 'en-gb'}/forever/${encodeURIComponent(region || 'eu')}/armory/${kind}/${encodeURIComponent(slug)}`;
+const ARM_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const armLink = (kind, region, slug) => slug ? `<a class="share arm" href="${armUrl(kind, region, slug)}" target="_blank" rel="noopener noreferrer">${ARM_SVG}<span>${t('armLink')}</span></a>` : '';
 // date d'arrivée à une valeur (serveur : at 'AAAA-MM-JJ' ou null, pre = déjà là à la première lecture) : départage les ex æquo
 const atTxt = ({ at, pre }) => { if (!at && !pre) return ''; const d = at ? new Date(at + 'T12:00:00Z').toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', timeZone: 'UTC' }) : '';
   return pre ? (d ? t('atLatest', { d }) : t('atBefore')) : t('atOn', { d }); };
@@ -2333,7 +2339,7 @@ function charPv(p, peers, { picker, desc, hist }) {
     st.quests != null ? kpi(fmt(st.quests), t('quests')) : '',
     st.flights != null ? kpi(fmt(st.flights), t('flights')) : ''].join('');
   const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
-  const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>`;
+  const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>${armLink('character', p.region, p.slug || pkey(p).split('/')[1])}`;
   const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
@@ -3288,7 +3294,7 @@ function renderGuild() {
     $('#guild-panel').innerHTML = `
       <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''}</p>
         <h2>${esc(g.name)}</h2>
-        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>
+        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { const l = armLink('guild', state.region, g.slug); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;

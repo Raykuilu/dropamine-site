@@ -2163,6 +2163,7 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .chv-sub .cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 5px 0 2px;vertical-align:.08em}
 .chv-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .chv-act .seal,.chv-act .share{margin:0}
+.gpv-act{margin:var(--sp-2) 0 0}.gpv-act .share{margin:0}   /* guilde : lien vers l'armurerie officielle */
 .chv-tot{text-align:right;align-self:start}
 .chv-tot .n{display:block;font-family:var(--num);font-weight:700;font-size:clamp(var(--fs-40),5vw,var(--fs-60));line-height:1;color:var(--gold)}
 .chv-tot .n small{font-size:var(--fs-28);color:var(--muted);font-weight:600}
