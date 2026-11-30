@@ -4,6 +4,6 @@
   "crawlRate": 4,
   "blizzardThread": 60873,
   "relay": 0,
-  "autoResume": 0,
+  "autoResume": 1,
   "discoveryRate": 3
 }
