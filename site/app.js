@@ -110,6 +110,7 @@ const I18N = {
   rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
+  atOn: ['reached {d}', 'atteint le {d}'], atLatest: ['by {d} at the latest', 'au plus tard le {d}'], atBefore: ['before tracking began', 'avant le relevé'],
   gFacAll: ['All', 'Toutes'],
   pulseAll: ['all regions', 'toutes régions'], hkAll: ['All regions', 'Toutes régions'],
   hkPlayers: ['Players', 'Joueurs'], hkPlayersS: ['spotted in game', 'repérés en jeu'], hkReadT: ['Read', 'Lus'], hkReadS: ['{p} % of players', '{p} % des joueurs'],
@@ -646,6 +647,9 @@ $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 /* ---------- Morceaux réutilisés ---------- */
 const full = p => `${esc(p.name)} ${esc(p.surname)}`;
 const who = p => `${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}`;
+// date d'arrivée à une valeur (serveur : at 'AAAA-MM-JJ' ou null, pre = déjà là à la première lecture) : départage les ex æquo
+const atTxt = ({ at, pre }) => { if (!at && !pre) return ''; const d = at ? new Date(at + 'T12:00:00Z').toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', timeZone: 'UTC' }) : '';
+  return pre ? (d ? t('atLatest', { d }) : t('atBefore')) : t('atOn', { d }); };
 // portrait de l'armurerie ; sinon (pas encore récupéré par le relevé) l'icône de la classe, pour ne jamais laisser de trou
 const CLASS_ICON = { 1: 'warrior', 2: 'paladin', 3: 'hunter', 4: 'rogue', 5: 'priest', 7: 'shaman', 8: 'mage', 9: 'warlock', 11: 'druid' };
 const clsIcon = p => CLASS_ICON[p.classId] ? icon('classicon_' + CLASS_ICON[p.classId]) : '';
@@ -2019,10 +2023,10 @@ function renderRank() {
     + (mine.length && !state.dg && !state.dw ? `<button type="button" class="btn ghost pg-me" data-pgmine="${esc(pkey([...mine].sort((a, b) => b.total - a.total)[0]))}">${t('pgMine')}</button>` : ''));
   const decB = DEC_BASE[sk.id], decD = new Map();
   if (decB != null) { const vs = j.rows.map(x => x.v), ds = tieDigits(vs, (v, d) => d ? decFmt(v, d) : decB === 1 ? v.toLocaleString(locale(), { maximumFractionDigits: 1 }) : decFmt(v, decB), () => decB); j.rows.forEach((x, i) => { if (ds[i]) decD.set(pkey(x.p), ds[i]); }); }
-  const row = ({ p, v, r, g1, g7, est }) => `
+  const row = ({ p, v, r, g1, g7, est, at, pre }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk${rkC(r)}">${r ? fmt(r) : '–'}</span>
-      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}</small></span></span>
+      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
@@ -2050,7 +2054,7 @@ function renderRank() {
   if (pv) {
     const onPage = new Set(j.rows.map(x => pkey(x.p)));
     const meB = mine.filter(p => MEDASH?.[pkey(p)]?.rs === rs && MEDASH[pkey(p)].ranks?.[sk.id]?.r).sort((a, b) => MEDASH[pkey(a)].ranks[sk.id].r - MEDASH[pkey(b)].ranks[sk.id].r)[0];
-    if (meB && !onPage.has(pkey(meB)) && !state.cls) { const rk = MEDASH[pkey(meB)].ranks[sk.id]; youRow = `<div class="you-sep">${t('youHere')}</div>` + rowPv({ p: meB, v: rk.v, r: rk.r }); }
+    if (meB && !onPage.has(pkey(meB)) && !state.cls) { const rk = MEDASH[pkey(meB)].ranks[sk.id]; youRow = `<div class="you-sep">${t('youHere')}</div>` + rowPv({ p: meB, v: rk.v, r: rk.r, at: rk.at, pre: rk.pre }); }
   }
   const rows = j.rows.length ? listRows.map(rowPv).join('') + youRow + estRows
     : state.dg || state.dw ? `<div class="empty">${t(state.dw ? 'dwNone' : 'dgNone')}</div>` : sk.id === 'hpk' ? `<div class="empty">${t('hpkNone')}</div>` : nobody();
@@ -2312,7 +2316,7 @@ const isMyChar = k => (Bnet.chars?.() || []).some(c => c.key === k);
 // onglets en contrôle segmenté ; Niveau total (barre 3 couleurs + légende) ; cartes Combat et Métiers ; Score global en 2 colonnes ; En chiffres.
 const pvLine = it => `<div class="sline pvl g-${it.group}${it.est ? ' est' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}">
   <span class="sic2">${it.key === 'level' ? (it.cls ? `<img width="56" height="56" src="${esc(it.cls)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '') : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`}</span>
-  <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}</small></span>
+  <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}${!it.est && it.rank >= it.max && (it.at || it.pre) ? `<span class="rk-at${it.pre ? ' pre' : ''}"> · ${atTxt(it)}</span>` : ''}</small></span>
   <span class="sbar"><i style="--w:${Math.min(100, 100 * it.rank / it.max).toFixed(1)}%"></i>${it.pend ? `<i class="pend" style="--w:${Math.min(100, 100 * it.pend / it.max).toFixed(1)}%"></i>` : ''}</span>
   <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span></div>`;
 function charPv(p, peers, { picker, desc, totalRank, hist }) {
@@ -2346,6 +2350,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
     ${tri(p)}<div class="legend"><span><i style="background:var(--lvl)"></i>${t('level')}</span><span><i style="background:var(--wpn)"></i>${t('weaponsDef')}</span><span><i style="background:var(--prf)"></i>${t('professions')}</span>${left ? `<span>${t('chLeft', { n: fmt(left) })}</span>` : ''}</div>
     ${p.complete ? '' : `<p class="estnote">${t('tilesEst')}</p>`}</section>`;
   const items = skillItems(p, peers).filter(i => !i.spare);
+  for (const it of items) { const k = R[it.key]; if (k) { it.at = k.at; it.pre = k.pre; } }   // date d'arrivée (classement du serveur)
   const combat = items.filter(i => i.group === 'lvl' || i.group === 'wpn'), profs = items.filter(i => i.group === 'prf');
   const cards = `<div class="chv-2">
     <section class="cx-card"><h3>${t('chCombat')}</h3><div class="slist">${combat.map(pvLine).join('')}</div><p class="cx-note">${t('chWpnNote')}</p></section>

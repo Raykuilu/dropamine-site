@@ -2048,6 +2048,10 @@ img.ava.cls{background:#0a0705}
 .rk-pod.first .rk-ord{color:var(--gold)}
 .rk-pv{font-family:var(--num);font-weight:700;font-size:var(--fs-28);line-height:1.1;color:var(--cream);margin-top:2px}
 .rk-pod.first .rk-pv{font-size:var(--fs-40);color:var(--gold)}
+/* date d'arrivée (départage des ex æquo) ; « avant le relevé » un ton plus discret */
+.rk-at{white-space:nowrap;color:var(--muted)}.rk-at.pre{color:var(--faint);font-style:italic}
+.row .rk-at::before{content:" · "}
+@media (max-width:560px){ .row .rk-at{display:block;white-space:normal} .row .rk-at::before{content:none} }
 .rk-gap{display:block;font-family:var(--num);font-size:var(--fs-12);font-style:normal;color:var(--faint);font-variant-numeric:tabular-nums}
 .rk-pod .rk-gap{font-size:var(--fs-14)}
 @media (max-width:640px){

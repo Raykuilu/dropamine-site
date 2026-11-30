@@ -7,7 +7,7 @@
 // Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
-// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>
+// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)
 //           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -81,6 +81,10 @@ const api = admin => createServer(async (req, res) => {
     const k = url.pathname + url.search;
     if (!cache.has(k)) cache.set(k, fetch(PROD + k, { signal: AbortSignal.timeout(20e3) }).then(async r => ({ st: r.status, ct: r.headers.get('content-type') || 'application/json', b: Buffer.from(await r.arrayBuffer()) })));
     const r = await cache.get(k);
+    // --fakeat : dates d'arrivée simulées (format du serveur : at 'AAAA-MM-JJ', pre) dans /hs/rank et /hs/char, pour voir leur affichage
+    if (arg('fakeat') && r.st === 200 && (url.pathname.startsWith('/hs/rank') || url.pathname.startsWith('/hs/char'))) { try { const j = JSON.parse(r.b); const at = i => i < 2 ? { at: null, pre: true } : i < 4 ? { at: '2026-11-27', pre: true } : { at: '2026-11-' + String(28 + (i % 3)).padStart(2, '0'), pre: false };
+      (j.rows || []).forEach((x, i) => Object.assign(x, at(i))); if (j.me) Object.assign(j.me, at(5)); if (j.ranks) Object.values(j.ranks).forEach((x, i) => x && Object.assign(x, at(i + 4)));
+      res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }
 });
