@@ -33,6 +33,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
+import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
 
 // Secrets : variables d'environnement, ou à défaut un fichier server/.env privé (jamais versionné)
 const ENV_FILE = fileURLToPath(new URL('./.env', import.meta.url));
@@ -361,12 +362,16 @@ const dungeonKeys = () => {
 const PUSH_FILE = STATE_DIR + 'push.json', VAPID = vapidKeys(STATE_DIR);
 let SUBS = {}; try { SUBS = JSON.parse(readFileSync(PUSH_FILE, 'utf8')); } catch { /* aucun abonnement encore */ }
 function subsSave() { mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(PUSH_FILE + '.tmp', JSON.stringify(SUBS)); renameSync(PUSH_FILE + '.tmp', PUSH_FILE); }
+// préférences joueur (opt-in par type, 30/11) : .state/push-prefs.json { owner: { runs: bool, … } }
+const PLAYER_PREFS_FILE = STATE_DIR + 'push-prefs.json';
+let PLAYER_PREFS = {}; try { PLAYER_PREFS = JSON.parse(readFileSync(PLAYER_PREFS_FILE, 'utf8')); } catch { /* défauts */ }
+function playerPrefsSave() { mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(PLAYER_PREFS_FILE + '.tmp', JSON.stringify(PLAYER_PREFS)); renameSync(PLAYER_PREFS_FILE + '.tmp', PLAYER_PREFS_FILE); }
 const dunName = k => (dungeonKeys(), dunCache.names.get(k) ?? k);
 const RAID_RE = /Raid|Core|Lair|Naxx|Qiraj|Gurub|Hyjal|Blackwing|Onyxia|WorldBosses/i;
 const PUSH_STATE = { lastSendAt: null, lastSendOk: null };
 async function notify(events) {
   let gone = false;
-  for (const { owner, msg } of events) for (const sub of SUBS[owner] ?? []) {
+  for (const { owner, msg } of events) for (const sub of (normPlayerPrefs(PLAYER_PREFS[owner])[msg.kind ?? 'runs'] ? SUBS[owner] ?? [] : [])) {
     const r = await sendPush(sub, { ...msg, url: CFG.siteUrl + msg.url }, VAPID, CFG.siteUrl).catch(e => 'err:' + e.message);
     PUSH_STATE.lastSendAt = new Date().toISOString(); PUSH_STATE.lastSendOk = r === 'ok' || r === 'gone';
     if (r === 'gone') { SUBS = removeSub(SUBS, sub.endpoint); gone = true; }   // abonnement expiré : pas une erreur
@@ -374,9 +379,42 @@ async function notify(events) {
   }
   if (gone) subsSave();
 }
-// Alerte Blizzard (28/11) : les comptes admins (empreintes, jamais l'identifiant) reçoivent une notification push quand
-// Blizzard bloque le serveur, puis quand l'accès revient. Un compte devient « admin à prévenir » en se connectant
-// ou en activant les notifications. L'état est lu toutes les 5 min dans le relevé (status.blizzard).
+// ---------------------------------------------------------------- alertes push de l'admin (30/11, voir admin-alerts.mjs)
+// UNIQUEMENT vers les abonnements de l'appli admin (.state/admin-push.json, pris sur api.dropamine.app/admin) ; plus jamais
+// vers les abonnements du site (push.json), même d'un compte admin. Un appareil ne reçoit que si son compte est encore admin.
+const APUSH = makeAdminPushStore(STATE_DIR + 'admin-push.json');
+const ALERTS = makeAlertEngine();
+const APUSH_STATE = { lastSendAt: null, lastSendOk: null };
+async function adminDeliver(msg, { owner = null, force = false } = {}) {
+  if (!msg) return { sent: 0, failed: 0, gone: 0 };
+  const r = { sent: 0, failed: 0, gone: 0 }, now = Date.now();
+  for (const { owner: o, sub } of APUSH.all()) {
+    if (owner && o !== owner) continue;
+    if (!isAdminTag(sub.battletag, CFG.admins)) continue;   // compte retiré des admins : plus rien
+    if (!force && !allowed(msg, APUSH.prefs(o), now)) continue;
+    const out = await sendPush(sub, { ...msg, url: CFG.publicUrl + msg.url }, VAPID, CFG.publicUrl,
+      msg.level === 'info' ? { urgency: 'normal', ttl: 6 * 3600 } : { urgency: 'high', ttl: 3600 }).catch(e => 'err:' + e.message);
+    APUSH_STATE.lastSendAt = new Date().toISOString(); APUSH_STATE.lastSendOk = out === 'ok' || out === 'gone';
+    if (out === 'gone') { APUSH.removeEndpoint(sub.endpoint); r.gone++; }
+    else if (out === 'ok') { APUSH.touch(sub.endpoint, true); r.sent++; }
+    else { APUSH.touch(sub.endpoint, false); r.failed++; console.warn('push admin :', out); ERRORS.record('warn', 'push', 'envoi push admin en échec : ' + out); }
+  }
+  return r;
+}
+const alertOut = msg => { if (msg) { console.warn(new Date().toISOString(), 'alerte admin :', msg.title, '—', msg.body); adminDeliver(msg).catch(err => console.warn('alerte admin :', err.message)); } };
+// résumés « info » : à chaque changement d'heure, par compte (ses types actifs) ; pendant ses heures calmes ils attendent
+async function flushInfo(force = false) {
+  const items = ALERTS.takeHour(force), now = Date.now();
+  for (const owner of APUSH.owners()) {
+    const all = [...APUSH.pending(owner), ...items], prefs = APUSH.prefs(owner);
+    if (!all.length) continue;
+    if (isQuiet(prefs, now)) { APUSH.setPending(owner, all); continue; }
+    APUSH.setPending(owner, []);
+    await adminDeliver(summaryFor(all, prefs, now), { owner }).catch(err => console.warn('résumé admin :', err.message));
+  }
+}
+setInterval(() => flushInfo().catch(() => {}), 60e3).unref();
+// Ancienne liste des comptes admins à prévenir (28/11) : gardée, mais plus utilisée pour les alertes (30/11 : admin-push.json).
 const ADMINS_FILE = STATE_DIR + 'admins.json';
 let ADMIN_OWNERS = new Set(); try { ADMIN_OWNERS = new Set(JSON.parse(readFileSync(ADMINS_FILE, 'utf8'))); } catch { /* aucun encore */ }
 function rememberAdmin(s) {
@@ -425,7 +463,8 @@ async function health() {
   const lastError = wf && wf.conclusion !== 'success' ? `${wf.name} : ${wf.conclusion}` : null;
   c.site = { state: !wf ? 'unknown' : lastError ? 'down' : 'ok', lastPublishAt: wf?.conclusion === 'success' ? wf.at : null, lastError,
     commit: COMMIT, at: GH_STATE.lastSuccess?.at ?? null, runUrl: GH_STATE.lastSuccess?.url ?? null, behind: GH_STATE.behind, behindError: GH_STATE.behindError };
-  c.push = { state: PUSH_STATE.lastSendOk === false ? 'warn' : 'ok', subs: Object.values(SUBS).reduce((k, l) => k + (l?.length ?? 0), 0), lastSendAt: PUSH_STATE.lastSendAt, lastSendOk: PUSH_STATE.lastSendOk };
+  c.push = { state: PUSH_STATE.lastSendOk === false || APUSH_STATE.lastSendOk === false ? 'warn' : 'ok', subs: Object.values(SUBS).reduce((k, l) => k + (l?.length ?? 0), 0), lastSendAt: PUSH_STATE.lastSendAt, lastSendOk: PUSH_STATE.lastSendOk,
+    admin: { devices: APUSH.count(), lastSendAt: APUSH_STATE.lastSendAt, lastSendOk: APUSH_STATE.lastSendOk, openIncidents: ALERTS.openKeys() } };
   const e = ERRORS.last24h();
   c.errors = { state: e.fatal24h ? 'down' : e.errors24h ? 'warn' : 'ok', last24h: e.last24h, unseen: e.unseen, fatal24h: e.fatal24h };
   return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c };
@@ -436,24 +475,17 @@ async function health() {
 // Au plus WATCHDOG.MAX relances par heure, ensuite une alerte seulement.
 // Alertes push admin : chaque décision importante du pilote (alert: true), une par incident (même action pas renvoyée dans l'heure).
 const WATCHDOG = { EVERY: 60e3, TIMEOUT: 30e3, MISSES: 3, IDLE: 15 * 60e3, MAX: 3, restarts: [], lastRestartAt: null, lastReason: null, misses: 0, alertedAt: 0 };
-const AP_ALERT = { lastAt: null, sent: new Map() };
-async function autopilotAlert(title, body, key) {
-  const now = Date.now(), last = AP_ALERT.sent.get(key) ?? 0;
-  if (now - last < 3600e3) return;
-  AP_ALERT.sent.set(key, now);
-  console.warn(new Date().toISOString(), 'pilote automatique :', title, '—', body);
-  await notify([...ADMIN_OWNERS].map(owner => ({ owner, msg: { title: `Dropamine : ${title}`, body, url: '/', tag: `autopilot-${key}` } }))).catch(err => console.warn('alerte pilote :', err.message));
-}
+const AP_ALERT = { lastAt: null };
 function watchdogRestart(reason) {
   const now = Date.now();
   WATCHDOG.restarts = WATCHDOG.restarts.filter(t => now - t < 3600e3);
   if (WATCHDOG.restarts.length >= WATCHDOG.MAX) {
-    if (now - WATCHDOG.alertedAt > 3600e3) { WATCHDOG.alertedAt = now; autopilotAlert('relevé bloqué', `${reason} ; déjà ${WATCHDOG.MAX} relances cette heure, plus de relance automatique avant la prochaine heure`, 'watchdog-max'); }
+    alertOut(ALERTS.open('watchdog-max', 'watchdog', 'Relevé bloqué', `${reason} ; ${WATCHDOG.MAX} relances cette heure, plus de relance avant la prochaine`));
     return;
   }
   WATCHDOG.restarts.push(now); WATCHDOG.lastRestartAt = new Date(now).toISOString(); WATCHDOG.lastReason = reason; WATCHDOG.misses = 0;
   console.warn(new Date().toISOString(), 'chien de garde : relance du relevé —', reason);
-  autopilotAlert('relevé relancé', `chien de garde : ${reason}`, 'watchdog');
+  alertOut(ALERTS.open('watchdog', 'watchdog', 'Relevé relancé', `chien de garde : ${reason}`));
   try { crawlWorker?.terminate(); } catch { /* déjà arrêté */ }
 }
 setInterval(async () => {
@@ -463,14 +495,17 @@ setInterval(async () => {
   const why = watchdogVerdict(st, { misses: WATCHDOG.misses });   // silence répété, ou inactif alors que rien n'est en pause
   if (why) watchdogRestart(why);
   if (!st) return;
-  const ap = st.autopilot;
-  // alertes : nouvelles décisions marquées alert
-  const fresh = (ap?.log ?? []).filter(e => e.alert && (!AP_ALERT.lastAt || e.at > AP_ALERT.lastAt)).reverse();
-  if (ap?.log?.length) AP_ALERT.lastAt = ap.log[0].at;
-  for (const e of fresh) {
-    if (e.action === 'reprise') { for (const k of [...AP_ALERT.sent.keys()]) if (k !== 'watchdog' && k !== 'watchdog-max') AP_ALERT.sent.delete(k); }   // la reprise clôt l'incident
-    await autopilotAlert(e.action, `${e.reason ?? ''}${e.next ? ` (prochaine étape ${e.next.slice(11, 16)} UTC)` : ''}`, e.action);
+  // chien de garde : relevé reparti (réponse et activité) 5 min après la dernière relance → clôture de l'incident
+  if (!why && WATCHDOG.lastRestartAt && Date.now() - Date.parse(WATCHDOG.lastRestartAt) > 5 * 60e3) {
+    alertOut(ALERTS.close('watchdog', 'Relevé reparti', 'le chien de garde ne voit plus de blocage'));
+    alertOut(ALERTS.close('watchdog-max', 'Relevé reparti', 'le chien de garde ne voit plus de blocage'));
   }
+  const ap = st.autopilot;
+  // toutes les nouvelles décisions du pilote (plus seulement celles marquées alert) : le tri se fait dans autopilotToAlerts
+  // au démarrage, le journal déjà présent n'est pas rejoué (pas de fausse alerte d'un incident ancien)
+  const fresh = AP_ALERT.lastAt == null ? [] : (ap?.log ?? []).filter(e => e.at > AP_ALERT.lastAt).reverse();
+  AP_ALERT.lastAt = ap?.log?.[0]?.at ?? AP_ALERT.lastAt ?? '';
+  for (const e of fresh) for (const m of autopilotToAlerts(e, ALERTS)) alertOut(m);
 }, WATCHDOG.EVERY).unref();
 let blizzPrev = null;
 setInterval(async () => {
@@ -478,11 +513,9 @@ setInterval(async () => {
   if (!b) return;
   const blocked = !!b.blocked;
   if (blizzPrev !== null && blocked !== blizzPrev) {
-    const msg = blocked
-      ? { title: 'Dropamine : Blizzard bloque le serveur', body: 'Connexions Battle.net et relevé en pause. Prévenu dès que ça revient.', url: '/', tag: 'blizzard' }
-      : { title: 'Dropamine : accès Blizzard rétabli', body: 'Connexion Battle.net revenue. Le relevé peut reprendre (vitesse dans l\'admin).', url: '/', tag: 'blizzard' };
-    console.warn(new Date().toISOString(), msg.title);
-    notify([...ADMIN_OWNERS].map(owner => ({ owner, msg }))).catch(err => console.warn('alerte Blizzard :', err.message));
+    alertOut(blocked
+      ? ALERTS.open('blizzard', 'refusal', 'Blizzard bloque le serveur', 'Connexions Battle.net et relevé en pause ; prévenu dès que ça revient')
+      : ALERTS.close('blizzard', 'Accès Blizzard rétabli', 'Connexion Battle.net revenue, le relevé peut reprendre'));
   }
   blizzPrev = blocked;
 }, 5 * 60e3).unref();
@@ -645,6 +678,7 @@ const server = createServer(async (req, res) => {
         let pubKey; try { pubKey = PASSKEYS.add({ ...k, owner, bnetId: s.bnetId, battletag: s.battletag, name, createdAt: new Date().toISOString(), lastUsedAt: null }); } catch (e) { return fail(400, e.message); }
         AUDIT.log('passkey-ajout', s.battletag, name);
         ERRORS.record('warn', 'auth', `clé d'accès ajoutée : « ${name} »`);
+        alertOut(ALERTS.security('passkeyAdd', 'Nouvelle clé d’accès', `« ${name} » ajoutée par ${s.battletag}`));
         return send(res, 200, { ok: true, key: pubKey }, nc);
       }
       if (url.pathname === '/auth/passkey/login/options') {
@@ -664,7 +698,7 @@ const server = createServer(async (req, res) => {
         sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: stored.bnetId || 'passkey', battletag: stored.battletag, characters: new Map(), viaPasskey: true });
         AUDIT.log('login', stored.battletag, `clé d'accès « ${stored.name} »`);
         ERRORS.record('warn', 'auth', `connexion admin par clé d'accès « ${stored.name} »`);
-        notify([...ADMIN_OWNERS].map(owner => ({ owner, msg: { title: 'Dropamine : connexion admin', body: `Clé d'accès « ${stored.name} » utilisée.`, url: '/', tag: 'passkey-login' } }))).catch(err => console.warn('alerte clé d’accès :', err.message));
+        alertOut(ALERTS.security('passkeyLogin', 'Connexion admin par clé', `Clé d’accès « ${stored.name} » utilisée`));
         return send(res, 200, { ok: true, to: '/admin' }, { ...nc, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
       }
       return send(res, 404, { error: 'introuvable' }, nc);
@@ -677,6 +711,45 @@ const server = createServer(async (req, res) => {
       const ok = PASSKEYS.remove(kid, ownerOf(s));
       if (ok) AUDIT.log('passkey-retrait', s.battletag, kid.slice(0, 12));
       return send(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'introuvable' }, nc);
+    }
+    // notifications de l'appli admin (30/11) : abonnement distinct (scope /admin), préférences, test, appareils.
+    // Session admin obligatoire (404 sinon, comme les clés d'accès) ; écritures seulement depuis l'admin (Origin api.dropamine.app).
+    if (url.pathname.startsWith('/admin/push/')) {
+      const s = session(req), nc = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }, sub = url.pathname.slice('/admin/push/'.length);
+      if (!canManagePasskeys(s, CFG.admins)) return send(res, 404, { error: 'introuvable' }, nc);
+      if (req.method !== 'GET' && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, nc);
+      const owner = ownerOf(s);
+      if (sub === 'subscribe' && req.method === 'POST') {
+        const body = await readBody(req).catch(() => null);
+        if (!validSub(body?.sub)) return send(res, 400, { error: 'abonnement invalide' }, nc);
+        const id = APUSH.add(owner, s.battletag, body.sub, typeof body.name === 'string' ? body.name : '');
+        AUDIT.log('push-admin-on', s.battletag, id);
+        return send(res, 200, { id }, nc);
+      }
+      if (sub === 'unsubscribe' && req.method === 'POST') {
+        const body = await readBody(req).catch(() => null);
+        return send(res, 200, { ok: APUSH.removeEndpoint(String(body?.endpoint ?? '')) }, nc);
+      }
+      if (sub === 'devices' && req.method === 'GET') return send(res, 200, { devices: APUSH.devices(owner) }, nc);
+      if (sub.startsWith('devices/') && req.method === 'DELETE') {
+        const ok = APUSH.removeId(owner, decodeURIComponent(sub.slice('devices/'.length)));
+        if (ok) AUDIT.log('push-admin-off', s.battletag);
+        return send(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'introuvable' }, nc);
+      }
+      if (sub === 'prefs' && req.method === 'GET') return send(res, 200, prefsView(APUSH.prefs(owner)), nc);
+      if (sub === 'prefs' && req.method === 'POST') {
+        const body = await readBody(req).catch(() => null);
+        if (!body || typeof body !== 'object') return send(res, 400, { error: 'préférences invalides' }, nc);
+        const types = body.types && typeof body.types === 'object' ? Object.fromEntries(Object.entries(body.types).filter(([k, v]) => k in ALERT_TYPES && typeof v === 'boolean')) : {};
+        const p = { types };
+        for (const k of ['quietStart', 'quietEnd']) if (Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= 23) p[k] = body[k];
+        return send(res, 200, prefsView(APUSH.setPrefs(owner, p)), nc);
+      }
+      if (sub === 'test' && req.method === 'POST') {
+        const r = await adminDeliver({ type: 'test', level: 'test', title: 'Test des notifications', body: `Envoyé depuis l’admin à ${parisHM()}`, url: ADMIN_PAGES.reglages, tag: 'test', silent: false, ts: Date.now() }, { owner, force: true });
+        return send(res, 200, r, nc);
+      }
+      return send(res, 404, { error: 'introuvable' }, nc);
     }
     // accès admin de secours sans Battle.net : lien à usage unique créé dans la console SSH (node server/admin-link.mjs)
     if (url.pathname === '/auth/admin-link' && req.method === 'GET') {
@@ -713,7 +786,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon'].includes(url.pathname)) {
+    if (['/me', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -855,12 +928,25 @@ const server = createServer(async (req, res) => {
         return send(res, 200, { ok: true, received: p.players.length, added: out?.added ?? 0, total: out?.total ?? 0 }, cors);
       }
       if (url.pathname === '/push/subscribe' && req.method === 'POST') {
+        // 30/11 : abonnements joueurs seulement depuis le site ; l'appli admin a les siens (/admin/push/subscribe)
+        if (req.headers.origin !== CFG.siteUrl) return send(res, 403, { error: 'abonnement admin : /admin/push/subscribe' }, cors);
         const { sub } = await readBody(req);
         if (!validSub(sub)) return send(res, 400, { error: 'abonnement invalide' }, cors);
         const r = addSub(SUBS, ownerOf(s), sub);
         if (r.error) return send(res, 503, { error: r.error }, cors);
         SUBS = r.store; subsSave(); AUDIT.log('push-on', s.battletag); rememberAdmin(s);
         return send(res, 200, { ok: true }, cors);
+      }
+      // cadre des notifications joueur (opt-in, 30/11) : seuls les types disponibles peuvent être activés (aujourd'hui : runs)
+      if (url.pathname === '/push/prefs') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (req.method === 'GET') return send(res, 200, playerPrefsView(PLAYER_PREFS[ownerOf(s)]), cors);
+        if (req.method === 'POST') {
+          const body = await readBody(req).catch(() => null);
+          const p = Object.fromEntries(Object.entries(body?.types ?? {}).filter(([k, v]) => PLAYER_PUSH_TYPES[k]?.available && typeof v === 'boolean'));
+          PLAYER_PREFS[ownerOf(s)] = normPlayerPrefs({ ...normPlayerPrefs(PLAYER_PREFS[ownerOf(s)]), ...p }); playerPrefsSave();
+          return send(res, 200, playerPrefsView(PLAYER_PREFS[ownerOf(s)]), cors);
+        }
       }
       if (url.pathname === '/push/unsubscribe' && req.method === 'POST') {
         const { endpoint } = await readBody(req);

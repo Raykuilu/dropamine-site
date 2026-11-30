@@ -42,9 +42,10 @@ export function encrypt(sub, payload, salt = randomBytes(16), ecdh = null) {
 }
 
 // envoi ; renvoie 'gone' si l'abonnement n'existe plus (à supprimer)
-export async function sendPush(sub, message, keys, subject) {
+// options (30/11) : urgence et durée de vie selon le niveau (alerte critique : high ; résumé silencieux : normal)
+export async function sendPush(sub, message, keys, subject, { urgency = 'high', ttl = 3600 } = {}) {
   const res = await fetch(sub.endpoint, { method: 'POST', body: encrypt(sub, JSON.stringify(message)), headers: {
-    Authorization: vapidHeader(sub.endpoint, keys, subject), TTL: '3600', Urgency: 'high',
+    Authorization: vapidHeader(sub.endpoint, keys, subject), TTL: String(ttl), Urgency: urgency,
     'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' } });
   if (res.status === 404 || res.status === 410) return 'gone';
   return res.ok ? 'ok' : 'err:' + res.status;
