@@ -165,7 +165,15 @@ export async function importHistory(db, players, { today = dayOf(), batch = 2000
 export const HC_CONF = { rulesets: [] };
 const hcOf = (row, data) => ({ hc: row?.hc === 1, mode: row?.hc_mode ?? null, state: row?.hc_state ?? null, signal: null,
   rulesetId: data?.rulesetId ?? null, isGhost: data?.isGhost, isSelfFound: data?.isSelfFound, deaths: data?.stats?.deaths });
+// 30/11 (status.tasks : ≈ 300 ms par fiche, 27 % du temps du fil) : toutes les écritures d'une fiche (historique, fiche, index des
+// classements, caps, Hardcore) dans une seule transaction. Erreur au milieu : tout est annulé, jamais de fiche à moitié écrite.
+// SAVEPOINT : marche aussi à l'intérieur d'une transaction déjà ouverte.
 export function saveChar(db, player, today = dayOf(), now = Date.now()) {
+  db.exec('SAVEPOINT save_char');
+  try { const r = saveCharTx(db, player, today, now); db.exec('RELEASE save_char'); return r; }
+  catch (err) { try { db.exec('ROLLBACK TO save_char'); db.exec('RELEASE save_char'); } catch { /* déjà annulée */ } throw err; }
+}
+function saveCharTx(db, player, today, now) {
   const before = db.prepare('SELECT data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
   const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
   const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);

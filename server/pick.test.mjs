@@ -115,3 +115,22 @@ test('chien de garde : pas de relance pendant le démarrage du fil (seed, index)
   assert.match(srv, /watchdogVerdict\(st, \{ misses: WATCHDOG\.misses, startedAt: crawlStartedAt \}\)/);
   assert.match(srv, /function startCrawlWorker\(\) \{\n  crawlStartedAt = Date\.now\(\);/);
 });
+
+test('saveChar : une seule transaction ; une erreur au milieu annule tout (ni historique, ni fiche, ni index)', async () => {
+  const { saveChar } = await import('./crawl.mjs');
+  const db = openCrawlDb(':memory:');
+  const P = o => ({ key: 'eu/sa-ve', region: 'eu', slug: 'sa-ve', name: 'x', surname: 'y', level: 40, total: 900, rulesetId: 1, classId: 1, defense: 200, weaponList: [], professions: [], stats: {}, ...o });
+  saveChar(db, P(), today - 1);
+  const snap = () => ({ hist: db.prepare("SELECT COUNT(*) AS n FROM hist WHERE key = 'eu/sa-ve'").get().n, total: db.prepare("SELECT total FROM chars WHERE key = 'eu/sa-ve'").get().total,
+    sk: db.prepare("SELECT COUNT(*) AS n FROM sk WHERE key = 'eu/sa-ve'").get().n });
+  const before = snap();
+  db.exec("CREATE TRIGGER boom BEFORE INSERT ON sk BEGIN SELECT RAISE(ABORT, 'panne au milieu'); END;");   // après l'historique et la fiche
+  assert.throws(() => saveChar(db, P({ total: 1500, level: 45 }), today), /panne au milieu/);
+  assert.deepEqual(snap(), before, 'rien de la lecture ratée : ni point du jour, ni total, ni index');
+  assert.equal(db.isTransaction, false, 'aucune transaction laissée ouverte');
+  db.exec('DROP TRIGGER boom');
+  saveChar(db, P({ total: 1500, level: 45 }), today);
+  assert.equal(snap().total, 1500, 'la lecture suivante passe normalement');
+  db.exec('BEGIN'); saveChar(db, P({ total: 1600 }), today + 1); db.exec('COMMIT');   // dans une transaction déjà ouverte : SAVEPOINT
+  assert.equal(snap().total, 1600);
+});
