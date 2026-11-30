@@ -10,13 +10,13 @@ test('BLIZZARD=off : aucun appel, ni jeton ni lecture', async () => {
   assert.equal(blizzardOff({ BLIZZARD: 'OFF' }), true);
   assert.equal(blizzardOff({ BLIZZARD: 'on' }), false);
   assert.equal(blizzardOff({}), false, 'en local, sans variable : comme avant');
-  const keep = process.env.BLIZZARD, n = BLIZZARD_CALLS.n;
-  process.env.BLIZZARD = 'off';
+  const keep = { BLIZZARD: process.env.BLIZZARD, BNET_CLIENT_ID: process.env.BNET_CLIENT_ID, BNET_CLIENT_SECRET: process.env.BNET_CLIENT_SECRET }, n = BLIZZARD_CALLS.n;
+  process.env.BLIZZARD = 'off'; delete process.env.BNET_CLIENT_ID; delete process.env.BNET_CLIENT_SECRET;   // comme la CI : sans identifiants
   try {
     await assert.rejects(token(), /BLIZZARD=off/);
     await assert.rejects(get('t', 'eu', '/x'), /BLIZZARD=off/);
     assert.equal(BLIZZARD_CALLS.n, n, 'rien compté, rien parti');
-  } finally { if (keep === undefined) delete process.env.BLIZZARD; else process.env.BLIZZARD = keep; }
+  } finally { for (const [k, v] of Object.entries(keep)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 });
 
 test('débit lissé : un appel tous les 1/PER_SEC, jamais de rafale', async () => {

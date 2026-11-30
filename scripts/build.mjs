@@ -36,9 +36,9 @@ const CHANGELOG_FR_URL = 'https://raw.githubusercontent.com/Raykuilu/Dropamine/m
 
 // ---------------------------------------------------------------------------
 export async function token() {
+  if (blizzardOff()) throw new Error('BLIZZARD=off : aucun appel Blizzard');   // d'abord : la CI n'a pas d'identifiants
   const id = process.env.BNET_CLIENT_ID, secret = process.env.BNET_CLIENT_SECRET;
   if (!id || !secret) throw new Error('BNET_CLIENT_ID / BNET_CLIENT_SECRET manquants');
-  if (blizzardOff()) throw new Error('BLIZZARD=off : aucun appel Blizzard');
   await pace();
   BLIZZARD_CALLS.n++;
   const res = await fetch('https://oauth.battle.net/token', {
