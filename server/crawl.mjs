@@ -210,7 +210,17 @@ function saveCharTx(db, player, today, now, full = true) {
 export const EXPORT_TTL = 10 * 60e3;
 // 30/11 (soir, mémoire) : construit fiche par fiche (historique lu par personnage), sans garder tous les objets en mémoire ;
 // même texte JSON qu'avant (mêmes clés, même ordre)
+// Score global de chaque personnage classé : { v (sur 100), r (rang), of (classés) } dans sa région et son type de royaume (30/11)
+export function scoreRanks(db) {
+  const out = new Map();
+  for (const { region, rs } of db.prepare("SELECT DISTINCT region, rs FROM sk WHERE skill = 'total'").all()) {
+    const rows = db.prepare("SELECT key, v FROM sk WHERE region = ? AND rs = ? AND skill = 'score' ORDER BY v DESC, key").all(region, rs);
+    rows.forEach((x, i) => out.set(x.key, { v: Math.round(x.v * 100) / 100, r: i + 1, of: rows.length }));
+  }
+  return out;
+}
 export function buildExportGz(db, status, now = Date.now()) {
+  const sc = scoreRanks(db);   // 30/11 : rang officiel = Score global (aperçus de liens du site)
   const parts = ['{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":['];
   const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
@@ -218,6 +228,7 @@ export function buildExportGz(db, status, now = Date.now()) {
     const p = JSON.parse(r.data);
     p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
+    if (sc.has(r.key)) p.score = sc.get(r.key);
     parts.push((first ? '' : ',') + JSON.stringify(p)); first = false;
   }
   parts.push(']}');

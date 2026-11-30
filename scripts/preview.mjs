@@ -57,12 +57,15 @@ export const SECTIONS = [
 ];
 export const sectionHtml = (sec, counts) => stubHtml({ title: sec.title, desc: sec.desc(counts), img: `${SITE}/img/${sec.img}`, path: `/${sec.dir}/`, url: `${SITE}/?p=${sec.p}`, large: true });
 
-export function previewHtml(p, rank) {
+// rang officiel (30/11, validé par le user) : le Score global (note sur 100, « Xᵉ sur N »), fourni par l'export du relevé (p.score)
+const ordSup = n => `${n}${n === 1 ? 'ᵉʳ' : 'ᵉ'}`;
+export const scoreLine = s => (s && Number.isFinite(s.v) && s.r > 0 ? `Score global ${s.v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / 100 · ${ordSup(s.r)} sur ${num(s.of)}` : null);
+export function previewHtml(p) {
   const name = [p.name, p.surname].filter(Boolean).join(' ');
   const url = `${SITE}/?p=char&c=${encodeURIComponent((p.region || 'eu') + '/' + p.slug)}`;
   const title = `${name} · ${num(p.total)} / ${num(p.max || 2460)} · Dropamine Hiscores`;
   const top = [...(p.professions || [])].sort((a, b) => b.skill - a.skill).slice(0, 2).map(x => `${PROF_FR[x.id] || x.name} ${x.skill}`);
-  const desc = [[p.class, String(p.race || '').toLowerCase()].filter(Boolean).join(' ') + ` · niveau ${p.level}`, p.guild?.name, rank ? `${rank}${rank === 1 ? 'er' : 'e'} au niveau total` : null, ...top]
+  const desc = [[p.class, String(p.race || '').toLowerCase()].filter(Boolean).join(' ') + ` · niveau ${p.level}`, p.guild?.name, scoreLine(p.score), ...top]
     .filter(Boolean).join(' · ');
   const img = p.inset || p.avatar || `${SITE}/img/og.jpg`;
   return stubHtml({ title, desc, img, path: previewPath(p), url, type: 'profile', label: `${name} · Dropamine` });
@@ -76,13 +79,11 @@ export async function writePreviews(root, players) {
   for (const p of players) (byRegion.get(p.region || 'eu') ?? byRegion.set(p.region || 'eu', []).get(p.region || 'eu')).push(p);
   let n = 0;
   for (const list of byRegion.values()) {
-    const rankOf = new Map([...list].sort((a, b) => b.total - a.total).map((p, i) => [p, i + 1]));   // même ordre que le classement du site
     for (const p of list) {
       if (!p.slug) continue;
-      const r = rankOf.get(p) || 0;
       const d = join(dir, p.region || 'eu', previewSlug(p.slug));
       await mkdir(d, { recursive: true });
-      await writeFile(join(d, 'index.html'), previewHtml(p, r || null));
+      await writeFile(join(d, 'index.html'), previewHtml(p));
       n++;
     }
   }
