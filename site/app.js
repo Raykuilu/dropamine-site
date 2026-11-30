@@ -141,7 +141,7 @@ const I18N = {
   runsNoneLive0: ['Propose the first outing: everyone who needs the same dungeon gets a reminder in game.', 'Propose la première sortie : tous ceux qui ont besoin du même donjon reçoivent un rappel en jeu.'],
   runsJoinBtn: ['Register my character', 'Inscrire mon personnage'], runsSeeIdeas: ['See the same dungeons', 'Voir les mêmes donjons'],
   hTies: ['{n} characters tied at the top, {v}', '{n} personnages ex æquo au sommet, à {v}'], hTiesMin: ['At least {n} characters tied at the top, {v}', 'Au moins {n} personnages ex æquo au sommet, à {v}'],
-  hFirst: ['The 1st', 'Le 1er'], hMedian: ['Halfway down the {n} ranked: the median character', 'À mi-chemin des {n} classés : le personnage médian'], alsoAll: ['See all {n}', 'Tout voir ({n})'],
+  hFirst: ['No. 1 in the overall score', 'N° 1 au score global'], hMedian: ['Halfway down the {n} ranked: the median character', 'À mi-chemin des {n} classés : le personnage médian'], alsoAll: ['See all {n}', 'Tout voir ({n})'],
   runsKfPlanned: ['planned outings', 'sorties prévues'], runsKfShared: ['dungeons in common', 'donjons en commun'], rkOrd1: ['1st', '1er'], rkOrd2: ['2nd', '2e'], rkOrd3: ['3rd', '3e'],
   'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
@@ -560,7 +560,7 @@ const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
 let DATA = { players: [], loading: true }, NEWS = null;
-const state = { view: 'home', region: 'eu', skill: 'score', cls: 0, rs: 0, c: '', g: '', gs: 'total', rscope: '' };
+const state = { view: 'home', region: 'eu', skill: 'score', cls: 0, rs: 0, c: '', g: '', gs: 'score', rscope: '' };
 // joueurs connus de la région et du type de royaume choisis (JcJ, Normal… ne se mélangent jamais : ce sont d'autres royaumes)
 const inRegion = () => DATA.players.filter(p => (p.region || 'eu') === state.region && (!state.rs || !p.rulesetId || p.rulesetId === state.rs));
 
@@ -1083,7 +1083,6 @@ function renderDashNow(box) {
   const p = me.find(x => pkey(x) === state.dc) || [...me].sort((a, b) => b.total - a.total)[0];
   if (p && !p._full) loadDetail(p).then(() => { if (state.view === 'home') renderDash(); });
   const md = MEDASH?.[pkey(p)] || null;
-  const rank = md?.ranks?.total?.r || (DATA.partial ? null : rankBy(SKILLS[0], DATA.players.filter(x => (x.region || 'eu') === (p.region || 'eu') && x.rulesetId === p.rulesetId)).find(x => x.p === p)?.r);
   const d1 = md ? md.g1 : dayGain(p), d7 = md ? md.g7 : gain7(p);
   const chooser = me.length > 1 ? `<div class="chips">${me.map(x => `<span class="chip ${x === p ? 'on' : ''}" data-dc="${esc(pkey(x))}">${full(x)} <small>${x.level}</small></span>`).join('')}</div>` : '';
   const d = p.dropamine || {};
@@ -1121,7 +1120,9 @@ function renderDashNow(box) {
   if (p.guild) {
     // ma guilde : rang et meilleurs de la semaine donnés par le serveur (même type de royaume) ; sinon, ce que le site connaît
     const mg = md?.guild, mates = mg ? null : DATA.players.filter(x => x.guild?.slug === p.guild.slug && (x.region || 'eu') === (p.region || 'eu'));
-    const gr = mg ? mg.rank : [...mates].sort((a, b) => b.total - a.total).indexOf(p) + 1, gn = mg ? mg.members : mates.length;
+    // rang au Score global dans la guilde (serveur : scoreRank) ; sinon, parmi les membres connus qui ont un score
+    const byScore = mates && typeof p.score === 'number' ? mates.filter(x => typeof x.score === 'number').sort((a, b) => b.score - a.score) : [];
+    const gr = mg ? mg.scoreRank : byScore.indexOf(p) + 1, gn = mg ? mg.members : mates.length;
     if (mg) remember((mg.movers || []).map(o => Object.assign(o.p, { g1: o.g1, g7: o.g7 })));
     const movers = mg ? (mg.movers || []).map(o => ({ x: o.p, g: o.g7 })) : mates.map(x => ({ x, g: gain7(x) })).filter(o => o.g > 0).sort((a, b) => b.g - a.g).slice(0, 3);
     guildCard = `<section class="dcard"><h3>${esc(p.guild.name)}</h3><p class="dg">${gr ? t('dashGuildRank', { r: ord(gr), n: gn }) : ''}</p>
@@ -1139,11 +1140,11 @@ function renderDashNow(box) {
     // maquette du site complet validée (aperçu admin) : bandeau « Salut » à 4 chiffres clés, progression 30 jours, guilde, sorties,
     // dernière version de l'addon ; les autres cartes (chasse, carnet, marches, synchronisation) suivent, rien n'est perdu
     const R = md?.ranks || p.ranks || {}, sc = R.score, left = Math.max(0, (p.max || 2460) - p.total);
-    const mg = md?.guild, gRank = mg?.rank, gN = mg?.members;
+    const mg = md?.guild, gRank = mg?.scoreRank, gN = mg?.members;   // rang au Score global dans la guilde (plus au niveau total)
     const kpi = (v, l, small = '') => `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}</span></div>`;
     const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
       <p class="rk-sub">${full(p)} · ${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
-      <div class="rk-kpis">${kpi(fmt(p.total), t('total') + (rank ? ' · ' + ord(rank) : ''), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) : '')) : ''}${kpi(fmt(left), t('dashToMax'))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
+      <div class="rk-kpis">${kpi(fmt(p.total), t('total'), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) + (sc.of ? ' ' + t('chOf', { n: fmt(sc.of) }) : '') : ''), '/ 100') : ''}${kpi(fmt(left), t('dashToMax'))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
       <div class="dh-a">${`<a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button>`}</div>${oldLine}</section>`;
     // progression : les 30 derniers jours de l'historique (courbe or, dernier point mis en valeur, comme dans le Codex)
     const h = p.history || [], cut = h.length ? new Date(new Date(h[h.length - 1].d) - 30 * 864e5).toISOString().slice(0, 10) : '';
@@ -1181,24 +1182,25 @@ function renderHome() {
   fillPulse();
 
   $$('.bridge a[href="?p=join"]').forEach(a => { a.style.display = Bnet.registered?.() ? 'none' : ''; });   // .btn impose display : hidden ne suffit pas
-  const tp = `/hs/rank?r=${state.region}&skill=total${state.rs ? '&rs=' + state.rs : ''}&pg=1&per=10`, tj = Hs.peek(tp);
+  // rang officiel : celui du Score global (unique) ; le niveau total reste affiché comme valeur (barre), sans rang
+  const tp = `/hs/rank?r=${state.region}&skill=score${state.rs ? '&rs=' + state.rs : ''}&pg=1&per=10`, tj = Hs.peek(tp);
   if (!tj && !DATA.loading) Hs.get(tp).then(j => { remember(j.rows.map(x => x.p)); if (state.view === 'home') renderHome(); }).catch(() => {});
-  const all = tj ? tj.rows.map(x => ({ p: DATA.players.find(q => pkey(q) === pkey(x.p)) || x.p, v: x.v, r: x.r })) : rankBy(SKILLS[0], inRegion().filter(p => !state.rs || p.rulesetId === state.rs)), top = all.slice(0, 5);
-  const line = ({ p, v, r }, cls = '') => `<div class="row${r <= 3 ? ' top' : ''}${cls}" data-c="${esc(pkey(p))}" style="grid-template-columns:minmax(44px,auto) minmax(0,1fr) minmax(90px,160px) 96px"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p)}<small>${who(p)}</small></span></span>${tri(p)}<span class="tot">${fmt(v)}${estTag(p)}</span></div>`;
+  const all = tj ? tj.rows.map(x => ({ p: DATA.players.find(q => pkey(q) === pkey(x.p)) || x.p, v: x.v, r: x.r })) : [], top = all.slice(0, 5);
+  const line = ({ p, v, r }, cls = '') => `<div class="row${r <= 3 ? ' top' : ''}${cls}" data-c="${esc(pkey(p))}" style="grid-template-columns:minmax(44px,auto) minmax(0,1fr) minmax(90px,160px) 96px"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p)}<small>${who(p)}</small></span></span>${tri(p)}<span class="tot">${score2(v)}<small> / 100</small></span></div>`;
   // connecté : ton meilleur personnage, sous le top 5 s'il n'y figure pas
   // connecté : toujours ton meilleur personnage inscrit, même absent de la liste du site (bas niveau) ou d'un autre type de royaume
   // (rang dans son propre type, avec la mention « en JcJ ») ; MEDASH arrive après le premier dessin : on redessine à son arrivée
   if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) loadMeDash().then(() => { if (state.view === 'home' && MEDASH) renderHome(); });
   const shownRs = tj?.rs || state.rs;
-  const mdBest = MEDASH ? Object.entries(MEDASH).filter(([, c]) => c?.ranks?.total?.r && (c.p?.region || 'eu') === state.region)
-    .sort((a, b) => (b[1].ranks.total.v ?? b[1].p?.total ?? 0) - (a[1].ranks.total.v ?? a[1].p?.total ?? 0)) : [];
+  const mdBest = MEDASH ? Object.entries(MEDASH).filter(([, c]) => c?.ranks?.score?.r && (c.p?.region || 'eu') === state.region)
+    .sort((a, b) => a[1].ranks.score.r - b[1].ranks.score.r) : [];
   const bk = Bnet.best() || mdBest[0]?.[0] || '', md = MEDASH?.[bk];
   const bp = DATA.players.find(q => pkey(q) === bk) || (md?.p ? { ...md.p, key: md.p.key || bk } : null);
   const me = all.find(x => pkey(x.p) === bk)
-    || (bp && md?.ranks?.total?.r ? { p: bp, v: md.ranks.total.v ?? bp.total, r: md.ranks.total.r, rsNote: md.rs && md.rs !== shownRs ? rsLabel(md.rs) : '' } : null);
+    || (bp && md?.ranks?.score?.r ? { p: bp, v: md.ranks.score.v, r: md.ranks.score.r, rsNote: md.rs && md.rs !== shownRs ? rsLabel(md.rs) : '' } : null);
   const you = me && !top.includes(me) ? `<div class="you-sep">${t('youHere')}</div>${line(me, ' you')}` : '';
   if (tj && top.length && !DATA.loading && !DATA.failed) { homeFan(tj, line, me); return; }   // public : plus de liste de rangs 1 ex æquo (correctif)
-  $('#home-top').innerHTML = DATA.loading ? loadingBox(5) : DATA.failed ? failed() : top.length
+  $('#home-top').innerHTML = DATA.loading || !tj ? loadingBox(5) : DATA.failed ? failed() : top.length
     ? (bkTop => top.map(x => line(x, pkey(x.p) === bkTop ? ' you' : '')).join(''))(Bnet.best()) + you
     : nobody();
 }
@@ -1223,12 +1225,11 @@ function tiesAt(base, onDone) {
   return c.n;
 }
 function homeFan(tj, line, me) {
-  const base = `/hs/rank?r=${state.region}&skill=total${tj.rs ? '&rs=' + tj.rs : ''}`, k = base;
-  const f = HOME_FAN[k] ??= { ties: null, median: null, busy: false };
-  if (!f.busy && (f.ties == null || f.median == null)) {
+  const base = `/hs/rank?r=${state.region}&skill=score${tj.rs ? '&rs=' + tj.rs : ''}`, k = base;
+  const f = HOME_FAN[k] ??= { median: null, busy: false };
+  if (!f.busy && f.median == null) {
     f.busy = true;
     (async () => {
-      f.ties = await new Promise(res => { const n = tiesAt(base, () => res(TIES[base].n)); if (n != null) res(n); });   // négatif : « au moins »
       const mr = Math.ceil(tj.total / 2), mj = await Hs.get(`${base}&pg=${Math.ceil(mr / 50)}&per=50`).catch(() => null);
       f.median = mj?.rows?.length ? mj.rows.reduce((a, b) => Math.abs(b.r - mr) < Math.abs(a.r - mr) ? b : a) : 0;
       if (f.median) remember([f.median.p]);
@@ -1236,9 +1237,8 @@ function homeFan(tj, line, me) {
     })();
   }
   const first = tj.rows[0], box = $('#home-top');
-  if (f.ties == null || f.median == null) { box.innerHTML = loadingBox(3); return; }
-  const n = Math.abs(f.ties), tieTxt = n > 1 ? t(f.ties < 0 ? 'hTiesMin' : 'hTies', { n: fmt(n), v: fmt(first.v) }) : t('hFirst');
-  box.innerHTML = `<p class="hfan-l">${tieTxt}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
+  if (f.median == null) { box.innerHTML = loadingBox(3); return; }
+  box.innerHTML = `<p class="hfan-l">${t('hFirst')}</p>${line(first, pkey(first.p) === Bnet.best() ? ' you' : '')}`
     + (f.median ? `<p class="hfan-l">${t('hMedian', { n: fmt(tj.total) })}</p>${line(f.median)}` : '')
     + (me && pkey(me.p) !== pkey(first.p) ? `<p class="hfan-l">${t('youHere')}${me.rsNote ? ` · ${t('inRs', { m: esc(me.rsNote) })}` : ''}</p>${line(me, ' you')}` : '');
 }
@@ -1339,7 +1339,7 @@ Object.assign(I18N, {
   cxBriefRead: ['Guild and gender: among the {n} characters read in detail.', 'Guilde et genre : parmi les {n} personnages lus en détail.'],
   cxBriefReadG: ['Gender: among the {n} characters read in detail.', 'Genre : parmi les {n} personnages lus en détail.'],
   cxRankT: ['Your rank', 'Ton rang'], cxRankSub: ['{c} {l}{g} · compared with the {n} {m} characters', '{c} {l}{g} · comparé aux {n} personnages {m}'],
-  cxTop: ['Top {n} %', 'Top {n} %'], cxTopSub: ['total level · {r}', 'niveau total · {r}'], cxAhead: ['ahead of {n} %', 'devant {n} %'],
+  cxTop: ['Top {n} %', 'Top {n} %'], cxTopSub: ['overall score · {r}', 'score global · {r}'], cxAhead: ['ahead of {n} %', 'devant {n} %'],
   cxRankQ: ['Your rank in each ranking of this realm type, among the characters read in detail; « ahead of » counts the characters you beat, missing counters counting as 0.',
     'Ton rang dans chaque classement de ce type de royaume, parmi les personnages lus en détail ; « devant » compte les personnages que tu dépasses, un compteur absent valant 0.'],
   cxOffT: ['Where do you stand on Forever?', 'Où te places-tu sur Forever ?'],
@@ -1536,14 +1536,14 @@ function cxRank(j) {
   const p = own.p, R = own.ranks || {};
   const ahead = (sk) => { const r = R[sk]; if (!r) return null; const of = sk === 'kd' ? r.of : Math.max(N, r.of); return Math.max(0, Math.round(100 * (of - r.r) / of)); };
   const rows = CX_RANK.map(([sk, lbl]) => ({ sk, lbl, v: R[sk]?.v, a: ahead(sk) })).filter(x => x.a != null).sort((a, b) => b.a - a.a);
-  const tot = R.total ? Math.max(1, Math.ceil(100 * R.total.r / Math.max(N, R.total.of))) : null;
+  const tot = R.score?.r ? Math.max(1, Math.ceil(100 * R.score.r / Math.max(N, R.score.of || 0))) : null;   // rang officiel : Score global
   const val = x => x.sk === 'kd' ? (+x.v).toLocaleString(locale(), { maximumFractionDigits: 2 }) : fmt(x.v);
   return `<section class="cx-rank"><div class="cx-card cx-me"><div class="cx-me-h">${cxCls(p.classId).replace('cx-gi', 'cx-gi lg')}<div><span class="cx-eye">${t('cxRankT')} ${qtip(t('cxRankQ'))}</span>
       <h3 class="cx-hh"><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></h3>
       <p class="cx-mut">${t('cxRankSub', { c: esc(capF(className(p))), l: p.level, g: p.guild?.name ? ' · ' + esc(p.guild.name) : '', n: fmt(N), m })}</p></div>
-      ${tot ? `<div class="cx-top"><b class="num">${t('cxTop', { n: tot })}</b><small>${t('cxTopSub', { r: ord(R.total.r) })}</small></div>` : ''}</div>
+      ${tot ? `<div class="cx-top"><b class="num">${t('cxTop', { n: tot })}</b><small>${t('cxTopSub', { r: ord(R.score.r) })}</small></div>` : ''}</div>
     <div class="cx-rib">${rows.map(x => `<div class="cx-rb"><span>${capF(t(x.lbl))}</span><span class="cx-track"><b style="width:${x.a}%"></b><i style="left:${x.a}%"></i></span>
-      <span class="num cx-rv">${val(x)}</span><span class="cx-rp${x.a >= 75 ? ' hi' : ''}" data-tip="${esc(`${ord(R[x.sk].r)} / ${fmt(x.sk === 'kd' ? R[x.sk].of : Math.max(N, R[x.sk].of))}`)}">${t('cxAhead', { n: x.a })}</span></div>`).join('')}</div></div></section>`;
+      <span class="num cx-rv">${val(x)}</span><span class="cx-rp${x.a >= 75 ? ' hi' : ''}">${t('cxAhead', { n: x.a })}</span></div>`).join('')}</div></div></section>`;
 }
 
 // I. Population
@@ -2318,7 +2318,7 @@ const pvLine = it => `<div class="sline pvl g-${it.group}${it.est ? ' est' : ''}
   <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}${!it.est && it.rank >= it.max && (it.at || it.pre) ? `<span class="rk-at${it.pre ? ' pre' : ''}"> · ${atTxt(it)}</span>` : ''}</small></span>
   <span class="sbar"><i style="--w:${Math.min(100, 100 * it.rank / it.max).toFixed(1)}%"></i>${it.pend ? `<i class="pend" style="--w:${Math.min(100, 100 * it.pend / it.max).toFixed(1)}%"></i>` : ''}</span>
   <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span></div>`;
-function charPv(p, peers, { picker, desc, totalRank, hist }) {
+function charPv(p, peers, { picker, desc, hist }) {
   const st = p.stats || {}, R = p.ranks || {}, rs = rsLabel(p.rulesetId) || '';
   const fac = p.faction === 'HORDE' ? 'Horde' : p.faction === 'ALLIANCE' ? 'Alliance' : '';
   const facDot = fac ? ` · <i class="cdot" style="background:${fac === 'Horde' ? 'var(--horde)' : 'var(--alliance)'}"></i>${fac}` : '';
@@ -2393,14 +2393,13 @@ function renderChar() {
     return;
   }
   const peers = DATA.players.filter(x => (x.region || 'eu') === (p.region || 'eu'));
-  const totalRank = p.ranks ? p.ranks.total?.r : DATA.partial ? null : rankBy(SKILLS[0], peers).find(x => x.p === p)?.r;
   const hist = p.history || [], gained = hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0;
   const nProf = p.professions?.length || 0;
   const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `${esc(className(p))} ${esc(raceName(p))}` : `${esc(raceName(p))} ${esc(className(p))}`;
   const mine = Bnet.mine();
   const picker = mine.length > 1 && mine.includes(p)
     ? `<div class="mine-pick"><span>${t('myChars')}</span>${mine.map(m => `<span class="chip ${m === p ? 'on' : ''}" data-c="${esc(pkey(m))}">${full(m)} <small>${m.level}</small></span>`).join('')}</div>` : '';
-  $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, totalRank, hist });
+  $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
   if (p.dropamine?.collection?.items?.length) fillClog(p);
 }
 
