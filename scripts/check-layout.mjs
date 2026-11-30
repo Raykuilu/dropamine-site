@@ -27,6 +27,8 @@ const PAGES = {
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
   'guilds-prof': '/?p=guild&gk=g.prof', 'guilds-members': '/?p=guild&gk=g.members', 'guilds-skill': '/?p=guild&gk=defense', 'guilds-alltotal': '/?p=guild&gk=total',
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
+  // semaine avec de faux gains (combattants en VH, skillers en niveaux) : les données locales n'ont souvent pas de semaine en cours
+  'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; b.skiller = b.skiller.map((x, k) => k === 0 ? [row(3, 46), row(4, 31), row(5, 12)] : x); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-side'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
@@ -148,13 +150,14 @@ for (const mode of MODES) {
   for (const pg of pages) {
     await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     const loaded = c.once('Page.loadEventFired');
-    const [pUrl, pClick] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]];
+    const [pUrl, pClick, pScroll] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]];   // pScroll : élément amené en haut à chaque largeur
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
     await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
     if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }
     for (const w of WIDTHS) {
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
       await sleep(450);
+      if (pScroll) { await c.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(pScroll)})?.scrollIntoView({ block: 'center' })` }); await sleep(1200); }
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
       checks++;

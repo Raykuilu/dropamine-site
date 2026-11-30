@@ -28,6 +28,7 @@
   --display:'Cormorant SC', 'Cormorant Garamond', Georgia, serif;
   --num:'Cormorant Garamond', Georgia, serif;
   /* charte (guideline, chap. VIII) : données, échelle de texte, espacements, formes, mesures */
+  --pvp:#f0786a; --pvp-bg:rgba(226,74,60,.1); --pvp-line:rgba(226,74,60,.5);
   --alliance:#4a7bd0; --horde:#c0392b; --up:#94d07a; --down:#e59a82;
   --fs-12:12px; --fs-14:14px; --fs-16:16px; --fs-20:20px; --fs-28:28px; --fs-40:40px; --fs-60:60px;
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px; --sp-12:48px;
@@ -1352,6 +1353,8 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .wk-who small{font-style:italic;color:var(--faint);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-who i{margin-left:auto;font-style:normal;font-family:"Arial Narrow",Arial,sans-serif;font-weight:700;color:#1eff00;padding:1px 8px;border-radius:999px;background:rgba(30,255,0,.08);border:1px solid rgba(30,255,0,.35);white-space:nowrap}
 .wk-p .wk-who i{margin:2px auto 0}
+/* gain de victoires honorables (Combattant de la semaine) : couleur JcJ, jamais le vert des niveaux */
+.wk-who.hk i{color:var(--pvp);background:var(--pvp-bg);border-color:var(--pvp-line)}
 .wk-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:wk}
 .wk-list li{display:flex;align-items:center;gap:8px;counter-increment:wk}
 .wk-list li::before{content:counter(wk);font-family:var(--num);font-weight:700;color:var(--rim);width:16px;flex:none}
@@ -1372,6 +1375,7 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .wk-badges{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .wk-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--rim);background:rgba(232,200,138,.1);color:var(--gold);font-size:13px}
 .wk-badge::before{content:"★";color:var(--gold)}
+.wk-badge.hk{border-color:var(--pvp-line);background:var(--pvp-bg);color:var(--pvp)}.wk-badge.hk::before{content:"⚔";color:var(--pvp)}
 @media (max-width:420px){.wk{padding:14px 10px}.wk-p.r1{min-height:132px}.wk-p .wk-who .ava{width:34px;height:34px}.wk-p.r1 .wk-who .ava{width:42px;height:42px}.wk-big{font-size:34px}}
 
 /* Accueil, mise en page 2 : colonne principale (frise, défis communs) et colonne de côté (toi, titres) */

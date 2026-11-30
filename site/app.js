@@ -291,7 +291,7 @@ const I18N = {
   wkDone: ["goal reached", "objectif atteint"],
   wkSkillerT: ["Skiller of the week", "Skiller de la semaine"],
   wkSkillT: ["Skill of the week", "Compétence de la semaine"],
-  wkFighterT: ["Fighter of the week", "Combattant de la semaine"],
+  wkFighterT: ["Fighter of the week", "Combattant de la semaine"], hkUnit: ['HK', 'VH'],
   wkNoneYet: ["Nobody has gained here yet this week.", "Personne n’a encore progressé ici cette semaine."],
   wkNoneSkill: ["Nobody yet: train it to take the lead.", "Personne pour l’instant : monte-la pour prendre la tête."],
   wkNoneHk: ["No honorable kill yet this week.", "Aucune victoire honorable cette semaine pour l’instant."],
@@ -2731,8 +2731,9 @@ function weekLeft(m) {
   const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5);
   return d ? t('wkLeftD', { d, h }) : t('wkLeftH', { h: Math.max(1, h) });
 }
-const wkWho = (r, cls = '') => `<a class="wk-who${cls}" href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${avatar(r.p)}<span><b>${full(r.p)}</b><small>${esc(className(r.p))} ${r.p.level}</small></span><i>+${fmt(r.v)}</i></a>`;
-const wkList = (rows, empty) => rows.length ? `<ol class="wk-list">${rows.slice(0, 3).map(r => `<li>${wkWho(r)}</li>`).join('')}</ol>` : `<p class="wk-empty">${empty}</p>`;
+// hk : gain de victoires honorables (Combattant), en couleur JcJ avec son unité, pour ne pas le confondre avec un gain de niveaux
+const wkWho = (r, cls = '', hk = false) => `<a class="wk-who${cls}${hk ? ' hk' : ''}" href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${avatar(r.p)}<span><b>${full(r.p)}</b><small>${esc(className(r.p))} ${r.p.level}</small></span><i>+${fmt(r.v)}${hk ? ' ' + t('hkUnit') : ''}</i></a>`;
+const wkList = (rows, empty, hk = false) => rows.length ? `<ol class="wk-list">${rows.slice(0, 3).map(r => `<li>${wkWho(r, '', hk)}</li>`).join('')}</ol>` : `<p class="wk-empty">${empty}</p>`;
 // la semaine ne change qu'avec les données, la langue, la région, l'onglet choisi ou le compte : sinon on garde l'affichage (≈ 150 ms de calcul)
 function renderWeek() {
   const box = $('#week'); if (!box) return;
@@ -2805,7 +2806,7 @@ function renderWeekNow(box) {
         <div class="wk-card wk-skiller"><p class="wk-lbl">${t('wkSkillerT')}</p><div class="chips wk-br" role="group" aria-label="${t('level')}">${chips}</div>${podium}</div>
         <div class="wk-card wk-hunter"><p class="wk-lbl">${t('wkHunterT')}</p>${b.hunters ? wkList(b.hunter, t('wkNoneHunter')) : `<p class="wk-empty">${t('wkNoHunters')}</p>`}<p class="wk-how">${t('wkHunterHow')}</p></div>
         <div class="wk-card"><p class="wk-lbl">${t('wkSkillT')}</p>${sk ? `<p class="wk-skill">${sk.icon ? `<img width="56" height="56" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<b>${esc(sk.label())}</b></p>` : ''}${wkList(b.skillTop, t('wkNoneSkill'))}
-          <p class="wk-lbl" style="margin-top:14px">${t('wkFighterT')}</p>${wkList(b.fighter, t('wkNoneHk'))}</div>
+          <p class="wk-lbl" style="margin-top:14px">${t('wkFighterT')}</p>${wkList(b.fighter, t('wkNoneHk'), true)}</div>
       </div>
     </div>
     ${past ? `<div class="wk-past"><p class="wk-lbl">${t('wkPastT')}</p><ol>${past}</ol></div>` : ''}
@@ -2839,9 +2840,9 @@ function weekBadges(p) {
     if (w.skiller.some(x => x[0]?.p === p)) out.push(t('wkBadgeSkiller', { n: w.num }));
     if (w.hunter[0]?.p === p) out.push(t('wkBadgeHunter', { n: w.num }));
     if (w.skillTop[0]?.p === p) out.push(t('wkBadgeSkill', { s: skillById(w.skill).label(), n: w.num }));
-    if (w.fighter[0]?.p === p) out.push(t('wkBadgeFighter', { n: w.num }));
+    if (w.fighter[0]?.p === p) out.push({ txt: t('wkBadgeFighter', { n: w.num }), hk: 1 });
   }
-  return out.length ? `<div class="wk-badges">${out.map(x => `<span class="wk-badge">${esc(x)}</span>`).join('')}</div>` : '';
+  return out.length ? `<div class="wk-badges">${out.map(x => `<span class="wk-badge${x.hk ? ' hk' : ''}">${esc(x.txt ?? x)}</span>`).join('')}</div>` : '';
 }
 function gain7(p) {
   const h = p.history || []; if (h.length < 2) return p.g7 ?? null;   // reçu de l'API sans historique : gain calculé par le serveur
