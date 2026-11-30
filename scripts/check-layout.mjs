@@ -27,13 +27,13 @@ const PAGES = {
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
   'guilds-prof': '/?p=guild&gk=g.prof', 'guilds-members': '/?p=guild&gk=g.members', 'guilds-skill': '/?p=guild&gk=defense', 'guilds-alltotal': '/?p=guild&gk=total',
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
-  // semaine avec de faux gains (combattants en VH, skillers en niveaux) : les données locales n'ont souvent pas de semaine en cours
+  // semaine avec de faux gains (combattants en VH, skillers en niveaux, un nom très long sur le podium) : les données locales n'ont souvent pas de semaine en cours
   'home-sync': ['/', '', '.dsync'],
   // en-tête téléphone : rangée cachée en descendant, revenue en remontant d'un cran ; menu du compte ouvert
   'rank-down': ['/?p=rank', '', 'js:window.scrollTo(0, 900)'],
   'rank-up': ['/?p=rank', '', 'js:(window.scrollTo(0, 900), setTimeout(() => window.scrollTo(0, 820), 400))'],
   'acct-menu': ['/?p=rank', '', "js:document.querySelector('#acct-menu')?.hidden !== false && document.querySelector('#acct')?.click()"],
-  'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; b.skiller = b.skiller.map((x, k) => k === 0 ? [row(3, 46), row(4, 31), row(5, 12)] : x); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-side'],
+  'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; const long = { ...ps[4], key: 'eu/long-test', slug: 'long-test', name: 'Phrimoxanthellus', surname: 'Shatterpulsevanguardian' }; b.skiller = b.skiller.map(() => [row(3, 46), { p: long, v: 31 }, row(5, 12)]); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-skiller'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
@@ -89,7 +89,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- contrôle dans la page ----------
 const CHECK = `(() => {
-  const CARDS = '.raidb,.dhero,.dtop,.cx-card,.rk-band,.rk-kpi,.rk-pod,.dcard,.panel,.rel-card,.lempty,.pv-keep section,.empty,.chv,.gpv-head,.mini,.feature,.wrap,.nav .tools,.tabbar,.board>div,.skills';
+  const CARDS = '.wk-p,.wk-card,.raidb,.dhero,.dtop,.cx-card,.rk-band,.rk-kpi,.rk-pod,.dcard,.panel,.rel-card,.lempty,.pv-keep section,.empty,.chv,.gpv-head,.mini,.feature,.wrap,.nav .tools,.tabbar,.board>div,.skills';
   const W = document.documentElement.clientWidth, out = [];
   const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase()) + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
   const path = e => { const p = []; for (let x = e; x && x !== document.body && p.length < 4; x = x.parentElement) p.unshift(name(x)); return p.join(' > '); };

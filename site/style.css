@@ -1345,7 +1345,13 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .wk-p .wk-who{flex-direction:column;text-align:center;gap:4px}
 .wk-p .wk-who .ava{width:42px;height:42px}
 .wk-p.r1 .wk-who .ava{width:52px;height:52px;box-shadow:0 0 0 2px var(--gold)}
-.wk-rk{position:absolute;top:6px;left:8px;font-family:var(--num);font-weight:700;color:var(--rim)}
+/* rang en pastille au-dessus de l'avatar (plus de recouvrement) ; nom sur 2 lignes au plus, jamais hors de la carte */
+.wk-rk{order:-1;align-self:center;margin:0 0 6px;padding:1px 8px;border-radius:999px;border:1px solid var(--line-2);background:rgba(0,0,0,.25);font-family:var(--num);font-weight:700;font-size:13px;line-height:1.3;color:var(--rim);white-space:nowrap}
+.wk-p.r1 .wk-rk{border-color:var(--rim)}
+.wk-p .wk-who{width:100%;align-items:center}
+.wk-p .wk-who>span{width:100%;align-items:center}
+.wk-p .wk-who b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.2;max-width:100%}
+.wk-p .wk-who small{max-width:100%}
 .wk-p.r1 .wk-rk{color:var(--gold)}
 .wk-who{display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:inherit}
 .wk-who>span{min-width:0;display:flex;flex-direction:column}
