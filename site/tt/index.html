@@ -12,14 +12,14 @@
 <link rel="icon" type="image/png" href="/Dropamine-Logo.png">
 <script>
   // Adresse courte de la campagne TikTok : dropamine.app/tt → page CurseForge de l'addon.
-  // La visite est comptée dans la mesure d'audience maison (api.dropamine.app/hit, sans cookie ni IP gardée) comme une
-  // visite de la page « Télécharger » venue de « tiktok » ; rien n'est envoyé si le navigateur demande « Do Not Track ».
+  // La visite est comptée dans la mesure d'audience maison (api.dropamine.app/hit, sans cookie ni IP gardée) sur sa propre
+  // ligne « tt » (source « tiktok ») ; rien n'est envoyé si le navigateur demande « Do Not Track ».
   (function () {
     var CF = 'https://www.curseforge.com/wow/addons/dropamine';
     try {
       if (navigator.doNotTrack !== '1' && window.doNotTrack !== '1' && location.hostname !== 'localhost' && navigator.sendBeacon) {
         var l = 'en'; try { l = localStorage.getItem('lang') || (navigator.language || 'en').slice(0, 2).toLowerCase(); } catch (e) {}
-        navigator.sendBeacon('https://api.dropamine.app/hit', new Blob([JSON.stringify({ p: 'get', l: l, m: matchMedia('(pointer:coarse)').matches ? 1 : 0, ref: 'tiktok' })], { type: 'text/plain' }));
+        navigator.sendBeacon('https://api.dropamine.app/hit', new Blob([JSON.stringify({ p: 'tt', l: l, m: matchMedia('(pointer:coarse)').matches ? 1 : 0, ref: 'tiktok' })], { type: 'text/plain' }));
       }
     } catch (e) {}
     location.replace(CF);
