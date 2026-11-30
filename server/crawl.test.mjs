@@ -152,21 +152,23 @@ test('guildsRead : guildes distinctes parmi les personnages lus, toutes régions
   assert.equal(crawlCounts(db, 100).guildsRead, 2, 'introuvable : ne compte plus');
 });
 
-test('victoires honorables : un saut impossible n’est pas un gain (Fighter of the week, 30/11)', async () => {
+test('victoires honorables : un saut impossible n’est pas un gain ; rien avant le 29/11 comme base (Fighter of the week, 30/11)', async () => {
   const { sanitizeHk, HK_JUMP } = await import('./crawl-lib.mjs');
   const H = (d, hk, t = 1000) => ({ d, t, s: {}, ...(hk != null ? { hk } : {}) });
-  // cas réel : eu/teji-nightstalker, +2 470 en deux jours (total +3)
-  const teji = sanitizeHk([H('2026-11-28', 204), H('2026-11-30', 2674)]);
-  assert.equal(teji[0].hk, undefined, 'avant le saut : retiré'); assert.equal(teji[1].hk, 2674, 'la série repart du saut');
-  // gains ordinaires gardés (plus gros constaté un jour ordinaire : ~1 100)
-  const ok = [H('2026-11-27', 100), H('2026-11-28', 1150), H('2026-11-30', 2600)];
+  assert.equal(HK_JUMP.FROM, '2026-11-29');
+  // B : les relevés du 28/11 ou d'avant n'ont plus de hk (cas réel : eu/teji-nightstalker, 204 le 28/11 puis 2 674 le 30/11)
+  const teji = sanitizeHk([H('2026-11-27', 150), H('2026-11-28', 204), H('2026-11-30', 2674)]);
+  assert.deepEqual(teji.map(x => x.hk), [undefined, undefined, 2674], 'pas de base avant le 29/11 : aucun gain');
+  assert.deepEqual(teji.map(x => x.t), [1000, 1000, 1000], 'le reste du point est gardé');
+  // A : à partir du 29/11, un saut au-delà de 1 200 le 1er jour (+300 par jour suivant) fait repartir la série
+  assert.deepEqual(sanitizeHk([H('2026-12-01', 100), H('2026-12-02', 1350)]).map(x => x.hk), [undefined, 1350]);
+  const ok = [H('2026-11-29', 100), H('2026-11-30', 1150), H('2026-12-02', 2600)];
   assert.deepEqual(sanitizeHk(ok), ok, '1 050 en 1 jour et 1 450 en 2 jours : gardés');
-  assert.equal(HK_JUMP.BASE + HK_JUMP.PER_DAY, 1500);
-  // plusieurs sauts : on repart du dernier ; points sans hk ignorés ; rien ne change sans saut
-  const two = sanitizeHk([H('2026-11-25', 10), H('2026-11-26', 3000), H('2026-11-27'), H('2026-11-28', 3100), H('2026-11-29', 6000)]);
+  const two = sanitizeHk([H('2026-12-01', 10), H('2026-12-02', 3000), H('2026-12-03'), H('2026-12-04', 3100), H('2026-12-05', 6000)]);
   assert.deepEqual(two.map(x => x.hk), [undefined, undefined, undefined, undefined, 6000]);
-  assert.deepEqual(sanitizeHk([H('2026-11-28', 5)]), [H('2026-11-28', 5)]);
-  // la fiche servie (et l'export du site) ne montre plus le saut ; la base n'est pas modifiée
+  assert.deepEqual(sanitizeHk([H('2026-12-01', 5)]), [H('2026-12-01', 5)]);
+  assert.deepEqual(sanitizeHk([H('2026-11-28', 5)]), [H('2026-11-28')], 'un seul point avant le 29/11 : sans hk');
+  // fiche servie : plus de saut ; base de données intacte
   const db = openCrawlDb(':memory:');
   const P = (hk, total) => ({ key: 'eu/te-ji', region: 'eu', slug: 'te-ji', name: 'T', level: 49, total, rulesetId: 1, stats: { hk } });
   saveChar(db, P(204, 1248), 20785); saveChar(db, P(2674, 1251), 20787);

@@ -342,9 +342,13 @@ export const RANK_STATS = ['killingBlows', 'kills', 'quests', 'dungeons', 'fligh
 // les autres jours, jusqu'à +3 142 en un jour). Un saut au-delà de HK_JUMP n'est pas un gain : la série repart de ce
 // point (les valeurs d'avant sont retirées de l'historique servi, la base de données n'est pas modifiée).
 // Seuil : le plus gros gain constaté un jour ordinaire est d'environ 1 100 ; 1 200 le 1er jour, +300 par jour suivant.
-export const HK_JUMP = { BASE: 1200, PER_DAY: 300 };
-export function sanitizeHk(hist, { base = HK_JUMP.BASE, perDay = HK_JUMP.PER_DAY } = {}) {
-  if (!Array.isArray(hist) || hist.length < 2) return hist;
+// FROM (B, validé par le user le 30/11) : les victoires honorables des relevés du 28/11 ou d'avant ne servent jamais de base
+// (rattrapage massif de la statistique juste après) ; seules comptent celles relevées à partir du 29/11.
+export const HK_JUMP = { BASE: 1200, PER_DAY: 300, FROM: '2026-11-29' };
+export function sanitizeHk(hist, { base = HK_JUMP.BASE, perDay = HK_JUMP.PER_DAY, from = HK_JUMP.FROM } = {}) {
+  if (!Array.isArray(hist)) return hist;
+  if (from && hist.some(h => h?.hk != null && h.d < from)) hist = hist.map(h => { if (h?.hk == null || !(h.d < from)) return h; const { hk, ...rest } = h; return rest; });
+  if (hist.length < 2) return hist;
   let cut = -1, prev = -1;
   for (let i = 0; i < hist.length; i++) {
     if (!Number.isFinite(hist[i]?.hk)) continue;

@@ -111,7 +111,7 @@ test('deux étapes : tout monté → Chasseur (objets de chasse confirmés port�
 
 test('historique compact (index du site) : mêmes gains de jour et de semaine qu\'avec l\'historique complet', async () => {
   const { compactHistory } = await import('./build.mjs');
-  const day = i => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10);
+  const day = i => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);   // après le 29/11 : les VH d'avant ne servent plus de base (sanitizeHk)
   // 30 jours : longues périodes sans changement, quelques montées, des VH
   const full = []; let s = { l: 30, d: 150, p185: 100 }, hk = 10;
   for (let i = 0; i < 30; i++) {
@@ -121,7 +121,7 @@ test('historique compact (index du site) : mêmes gains de jour et de semaine qu
   }
   const small = compactHistory(full);
   assert.ok(small.length < full.length / 2, 'compact : ' + small.length + ' points sur ' + full.length);
-  for (const m of ['2026-10-27', '2026-11-03', '2026-11-10', '2026-11-17', '2026-11-24'])
+  for (const m of ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'])
     assert.equal(JSON.stringify(WEEK.gain(small, m)), JSON.stringify(WEEK.gain(full, m)), 'semaine ' + m);
   for (let i = 0; i < 30; i++)
     assert.equal(JSON.stringify(WEEK.gainDay(small, day(i))), JSON.stringify(WEEK.gainDay(full, day(i))), 'jour ' + day(i));
