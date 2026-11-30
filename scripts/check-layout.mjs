@@ -22,6 +22,9 @@ const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=').sli
 const WIDTHS = (arg('widths') || '360,390,768,900,1024,1180,1280,1440,1600,1920').split(',').map(Number);
 const PROD = arg('api') || 'https://api.dropamine.app';
 const OUT = join(tmpdir(), 'dropamine-check-layout');
+// fichier Dropamine.lua de test (personnage du faux compte connecté) pour les pages sync-file et sync-drop
+const SYNC_LUA = ['DropamineDB = {', '["export"] = {', '["Gue-Forever"] = {', '["line"] = "DROP:HS2:n=Gue;l=60;r=eu;g=Guilde Exemple;d=300;ws=300;w=136=300;p=393=223;v=3.14.0;t=1795600000;lc=;c=4210b96e",',
+  '["at"] = 1795600000,', '["name"] = "Gue",', '["region"] = "eu",', '},', '},', '}', ''].join('\n');
 const PAGES = {
   home: '/', rank: '/?p=rank', 'rank-total': '/?p=rank&s=total', 'rank-kd': '/?p=rank&s=kd',
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
@@ -34,6 +37,9 @@ const PAGES = {
   'rank-up': ['/?p=rank', '', 'js:(window.scrollTo(0, 900), setTimeout(() => window.scrollTo(0, 820), 400))'],
   'acct-menu': ['/?p=rank', '', "js:document.querySelector('#acct-menu')?.hidden !== false && document.querySelector('#acct')?.click()"],
   // accueil, « En ce moment » : fil de 8 lignes | sorties + guildes qui montent (3 guildes), comme en production ; colonnes alignées
+  // Synchroniser : Dropamine.lua choisi (bouton fichier) puis déposé sur la carte ; l'API locale répond « envoyé »
+  'sync-file': ['/?p=join', 'js:(() => { const i = document.querySelector("[data-fsfile]"); if (!i) return; const dt = new DataTransfer(); dt.items.add(new File([' + JSON.stringify(SYNC_LUA) + '], "Dropamine.lua")); i.files = dt.files; i.dispatchEvent(new Event("change", { bubbles: true })); })()', '.fsync'],
+  'sync-drop': ['/?p=join', 'js:(() => { const z = document.querySelector(".fsync"); if (!z) return; const dt = new DataTransfer(); dt.items.add(new File([' + JSON.stringify(SYNC_LUA) + '], "Dropamine.lua")); z.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); })()', '.fsync'],
   'home-live': ['/', "js:(() => { const g = document.querySelector('.lv-grid'); if (!g) return; const s = g.querySelector('.lv-side'), f = g.querySelector('.lv-feed ul'); if (f && f.children[0]) while (f.children.length < 8) f.append(f.children[0].cloneNode(true)); if (s && !s.querySelector('.lv-guilds')) s.insertAdjacentHTML('beforeend', '<section class=\"panel\"><div class=\"cathead\"><h3 class=\"sub\">Rising guilds</h3></div><ul class=\"dlist lv-guilds\">' + '<li><a><b>Clear Skies</b><small>228 active</small><span class=\"up\">+11,694</span></a></li>'.repeat(3) + '</ul></section>'); })()", '.lv-grid'],
   'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; const long = { ...ps[4], key: 'eu/long-test', slug: 'long-test', name: 'Phrimoxanthellus', surname: 'Shatterpulsevanguardian' }; b.skiller = b.skiller.map(() => [row(3, 46), { p: long, v: 31 }, row(5, 12)]); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-skiller'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
@@ -63,11 +69,13 @@ const ME = { battletag: 'Test#0000', characters: [{ key: 'eu/gue-rrier', region:
 const cache = new Map();
 const api = admin => createServer(async (req, res) => {
   const origin = req.headers.origin || '*';
-  const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': '*', Vary: 'Origin' };
+  const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'content-type', Vary: 'Origin' };
   const url = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   if (url.pathname === '/me') { if (!admin) { res.writeHead(401, { ...cors, 'Content-Type': 'application/json' }); return res.end('{"error":"non connecté"}'); }
     res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: true })); }
+  // envoi d'une ligne (Synchroniser, ligne collée) : réponse factice de réussite, rien n'est transmis
+  if (url.pathname === '/upload' && req.method === 'POST') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, weapons: 0, count: 12, key: 'eu/gue-rrier' })); }
   if (req.method !== 'GET') { res.writeHead(204, cors); return res.end(); }
   try {
     const k = url.pathname + url.search;

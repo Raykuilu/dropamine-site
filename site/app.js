@@ -980,7 +980,7 @@ async function fsRun(pickFirst, file) {
         else {
           const done = [], fail = [];
           for (const e of mine) { const u = await Bnet.upload(e.line); (u.ok ? done : fail).push(`${esc(e.label)}${u.ok ? '' : ' (' + esc(u.msg) + ')'}`); }
-          fsMsg = [done.length ? t('fsOk', { n: done.length, c: done.join(', ') }) : '', fail.length ? t('fsFail', { c: fail.join(', ') }) : ''].filter(Boolean).join(' ');
+          fsMsg = [done.length ? t(done.length === 1 ? 'fsOk1' : 'fsOk', { n: done.length, c: done.join(', ') }) : '', fail.length ? t('fsFail', { c: fail.join(', ') }) : ''].filter(Boolean).join(' ');
         }
       }
     }
@@ -4192,7 +4192,7 @@ Object.assign(I18N, {
   fsHow: ['Reads Dropamine.lua in the WTF folder of the game, on this computer, read-only. WoW writes this file when you log out or type /reload.', 'Lit Dropamine.lua dans le dossier WTF du jeu, sur cet ordinateur, en lecture seule. WoW écrit ce fichier à la déconnexion ou au /reload.'],
   fsOr: ['or paste your line:', 'ou colle ta ligne :'],
   fsAlt: ['Direct sync works in Chrome and Edge on a computer. Here, paste your /drop hiscores line.', 'La synchronisation directe marche dans Chrome et Edge sur ordinateur. Ici, colle ta ligne /drop hiscores.'],
-  fsOk: ['{n} character(s) synced: {c}.', '{n} personnage(s) synchronisé(s) : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
+  fsOk: ['{n} characters synced: {c}.', '{n} personnages synchronisés : {c}.'], fsOk1: ['1 character synced: {c}.', '1 personnage synchronisé : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
   fsPerm: ['Access to the folder was refused: click Sync again and allow reading.', 'Accès au dossier refusé : clique de nouveau sur Synchroniser et autorise la lecture.'],
   fsNone: ['No Dropamine.lua found in “{d}”: choose the game folder (World of Warcraft) or its WTF folder.', 'Aucun Dropamine.lua trouvé dans « {d} » : choisis le dossier du jeu (World of Warcraft) ou son dossier WTF.'],
   fsOld: ['Your addon does not prepare the sync yet: update it, or paste your /drop hiscores line.', 'Ton addon ne prépare pas encore la synchronisation : mets-le à jour, ou colle ta ligne /drop hiscores.'],

@@ -1448,7 +1448,7 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 /* « Moi » : guichet unique avec le jeu (coller ta ligne / copier pour le jeu) */
 .dsync{margin-top:16px}
 .fsync{margin:6px 0 4px}.fs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.fs-dir{color:var(--muted);font-size:var(--fs-14);overflow-wrap:anywhere}.fs-dir a{color:var(--gold)}
-.fs-file{position:relative;overflow:hidden;cursor:pointer}.fs-file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.fs-file.off{opacity:.6;pointer-events:none}
+.fs-file,.bnet label.fs-file{position:relative;overflow:hidden;cursor:pointer;padding:10px 20px;border:0;border-radius:999px;gap:8px}   /* le bouton fichier est un <label> : pas le style des cases de personnages de .bnet */.fs-file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.fs-file.off{opacity:.6;pointer-events:none}
 .fs-file:focus-within{outline:2px solid var(--gold);outline-offset:2px}
 .fsync{border:1px dashed transparent;border-radius:var(--r-card);transition:border-color .15s,background .15s}.fsync.fs-over{border-color:var(--rim);background:rgba(196,154,92,.06)}
 .fs-path{font-size:var(--fs-12);overflow-wrap:anywhere}.fs-alt2{margin-top:10px}
