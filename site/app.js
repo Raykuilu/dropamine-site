@@ -36,7 +36,7 @@ const I18N = {
   gUnread: ['Not read yet ({n})', 'Pas encore lus ({n})'], gUnreadSub: ['known from the guild roster; click to read them now', 'connus par la liste de la guilde ; clique pour les lire tout de suite'],
   gNoMatch: ['No member matches these filters.', 'Aucun membre ne correspond à ces filtres.'], gNoneRead: ['No member read in detail yet.', 'Aucun membre lu en détail pour l’instant.'],
   gKnown: ['members known', 'membres connus'], gOnSite: ['read in detail', 'lus en détail'], gOnKnown: ['{n} known members', '{n} membres connus'], gOnRead: ['{n} members read', '{n} membres lus'],
-  gPvp: ['PvP', 'JcJ'], gKb: ['Killing blows', 'Coups fatals'], gTopWeek: ['Biggest gains of the week', 'Plus gros gains de la semaine'], lvlH: ['LEVEL', 'NIVEAU'], 'tab.char': ['Character', 'Personnage'], 'tab.mine': ['My character', 'Mon personnage'], 'acct.in': ['Sign in', 'Se connecter'], 'acct.out': ['Sign out', 'Se déconnecter'],
+  gPvp: ['PvP', 'JcJ'], gKb: ['Killing blows', 'Coups fatals'], gTopWeek: ['Biggest gains of the week', 'Plus gros gains de la semaine'], lvlH: ['LEVEL', 'NIVEAU'], 'tab.char': ['Character', 'Personnage'], 'tab.mine': ['My character', 'Mon personnage'], 'acct.in': ['Sign in', 'Se connecter'], 'acct.out': ['Sign out', 'Se déconnecter'], acctMine: ['My account', 'Mon compte'],
   myChars: ['My characters', 'Mes personnages'],
   youHere: ['YOU', 'TOI'],
   pulseDl: ['{n} downloads', '{n} téléchargements'], pulsePlayers: ['{n} players', '{n} joueurs'], pulseRead: ['{n} read', '{n} lus'], pulseGuilds: ['{n} guild{s}', '{n} guilde{s}'],
@@ -4285,6 +4285,15 @@ const Bnet = (() => {
     const sp = a.querySelector('span'); if (tag) sp.removeAttribute('data-t'); else sp.dataset.t = 'acct.in';
     sp.textContent = tag || t('acct.in');
     a.title = me ? t('foot.join') : t('acct.in');
+    // téléphone : l'icône de classe du meilleur personnage (inscrit d'abord) à la place de la silhouette
+    const bp = me ? DATA.players.find(p => pkey(p) === best()) : null, c0 = (me?.characters || []).find(c => c.registered && !c.optout) || me?.characters?.[0];
+    const src = bp ? clsIcon(bp) : c0?.classId ? clsIcon(c0) : '';
+    let ci = a.querySelector('img.acct-cls');
+    if (src) { if (!ci) { ci = document.createElement('img'); ci.className = 'acct-cls'; ci.alt = ''; ci.width = ci.height = 40; ci.decoding = 'async'; ci.referrerPolicy = 'no-referrer'; a.prepend(ci); } if (ci.getAttribute('src') !== src) ci.src = src; }
+    else ci?.remove();
+    a.classList.toggle('has-cls', !!src);
+    document.body.classList.toggle('bn-on', !!me);
+    if (!me) { const m = $('#acct-menu'); if (m) m.hidden = true; }
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
   }
   let done = false;
@@ -4514,10 +4523,36 @@ function fitNav() {
   nav.classList.remove('rows2');
   if (!nav.contains(tools)) return;
   // le panneau des réglages est transparent à la mise en page (display:contents) hors téléphone : on compte ses sélecteurs
-  const kids = [...tools.children].flatMap(e => e.id === 'prefs' ? [...e.children] : [e]).filter(e => !e.hidden && e.offsetWidth);
+  const kids = [...tools.children].flatMap(e => e.id === 'prefs' ? [...e.children] : [e]).filter(e => !e.hidden && e.offsetWidth && e.id !== 'acct-menu');   // le menu du compte flotte : il ne compte pas
   const need = tabs.scrollWidth + kids.reduce((n, e) => n + (e.classList.contains('search') ? 130 : e.offsetWidth), 0) + 8 * kids.length + 10;
   nav.classList.toggle('rows2', need > wrap.clientWidth);
 }
+// Téléphone (≤ 560 px) : menu du compte (connecté) et rangée du haut qui se cache en descendant
+const phoneMq = matchMedia('(max-width: 560px)');
+document.addEventListener('click', e => {
+  const m = $('#acct-menu'); if (!m) return;
+  const a = e.target.closest('#acct');
+  if (a && Bnet.logged?.() && phoneMq.matches) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const ins = $('#acct-menu-install'); if (ins) ins.hidden = !!$('#install')?.hidden;   // « Installer l'appli » seulement si le navigateur le propose
+    m.hidden = !m.hidden; a.setAttribute('aria-expanded', String(!m.hidden)); return;
+  }
+  if (e.target.closest('#acct-menu-install')) { m.hidden = true; $('#install')?.click(); return; }
+  if (e.target.closest('#acct-menu-out')) { m.hidden = true; $('#acct-out')?.click(); return; }
+  if (!m.hidden && (!e.target.closest('#acct-menu') || e.target.closest('a'))) { m.hidden = true; $('#acct')?.setAttribute('aria-expanded', 'false'); }
+}, true);
+document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key === 'Escape' && m && !m.hidden) { m.hidden = true; $('#acct')?.focus(); } });
+(() => {
+  let y0 = scrollY;
+  addEventListener('scroll', () => {
+    const y = scrollY, b = document.body;
+    const busy = b.classList.contains('search-open') || $('.tools')?.classList.contains('prefs-open') || $('#acct-menu')?.hidden === false;
+    if (!phoneMq.matches || busy || y < 60) b.classList.remove('nav-hide');
+    else if (y > y0 + 4) b.classList.add('nav-hide');
+    else if (y < y0 - 4) b.classList.remove('nav-hide');
+    y0 = y;
+  }, { passive: true });
+})();
 // ordinateur large : langue, région, recherche, compte et téléchargement montent dans l'en-tête ; le menu ne garde que les onglets
 const wideMq = matchMedia('(min-width: 1221px)');
 function placeTools() {

@@ -2283,3 +2283,37 @@ ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
 .home-kpis .rk-kpi small{display:block;margin-top:2px;font-style:italic;font-size:var(--fs-14);color:var(--faint)}
 .home-kpis .hk-bar{display:block;height:4px;margin-top:var(--sp-2);border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .home-kpis .hk-bar i{display:block;height:100%;background:var(--gold)}
+/* ---------- En-tête téléphone sur UNE rangée de 56 px (maquette validée) : goutte et nom à gauche, boutons à droite ----------
+   Boutons de 40 px à l'œil, 44 px au doigt ; nom masqué sous 340 px ; liseré des strates à 1 px ; la rangée se cache quand on
+   descend et revient dès qu'on remonte (jamais avec un menu ou la recherche ouverts) ; connecté : le compte (icône de classe)
+   ouvre un petit menu qui range « Se déconnecter ». L'ordinateur ne change pas. */
+.nav-brand,.acct-cls,.acct-menu{display:none}
+@media (max-width:560px){
+  .hero{display:none}
+  .nav{transition:transform .25s var(--ease)}
+  body.nav-hide .nav{transform:translateY(-100%)}
+  body.nav-hide{--navh:0px}
+  .nav .wrap,.nav.rows2 .wrap{flex-wrap:nowrap;height:56px;padding:0;row-gap:0;gap:8px}
+  .nav-brand{display:flex;align-items:center;gap:8px;margin-right:auto;min-width:0;text-decoration:none;font-family:var(--display);font-weight:700;font-variant:small-caps;letter-spacing:.06em;font-size:21px;line-height:1;color:var(--gold);white-space:nowrap}
+  .nav-brand img{width:28px;height:28px;flex:none}
+  .nav-brand span{overflow:hidden;text-overflow:ellipsis}
+  /* connecté : « Installer l'appli » passe dans le menu du compte (3 boutons) */
+  body.bn-on .nav .tools #install{display:none}
+  .acct-menu [hidden]{display:none}
+  .nav .tools,.nav.rows2 .tools{width:auto;flex:0 0 auto;order:0;margin-left:0;gap:6px}
+  #prefs-sum{display:none}
+  .nav .tools .prefs-btn,.nav .tools .search-btn,.nav .tools .acct{width:40px;min-width:40px;height:40px;padding:0;position:relative;overflow:visible}
+  .nav .tools .prefs-btn::after,.nav .tools .search-btn::after,.nav .tools .acct::after{content:"";position:absolute;inset:-2px}
+  .nav .tools .acct-out,.acct.on+.acct-out{display:none}
+  .ribbon{display:none}
+  .nav::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,#b85a46,#6a88c0,#5f9a4a);pointer-events:none}
+  .acct.has-cls{border-color:var(--rim)}
+  .acct.has-cls svg{display:none}
+  .acct.has-cls .acct-cls{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover}
+  .acct-menu:not([hidden]){display:flex;flex-direction:column;position:absolute;top:calc(100% + 8px);right:0;z-index:60;min-width:200px;padding:6px;border:1px solid var(--line-2);border-radius:var(--r-card);background:#16110c;box-shadow:var(--shadow-menu)}
+  .acct-menu a,.acct-menu button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;min-height:var(--tap);padding:0 12px;border-radius:8px;font-family:var(--display);font-variant:small-caps;letter-spacing:.05em;font-size:var(--fs-16);color:var(--cream)}
+  .acct-menu button{color:var(--muted)}
+  .acct-menu a:hover,.acct-menu button:hover,.acct-menu a:focus-visible,.acct-menu button:focus-visible{color:var(--gold);background:rgba(196,154,92,.08)}
+}
+@media (max-width:389px){ .nav-brand{font-size:17px;letter-spacing:.03em;gap:6px} }
+@media (max-width:339px){ .nav-brand span{display:none} }

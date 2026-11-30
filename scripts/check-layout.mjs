@@ -29,6 +29,10 @@ const PAGES = {
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
   // semaine avec de faux gains (combattants en VH, skillers en niveaux) : les données locales n'ont souvent pas de semaine en cours
   'home-sync': ['/', '', '.dsync'],
+  // en-tête téléphone : rangée cachée en descendant, revenue en remontant d'un cran ; menu du compte ouvert
+  'rank-down': ['/?p=rank', '', 'js:window.scrollTo(0, 900)'],
+  'rank-up': ['/?p=rank', '', 'js:(window.scrollTo(0, 900), setTimeout(() => window.scrollTo(0, 820), 400))'],
+  'acct-menu': ['/?p=rank', '', "js:document.querySelector('#acct-menu')?.hidden !== false && document.querySelector('#acct')?.click()"],
   'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; b.skiller = b.skiller.map((x, k) => k === 0 ? [row(3, 46), row(4, 31), row(5, 12)] : x); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-side'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
@@ -158,7 +162,7 @@ for (const mode of MODES) {
     for (const w of WIDTHS) {
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
       await sleep(450);
-      if (pScroll) { await c.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(pScroll)})?.scrollIntoView({ block: 'center' })` }); await sleep(1200); }
+      if (pScroll) { await c.send('Runtime.evaluate', { expression: pScroll.startsWith('js:') ? pScroll.slice(3) : `document.querySelector(${JSON.stringify(pScroll)})?.scrollIntoView({ block: 'center' })` }); await sleep(1200); }
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
       checks++;

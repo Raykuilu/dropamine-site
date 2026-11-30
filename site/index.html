@@ -83,6 +83,7 @@
 </svg>
 <nav class="nav" aria-label="Navigation">
   <div class="wrap">
+    <a class="nav-brand" href="./" data-view-link="home" aria-label="Dropamine"><img src="Dropamine-Logo.png" width="28" height="28" alt="" decoding="async"><span>Dropamine</span></a>
     <div class="tabs" role="tablist">
       <button role="tab" data-view="home" aria-selected="true"><svg class="ti" aria-hidden="true"><use href="#i-drop"/></svg><span>Dropamine</span></button>
       <button role="tab" data-view="rank" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-trophy"/></svg><span data-t="tab.rank">Hiscores</span></button>
@@ -108,6 +109,7 @@
       <button class="acct install" id="install" type="button" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span data-t="install">Install the app</span></button>
       <a class="acct" id="acct" href="?p=join" data-view-link="join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-t="acct.in">Sign in</span></a>
       <button class="acct-out" id="acct-out" type="button" data-t-title="acct.out"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg></button>
+      <div class="acct-menu" id="acct-menu" hidden><a href="?p=join" data-view-link="join" data-t="acctMine">My account</a><button type="button" id="acct-menu-install" data-t="install" hidden>Install the app</button><button type="button" id="acct-menu-out" data-t="acct.out">Sign out</button></div>
       <a class="btn gold" href="?p=get" data-view-link="get" data-t="btn.download">Download</a>
     </div>
   </div>
