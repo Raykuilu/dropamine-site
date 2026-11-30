@@ -610,7 +610,7 @@ function startCrawlWorker() {
     // lectures du site : fil de lecture séparé (hs-reader.mjs), sinon le relevé lui-même
     call: async (fn, ...args) => {
       // statistiques : toujours la dernière version calculée en tâche de fond (jamais de calcul pendant une requête)
-      if (fn === 'stats' && statsW) return statsOf(...args);
+      if (fn === 'stats') return statsW ? statsOf(...args) : null;   // 30/11 (soir) : jamais de repli dans le relevé (tout l'historique en mémoire)
       if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
       if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') { if (!statsW) throw new Error('export indisponible (fil des statistiques arrêté)'); return await exportGz(); }   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go)

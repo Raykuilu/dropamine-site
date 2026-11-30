@@ -204,8 +204,20 @@ function saveCharTx(db, player, today, now) {
 // export /hs/all.gz (30/11) : { at, status, players } compressé ; construit par le fil des statistiques (stats-worker.mjs),
 // gardé EXPORT_TTL. Même contenu qu'avant (l'ancien chemin du fil du relevé, crawl-worker allGz, reste en repli).
 export const EXPORT_TTL = 10 * 60e3;
+// 30/11 (soir, mémoire) : construit fiche par fiche (historique lu par personnage), sans garder tous les objets en mémoire ;
+// même texte JSON qu'avant (mêmes clés, même ordre)
 export function buildExportGz(db, status, now = Date.now()) {
-  return gzipSync(JSON.stringify({ at: new Date(now).toISOString(), status, players: allPlayers(db) }), { level: 6 });
+  const parts = ['{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":['];
+  const hq = db.prepare('SELECT d, t, s, hk FROM hist WHERE key = ? ORDER BY d');
+  let first = true;
+  for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
+    const p = JSON.parse(r.data);
+    p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}) })));
+    p.fetched = r.fetched;
+    parts.push((first ? '' : ',') + JSON.stringify(p)); first = false;
+  }
+  parts.push(']}');
+  return gzipSync(parts.join(''), { level: 6 });
 }
 // histogramme perf_hooks (nanosecondes) → millisecondes arrondies au dixième
 export const loopSnapshot = h => { const ms = v => (Number.isFinite(v) ? Math.round(v / 1e5) / 10 : null); return { p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max), mean: ms(h.mean) }; };
@@ -347,13 +359,14 @@ const hydrate = (db, row) => {
   p.fetched = row.fetched;
   return p;
 };
-export function allPlayers(db) {
+// history: false (30/11, statistiques) : sans charger la table des historiques (des millions de points, ≈ 1 Go au total)
+export function allPlayers(db, { history = true } = {}) {
   const hist = new Map();
-  for (const h of db.prepare('SELECT key, d, t, s, hk FROM hist ORDER BY key, d').iterate())
+  if (history) for (const h of db.prepare('SELECT key, d, t, s, hk FROM hist ORDER BY key, d').iterate())
     (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}) });
   const out = [];
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
-    const p = JSON.parse(r.data); p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched; out.push(p);
+    const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched; out.push(p);
   }
   return out;
 }

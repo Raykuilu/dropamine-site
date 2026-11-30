@@ -43,3 +43,18 @@ test('branchement : interrupteur statsCompute, mémoire dans le statut, envois p
   assert.equal((srv.match(/EXITS\.record\('fil arrêté'/g) ?? []).length, 3, 'relevé, statistiques, lecture');
   assert.match(srv, /throw err; \}\);/, 'promesse rejetée : comportement de Node inchangé (arrêt)');
 });
+
+test('mémoire : statistiques sans historique, export fiche par fiche (même texte qu’avant), aucun repli lourd dans le relevé', async () => {
+  const { openCrawlDb, saveChar, allPlayers, buildExportGz } = await import('./crawl.mjs');
+  const { gunzipSync } = await import('node:zlib');
+  const db = openCrawlDb(':memory:');
+  const P = (i, t) => ({ key: `eu/m-${i}`, region: 'eu', slug: `m-${i}`, name: 'x', surname: 'y', level: 40, total: t, rulesetId: 1, classId: 1, defense: 200, weaponList: [], professions: [], stats: { hk: i } });
+  for (let i = 0; i < 5; i++) { saveChar(db, P(i, 900), 20799); saveChar(db, P(i, 950 + i), 20800); }
+  assert.ok(allPlayers(db).every(p => p.history.length === 2));
+  assert.ok(allPlayers(db, { history: false }).every(p => p.history === undefined && p.fetched === 20800), 'statistiques : sans historique');
+  const before = JSON.stringify({ at: new Date(0).toISOString(), status: { a: 1 }, players: allPlayers(db) });
+  assert.equal(gunzipSync(buildExportGz(db, { a: 1 }, 0)).toString(), before, 'export : exactement le même texte');
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(sw, /allPlayers\(d, \{ history: false \}\)/);
+  assert.match(srv, /if \(fn === 'stats'\) return statsW \? statsOf\(\.\.\.args\) : null;/, '/hs/stats : jamais calculé dans le relevé');
+});
