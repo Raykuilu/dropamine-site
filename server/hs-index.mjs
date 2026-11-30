@@ -11,6 +11,7 @@
 // Les types de royaume ne sont jamais mélangés : chaque liste est filtrée par région ET type.
 import { isoDay } from './crawl-lib.mjs';
 import { readFileSync, statSync } from 'node:fs';
+import { gainPoints, dayPair, weekBase } from '../scripts/gain-points.mjs';
 
 export const RULESETS = [1, 2, 3, 15];
 // 30/11 (préparation Hardcore) : styles de jeu classés réglables sans déploiement (data/settings.json → rulesets).
@@ -68,14 +69,8 @@ export function histDiff(complete, a, b) {
 // Point récent (r renseigné) : seulement une lecture complète (r = 1). Point ancien (r absent, avant les marqueurs) : transition,
 // accepté s'il n'est ni le premier de l'historique ni identique au précédent (une recopie). Les autres points sont ignorés.
 // Un gain du jour exige que le dernier point soit lui-même valable, à 36 h au plus du précédent, connexions (ll) à 36 h au plus.
-const samePoint = (a, b) => a.t === b.t && (a.hk ?? null) === (b.hk ?? null) && JSON.stringify(a.s) === JSON.stringify(b.s);
-export function gainPoints(hist) {
-  if (!Array.isArray(hist)) return [];
-  return hist.filter((h, i) => (h.r != null ? h.r === 1 : i > 0 && !samePoint(hist[i - 1], h)));
-}
-const dayMs = d => (typeof d === 'number' ? d * 864e5 : Date.parse(d));
-export const GAIN_SPAN = 1.5 * 864e5;
-const dayPair = (a, b) => dayMs(b.d) - dayMs(a.d) <= GAIN_SPAN && !(a.ll && b.ll && b.ll - a.ll > GAIN_SPAN);
+// règle des points valables : scripts/gain-points.mjs (partagée avec build.mjs)
+export { gainPoints, GAIN_SPAN } from '../scripts/gain-points.mjs';
 export function gains(hist, complete) {
   if (!hist || hist.length < 2) return { g1: 0, g7: 0 };
   const v = gainPoints(hist), last = hist[hist.length - 1];
@@ -86,8 +81,6 @@ export function gains(hist, complete) {
   const g7 = histDiff(complete, weekBase(v, b), b);
   return { g1: Math.max(0, g1 || 0), g7: Math.max(0, g7 || 0) };
 }
-// départ du gain sur 7 jours : le dernier point valable d'au moins 7 jours avant b, sinon le premier valable
-function weekBase(v, b) { const cut = dayMs(b.d) - 7 * 864e5; return [...v].reverse().find(x => dayMs(x.d) <= cut) || v[0]; }
 
 export function openIndex(db) {
   // ancienne forme de la table de classement : refaite (elle se reconstruit depuis les fiches)

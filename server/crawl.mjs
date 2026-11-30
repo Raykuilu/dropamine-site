@@ -216,7 +216,7 @@ export function buildExportGz(db, status, now = Date.now()) {
   let first = true;
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
     const p = JSON.parse(r.data);
-    p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
+    p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
     parts.push((first ? '' : ',') + JSON.stringify(p)); first = false;
   }
@@ -359,7 +359,7 @@ export function dueGuild(db, today = dayOf(), regions = null) {
 const hydrate = (db, row) => {
   const p = merged(db, row.key, JSON.parse(row.data));
   p.history = sanitizeHk(db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d').all(row.key)
-    .map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) })));   // sauts de victoires honorables impossibles retirés
+    .map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));   // sauts de victoires honorables impossibles retirés
   p.fetched = row.fetched;
   return p;
 };
@@ -369,7 +369,7 @@ export const STATS_DROP = ['weaponList', 'weapons', 'weaponsSource', 'reps', 'dr
 export function allPlayers(db, { history = true, trim = false } = {}) {
   const hist = new Map();
   if (history) for (const h of db.prepare('SELECT key, d, t, s, hk, r, ll FROM hist ORDER BY key, d').iterate())
-    (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) });
+    (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) });
   const out = [];
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
     const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched;
