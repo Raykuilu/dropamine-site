@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply } from './hs-stats.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , AT_NONE } from './hs-index.mjs';
 import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
@@ -946,6 +946,17 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     try { const t = Date.now(), n = sync('scores:global', () => computeScores(db)); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
     try { const t = Date.now(); keenN = sync('scores:top', () => refreshKeen(db)); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
   let keenN = null; const mediaBusy = new Set();
+  // 30/11 : dates d'arrivée (classements à la façon d'Old School RuneScape) remplies au fil des lectures ; les fiches pas encore relues
+  // sont rattrapées ici, 100 toutes les 10 s (≈ 2,7 h pour 96 000), jamais toutes d'un coup
+  let atCursor = '';
+  function atBackfill() {
+    if (atCursor === null || stopped) return;
+    const keys = db.prepare('SELECT key FROM chars WHERE data IS NOT NULL AND key > ? ORDER BY key LIMIT 100').all(atCursor).map(r => r.key);
+    if (!keys.length) { atCursor = null; log.info?.("dates d'arrivée : rattrapage terminé"); return; }
+    const done = db.prepare(`SELECT 1 FROM sk WHERE key = ? AND at != ${AT_NONE} LIMIT 1`);
+    sync("dates d'arrivée (rattrapage)", () => { db.exec('BEGIN'); try { for (const k of keys) if (!done.get(k)) indexChar(db, k); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } });
+    atCursor = keys.at(-1);
+  }
   const ROSTER_BATCH = 200;
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
@@ -1107,7 +1118,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(autoTick, 15e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(autoTick, 15e3), setInterval(() => { try { atBackfill(); } catch (err) { log.warn("dates d'arrivée :", err.message); } }, 10e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
     for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte

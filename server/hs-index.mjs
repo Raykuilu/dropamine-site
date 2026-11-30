@@ -87,6 +87,12 @@ export function openIndex(db) {
       n INTEGER, l60 INTEGER, total INTEGER, hk INTEGER, prof INTEGER, g7 INTEGER, nf TEXT, PRIMARY KEY (key, rs));
     CREATE INDEX IF NOT EXISTS gagg_list ON gagg (region, rs, total);
   `);
+  // 30/11 (validé par le user) : égalités départagées par l'ordre d'arrivée, à la façon d'Old School RuneScape. at = jour où la valeur
+  // actuelle a été vue pour la première fois (AT_NONE : inconnu) ; pre = 1 si elle y était déjà à notre première lecture (« avant le relevé »)
+  const skCols = db.prepare("SELECT name FROM pragma_table_info('sk')").all().map(r => r.name);
+  if (!skCols.includes('at')) db.exec(`ALTER TABLE sk ADD COLUMN at INTEGER NOT NULL DEFAULT ${AT_NONE}`);
+  if (!skCols.includes('pre')) db.exec('ALTER TABLE sk ADD COLUMN pre INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS sk_rank ON sk (region, rs, skill, v DESC, at, key)');
   for (const col of ['rs INTEGER', 'g1 INTEGER', 'g7 INTEGER', 'hk INTEGER', 'prof INTEGER']) {
     try { db.exec(`ALTER TABLE chars ADD COLUMN ${col}`); } catch { /* déjà là */ }
   }
@@ -110,12 +116,24 @@ function mergeWith(data, r) {
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] != null).map(k => [k, o[k]]));
 
 // (ré)indexe un personnage lu : colonnes pré-calculées et lignes de classement
+// dates d'arrivée (30/11) : en jours (nombres) dans la base ; servies en 'AAAA-MM-JJ' (at) avec pre (vue dès notre première lecture)
+export const AT_NONE = 999999;
+export const atOut = r => (r?.at != null && r.at !== AT_NONE ? { at: isoDay(r.at), pre: !!r.pre } : { at: null, pre: false });
+// valeur d'une compétence dans un point d'historique (seules celles que l'historique garde ; les autres : inconnu)
+const pointVal = (h, sk) => { if (sk === 'total') return h.t ?? null; if (sk === 'hk') return h.hk ?? null; const k = snapKey(sk); return k ? (h.s?.[k] ?? null) : null; };
+// premier jour où la valeur actuelle est vue, en remontant l'historique tant qu'elle est identique ; pre : déjà là au premier point
+export function reachedAt(hist, sk, v) {
+  let i = hist.length - 1;
+  if (i < 0 || pointVal(hist[i], sk) !== v) return null;
+  while (i > 0 && pointVal(hist[i - 1], sk) === v) i--;
+  return { at: hist[i].d, pre: i === 0 };
+}
 export function indexChar(db, key) {
   const row = st(db, 'SELECT key, region, data FROM chars WHERE key = ?').get(key);
   // le Score global (skill = 'score') est refait en tâche de fond pour tout le monde (hs-stats.mjs) : gardé ici tant que la fiche existe
   st(db, row?.data ? "DELETE FROM sk WHERE key = ? AND skill != 'score'" : 'DELETE FROM sk WHERE key = ?').run(key);
   if (!row?.data) { st(db, 'UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ?').run(key); return; }
-  const hist = st(db, 'SELECT d, t, s FROM hist WHERE key = ? ORDER BY d').all(key);
+  const hist = st(db, 'SELECT d, t, s, hk FROM hist WHERE key = ? ORDER BY d').all(key);
   writeIndex(db, key, row.region, merged(db, key, JSON.parse(row.data)), hist);
 }
 // clé de l'instantané quotidien (hist.s) d'une compétence classée ; les autres prennent le gain du niveau total
@@ -130,12 +148,13 @@ export function skillGains(hist, sk, total) {
 // hist : lignes brutes de la table hist (d en jours, s en JSON)
 function writeIndex(db, key, region, p, rawHist, table = 'sk') {
   const hist = rawHist.map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s) }));
+  const raw = rawHist.map((h, i) => ({ d: h.d, t: h.t, s: hist[i].s, hk: h.hk ?? null }));   // jours en nombres : dates d'arrivée
   const tg = gains(hist, p.complete), { g1, g7 } = tg;
   const rs = RULESETS.includes(p.rulesetId) ? p.rulesetId : 0;
   // total : celui de l'inscrit s'il a envoyé ses vraies compétences d'armes (même chiffre partout : classement, guilde, recherche)
   st(db, 'UPDATE chars SET rs = ?, g1 = ?, g7 = ?, hk = ?, prof = ?, total = ? WHERE key = ?').run(rs, g1, g7, hkOf(p) ?? 0, p.parts?.professions ?? 0, p.total ?? null, key);
-  const ins = st(db, `INSERT OR REPLACE INTO ${table} (region, rs, skill, v, key, cls, fac, g1, g7) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  for (const [k, v] of Object.entries(skillValues(p))) { const g = skillGains(hist, k, tg); ins.run(region, rs, k, v, key, p.classId ?? null, p.faction ?? null, g.g1, g.g7); }
+  const ins = st(db, `INSERT OR REPLACE INTO ${table} (region, rs, skill, v, key, cls, fac, g1, g7, at, pre) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const [k, v] of Object.entries(skillValues(p))) { const g = skillGains(hist, k, tg), a = reachedAt(raw, k, v); ins.run(region, rs, k, v, key, p.classId ?? null, p.faction ?? null, g.g1, g.g7, a?.at ?? AT_NONE, a?.pre ? 1 : 0); }
   // armes estimées (pas de rang) : listées à part sous « ~w<arme> », affichées sous le classement de l'arme
   for (const w of p.weaponList ?? []) if (w.est && w.rank > 0) ins.run(region, rs, '~w' + w.id, w.rank, key, p.classId ?? null, p.faction ?? null, 0, 0);
   if (p.defenseEst && p.defense > 0) ins.run(region, rs, '~defense', p.defense, key, p.classId ?? null, p.faction ?? null, 0, 0);   // Défense estimée (30/11), comme les armes
@@ -149,8 +168,8 @@ export async function reindexAll(db, { batch = 2000, yieldFn = () => new Promise
   const ov = new Map(db.prepare('SELECT key, data FROM ov').all().map(r => [r.key, r.data]));
   const rows = db.prepare('SELECT key, region, data FROM chars WHERE data IS NOT NULL ORDER BY key').all();
   const histOf = new Map();
-  for (const h of db.prepare('SELECT key, d, t, s FROM hist ORDER BY key, d').iterate()) (histOf.get(h.key) ?? histOf.set(h.key, []).get(h.key)).push(h);
-  db.exec(`DROP TABLE IF EXISTS sk_tmp; CREATE TABLE sk_tmp (region TEXT, rs INTEGER, skill TEXT, v REAL, key TEXT, cls INTEGER, fac TEXT, g1 REAL, g7 REAL);`);
+  for (const h of db.prepare('SELECT key, d, t, s, hk FROM hist ORDER BY key, d').iterate()) (histOf.get(h.key) ?? histOf.set(h.key, []).get(h.key)).push(h);
+  db.exec(`DROP TABLE IF EXISTS sk_tmp; CREATE TABLE sk_tmp (region TEXT, rs INTEGER, skill TEXT, v REAL, key TEXT, cls INTEGER, fac TEXT, g1 REAL, g7 REAL, at INTEGER NOT NULL DEFAULT ${AT_NONE}, pre INTEGER NOT NULL DEFAULT 0);`);
   for (let i = 0; i < rows.length; i += batch) {
     db.exec('BEGIN');
     try {
@@ -164,7 +183,7 @@ export async function reindexAll(db, { batch = 2000, yieldFn = () => new Promise
   }
   db.exec(`BEGIN;
     DROP INDEX IF EXISTS sk_key; DROP INDEX IF EXISTS sk_cls; DELETE FROM sk;
-    INSERT OR REPLACE INTO sk (region, rs, skill, v, key, cls, fac, g1, g7) SELECT region, rs, skill, v, key, cls, fac, g1, g7 FROM sk_tmp ORDER BY region, rs, skill, v DESC, key;
+    INSERT OR REPLACE INTO sk (region, rs, skill, v, key, cls, fac, g1, g7, at, pre) SELECT region, rs, skill, v, key, cls, fac, g1, g7, at, pre FROM sk_tmp ORDER BY region, rs, skill, v DESC, key;
     CREATE INDEX sk_key ON sk (key); CREATE INDEX sk_cls ON sk (region, rs, skill, cls, v DESC, key);
     DROP TABLE sk_tmp; COMMIT;`);
   db.prepare("INSERT INTO meta (k, v) VALUES ('hsidx', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(INDEX_VERSION);
@@ -247,29 +266,29 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
   const sk = est ? '~' + skill : skill, by = sort === 'g1' || sort === 'g7' ? sort : null;
   const lowF = low ? ' AND key IN (SELECT key FROM chars WHERE level < 60 AND data IS NOT NULL)' : '';
   const from = `FROM sk WHERE region = ? AND rs = ? AND skill = ?${clsFilter(cls)}${facFilter(fac)}${by ? ` AND ${by} > 0` : ''}${lowF}`;
-  const order = by ? `${by} DESC, v DESC, key` : 'v DESC, key';
+  const order = by ? `${by} DESC, v DESC, key` : 'v DESC, at, key';
   const args = [region, rs, sk];
   const total = st(db, `SELECT COUNT(*) AS n ${from}`).get(...args).n;
   let me = null;
   if (k && !by) {
-    const mine = st(db, `SELECT v ${from} AND key = ?`).get(...args, k);
+    const mine = st(db, `SELECT v, at, pre ${from} AND key = ?`).get(...args, k);
     if (mine) {
-      // rang de compétition : même valeur, même rang (la page reste celle de sa position dans la liste)
-      const pos = st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND key < ?))`).get(...args, mine.v, mine.v, k).n + 1;
-      const r = st(db, `SELECT COUNT(*) AS n ${from} AND v > ?`).get(...args, mine.v).n + 1;
-      me = { key: k, r, v: mine.v }; page = Math.ceil(pos / per);
+      // rang : valeur, puis arrivée (Old School RuneScape) ; même valeur et même jour d'arrivée = même rang
+      const pos = st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND (at < ? OR (at = ? AND key < ?))))`).get(...args, mine.v, mine.v, mine.at, mine.at, k).n + 1;
+      const r = st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND at < ?))`).get(...args, mine.v, mine.v, mine.at).n + 1;
+      me = { key: k, r, v: mine.v, ...atOut(mine) }; page = Math.ceil(pos / per);
     }
   }
   page = Math.max(1, Math.min(page, Math.max(1, Math.ceil(total / per))));
   const one = st(db, 'SELECT key, data, fetched, g1 AS cg1, g7 AS cg7 FROM chars WHERE key = ?');
-  const rows = st(db, `SELECT key, v, g1, g7 ${from} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per)
-    .map(s => ({ ...one.get(s.key), v: s.v, g1: s.g1, g7: s.g7 }));
+  const rows = st(db, `SELECT key, v, g1, g7, at, pre ${from} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per)
+    .map(s => ({ ...one.get(s.key), v: s.v, g1: s.g1, g7: s.g7, sat: s.at, spre: s.pre }));
   // même valeur, même rang (1, 2, 2, 4…) ; classés par gain : rang = position
-  const above = v => st(db, `SELECT COUNT(*) AS n ${from} AND v > ?`).get(...args, v).n;
-  let prev = null, rk = 0;
-  const rankAt = (r, i) => { if (by) return (page - 1) * per + i + 1; if (r.v !== prev) { rk = i ? (page - 1) * per + i + 1 : above(r.v) + 1; prev = r.v; } return rk; };
+  const above = (v, at) => st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND at < ?))`).get(...args, v, v, at).n;
+  let prev = null, prevAt = null, rk = 0;
+  const rankAt = (r, i) => { if (by) return (page - 1) * per + i + 1; if (r.v !== prev || r.sat !== prevAt) { rk = i ? (page - 1) * per + i + 1 : above(r.v, r.sat) + 1; prev = r.v; prevAt = r.sat; } return rk; };
   return { region, rs, skill, cls, fac, sort: by, est: !!est, low: !!low, total, page, per, pages: Math.ceil(total / per), me,
-    rows: rows.map((r, i) => rowOut(db, r, est ? { v: r.v } : { r: rankAt(r, i), v: r.v })).filter(Boolean) };
+    rows: rows.map((r, i) => rowOut(db, r, est ? { v: r.v } : { r: rankAt(r, i), v: r.v, ...(by ? {} : atOut({ at: r.sat, pre: r.spre })) })).filter(Boolean) };
 }
 // rang d'un personnage dans ses classements (tous si skills est absent), dans son type de royaume
 export function ranksOf(db, key, skills = null) {
@@ -277,10 +296,10 @@ export function ranksOf(db, key, skills = null) {
   const out = {};
   skills ??= st(db, "SELECT skill FROM sk WHERE key = ? AND skill NOT LIKE '~%'").all(key).map(r => r.skill);
   for (const sk of skills) {
-    const mine = st(db, 'SELECT v FROM sk WHERE region = ? AND rs = ? AND skill = ? AND key = ?').get(c.region, c.rs, sk, key);
+    const mine = st(db, 'SELECT v, at, pre FROM sk WHERE region = ? AND rs = ? AND skill = ? AND key = ?').get(c.region, c.rs, sk, key);
     if (!mine) continue;
-    const n = st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v > ?').get(c.region, c.rs, sk, mine.v).n;   // même valeur, même rang
-    out[sk] = { r: n + 1, v: mine.v, of: st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ?').get(c.region, c.rs, sk).n };
+    const n = st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ? AND (v > ? OR (v = ? AND at < ?))').get(c.region, c.rs, sk, mine.v, mine.v, mine.at).n;   // valeur, puis arrivée
+    out[sk] = { r: n + 1, v: mine.v, of: st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ?').get(c.region, c.rs, sk).n, ...atOut(mine) };
   }
   return out;
 }
