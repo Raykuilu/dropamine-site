@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 704,
+    "weapons": 712,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 128
+        "rank": 131
       },
       {
         "id": "swords",
@@ -32,7 +32,7 @@
       },
       {
         "id": "staves",
-        "rank": 110
+        "rank": 111
       },
       {
         "id": "fist",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 184
+        "rank": 188
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 185,
-    "level": 37,
+    "defense": 187,
+    "level": 38,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 226
+        "rank": 231
       },
       {
         "id": "tailoring",
@@ -116,20 +116,21 @@
       },
       {
         "id": "fishing",
-        "rank": 137
+        "rank": 140
       },
       {
         "id": "firstaid",
-        "rank": 217
+        "rank": 222
       },
       {
         "id": "riding",
         "rank": 0
       }
     ],
-    "version": "3.12.1",
-    "at": "2026-11-27",
-    "played": 523193,
+    "version": "3.14.1",
+    "at": "2026-11-30",
+    "played": 570024,
+    "lc": "frFR",
     "collection": {
       "x": 9,
       "y": 1499,
@@ -171,7 +172,7 @@
       ]
     },
     "achievements": {
-      "n": 18,
+      "n": 20,
       "total": 38,
       "ids": [
         "goal1",
@@ -181,9 +182,11 @@
         "hour10",
         "combo10",
         "streak5",
+        "active10",
         "total100",
         "total500",
         "total1000",
+        "total1500",
         "prof150",
         "prof225",
         "gather2",
@@ -199,25 +202,13 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 74,
+      "sessions": 94,
       "goalsHit": 5,
-      "playtime": 178987
+      "playtime": 225481
     },
     "hunt": [
       {
         "id": 5254,
-        "name": "",
-        "tries": 0,
-        "drops": 0
-      },
-      {
-        "id": 274599,
-        "name": "",
-        "tries": 0,
-        "drops": 0
-      },
-      {
-        "id": 274602,
         "name": "",
         "tries": 0,
         "drops": 0
@@ -229,15 +220,9 @@
         "drops": 0
       },
       {
-        "id": 19508,
-        "name": "",
-        "tries": 1,
-        "drops": 0
-      },
-      {
         "id": 7756,
         "name": "",
-        "tries": 3,
+        "tries": 4,
         "drops": 0
       },
       {
@@ -249,7 +234,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 10,
+        "tries": 100,
         "drops": 0
       },
       {
@@ -272,15 +257,45 @@
       },
       {
         "id": 252512,
+        "name": "Casque de bagarreur en cuir",
+        "tries": 100,
+        "drops": 0
+      },
+      {
+        "id": 6688,
         "name": "",
-        "tries": 10,
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 274599,
+        "name": "Brassards féaux",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 274602,
+        "name": "Jambières de pansaumâtre",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 274601,
+        "name": "Harpon de commandement",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 272999,
+        "name": "Arbalète de barbarie",
+        "tries": 0,
         "drops": 0
       }
     ],
     "pvp": {
       "hkWeek": 0,
       "honorWeek": 0,
-      "honor": 69,
+      "honor": 73,
       "dkLife": 0,
       "highest": 0,
       "hkToday": 0,
