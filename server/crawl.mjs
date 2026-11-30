@@ -48,6 +48,9 @@ export function openCrawlDb(file) {
   }
   db.exec('CREATE INDEX IF NOT EXISTS chars_known ON chars (region, cls)');
   db.exec('CREATE INDEX IF NOT EXISTS chars_hot ON chars (hot_at)');
+  // 30/11 (gains suspects) : r = 1 si le point vient d'une lecture complète (sinon : lecture légère, recopie de la fiche, ou import) ;
+  // ll = dernière connexion (ms) vue à cette lecture : un gain ne vaut « un jour » que si les connexions des deux points sont proches
+  { const hc = db.prepare("SELECT name FROM pragma_table_info('hist')").all().map(r => r.name); if (!hc.includes('r')) db.exec('ALTER TABLE hist ADD COLUMN r INTEGER'); if (!hc.includes('ll')) db.exec('ALTER TABLE hist ADD COLUMN ll INTEGER'); }
   // Hardcore (préparation, 30/11) : morts vues par l'API (source api) ou remontées par l'addon (source addon), rien de public
   db.exec(`CREATE TABLE IF NOT EXISTS hc_deaths (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, region TEXT, name TEXT, level INTEGER, cls INTEGER,
       race INTEGER, guild TEXT, mode TEXT, alive_at INTEGER, dead_at INTEGER, logout_at INTEGER, signal TEXT, confirmed INTEGER DEFAULT 0,
@@ -169,12 +172,12 @@ const hcOf = (row, data) => ({ hc: row?.hc === 1, mode: row?.hc_mode ?? null, st
 // 30/11 (status.tasks : ≈ 300 ms par fiche, 27 % du temps du fil) : toutes les écritures d'une fiche (historique, fiche, index des
 // classements, caps, Hardcore) dans une seule transaction. Erreur au milieu : tout est annulé, jamais de fiche à moitié écrite.
 // SAVEPOINT : marche aussi à l'intérieur d'une transaction déjà ouverte.
-export function saveChar(db, player, today = dayOf(), now = Date.now()) {
+export function saveChar(db, player, today = dayOf(), now = Date.now(), { full = true } = {}) {
   db.exec('SAVEPOINT save_char');
-  try { const r = saveCharTx(db, player, today, now); db.exec('RELEASE save_char'); return r; }
+  try { const r = saveCharTx(db, player, today, now, full); db.exec('RELEASE save_char'); return r; }
   catch (err) { try { db.exec('ROLLBACK TO save_char'); db.exec('RELEASE save_char'); } catch { /* déjà annulée */ } throw err; }
 }
-function saveCharTx(db, player, today, now) {
+function saveCharTx(db, player, today, now, full = true) {
   const before = db.prepare('SELECT data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
   const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
   const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
@@ -184,8 +187,9 @@ function saveCharTx(db, player, today, now) {
   const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
   const prevPt = prev ? { t: prev.t, s: JSON.parse(prev.s), ...(prev.hk != null ? { hk: prev.hk } : {}) } : null;
   const active = moved(prevPt, pt) ? today : (old?.active_at ?? null);
-  db.prepare('INSERT INTO hist (key, d, t, s, hk) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key, d) DO UPDATE SET t = excluded.t, s = excluded.s, hk = excluded.hk')
-    .run(player.key, today, pt.t, JSON.stringify(pt.s), pt.hk ?? null);
+  // r : une lecture complète ce jour-là reste marquée, même si une lecture légère (même valeurs, recopiées) passe ensuite
+  db.prepare('INSERT INTO hist (key, d, t, s, hk, r, ll) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key, d) DO UPDATE SET t = excluded.t, s = excluded.s, hk = excluded.hk, r = MAX(IFNULL(hist.r, 0), excluded.r), ll = excluded.ll')
+    .run(player.key, today, pt.t, JSON.stringify(pt.s), pt.hk ?? null, full ? 1 : 0, Number(player.lastLogin) || null);
   const gkey = player.guild?.slug ? `${player.region}/${player.guild.slug.toLowerCase()}` : null;
   db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, fetched, next_at, active_at, gone, fails, guild, nf, sf, total, data)
       VALUES (?, ?, ?, 'site', 3, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)
@@ -208,11 +212,11 @@ export const EXPORT_TTL = 10 * 60e3;
 // même texte JSON qu'avant (mêmes clés, même ordre)
 export function buildExportGz(db, status, now = Date.now()) {
   const parts = ['{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":['];
-  const hq = db.prepare('SELECT d, t, s, hk FROM hist WHERE key = ? ORDER BY d');
+  const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
     const p = JSON.parse(r.data);
-    p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}) })));
+    p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
     parts.push((first ? '' : ',') + JSON.stringify(p)); first = false;
   }
@@ -354,16 +358,16 @@ export function dueGuild(db, today = dayOf(), regions = null) {
 // lectures pour le site
 const hydrate = (db, row) => {
   const p = merged(db, row.key, JSON.parse(row.data));
-  p.history = sanitizeHk(db.prepare('SELECT d, t, s, hk FROM hist WHERE key = ? ORDER BY d').all(row.key)
-    .map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}) })));   // sauts de victoires honorables impossibles retirés
+  p.history = sanitizeHk(db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d').all(row.key)
+    .map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) })));   // sauts de victoires honorables impossibles retirés
   p.fetched = row.fetched;
   return p;
 };
 // history: false (30/11, statistiques) : sans charger la table des historiques (des millions de points, ≈ 1 Go au total)
 export function allPlayers(db, { history = true } = {}) {
   const hist = new Map();
-  if (history) for (const h of db.prepare('SELECT key, d, t, s, hk FROM hist ORDER BY key, d').iterate())
-    (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}) });
+  if (history) for (const h of db.prepare('SELECT key, d, t, s, hk, r, ll FROM hist ORDER BY key, d').iterate())
+    (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) });
   const out = [];
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
     const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched; out.push(p);
@@ -808,7 +812,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const prev = old ? JSON.parse(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
       const same = refreshFromProfile(prev, profile);
-      sync('saveChar', () => saveChar(db, same)); light++; reads24.add('light'); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
+      sync('saveChar', () => saveChar(db, same, dayOf(), Date.now(), { full: false })); light++;   // point recopié : r = 0 reads24.add('light'); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
       note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
         guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
       return;

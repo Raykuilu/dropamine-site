@@ -76,3 +76,19 @@ test('démarrage : le repli n’a lieu que si le fil des statistiques n’a rien
   assert.match(cr, /const jobsAt = \{ scores: Date\.now\(\), guilds: Date\.now\(\), counts: Date\.now\(\) \};/);
   assert.match(cr, /if \(!countsCache && Date\.now\(\) - jobsAt\.counts <= 15 \* 60e3\) return \{\};/, 'premiers comptes : attendus du fil des statistiques');
 });
+
+test('historique : r = 1 pour une lecture complète (jamais écrasé par une lecture légère du même jour), ll = dernière connexion ; servis', async () => {
+  const { charByKey, allPlayers, buildExportGz } = await import('./crawl.mjs');
+  const { gunzipSync } = await import('node:zlib');
+  const db = openCrawlDb(':memory:');
+  saveChar(db, P(1, { lastLogin: 1000 }), today - 1);                       // lecture complète
+  saveChar(db, P(1, { lastLogin: 1000 }), today, Date.now(), { full: false }); // lendemain : lecture légère (recopie)
+  saveChar(db, P(1, { lastLogin: 2000 }), today + 1);                       // complète
+  saveChar(db, P(1, { lastLogin: 2000 }), today + 1, Date.now(), { full: false });   // même jour : légère ensuite
+  const h = charByKey(db, 'eu/p-1').history;
+  assert.deepEqual(h.map(x => [x.r ?? 0, x.ll]), [[1, 1000], [0, 1000], [1, 2000]], 'r et ll par point ; le complet du jour reste r = 1');
+  assert.deepEqual(allPlayers(db)[0].history.map(x => x.r ?? 0), [1, 0, 1]);
+  assert.deepEqual(JSON.parse(gunzipSync(buildExportGz(db, {}, 0)).toString()).players[0].history.map(x => x.r ?? 0), [1, 0, 1], 'export aussi');
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /saveChar\(db, same, dayOf\(\), Date\.now\(\), \{ full: false \}\)/, 'la lecture légère écrit r = 0');
+});
