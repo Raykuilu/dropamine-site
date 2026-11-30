@@ -177,7 +177,7 @@ export function newLoots(prev, up, today) {
 
 // valeurs du jour, en clés courtes : l = niveau, d = Défense, p{id} = métier, w{arme} = arme (sauf estimations)
 export function skillSnapshot(s) {
-  const o = { l: s.level, d: s.defense };
+  const o = { l: s.level, ...(s.defenseEst ? {} : { d: s.defense }) };   // Défense estimée (relevé, 30/11) : hors des gains
   for (const p of s.professions ?? []) o['p' + p.id] = p.skill;
   for (const w of s.weaponList ?? []) if (!w.est) o['w' + w.id] = w.rank;
   return o;

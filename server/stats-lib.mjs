@@ -47,13 +47,13 @@ export function computeDepth(ps) {
     const t = tops[c] ??= []; t.push(p); if (t.length > 12) { t.sort((a, b) => b.total - a.total); t.length = 3; }
     if (p.level >= 60) {
       d.n60++;
-      const a = acc60[c] ??= { n: 0, def: 0 }; a.n++; a.def += p.defense ?? 0;
+      const a = acc60[c] ??= { n: 0, def: 0, nd: 0 }; a.n++; if (!p.defenseEst) { a.nd++; a.def += p.defense ?? 0; }   // Défense estimée : hors de la moyenne
       for (const k of PROFILE_KEYS) a[k] = (a[k] ?? 0) + (st[k] ?? 0);
     }
   }
   for (const [c, a] of Object.entries(acc60)) {
     d.profile60[c] = { n: a.n, ...Object.fromEntries(PROFILE_KEYS.map(k => [k, Math.round((a[k] ?? 0) / a.n * 10) / 10])) };
-    d.defense60[c] = Math.round(a.def / a.n);
+    d.defense60[c] = a.nd ? Math.round(a.def / a.nd) : 0;
   }
   for (const [c, t] of Object.entries(tops)) d.topByClass[c] = t.sort((a, b) => b.total - a.total).slice(0, 3)
     .map(p => ({ key: p.key, name: p.name, surname: p.surname, level: p.level, total: p.total, guild: p.guild?.name ?? null, avatar: p.avatar ?? null }));

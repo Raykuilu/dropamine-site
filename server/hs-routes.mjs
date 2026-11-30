@@ -113,6 +113,7 @@ return async function crawlRoute(req, res, url) {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
       const c = validKey(k) ? await crawl.call('char', k) : null;
       if (c && url.searchParams.get('ranks') === '1') { c.ranks = await crawl.call('ranks', k); c.scoreParts = await crawl.call('scoreParts', k); }   // + détail du Score global   // rang dans chaque classement, dans son type
+      if (c) crawl.call('seen', k).catch(() => {});   // 30/11 : fiche vue sur le site → relue chaque jour (sans attendre)
       c ? sendPublic(req, res, c, 300) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/lookup') {

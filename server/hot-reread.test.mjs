@@ -63,7 +63,7 @@ test('sans progression le délai s’allonge, puis plus de passe-droit ; un inac
   for (let i = 0; i < 4; i++) { saveChar(db, P('eu/p-q', { total: 1050 }), today, t); const a = at(); gaps.push(a == null ? null : (a - t) / H); if (a) t = a; }
   assert.deepEqual(gaps, [4, 8, 16, null]);
   const row = db.prepare("SELECT next_at FROM chars WHERE key = 'eu/p-q'").get();
-  assert.equal(row.next_at, today + CRAWL.REFRESH_ACTIVE, 'retour au rythme habituel des actifs');
+  assert.equal(row.next_at, today + CRAWL.REFRESH_ACTIVE_60, 'retour au rythme habituel des actifs (niveau 60 : 3 jours)');
   saveChar(db, P('eu/i-j'), today - 20, T0 - 500 * H); saveChar(db, P('eu/i-j'), today, T0);
   assert.equal(db.prepare("SELECT hot_at FROM chars WHERE key = 'eu/i-j'").get().hot_at, null, 'inactif : pas de relecture rapprochée');
   assert.equal(db.prepare("SELECT next_at FROM chars WHERE key = 'eu/i-j'").get().next_at, today + CRAWL.REFRESH_IDLE);

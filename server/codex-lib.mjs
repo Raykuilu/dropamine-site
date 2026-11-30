@@ -15,8 +15,9 @@ export function classMedians(ps) {
   const acc = {};
   for (const p of ps) {
     const a = acc[p.classId ?? 0] ??= { all: Object.fromEntries(MED_KEYS.map(k => [k, []])), l60: Object.fromEntries(MED_KEYS.map(k => [k, []])), n: 0, n60: 0 };
-    a.n++; for (const k of MED_KEYS) a.all[k].push(valOf(p, k));
-    if (p.level >= 60) { a.n60++; for (const k of MED_KEYS) a.l60[k].push(valOf(p, k)); }
+    const keys = p.defenseEst ? MED_KEYS.filter(k => k !== 'defense') : MED_KEYS;   // Défense estimée (30/11) : hors des médianes
+    a.n++; for (const k of keys) a.all[k].push(valOf(p, k));
+    if (p.level >= 60) { a.n60++; for (const k of keys) a.l60[k].push(valOf(p, k)); }
   }
   return Object.fromEntries(Object.entries(acc).map(([c, a]) => [c, {
     n: a.n, med: Object.fromEntries(MED_KEYS.map(k => [k, median(a.all[k])])),

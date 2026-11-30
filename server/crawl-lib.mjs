@@ -9,12 +9,18 @@ export const CRAWL = {
   DISC_WORKERS: 2,      // 30/11 : lecteurs de la voie découverte (inconnus seulement)
   SOFT_RATE: 2,         // reprise en douceur après un blocage : 2 appels / s pendant 2 h           // lecteurs en parallèle (28/11 : 12 faisaient des rafales)
   RATE_MAX: 5,          // plafond du réglage admin = plafond dur GUARD.PER_SEC (29/11)
-  CALLS_CHAR: 5,        // profil, métiers, équipement, statistiques, statistiques de hauts faits
+  CALLS_CHAR: 4,        // découverte (30/11) : profil, métiers, équipement, statistiques de hauts faits (Défense estimée, /statistics à la 1re relecture complète)
   MIN_LEVEL: 10,        // l'armurerie ne montre rien en dessous
-  REFRESH_ACTIVE: 1,    // jours entre deux relectures d'un personnage actif
-  REFRESH_IDLE: 7,      // … d'un personnage qui ne bouge plus
+  // relectures selon l'intérêt (30/11, validé par le user) : voir nextVisit
+  REFRESH_KEEN: 1,      // inscrits, vus sur le site, top 1 000 d'un classement, Hardcore : tous les jours
+  REFRESH_ACTIVE_60: 3, // actifs niveau 60
+  REFRESH_ACTIVE: 7,    // autres actifs
+  REFRESH_IDLE: 14,     // inactifs (bien avant les 30 jours de Blizzard)
+  TOP: 1000,            // « top » : les TOP premiers de chaque classement (région, type, compétence)
+  SEEN_DAYS: 14,        // « vu sur le site » : fiche ouverte ces 14 derniers jours
+  SEEN_DAY_MAX: 5000,   // au plus 5 000 nouveaux « vus » par jour (un robot ne peut pas faire tout relire chaque jour)
   ACTIVE_DAYS: 14,      // « actif » : a progressé ces 14 derniers jours
-  ROSTER_DAYS: 3,       // jours entre deux lectures de la liste d'une guilde
+  ROSTER_DAYS: 7,       // jours entre deux lectures de la liste d'une guilde (30/11 : 3 → 7, la file a déjà 1 M de personnages)
   KEEP_DAYS: 30,        // conditions Blizzard : rien de plus vieux que 30 jours
   GONE_RETRY: 30,       // un personnage introuvable n'est retenté qu'après 30 jours
 };
@@ -33,10 +39,12 @@ export function lookupSlug(text) {
 export const validCharKey = k => typeof k === 'string' && /^(eu|us|tw)\/[^/\s]+-[^/\s]+$/.test(k) && k.length <= 80;
 
 // prochain passage d'un personnage déjà lu : souvent s'il bouge, une fois par semaine sinon (toujours bien avant 30 jours)
-export function nextVisit(today, activeDay, first = false) {
-  if (first) return today + CRAWL.REFRESH_ACTIVE;
-  const active = activeDay != null && today - activeDay <= CRAWL.ACTIVE_DAYS;
-  return today + (active ? CRAWL.REFRESH_ACTIVE : CRAWL.REFRESH_IDLE);
+// it : { keen (inscrit, vu sur le site, top, Hardcore), level } ; première lecture : rythme des actifs (on ne sait pas encore)
+export function nextVisit(today, activeDay, first = false, it = {}) {
+  if (it.keen) return today + CRAWL.REFRESH_KEEN;
+  const active = first || (activeDay != null && today - activeDay <= CRAWL.ACTIVE_DAYS);
+  if (!active) return today + CRAWL.REFRESH_IDLE;
+  return today + ((it.level ?? 0) >= 60 ? CRAWL.REFRESH_ACTIVE_60 : CRAWL.REFRESH_ACTIVE);
 }
 
 // liste d'une guilde → personnages à découvrir (niveau 10+)
@@ -51,8 +59,11 @@ export function rosterMembers(region, roster) {
 // fiche légère d'un personnage (même calcul que la mise à jour du site, sans réputations, rendu 3D ni équipement détaillé)
 // Hardcore (30/11) : drapeaux du profil gardés tels quels quand Blizzard les donne (is_ghost, is_self_found)
 export const hcFlags = p => ({ ...(typeof p?.is_ghost === 'boolean' ? { isGhost: p.is_ghost } : {}), ...(typeof p?.is_self_found === 'boolean' ? { isSelfFound: p.is_self_found } : {}) });
+// sans /statistics (découverte, 30/11) : Défense estimée à 5 × niveau, marquée defenseEst, comptée dans le total comme les armes
+// estimées, mais hors du classement Défense et hors des gains (voir skillSnapshot, skillValues)
 export function crawlPlayer(region, slug, c) {
   const s = score(c, null);
+  if (c.statistics == null) { const d = 5 * (s.level ?? 0); Object.assign(s, { defense: d, defenseEst: true, total: s.total + d, parts: { ...s.parts, combat: s.parts.combat + d } }); }
   const p = c.profile;
   const { gear, ...rest } = s;
   const stats = pickStats(c.achStats);
@@ -105,6 +116,11 @@ export function hotNext(isProgress, prev = { at: null, n: 0 }, now = Date.now())
 export { sanitizeHk, HK_JUMP } from '../scripts/build.mjs';
 export function moved(prev, cur) {
   if (!prev) return false;                                   // premier passage : rien à comparer
+  // Défense estimée d'un côté seulement (30/11) : sa vraie lecture n'est pas une progression ; on compare le reste
+  if ((prev.s?.d == null) !== (cur.s?.d == null)) {
+    const strip = s => { const { d, ...o } = s ?? {}; return JSON.stringify(o); };
+    return (prev.hk ?? 0) !== (cur.hk ?? 0) || strip(prev.s) !== strip(cur.s);
+  }
   return prev.t !== cur.t || (prev.hk ?? 0) !== (cur.hk ?? 0) || JSON.stringify(prev.s) !== JSON.stringify(cur.s);
 }
 
@@ -128,7 +144,7 @@ export const HOUR_CAP = 24000, HOUR_MAX = 25000;   // relevé de fond / budget t
 //   HARD / HARD_RESUME : garde dure, tout compris (30 000 / h, 6 000 de marge sous Blizzard) ; reprise sous 28 000
 //   PER_SEC     : total des deux voies du relevé (principale ≤ MAIN_MAX + découverte ≤ DISC_MAX), borné à 7 / s
 //   DAY         : plafond dur par jour UTC ; le réglage dayCap ne peut que le baisser
-export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, HOUR: HOUR_MAX, HARD: 30000, HARD_RESUME: 28000, DAY: 600000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
+export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, DISC_SHARE: 0.6, DISC_BOOST_MAX: 5, HOUR: HOUR_MAX, HARD: 30000, HARD_RESUME: 28000, DAY: 600000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
 // écart entre deux appels d'une voie pour un rythme donné (borné par le plafond de la voie) : jamais moins de 1/rate s, plus un aléa de 0 à +40 %
 export function paceGap(rate, rnd = Math.random, max = GUARD.MAIN_MAX) {
   const r = Math.min(max, GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;
@@ -145,9 +161,14 @@ export function budgetAllows({ hour, bg = hour, day, dayCap = GUARD.DAY, hard = 
   return null;
 }
 // rythmes des deux voies : la découverte prend ce que la principale laisse sous PER_SEC
-export function laneRates(main, disc) {
+// discovering (30/11) : tant qu'il reste des inconnus, la voie découverte prend au moins DISC_SHARE du total (réglages inchangés :
+// le total main + disc reste celui de l'admin, seul le partage bouge) ; plus rien à découvrir → partage de l'admin
+export function laneRates(main, disc, discovering = false) {
   const m = Math.max(0, Math.min(GUARD.MAIN_MAX, main || 0));
-  return { main: m, disc: Math.max(0, Math.min(GUARD.DISC_MAX, disc || 0, GUARD.PER_SEC - m)) };
+  const d = Math.max(0, Math.min(GUARD.DISC_MAX, disc || 0, GUARD.PER_SEC - m));
+  if (!discovering || !(d > 0)) return { main: m, disc: d };
+  const total = m + d, dd = Math.min(GUARD.DISC_BOOST_MAX, Math.max(d, total * GUARD.DISC_SHARE));
+  return { main: Math.round((total - dd) * 100) / 100, disc: Math.round(dd * 100) / 100 };
 }
 // Frein adaptatif (30/11, demande du user) : le relevé laisse toujours de la place au manuel (recherches des visiteurs,
 // connexions Battle.net, sondes, jeton). Réévalué chaque minute :

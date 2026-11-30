@@ -44,7 +44,7 @@ const hkOf = p => p.stats?.hk ?? p.pvpArmory?.hk ?? null;
 export function skillValues(p, now = Date.now()) {
   const out = {};
   const put = (k, v) => { if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = v; };
-  put('total', p.total); put('level', p.level); put('defense', p.defense);
+  put('total', p.total); put('level', p.level); if (!p.defenseEst) put('defense', p.defense);   // Défense estimée : à part (~defense)
   for (const w of p.weaponList ?? []) if (!w.est) put('w' + w.id, w.rank);
   for (const x of p.professions ?? []) put('p' + x.id, x.skill);
   const hk = hkOf(p), d = p.stats?.pvpDeaths;
@@ -138,6 +138,7 @@ function writeIndex(db, key, region, p, rawHist, table = 'sk') {
   for (const [k, v] of Object.entries(skillValues(p))) { const g = skillGains(hist, k, tg); ins.run(region, rs, k, v, key, p.classId ?? null, p.faction ?? null, g.g1, g.g7); }
   // armes estimées (pas de rang) : listées à part sous « ~w<arme> », affichées sous le classement de l'arme
   for (const w of p.weaponList ?? []) if (w.est && w.rank > 0) ins.run(region, rs, '~w' + w.id, w.rank, key, p.classId ?? null, p.faction ?? null, 0, 0);
+  if (p.defenseEst && p.defense > 0) ins.run(region, rs, '~defense', p.defense, key, p.classId ?? null, p.faction ?? null, 0, 0);   // Défense estimée (30/11), comme les armes
 }
 // Tout réindexer (nouvelle version de l'index) : une seule passe sur les fiches et l'historique, sans requête par personnage,
 // le fil rendant la main entre deux lots. Les lignes vont d'abord dans une table sans index, puis sont recopiées triées
