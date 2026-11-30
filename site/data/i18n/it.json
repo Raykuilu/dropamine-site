@@ -413,6 +413,8 @@
   "rkKfRead": "ultima lettura",
   "rkKfPaused": "(in pausa)",
   "rkGapTip": "Distacco dal 1°",
+  "tipEstDef": "Stimata: Difesa contata al massimo fino alla prossima lettura dell’armeria (alla riconnessione del personaggio)",
+  "estSepDef": "STIMATE · SENZA POSIZIONE FINO ALLA PROSSIMA LETTURA DELL’ARMERIA",
   "acctMine": "Il mio account",
   "fsBtn": "Sincronizza",
   "fsBusy": "Lettura…",

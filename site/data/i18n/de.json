@@ -413,6 +413,8 @@
   "rkKfRead": "zuletzt gelesen",
   "rkKfPaused": "(pausiert)",
   "rkGapTip": "Abstand zum 1.",
+  "tipEstDef": "Geschätzt: Verteidigung zum Höchstwert gezählt, bis das Arsenal erneut gelesen wird (beim nächsten Einloggen)",
+  "estSepDef": "GESCHÄTZT · OHNE RANG BIS ZUM NÄCHSTEN LESEN DES ARSENALS",
   "acctMine": "Mein Konto",
   "fsBtn": "Synchronisieren",
   "fsBusy": "Lesen…",

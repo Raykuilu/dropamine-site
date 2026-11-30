@@ -53,7 +53,9 @@ const I18N = {
   skillsT: ['Skills', 'Compétences'], statsT: ['Armory statistics', "Statistiques de l'armurerie"],
   tilesEst: ['hatched tiles: weapons estimated, waiting for the Dropamine export', "tuiles hachurées : armes estimées, en attente de la ligne Dropamine"],
   tipRank: ['Rank {r} / {m}', 'Rang {r} / {m}'], tipPlace: ['{r} in the Hiscores', '{r} au classement'],
-  tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
+  tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'],
+  tipEstDef: ['Estimated: Defense counted at its maximum until the armory is read again (when the character logs in)', 'Estimée : Défense comptée au maximum jusqu’à la prochaine lecture de l’armurerie (à la reconnexion du personnage)'],
+  estSepDef: ['ESTIMATED · NOT RANKED UNTIL THE ARMORY IS READ AGAIN', 'ESTIMÉES · SANS RANG JUSQU’À LA PROCHAINE LECTURE DE L’ARMURERIE'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
   runsT: ['Find a group', 'Trouver un groupe'],
   runsPlanned: ['Planned outings', 'Sorties prévues'], runsNone: ['No outing planned yet: propose one below.', 'Aucune sortie prévue pour l’instant : propose-en une plus bas.'],
   runsApiDown: ['service unavailable', 'service indisponible'], runsIdeas: ['Worth running', 'À faire en groupe'],
@@ -489,7 +491,8 @@ const SKILLS = [
   { id: 'level', group: 'lvl', label: () => t('level'), max: '60', get: p => p.level, icon: 'achievement_level_60' },
   ...WPN_ORDER.map(id => ({ id: 'w' + id, group: 'wpn', label: () => L2(WPN[id]), max: '300', wpn: id, icon: WPN[id][2],
     get: p => wpnOf(p, id)?.rank || null, est: p => !!wpnOf(p, id)?.est })),
-  { id: 'defense', group: 'wpn', label: () => t('defense'), max: '300', get: p => p.defense || null, icon: DEF_ICON },
+  // Défense : estimée (defenseEst, 5 × niveau) tant que le relevé n'a pas relu la fiche ; jamais classée, comme une arme estimée
+  { id: 'defense', group: 'wpn', label: () => t('defense'), max: '300', get: p => p.defense || null, icon: DEF_ICON, est: p => !!p.defenseEst },
   ...PROF_ORDER.map(id => ({ id: 'p' + id, group: 'prf', label: () => profName(id), max: '300', prof: id, icon: PROF_ICON[id],
     get: p => p.professions?.find(x => x.id === id)?.skill ?? null })),
   // JcJ (armurerie) : victoires honorables, K/D, duels, rang
@@ -1096,7 +1099,7 @@ function renderDashNow(box) {
   // 6) prochaines marches : les compétences les plus proches de leur maximum actuel
   const steps = [...(p.professions || []).map(x => ({ n: profName(x.id, x.name), v: x.skill, m: x.max || 300, ic: PROF_ICON[x.id] })),
     ...(p.weaponList || []).filter(w => !w.est && (p.equipped || []).includes(w.id)).map(w => ({ n: L2(WPN[w.id]), v: w.rank, m: 5 * p.level, ic: WPN[w.id]?.[2] })),
-    { n: t('defense'), v: p.defense || 0, m: 5 * p.level, ic: DEF_ICON }]
+    { n: t('defense'), v: p.defenseEst ? 0 : p.defense || 0, m: 5 * p.level, ic: DEF_ICON }]
     .filter(x => x.v > 0 && x.v < x.m).sort((a, b) => (b.v / b.m) - (a.v / a.m)).slice(0, 4);
   const stepCard = steps.length ? `<section class="dcard"><h3>${t('dashNext')}</h3><ul class="dsteps">${steps.map(x => `<li><img width="56" height="56" src="${icon(x.ic)}" alt="" decoding="async" referrerpolicy="no-referrer"><span>${esc(x.n)}</span><i class="lbar"><i style="width:${(100 * x.v / x.m).toFixed(1)}%"></i></i><b>${x.v} / ${x.m}</b><small>${t('dashLeft', { n: x.m - x.v })}</small></li>`).join('')}</ul></section>` : '';
   const start = startCard(me);
@@ -1995,10 +1998,10 @@ function renderRank() {
       <span class="tot">${showVal(sk, v, p, decD.get(pkey(p)))}${isTotal ? estTag(p) : est ? `<em>${t('est')}</em>` : ''}</span>
     </div>`;
   let estRows = '';
-  if (sk.wpn && j.page >= j.pages && !state.dg && !state.dw) {
+  if ((sk.wpn || sk.id === 'defense') && j.page >= j.pages && !state.dg && !state.dw) {
     const ep = rankPath(sk, 1) + '&est=1', ej = Hs.peek(ep);
     if (!ej) Hs.get(ep).then(d => { remember(d.rows.map(x => x.p)); if (state.view === 'rank' && state.pgKey === sig) renderRank(); }).catch(() => {});
-    else if (ej.rows.length) estRows = `<div class="you-sep est-sep">${t('estSep')}${ej.total > ej.rows.length ? ` · ${fmt(ej.total)}` : ''}</div>` + ej.rows.map(x => row({ ...x, r: 0, est: true })).join('');
+    else if (ej.rows.length) estRows = `<div class="you-sep est-sep">${t(sk.wpn ? 'estSep' : 'estSepDef')}${ej.total > ej.rows.length ? ` · ${fmt(ej.total)}` : ''}</div>` + ej.rows.map(x => row({ ...x, r: 0, est: true })).join('');
   }
   // ---- aperçu admin (audit point 7) : bandeau à chiffres clés, podium des 3 premiers, écart au 1er sur chaque ligne ----
   const pv = !state.dg && !state.dw && j.rows.length > 0;
@@ -2173,7 +2176,8 @@ function skillItems0(p, peers) {
     items.push({ key: 'w' + id, img: WPN[id][2], name: L2(WPN[id]), rank: w.rank, max: 5 * p.level, group: 'wpn', est: w.est,
       r: w.est ? null : place(skillById('w' + id)), spare: used.size > 0 && !used.has(id) });
   }
-  if (p.defense) items.push({ key: 'defense', img: DEF_ICON, name: t('defense'), rank: p.defense, max: 5 * p.level, group: 'wpn', r: place(skillById('defense')) });
+  if (p.defense) items.push({ key: 'defense', img: DEF_ICON, name: t('defense'), rank: p.defense, max: 5 * p.level, group: 'wpn', est: !!p.defenseEst, estTip: p.defenseEst ? t('tipEstDef') : '',
+    r: p.defenseEst ? null : place(skillById('defense')) });
   for (const id of PROF_ORDER) {
     const pr = p.professions?.find(x => x.id === id); if (!pr) continue;
     items.push({ key: 'p' + id, img: PROF_ICON[id], name: profName(id, pr.name), rank: pr.skill, max: pr.max || 300, group: 'prf', tier: tierOf(pr.max || 300), r: place(skillById('p' + id)) });
@@ -2182,7 +2186,7 @@ function skillItems0(p, peers) {
 }
 const tipOf = it => `<b>${esc(it.name)}</b><span>${it.key === 'level' ? `${it.rank} / ${it.max}` : t('tipRank', { r: it.rank, m: it.max })}</span>`
   + (it.tier ? `<span class="tier">${esc(it.tier)}</span>` : '') + (it.r ? `<span class="rk">${t('tipPlace', { r: ord(it.r) })}</span>` : '')
-  + (it.est ? `<span class="est">${t('tipEst')}</span>` : '') + (it.spare ? `<span class="est">${t('tipSpare')}</span>` : '')
+  + (it.est ? `<span class="est">${it.estTip || t('tipEst')}</span>` : '') + (it.spare ? `<span class="est">${t('tipSpare')}</span>` : '')
   + (it.pend ? `<span class="est">${t('pendTip', { v: it.pend })}</span>` : '');
 
 /* Infobulle façon jeu, partagée par toutes les tuiles (survol, focus clavier, toucher) */
@@ -2289,7 +2293,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
   const kpi = (v, l, r, small = '') => v == null ? '' : `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}${r ? ' · ' + ord(r) : ''}</span></div>`;
   const kpis = [
     R.score ? kpi(SCORE_SK.show(R.score.v), t('scoreT'), R.score.r, '/ 100') : '',
-    p.defense ? kpi(fmt(p.defense), t('defense'), R.defense?.r) : '',
+    p.defense ? (p.defenseEst ? kpi(fmt(p.defense), `${t('defense')} · ${t('est')}`) : kpi(fmt(p.defense), t('defense'), R.defense?.r)) : '',
     st.quests != null ? kpi(fmt(st.quests), t('quests'), R.quests?.r) : '',
     st.flights != null ? kpi(fmt(st.flights), t('flights'), R.flights?.r) : ''].join('');
   const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
@@ -2426,7 +2430,7 @@ function hsRows(p) {
     rows.push(row(profName(x.id, x.name), icon(PROF_ICON[x.id] || 'inv_misc_note_01'), x.skill, x.max || 300, 'prf', 'p' + x.id, 'p' + x.id));
   // arme estimée : jamais de rang (comme sur la fiche), seulement la mention « est. »
   for (const id of p.equipped || []) { const w = wpnOf(p, id); if (w && WPN[id]) rows.push({ ...row(L2(WPN[id]) + (w.est ? ` (${t('est')})` : ''), icon(WPN[id][2]), w.rank, 5 * p.level, 'wpn', 'w' + id, 'w' + id), ...(w.est ? { rank: null } : {}) }); }
-  if (p.defense) rows.push(row(t('defense'), icon(DEF_ICON), p.defense, 5 * p.level, 'wpn', 'defense', 'd'));
+  if (p.defense) rows.push({ ...row(t('defense') + (p.defenseEst ? ` (${t('est')})` : ''), icon(DEF_ICON), p.defense, 5 * p.level, 'wpn', 'defense', 'd'), ...(p.defenseEst ? { rank: null } : {}) });
   rows.forEach(r => { r.rankText = r.rank ? fmt(r.rank) : ''; });
   return rows;
 }
@@ -2826,7 +2830,7 @@ const WEEK = (() => {
   const BRACKETS = [[10, 29], [30, 49], [50, 60]];
   const bracketOf = lvl => BRACKETS.findIndex(([a, b]) => lvl >= a && lvl <= b);
   // deux étapes : on monte tout (Skiller), puis, 60 avec Défense et métiers à 300 (la Monte à part), on chasse (Chasseur)
-  const maxed = p => (p.level ?? 0) >= 60 && (p.defense ?? 0) >= 300 && (p.professions ?? []).filter(x => x.id !== 762).every(x => (x.skill ?? 0) >= 300);
+  const maxed = p => (p.level ?? 0) >= 60 && !p.defenseEst && (p.defense ?? 0) >= 300 && (p.professions ?? []).filter(x => x.id !== 762).every(x => (x.skill ?? 0) >= 300);
   // compétence de la semaine : un métier tiré d'après le numéro de semaine, parmi ceux que quelqu'un pratique
   function skillOf(players, m) {
     const pool = [...new Set(players.flatMap(p => Object.keys(p.history?.[p.history.length - 1]?.s || {}).filter(k => /^p\d+$/.test(k))))]
