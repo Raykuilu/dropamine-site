@@ -242,8 +242,9 @@ const pctOf = (sorted, v, absent, n) => {
   let eq = lo; while (eq < sorted.length && sorted[eq] === v) eq++;
   return n ? 100 * (absent + lo + (eq - lo) / 2) / n : 0;
 };
-export function computeScores(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS scp (key TEXT PRIMARY KEY, c TEXT NOT NULL)');
+// 30/11 (status.tasks : 59 s d'un bloc dans le fil du relevé) : scoreCompute = le calcul seul, en lecture (fil des statistiques) ;
+// scoreApply = l'écriture par lots, sans trou ni doublon visibles (voir plus bas). computeScores garde l'ancien chemin (repli, tests).
+export function scoreCompute(db) {
   const types = st(db, 'SELECT DISTINCT region, rs FROM sk WHERE skill = \'total\'').all();
   const rows = [], parts = [];
   for (const { region, rs } of types) {
@@ -271,6 +272,11 @@ export function computeScores(db) {
       parts.push([key, JSON.stringify({ ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v)])), ...(p.defEst ? { defenseEst: true } : {}) })]);   // le site marque la Défense « estimée »
     }
   }
+  return { rows, parts };
+}
+export function computeScores(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS scp (key TEXT PRIMARY KEY, c TEXT NOT NULL)');
+  const { rows, parts } = scoreCompute(db);
   db.exec('BEGIN');
   try {
     db.exec("DELETE FROM sk WHERE skill = 'score'; DELETE FROM scp");
@@ -280,6 +286,25 @@ export function computeScores(db) {
     for (const p of parts) ip.run(...p);
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
+  return rows.length;
+}
+// écriture du Score global par lots (30/11) : chaque personnage est remplacé dans la même transaction que son lot (ancienne ligne
+// retirée, nouvelle écrite) : jamais absent, jamais en double, le classement n'est jamais vide ni à moitié rempli. Les
+// personnages qui n'ont plus de score sont retirés à la fin, eux aussi par lots. yieldFn rend la main au fil entre deux lots.
+export async function scoreApply(db, { rows, parts }, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
+  db.exec('CREATE TABLE IF NOT EXISTS scp (key TEXT PRIMARY KEY, c TEXT NOT NULL)');
+  const del = st(db, "DELETE FROM sk WHERE key = ? AND skill = 'score'");
+  const ins = st(db, "INSERT OR REPLACE INTO sk (region, rs, skill, v, key, cls, fac, g1, g7) VALUES (?, ?, 'score', ?, ?, ?, ?, 0, 0)");
+  const ip = st(db, 'INSERT OR REPLACE INTO scp (key, c) VALUES (?, ?)');
+  const tx = async (list, fn) => { for (let i = 0; i < list.length; i += batch) { db.exec('BEGIN'); try { for (const x of list.slice(i, i + batch)) fn(x); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } await yieldFn(); } };
+  const partOf = new Map(parts);
+  await tx(rows, r => { del.run(r[3]); ins.run(...r); const c = partOf.get(r[3]); if (c) ip.run(r[3], c); });
+  const keep = new Set(rows.map(r => r[3]));
+  const types = st(db, "SELECT DISTINCT region, rs FROM sk WHERE skill = 'total'").all();
+  const stale = new Set();
+  for (const { region, rs } of types) for (const r of st(db, "SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = 'score'").iterate(region, rs)) if (!keep.has(r.key)) stale.add(r.key);
+  for (const r of st(db, 'SELECT key FROM scp').iterate()) if (!keep.has(r.key)) stale.add(r.key);
+  await tx([...stale], k => { del.run(k); st(db, 'DELETE FROM scp WHERE key = ?').run(k); });
   return rows.length;
 }
 // détail du score d'un personnage (notes de 0 à 100 par stat), pour la fiche
@@ -298,6 +323,20 @@ export function openPending(db) {
 // all : tout revoir (premier passage après le démarrage) ; sinon seulement les nouveaux venus (prs encore vide).
 // Dans les deux cas, seules les lignes dont le type CHANGE sont écrites : au démarrage du 28/11, réécrire ~400 000
 // lignes identiques sur le disque réseau bloquait le relevé 3 à 9 minutes.
+// 30/11 : même calcul, en lecture (fil des statistiques) : [clé, type] des seules lignes qui changent ; écrites ensuite par lots
+export function pendingCompute(db, all = false) {
+  const typeOf = '(SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)';
+  return db.prepare(`SELECT key, ${typeOf} AS t FROM chars
+    WHERE data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`).all().map(r => [r.key, r.t]);
+}
+export async function pendingApply(db, changes, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
+  const up = st(db, 'UPDATE chars SET prs = ? WHERE key = ? AND data IS NULL');
+  for (let i = 0; i < changes.length; i += batch) {
+    db.exec('BEGIN'); try { for (const [k, t] of changes.slice(i, i + batch)) up.run(t, k); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+    await yieldFn();
+  }
+  return changes.length;
+}
 export function refreshPending(db, all = false) {
   const typeOf = '(SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)';
   return db.prepare(`UPDATE chars SET prs = ${typeOf}

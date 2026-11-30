@@ -6,7 +6,9 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { allPlayers, knownCounts, buildExportGz, EXPORT_TTL } from './crawl.mjs';
+import { allPlayers, knownCounts, buildExportGz, EXPORT_TTL, crawlCounts } from './crawl.mjs';
+import { scoreCompute, pendingCompute } from './hs-stats.mjs';
+import { guildsCompute } from './hs-index.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
@@ -58,6 +60,17 @@ setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, cache ? 
 // export /hs/all.gz (30/11) : construit ici, plus dans le fil du relevé (≈ plusieurs secondes de blocage à chaque fois).
 // Même contenu qu'avant ({ at, status, players }), même cache de 10 min ; status = celui du relevé, transmis par le fil principal.
 let exp = null;
+// 30/11 : calculs lourds sortis du fil du relevé (status.tasks : Score global 59 s, comptes 4 à 14 s, en attente 9 s, guildes 3 s).
+// Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
+const JOBS = { counts: 5 * 60e3, guilds: 10 * 60e3, scores: 30 * 60e3 };
+let pendingAll = true;
+const job = (name, fn) => { try { const t = Date.now(); const data = fn(); parentPort.postMessage({ type: 'job', job: name, data, ms: Date.now() - t }); } catch (err) { console.warn(`calcul ${name} :`, err.message); } };
+const jobCounts = () => job('counts', () => ({ ...crawlCounts(base()), hcSums: base().prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() }));
+const jobGuilds = () => job('guilds', () => guildsCompute(base()));
+const jobScores = () => { job('scores', () => scoreCompute(base())); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
+setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }, 20e3).unref?.();
+setTimeout(() => { jobGuilds(); setInterval(jobGuilds, JOBS.guilds).unref?.(); }, 90e3).unref?.();
+setTimeout(() => { jobScores(); setInterval(jobScores, JOBS.scores).unref?.(); }, 150e3).unref?.();
 parentPort.on('message', m => {
   if (m?.type !== 'export') return;
   try {

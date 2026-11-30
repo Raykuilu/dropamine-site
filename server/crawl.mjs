@@ -13,9 +13,9 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
+import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply } from './hs-stats.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply } from './hs-index.mjs';
 import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
@@ -815,7 +815,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   async function readGuild(g) {
     const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`);
     const members = rosterMembers(g.region, roster);
-    sync('addChars(guilde)', () => addChars(db, members.map(m => ({ ...m, gkey: g.key })), g.src === 'follow' ? 'follow' : 'guild'));
+    // 30/11 : par lots de ROSTER_BATCH (une liste peut compter 1 000 membres : jusqu'à 2,3 s d'un bloc), le fil rend la main entre deux lots
+    const all = members.map(m => ({ ...m, gkey: g.key })), src = g.src === 'follow' ? 'follow' : 'guild';
+    for (let i = 0; i < all.length; i += ROSTER_BATCH) { sync('addChars(guilde)', () => addChars(db, all.slice(i, i + ROSTER_BATCH), src)); if (i + ROSTER_BATCH < all.length) await new Promise(r => setImmediate(r)); }
     db.prepare('UPDATE guilds SET roster_at = ?, members = ? WHERE key = ?').run(dayOf(), roster ? (roster.members ?? []).length : 0, g.key);
     note({ type: 'guild', key: g.key, name: roster?.guild?.name ?? g.slug, faction: roster?.guild?.faction?.type ?? null, members: members.length });
   }
@@ -925,10 +927,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // Score global : refait pour tout le monde toutes les 30 min (quelques secondes ; seul le relevé attend, jamais le site)
   let pendingFull = true;   // premier passage complet, puis seulement les nouveaux
-  function scores() { try { const n = sync('scores:attente', () => refreshPending(db, pendingFull)); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
+  function scores() { if (Date.now() - jobsAt.scores < 45 * 60e3) return;   // 30/11 : calculé par le fil des statistiques ; ici en repli seulement
+    try { const n = sync('scores:attente', () => refreshPending(db, pendingFull)); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
     try { const t = Date.now(), n = sync('scores:global', () => computeScores(db)); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
     try { const t = Date.now(); keenN = sync('scores:top', () => refreshKeen(db)); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
   let keenN = null; const mediaBusy = new Set();
+  const ROSTER_BATCH = 200;
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
   const sync = (name, fn) => { const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); } };
@@ -940,7 +944,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
   // réseau »). Calculés au plus une fois toutes les COUNTS_TTL, jamais à chaque appel.
   const COUNTS_TTL = 5 * 60e3; let countsCache = null;
-  const countsNow = () => { if (!countsCache || Date.now() - countsCache.at > COUNTS_TTL) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
+  const jobsAt = { scores: 0, guilds: 0, counts: 0 };   // 30/11 : dernier résultat reçu du fil des statistiques
+  const countsNow = () => { if (!countsCache || (Date.now() - countsCache.at > COUNTS_TTL && Date.now() - jobsAt.counts > 15 * 60e3)) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
@@ -1068,7 +1073,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     }
     if (changed) { savePause(); applyTarget(); }
   }
-  function guildsAgg() { try { sync('guildes', () => refreshGuilds(db)); } catch (err) { log.warn('guildes agrégées :', err.message); } }
+  function guildsAgg() { if (Date.now() - jobsAt.guilds < 25 * 60e3) return;   // idem
+    try { sync('guildes', () => refreshGuilds(db)); } catch (err) { log.warn('guildes agrégées :', err.message); } }
   (async () => {
     await timed('settings', settings); await timed('seed', seed); await timed('purge', () => purgeOld(db));
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
@@ -1090,6 +1096,15 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     db,
     reloadSettings: () => settings(),
     taskTime: (name, ms) => tasks.add(name, ms),   // appels venus du fil principal (crawl-worker.mjs)
+    // 30/11 : résultats calculés par le fil des statistiques (lecture seule), écrits ici par lots (le fil rend la main entre deux lots)
+    applyCounts(v) { if (v && typeof v === 'object') { countsCache = { at: Date.now(), v }; jobsAt.counts = Date.now(); } return true; },
+    async applyScores(r) {
+      const a = performance.now(); const n = await scoreApply(db, r); tasks.add('scores:global (lots)', performance.now() - a); jobsAt.scores = Date.now();
+      try { keenN = sync('scores:top', () => refreshKeen(db)); } catch (err) { log.warn('top des classements :', err.message); }
+      return n;
+    },
+    async applyPending(changes) { const a = performance.now(); const n = await pendingApply(db, changes ?? []); tasks.add('scores:attente (lots)', performance.now() - a); return n; },
+    applyGuilds(list) { const n = sync('guildes (écriture)', () => guildsApply(db, list ?? [])); jobsAt.guilds = Date.now(); return n; },
     // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours
     // (une fois par jour et par fiche au plus, SEEN_DAY_MAX fiches par jour : voir markSeen)
     async seen(k) {

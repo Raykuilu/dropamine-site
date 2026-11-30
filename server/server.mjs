@@ -558,7 +558,8 @@ try {
 // relevé continu de tout le serveur WoW Forever (crawl.mjs), dans son propre fil (crawl-worker.mjs) pour ne jamais
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
 let crawl = null, crawlWorker = null;
-let crawlStartedAt = null;   // 30/11 : délai de grâce du chien de garde au démarrage du fil
+let crawlStartedAt = null;
+let crawlCall = async () => { throw new Error('relevé absent'); };   // 30/11 : délai de grâce du chien de garde au démarrage du fil
 function startCrawlWorker() {
   crawlStartedAt = Date.now();
   const w = crawlWorker = new Worker(new URL('./crawl-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, clientId: CFG.clientId, clientSecret: CFG.clientSecret, relay: RELAY, expectedEgress: (process.env.EXPECTED_EGRESS || '').trim() || null } });
@@ -580,6 +581,7 @@ function startCrawlWorker() {
     const id = ++n, t = setTimeout(() => { calls.delete(id); rej(new Error('délai dépassé')); }, 120e3);
     calls.set(id, { res, rej, t }); w.postMessage({ type: 'call', id, fn, args });
   });
+  crawlCall = call;   // 30/11 : résultats du fil des statistiques transmis au relevé
   crawl = {
     // lectures du site : fil de lecture séparé (hs-reader.mjs), sinon le relevé lui-même
     call: async (fn, ...args) => {
@@ -626,6 +628,7 @@ function startStats() {
   statsW = w;
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
+    else if (m.type === 'job') { const fn = { counts: 'applyCounts', scores: 'applyScores', pending: 'applyPending', guilds: 'applyGuilds' }[m.job]; if (fn && crawlWorker) crawlCall(fn, m.data).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));

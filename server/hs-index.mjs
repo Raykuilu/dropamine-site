@@ -189,7 +189,9 @@ export function loadOverlay(db, reg, now = Date.now()) {
 
 // guildes agrégées par région ET type de royaume : une ligne par (guilde, type), jamais de mélange
 // (une guilde vit sur un royaume ; si des membres lus ont un autre type, ils sont comptés dans ce type-là)
-export function refreshGuilds(db) {
+// 30/11 : guildsCompute = le calcul (lecture, fil des statistiques) ; guildsApply = l'écriture, une transaction (jamais vide pour les visiteurs)
+export function refreshGuilds(db) { return guildsApply(db, guildsCompute(db)); }
+export function guildsCompute(db) {
   const rows = db.prepare(`SELECT c.guild AS key, c.region, c.rs, c.faction, COUNT(*) AS n, SUM(c.level >= 60) AS l60, SUM(c.total) AS total,
       SUM(c.hk) AS hk, SUM(c.prof) AS prof, SUM(c.g7) AS g7 FROM chars c WHERE c.data IS NOT NULL AND c.guild IS NOT NULL AND c.rs > 0 GROUP BY c.guild, c.rs, c.faction`).all();
   const by = new Map();
@@ -201,17 +203,17 @@ export function refreshGuilds(db) {
   }
   const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const names = db.prepare('SELECT name FROM guilds WHERE key = ?');
+  return [...by.values()].map(g => { const name = names.get(g.key)?.name ?? g.key.split('/')[1]; return [g.key, g.region, g.rs, g.key.split('/')[1], name, top(g.facN), g.n, g.l60, g.total, g.hk, g.prof, g.g7, fold(name)]; });
+}
+export function guildsApply(db, list) {
   db.exec('BEGIN');
   try {
     db.exec('DELETE FROM gagg');
     const ins = db.prepare('INSERT INTO gagg (key, region, rs, slug, name, faction, n, l60, total, hk, prof, g7, nf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    for (const g of by.values()) {
-      const name = names.get(g.key)?.name ?? g.key.split('/')[1];
-      ins.run(g.key, g.region, g.rs, g.key.split('/')[1], name, top(g.facN), g.n, g.l60, g.total, g.hk, g.prof, g.g7, fold(name));
-    }
+    for (const r of list) ins.run(...r);
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
-  return by.size;
+  return list.length;
 }
 const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
