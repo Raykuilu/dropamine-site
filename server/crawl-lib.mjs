@@ -134,7 +134,7 @@ export function discoverOrder(a, b) {
 // un refus de Blizzard divise le débit par deux, chaque minute sans refus le remonte d'un demi-cran jusqu'au réglage ;
 // au-delà de HOUR_CAP appels sur l'heure glissante, le relevé de fond s'arrête (les visiteurs gardent leur marge jusqu'à HOUR_MAX).
 // 30/11 (décision du user) : plafonds Blizzard (36 000 / h, 100 / s, pas de limite par jour publiée) moins une marge d'environ 30 %.
-export const HOUR_CAP = 24000, HOUR_MAX = 25000;   // relevé de fond / budget total visé (relevé + manuel), deux régions comprises
+export const HOUR_CAP = 31000, HOUR_MAX = 32000;   // 30/11 : paliers jusqu'à 9 / s, plafond ≈ 32 000 / h (Blizzard : 36 000)   // relevé de fond / budget total visé (relevé + manuel), deux régions comprises
 // Garde-fous durs (29/11, après le blocage du 28/11 : voir blizzard-blocage.md). Appliqués par le code, aucun réglage ne les dépasse.
 //   PER_SEC     : appels par seconde au plus, toutes régions (Blizzard : 100 / s)
 //   HOUR / DAY  : appels par heure glissante et par jour UTC, toutes régions, visiteurs compris
@@ -145,7 +145,7 @@ export const HOUR_CAP = 24000, HOUR_MAX = 25000;   // relevé de fond / budget t
 //   HARD / HARD_RESUME : garde dure, tout compris (30 000 / h, 6 000 de marge sous Blizzard) ; reprise sous 28 000
 //   PER_SEC     : total des deux voies du relevé (principale ≤ MAIN_MAX + découverte ≤ DISC_MAX), borné à 7 / s
 //   DAY         : plafond dur par jour UTC ; le réglage dayCap ne peut que le baisser
-export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, DISC_SHARE: 0.6, DISC_BOOST_MAX: 5, HOUR: HOUR_MAX, HARD: 30000, HARD_RESUME: 28000, DAY: 600000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
+export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, DISC_SHARE: 0.6, DISC_BOOST_MAX: 6, MAIN_TIER_MAX: 6.5, HOUR: HOUR_MAX, HARD: 34000, HARD_RESUME: 33000, DAY: 600000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
 // écart entre deux appels d'une voie pour un rythme donné (borné par le plafond de la voie) : jamais moins de 1/rate s, plus un aléa de 0 à +40 %
 export function paceGap(rate, rnd = Math.random, max = GUARD.MAIN_MAX) {
   const r = Math.min(max, GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;
@@ -164,12 +164,44 @@ export function budgetAllows({ hour, bg = hour, day, dayCap = GUARD.DAY, hard = 
 // rythmes des deux voies : la découverte prend ce que la principale laisse sous PER_SEC
 // discovering (30/11) : tant qu'il reste des inconnus, la voie découverte prend au moins DISC_SHARE du total (réglages inchangés :
 // le total main + disc reste celui de l'admin, seul le partage bouge) ; plus rien à découvrir → partage de l'admin
-export function laneRates(main, disc, discovering = false) {
-  const m = Math.max(0, Math.min(GUARD.MAIN_MAX, main || 0));
-  const d = Math.max(0, Math.min(GUARD.DISC_MAX, disc || 0, GUARD.PER_SEC - m));
-  if (!discovering || !(d > 0)) return { main: m, disc: d };
+// tier (30/11, paliers) : quand le total réglé atteint GUARD.PER_SEC (7), il est porté au palier courant (8 ou 9), même partage
+export function laneRates(main, disc, discovering = false, tier = null) {
+  let m = Math.max(0, Math.min(GUARD.MAIN_MAX, main || 0));
+  let d = Math.max(0, Math.min(GUARD.DISC_MAX, disc || 0, GUARD.PER_SEC - m));
+  if (tier > GUARD.PER_SEC && m + d >= GUARD.PER_SEC - 1e-9) { const k = Math.min(tier, TIER.MAX) / (m + d); m = Math.min(GUARD.MAIN_TIER_MAX, m * k); d = Math.min(GUARD.DISC_BOOST_MAX, d * k); }
+  if (!discovering || !(d > 0)) return { main: Math.round(m * 100) / 100, disc: Math.round(d * 100) / 100 };
   const total = m + d, dd = Math.min(GUARD.DISC_BOOST_MAX, Math.max(d, total * GUARD.DISC_SHARE));
   return { main: Math.round((total - dd) * 100) / 100, disc: Math.round(dd * 100) / 100 };
+}
+// Paliers automatiques (30/11, validé par le user) : 7 / s, puis 8 après 24 h sans aucun 429, puis 9 après 24 h de plus ;
+// au premier 429, retour au palier précédent (l'horloge repart). Jamais au-dessus de 9.
+export const TIER = { MIN: 7, MAX: 9, STEP_MS: 24 * 3600e3 };
+export function tierTick(t, { now = Date.now(), last429 = 0 } = {}) {
+  const cur = t && Number.isFinite(t.level) && Number.isFinite(t.at) ? { level: Math.max(TIER.MIN, Math.min(TIER.MAX, t.level)), at: t.at } : { level: TIER.MIN, at: now };
+  if (last429 && last429 > cur.at) return { level: Math.max(TIER.MIN, cur.level - 1), at: last429, changed: cur.level > TIER.MIN ? 'down' : null };
+  if (cur.level < TIER.MAX && now - cur.at >= TIER.STEP_MS) return { level: cur.level + 1, at: now, changed: 'up' };
+  return { ...cur, changed: null };
+}
+export const tierNextAt = t => (t && t.level < TIER.MAX ? t.at + TIER.STEP_MS : null);
+// Reprise après une panne réseau (30/11) : le relais répond (/health) et une sonde légère passe (404 ou 401 de la passerelle,
+// sans refus du relais) → reprise douce tout de suite, sans attendre la fin de l'attente progressive
+export const gatewayUp = st => st === 404 || st === 401;
+export function netRecoverDecision({ open, kind, healthOk, probeStatus, relayRefused = false }) {
+  if (!open || kind !== 'net') return 'none';
+  return healthOk && !relayRefused && gatewayUp(probeStatus) ? 'resume' : 'wait';
+}
+// Secours en sortie directe (30/11, validé par le user) : seulement si le relais est injoignable (panne réseau, /health muet),
+// jamais sur un refus (403, 429) ; la sonde directe doit répondre 404 ou 401 ; un 403 en direct coupe le secours 24 h.
+export const FALLBACK = { RATE: 3, OFF_MS: 24 * 3600e3 };
+export function fallbackDecision({ enabled, relayWanted, active, offUntil = 0, now = Date.now(), kind, open, relayHealthOk, relayProbe, directProbe }) {
+  if (active) {
+    if (!enabled || !relayWanted) return 'back';                       // secours coupé ou relais plus demandé
+    if (relayHealthOk && gatewayUp(relayProbe)) return 'back';          // le relais répond de nouveau
+    return 'stay';
+  }
+  if (!enabled || !relayWanted || now < offUntil) return 'none';
+  if (!open || kind !== 'net' || relayHealthOk) return 'none';         // seulement relais injoignable, jamais sur un refus
+  return gatewayUp(directProbe) ? 'switch' : 'none';
 }
 // Frein adaptatif (30/11, demande du user) : le relevé laisse toujours de la place au manuel (recherches des visiteurs,
 // connexions Battle.net, sondes, jeton). Réévalué chaque minute :

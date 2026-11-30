@@ -148,7 +148,7 @@ export function parseScoutLine(line) {
   return { region: f.r, players };
 }
 // Admin : réglages du remplissage (data/settings.json) et guildes suivies (data/guilds.json)
-export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9], relay: [0, 1], discoveryRate: [0, 3], dayCap: [0, 600000] };   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut) ; discoveryRate : voie découverte du relevé, appels / s (2 par défaut, 0 = coupée) ; dayCap : plafond d'appels par jour UTC (600 000 par défaut et au plus)
+export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9], relay: [0, 1], discoveryRate: [0, 3], dayCap: [0, 600000], directFallback: [0, 1] };   // directFallback (30/11) : secours en sortie directe si le relais est injoignable (1 par défaut, 0 = coupé)   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut) ; discoveryRate : voie découverte du relevé, appels / s (2 par défaut, 0 = coupée) ; dayCap : plafond d'appels par jour UTC (600 000 par défaut et au plus)
 export function applySettings(cur, body) {
   const out = { ...(cur ?? {}) };
   for (const [k, [lo, hi]] of Object.entries(SETTINGS_RANGE)) {
@@ -514,6 +514,13 @@ export function makeBnet(relay = null) {
       return relayAddr(relay, { h: target, p: path });
     },
     headers(h = {}) { return on && relay ? { ...h, 'X-Relay-Key': relay.key } : h; },
+    // sondes du pilote (30/11) : par le relais ou en direct, quel que soit le réglage courant (jamais pour un vrai relevé)
+    probeReq(target, path, via) {
+      const base = BNET_HOSTS[target];
+      if (!base || typeof path !== 'string' || !path.startsWith('/')) throw new Error('sonde invalide');
+      if (via === 'relay') { if (!relay) throw missing(); return { url: relayAddr(relay, { h: target, p: path }), headers: { 'X-Relay-Key': relay.key } }; }
+      return { url: base + path, headers: {} };
+    },
     // refus du relais lui-même (arrêt net, comme un 403 / 429) : SEULEMENT les réponses marquées X-Relay: 1 (le relais l'envoie
     // toujours sur ses propres réponses), sauf 502 / 504. 30/11, incident de 19:55 UTC : plus aucun indice de secours, un 404 de
     // Blizzard passe en texte brut (ou sans Content-Type) par le relais et n'est qu'un « introuvable ». null en accès direct.

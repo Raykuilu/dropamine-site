@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList } from './hs-stats.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf } from './hs-index.mjs';
-import { makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
+import { TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -434,8 +434,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const nextSlot = { main: 0, disc: 0 }; let running = 0; const gateQ = [];
   const discNominal = () => { const base = pause ? fullRate() : adminRate; return target > 0 && base > 0 ? discAdmin * Math.min(1, rate / base) : 0; };
   let discovering = true;   // 30/11 : reste-t-il des inconnus ? (vu par la voie découverte) ; oui → la découverte prend 60 % du total
-  const nominalRates = () => laneRates(rate, discNominal(), discovering);
-  const laneEff = () => { const n = nominalRates(), f = brake.hard ? 0 : brake.factor * (recovery?.factor ?? 1); return { main: n.main * f, disc: n.disc * f }; };
+  const nominalRates = () => laneRates(rate, discNominal(), discovering, fallback.active ? null : tier.level);
+  const laneEff = () => {
+    const n = nominalRates(), f = brake.hard ? 0 : brake.factor * (recovery?.factor ?? 1);
+    const cap = fallback.active && n.main + n.disc > 0 ? Math.min(1, FALLBACK.RATE / (n.main + n.disc)) : 1;   // secours direct : 3 / s au plus
+    return { main: n.main * f * cap, disc: n.disc * f * cap };
+  };
   const budgetNow = hard => { const h = callsLastHour(); return { hour: h, bg: h - manualLastHour(), day: daily.calls, dayCap, hard }; };
   async function take(n, manual = false, lane = 'main') {
     if (manual) manualWaiting++;
@@ -454,7 +458,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         if (!(r > 0)) { await sleep(5000); continue; }
         const now = Date.now(), slot = manual ? 'main' : lane;
         if (now < nextSlot[slot]) { await sleep(Math.min(nextSlot[slot] - now, 5000)); continue; }
-        nextSlot[slot] = now + paceGap(r, Math.random, slot === 'disc' ? GUARD.DISC_MAX : GUARD.MAIN_MAX) * n;
+        nextSlot[slot] = now + paceGap(r, Math.random, slot === 'disc' ? GUARD.DISC_BOOST_MAX : GUARD.MAIN_TIER_MAX) * n;   // 30/11 : plafonds des voies au partage 60 % et aux paliers
         count(n, manual, lane); return;
       }
     } finally { if (manual) manualWaiting--; }
@@ -483,6 +487,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const egress = { expected: isIPv4(expectedEgress) && expectedEgress !== BLOCKED_EGRESS ? expectedEgress : null, learned: null, seen: null, ok: false, checkedAt: null, stopped: false, error: null };
   try { const e = JSON.parse(readFileSync(EGRESS_FILE, 'utf8')); if (isIPv4(e?.learned) && e.learned !== BLOCKED_EGRESS) egress.learned = e.learned; } catch { /* rien de noté */ }
   const egressExpected = () => egress.expected || egress.learned;
+  // paliers (7 → 8 → 9 / s) et secours en sortie directe (30/11, validés par le user) : voir crawl-lib (tierTick, fallbackDecision)
+  const TIER_FILE = join(stateDir, 'tier.json'), FALLBACK_FILE = join(stateDir, 'fallback.json');
+  let tier = (() => { try { const t = tierTick(JSON.parse(readFileSync(TIER_FILE, 'utf8')), { now: Date.now() }); return { level: t.level, at: t.at }; } catch { return { level: TIER.MIN, at: Date.now() }; } })();
+  const saveTier = () => { try { writeFileSync(TIER_FILE, JSON.stringify({ level: tier.level, at: tier.at })); } catch { /* disque */ } };
+  const fallback = { active: false, since: null, offUntil: 0, last: null };
+  try { const f = JSON.parse(readFileSync(FALLBACK_FILE, 'utf8')); if (Number.isFinite(f?.offUntil)) fallback.offUntil = f.offUntil; } catch { /* rien */ }
+  const saveFallback = () => { try { writeFileSync(FALLBACK_FILE, JSON.stringify({ offUntil: fallback.offUntil })); } catch { /* disque */ } };
+  let relayWanted = false, fallbackEnabled = true;
   function decide(action, reason, { next = null, alert = false } = {}) {
     const e = autolog.add({ action, reason, next: Number.isFinite(next) ? new Date(next).toISOString() : next, alert });
     log.warn(`pilote automatique : ${action}${reason ? ` (${reason})` : ''}${e.next ? `, prochaine étape ${e.next}` : ''}`);
@@ -521,6 +533,62 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (cap && cap !== apCap) decide('plafond', cap === 'jour' ? 'plafond du jour atteint : reprise à minuit UTC' : "plafond de l'heure atteint : reprise quand la fenêtre glissante le permet");
     if (!cap && apCap) decide('reprise plafond', 'sous le plafond : le relevé repart');
     apCap = cap;
+  }
+  // une sonde légère (token/index, sans jeton) par le relais ou en direct : { status, refused } ; comptée comme une sonde
+  async function probeVia(via) {
+    if (budgetAllows({ hour: callsLastHour(), day: daily.calls }, 1, true)) return null;
+    tally('probes'); count(1, true); calls24.add('probe');
+    try {
+      const { url, headers } = bnet.probeReq('eu', '/data/wow/token/index', via);
+      const r = await fetch(url, { headers: { ...headers, 'User-Agent': UA }, signal: AbortSignal.timeout(15e3) });
+      return { status: r.status, refused: via === 'relay' && r.headers.get('x-relay') === '1' };
+    } catch { return { status: 'réseau', refused: false }; }
+  }
+  function endFallback(why, off24 = false) {
+    if (!fallback.active) return;
+    fallback.active = false; fallback.since = null;
+    if (off24) { fallback.offUntil = Date.now() + FALLBACK.OFF_MS; saveFallback(); }
+    bnet.setOn(relayWanted);
+    decide('retour au relais', why, { alert: true });
+    if (bnet.via === 'relay') checkEgress().catch(() => {});
+  }
+  // chaque minute (30/11) : paliers ; après une panne réseau, reprise dès que le relais répond ; secours direct si le relais est injoignable
+  let pilotBusy = false;
+  async function pilotTick() {
+    if (pilotBusy || stopped) return;
+    pilotBusy = true;
+    try {
+      const now = Date.now();
+      const t = tierTick(tier, { now, last429 });
+      if (t.level !== tier.level || t.at !== tier.at) { tier = { level: t.level, at: t.at }; saveTier(); }
+      if (t.changed === 'up') decide('palier', tier.level + ' / s : 24 h sans 429', { next: tierNextAt(tier), alert: true });
+      if (t.changed === 'down') decide('palier', '429 : retour à ' + tier.level + ' / s', { next: tierNextAt(tier), alert: true });
+      if (!relayWanted || !bnet.configured) return;
+      const open = now < brk.until || brk.fails >= 3;
+      if (!fallback.active && !(open && brk.kind === 'net')) return;
+      const h = await bnet.health();
+      const d0 = h && !h.error ? egressDecision({ seen: h.egress ?? null, expected: egressExpected() }) : 'unknown';
+      const healthOk = d0 === 'ok' || d0 === 'learn';
+      const rp = healthOk ? await probeVia('relay') : null;
+      fallback.last = { at: new Date(now).toISOString(), relayHealth: healthOk, relayProbe: rp?.status ?? null };
+      if (fallback.active) {
+        if (fallbackDecision({ enabled: fallbackEnabled, relayWanted, active: true, relayHealthOk: healthOk, relayProbe: rp?.refused ? 'relais' : rp?.status }) === 'back')
+          endFallback(fallbackEnabled ? 'le relais répond de nouveau' : "secours coupé par l'admin");
+        return;
+      }
+      if (netRecoverDecision({ open, kind: brk.kind, healthOk, probeStatus: rp?.status, relayRefused: rp?.refused }) === 'resume') {
+        egress.ok = true; apWasOpen = true; brk.ok(); onBreakerClosed();
+        decide('reprise rapide', 'le relais et la passerelle répondent : reprise douce sans attendre la fin de la pause', { alert: true });
+        return;
+      }
+      const dp = !healthOk && fallbackEnabled && now >= fallback.offUntil ? await probeVia('direct') : null;
+      if (dp) fallback.last.directProbe = dp.status;
+      if (fallbackDecision({ enabled: fallbackEnabled, relayWanted, active: false, offUntil: fallback.offUntil, now, kind: brk.kind, open, relayHealthOk: healthOk, directProbe: dp?.status }) === 'switch') {
+        fallback.active = true; fallback.since = new Date(now).toISOString();
+        bnet.setOn(false); apWasOpen = true; brk.ok(); onBreakerClosed();
+        decide('sortie directe (secours)', 'relais injoignable, passerelle joignable en direct (' + dp.status + ') : ' + FALLBACK.RATE + " / s au plus, retour au relais dès qu'il répond", { alert: true });
+      }
+    } catch (err) { log.warn('pilote (minute) :', err.message); } finally { pilotBusy = false; }
   }
   // disjoncteur refermé après un essai réussi : reprise douce, 50 % (25 % si ça se répète)
   function onBreakerClosed() {
@@ -666,6 +734,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
+        if (res.status === 403 && fallback.active) endFallback('403 en sortie directe : secours coupé 24 h', true);
         tally('fails');
         const ra = Math.max(retryAfterMs(res.headers.get('retry-after')) || 0, verdict?.kind === 'pause' ? verdict.until - Date.now() : 0,
           res.status === 429 ? pauseAfter429(bnet.via) : 0);   // 429 relayé : pause alignée sur celle du relais (15 min)
@@ -797,6 +866,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // réglages (page admin, data/settings.json) : crawlRate = appels par seconde, 0 = arrêté
   // relais : réglage admin relay (1 = par le relais) ; à l'activation puis à chaque lecture des réglages, adresse de sortie lue sur /health
   function setRelay(v) {
+    relayWanted = !!v;
+    if (fallback.active && v) return;   // secours en cours : le pilote revient au relais lui-même dès qu'il répond
+    if (fallback.active && !v) { fallback.active = false; fallback.since = null; }
     const was = bnet.via; bnet.setOn(v);
     if (bnet.via !== was) { log.warn(`Blizzard : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
     if (bnet.via === 'relay') checkEgress().catch(() => {});
@@ -806,7 +878,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
-      autoResume = s.autoResume !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
+      autoResume = s.autoResume !== 0; fallbackEnabled = s.directFallback !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
   }
@@ -966,7 +1038,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(autoTick, 15e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(autoTick, 15e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
     for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
@@ -1014,7 +1086,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         // Hardcore (préparation) : admin seulement, retiré de /hs/status (publicStatus)
         hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get(), deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
         autopilot: { mode: apMode(), recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),
-          egress: { seen: egress.seen, expected: egressExpected(), ok: egress.ok, stopped: egress.stopped, checkedAt: egress.checkedAt } },
+          egress: { seen: egress.seen, expected: egressExpected(), ok: egress.ok, stopped: egress.stopped, checkedAt: egress.checkedAt },
+          route: fallback.active ? 'direct (secours)' : bnet.via,   // 30/11 : l'admin affiche « sortie directe (secours) »
+          fallback: { enabled: fallbackEnabled, active: fallback.active, since: fallback.since, offUntil: fallback.offUntil > Date.now() ? new Date(fallback.offUntil).toISOString() : null, last: fallback.last },
+          tier: { level: tier.level, since: new Date(tier.at).toISOString(), nextAt: tierNextAt(tier) ? new Date(tierNextAt(tier)).toISOString() : null, max: TIER.MAX } },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
         boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null };

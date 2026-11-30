@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeBreaker, makeBackoff, backoffDelay, retryAfterMs, CRAWL, HOUR_CAP, pausedProbeAt, PAUSE_PROBE, RESUME, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused } from './crawl-lib.mjs';
 
 test('limites : 5 / s par défaut sur la voie principale, plafond horaire sous les 36 000 de Blizzard', () => {
-  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 5); assert.ok(HOUR_CAP <= 24000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle'); assert.ok(CRAWL.DISC_WORKERS <= 2);
+  assert.equal(CRAWL.RATE, 5); assert.ok(CRAWL.RATE_MAX <= 5); assert.ok(HOUR_CAP <= 31000); assert.ok(CRAWL.WORKERS <= 4, 'peu de lecteurs en parallèle'); assert.ok(CRAWL.DISC_WORKERS <= 2);
 });
 
 test('attente progressive : 5 min, 10, 20, 40… jusqu’à 6 h, ±10 % d’aléa, Retry-After respecté, succès = remise à zéro', () => {
@@ -125,8 +125,9 @@ test('reprise automatique : refus pendant la montée → pause, sonde 6 h plus t
 import { GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, HOUR_MAX } from './crawl-lib.mjs';
 test('garde-fous durs : plafonds sous les limites de Blizzard (100 / s, 36 000 / h) avec marge (30/11)', () => {
   assert.ok(GUARD.PER_SEC <= 7 && GUARD.MAIN_MAX + GUARD.DISC_MAX >= GUARD.PER_SEC && GUARD.MAIN_MAX <= 5 && GUARD.DISC_MAX <= 3);
-  assert.equal(GUARD.HOUR, 25000); assert.equal(HOUR_CAP, 24000); assert.ok(HOUR_CAP < GUARD.HOUR && GUARD.HOUR === HOUR_MAX, 'marge réservée au manuel');
-  assert.ok(GUARD.HARD <= 30000 && GUARD.HARD <= 36000 - 6000, 'garde dure : 6 000 de marge sous Blizzard'); assert.ok(GUARD.HARD_RESUME < GUARD.HARD);
+  // 30/11 : paliers jusqu'à 9 / s (32 400 / h) ; plafond total ≈ 32 000 / h, garde dure 34 000 (2 000 de marge sous les 36 000 de Blizzard)
+  assert.equal(GUARD.HOUR, 32000); assert.equal(HOUR_CAP, 31000); assert.ok(HOUR_CAP < GUARD.HOUR && GUARD.HOUR === HOUR_MAX, 'marge réservée au manuel');
+  assert.ok(GUARD.HARD <= 34000 && GUARD.HARD <= 36000 - 2000, 'garde dure : 2 000 de marge sous Blizzard'); assert.ok(GUARD.HARD_RESUME < GUARD.HARD);
   assert.ok(GUARD.DAY <= 600000 && GUARD.DAY <= GUARD.HOUR * 24);
   assert.ok(GUARD.INFLIGHT <= 4); assert.ok(CRAWL.RATE_MAX <= GUARD.MAIN_MAX, 'aucun réglage au-dessus du plafond dur');
   assert.ok(GUARD.TOKEN_GAP >= 3600e3);
