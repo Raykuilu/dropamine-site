@@ -1,0 +1,94 @@
+// 30/11 (checklist du CHEF, après « le Score global a disparu des fiches ») : routes publiques /hs/* branchées sur de vraies
+// lectures (base de test, mêmes fonctions que le fil de lecture), plus /me et /auth/login (contrôlés dans server.mjs).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { hsRoutes, publicStatus } from './hs-routes.mjs';
+import { openCrawlDb, saveChar, charByKey, guildMembers } from './crawl.mjs';
+import { crawlPlayer } from './crawl-lib.mjs';
+import { rankList, ranksOf, guildList, guildFull, refreshGuilds } from './hs-index.mjs';
+import { computeScores, scoreParts } from './hs-stats.mjs';
+
+const today = 20800;
+function world() {
+  const db = openCrawlDb(':memory:');
+  const c = i => ({ profile: { name: 'P' + i, level: 40 + (i % 21), character_class: { id: 1 + (i % 9) }, ruleset: { id: 1 }, guild: { name: 'Guilde', slug: 'guilde' } },
+    professions: { primaries: [{ profession: { id: 164 }, tiers: [{ skill_points: 50 + i, max_skill_points: 300 }] }] }, equipment: {}, achStats: { categories: [] },
+    statistics: i % 4 ? { defense: { base: 100 + i } } : null });   // un sur quatre : Défense estimée
+  for (let i = 0; i < 20; i++) saveChar(db, { ...crawlPlayer('eu', `p-${i}`, c(i)), key: `eu/p-${i}` }, today);
+  refreshGuilds(db); computeScores(db);
+  return db;
+}
+function app(db) {
+  const crawl = { call: async (fn, a, ...r) => ({
+    char: () => charByKey(db, a), ranks: () => ranksOf(db, a), scoreParts: () => scoreParts(db, a), rankList: () => rankList(db, a),
+    guild: () => guildMembers(db, a), guildFull: () => guildFull(db, a), guilds: () => guildList(db, a),
+    status: () => ({ known: 20, read: 20, blizzard: { blocked: false, relay: { host: 'x' } }, autopilot: { mode: 'running', egress: { ok: true, seen: '1.2.3.4' } }, hardcore: { hc: 0 }, mem: { rss: 300 } }),
+    feed: () => ({ status: { known: 20, blizzard: { relay: {} } }, events: [] }),
+    allGz: () => gzipSync(JSON.stringify({ at: 'x', status: {}, players: [] })),
+  })[fn]?.() };
+  const send = (res, code, body) => { res.code = code; res.body = body; };
+  const route = hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'] });
+  return async path => {
+    const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } };
+    await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app' + path));
+    const text = res.raw != null ? (res.headers['Content-Type']?.includes('gzip') ? res.raw : res.raw.toString()) : null;
+    return { code: res.code, body: res.body ?? (text && res.headers['Content-Type']?.includes('json') ? JSON.parse(text) : null), raw: res.raw, headers: res.headers };
+  };
+}
+
+test('/hs/char?ranks=1 : score (rangs), scoreParts et ranks ; Défense réelle ou marquée estimée', async () => {
+  const get = app(world());
+  const r = await get('/hs/char?k=eu/p-1&ranks=1');
+  assert.equal(r.code, 200);
+  assert.ok(r.body.ranks && r.body.ranks.score && Number.isFinite(r.body.ranks.score.v), 'rang au Score global');
+  assert.ok(r.body.scoreParts && Number.isFinite(r.body.scoreParts.total), 'détail du Score global');
+  assert.ok(Object.keys(r.body.ranks).length > 3);
+  assert.equal(r.body.defenseEst, undefined); assert.equal(r.body.defense, 101, 'Défense réelle');
+  const e = await get('/hs/char?k=eu/p-0&ranks=1');
+  assert.equal(e.body.defenseEst, true); assert.equal(e.body.scoreParts.defenseEst, true, 'Défense estimée marquée');
+  const plain = await get('/hs/char?k=eu/p-1');
+  assert.equal(plain.body.ranks, undefined, 'sans ranks=1 : fiche seule (le site demande toujours ranks=1)');
+  assert.equal((await get('/hs/char?k=eu/inconnu')).code, 404);
+  const site = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(site.includes('/hs/char?k=${encodeURIComponent(k)}&ranks=1'), 'le site demande bien ranks=1');
+});
+
+test('/hs/rank : total, score, defense, defense estimées (est=1)', async () => {
+  const get = app(world());
+  for (const sk of ['total', 'score', 'defense']) {
+    const r = await get(`/hs/rank?r=eu&rs=1&skill=${sk}`);
+    assert.equal(r.code, 200, sk); assert.ok(r.body.rows.length > 0, sk);
+  }
+  const est = await get('/hs/rank?r=eu&rs=1&skill=defense&est=1');
+  assert.equal(est.body.rows.length, 5, 'les 5 Défenses estimées, à part');
+  assert.equal((await get('/hs/rank?r=eu&rs=1&skill=defense')).body.rows.length, 15, 'classement : les vraies seulement');
+});
+
+test('/hs/guild?full=1 (score par membre), /hs/guilds, /hs/status, /hs/feed, /hs/all.gz', async () => {
+  const get = app(world());
+  const g = await get('/hs/guild?k=eu/guilde&full=1');
+  assert.equal(g.code, 200); assert.equal(g.body.players.length, 20);
+  assert.ok(g.body.players.every(p => typeof p.score === 'number'), 'un Score global par membre');
+  const gs = await get('/hs/guilds?r=eu&rs=1');
+  assert.equal(gs.code, 200); assert.ok(gs.body.rows?.length >= 1 || gs.body.guilds?.length >= 1 || Array.isArray(gs.body.list) || gs.body.total >= 1);
+  const st = await get('/hs/status');
+  assert.equal(st.code, 200); assert.equal(st.body.blizzard.relay, undefined, 'pas d’hôte du relais'); assert.deepEqual(st.body.autopilot.egress, { ok: true }, 'pas d’adresse');
+  assert.equal(st.body.hardcore, undefined); assert.deepEqual(st.body.mem, { rss: 300 }, 'mémoire publique');
+  const f = await get('/hs/feed?since=0');
+  assert.equal(f.code, 200); assert.equal(f.body.status.blizzard.relay, undefined);
+  const a = await get('/hs/all.gz');
+  assert.equal(a.code, 200); assert.equal(a.headers['Content-Type'], 'application/gzip');
+  assert.deepEqual(Object.keys(JSON.parse(gunzipSync(a.raw).toString())), ['at', 'status', 'players']);
+  assert.equal(publicStatus(null), null);
+});
+
+test('/me : 401 sans session ; /auth/login : vers Battle.net, origine dans le state scellé', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(!s\) return send\(res, 401, \{ error: 'non connecté' \}, cors\);/);
+  const me = src.indexOf("url.pathname === '/me' && req.method === 'GET'"), guard = src.lastIndexOf("if (!s) return send(res, 401", me);
+  assert.ok(guard > 0 && me - guard < 600, '/me est derrière le contrôle de session');
+  assert.match(src, /Location: `https:\/\/oauth\.battle\.net\/authorize\?\$\{q\}`/);
+  assert.match(src, /const state = loginState\(nonce, to, seal\);/);
+});
