@@ -15,7 +15,8 @@ const day = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const clean = (v, max = 60) => typeof v === 'string' ? v.trim().slice(0, max).replace(/[^\p{L}\p{N}\s/._'-]/gu, '') : '';
 const add = (o, k, n = 1) => { if (k) o[k] = (o[k] ?? 0) + n; };
 const trim = (o, n = TOP) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n));
-export const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'search'];
+// tt (30/11) : lien court de la campagne TikTok, dropamine.app/tt (redirige vers CurseForge), compté à part
+export const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'search', 'tt'];
 
 // une visite → les compteurs du jour (fonction pure, testée)
 export function countHit(d, hit, isNewVisitor) {

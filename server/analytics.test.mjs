@@ -16,3 +16,14 @@ test('audience maison : compteurs du jour et résumé, sans donnée personnelle'
   const s = summarize({ '2026-11-27': { views: 5, uniq: 2, pages: { home: 5 } }, '2026-11-28': d }, '2026-11-27', '2026-11-28');
   assert.equal(s.views, 8); assert.equal(s.uniq, 3); assert.equal(s.pages.home, 5); assert.equal(s.days.length, 2);
 });
+
+test('lien court TikTok (tt) : compté comme une page à part, dans le résumé', () => {
+  const d = {};
+  assert.equal(countHit(d, { p: 'tt', l: 'fr', m: 1, ref: 'www.tiktok.com' }, true), true);
+  countHit(d, { p: 'tt', l: 'en' }, false);
+  countHit(d, { p: 'get', l: 'fr' }, false);
+  assert.equal(d.pages.tt, 2); assert.equal(d.pages.get, 1); assert.equal(d.views, 3);
+  assert.equal(d.refs['www.tiktok.com'], 1);
+  const s = summarize({ '2026-11-30': d }, '2026-11-30', '2026-11-30');
+  assert.equal(s.pages.tt, 2);
+});
