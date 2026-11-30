@@ -85,7 +85,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;color:var(--gol
 .suggest a:hover,.suggest a.hl{background:rgba(196,154,92,.12)}
 .suggest .none{padding:10px 14px;color:var(--faint);font-style:italic}
 /* le ruban : 3 bandes fines, qui gonflent en vague à chaque changement de page et pendant un chargement */
-.ribbon{position:absolute;left:0;right:0;top:100%;height:44px;pointer-events:none;overflow:visible}
+.ribbon{position:absolute;left:0;right:0;top:100%;height:44px;pointer-events:none;overflow:visible;overflow-x:clip}   /* les bulles montent au-dessus, mais ne débordent jamais à droite (défilement horizontal passager de 3 à 7 px) */
 .ribbon svg{display:block;width:100%;height:100%}
 .ribbon .bubble{position:absolute;top:6px;border-radius:50%;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.08);animation:rise ease-out forwards}
 @keyframes rise{from{transform:translateY(14px) scale(.5);opacity:0}25%{opacity:.85}to{transform:translateY(-26px) scale(1);opacity:0}}

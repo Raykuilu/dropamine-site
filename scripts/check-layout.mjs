@@ -119,7 +119,7 @@ const CHECK = `(() => {
   const path = e => { const p = []; for (let x = e; x && x !== document.body && p.length < 4; x = x.parentElement) p.unshift(name(x)); return p.join(' > '); };
   const visible = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null; const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.opacity === '0') return null; return r; };
   const scrolls = cs => /auto|scroll/.test(cs.overflowX);
-  if (document.documentElement.scrollWidth > W + 1) out.push({ kind: 'défilement horizontal', el: 'page', detail: document.documentElement.scrollWidth + ' > ' + W, rect: null });
+  if (document.documentElement.scrollWidth > W + 1) out.push({ kind: 'défilement horizontal', el: 'page', detail: document.documentElement.scrollWidth + ' > ' + W + ' · ' + [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.right > W + 1 && r.width > 0 && getComputedStyle(e).position !== 'fixed' && !e.closest('[hidden]'); }).slice(-3).map(e => path(e) + ' (' + Math.round(e.getBoundingClientRect().right) + ')').join(' | '), rect: null });
   const view = document.querySelector('.view.on') || document.body;
   const all = [...view.querySelectorAll('*'), ...document.querySelectorAll('.nav *, .tabbar *')];
   const seen = new Set(), rep = new Set();
@@ -235,7 +235,7 @@ for (const mode of MODES) {
     const [pUrl, pClick, pScroll0] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]], pScroll = arg('scroll') || pScroll0;   // --scroll=<sélecteur> : le même élément amené à l'écran sur toutes les pages (captures --shots)   // pScroll : élément amené en haut à chaque largeur
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
     await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
-    if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }
+    if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()`, awaitPromise: true }); await sleep(1200); }   // action asynchrone (char-tabs) : finie avant de changer de largeur
     for (const w of WIDTHS) {
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
       await sleep(450);

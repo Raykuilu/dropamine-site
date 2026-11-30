@@ -628,7 +628,8 @@ const Ribbon = (() => {
     if (reduce) return;
     for (let i = 0; i < n; i++) {
       const s = document.createElement('span'); s.className = 'bubble'; const size = 3 + Math.random() * 4;
-      s.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;animation-duration:${.9 + Math.random() * .8}s;animation-delay:${Math.random() * .25}s`;
+      const x = Math.random() * 100;   // bord droit de la bulle : x % + taille × (1 − x/100) ≤ 100 % (jamais au-delà de la page)
+      s.style.cssText = `left:calc(${x.toFixed(2)}% - ${(size * x / 100).toFixed(2)}px);width:${size}px;height:${size}px;animation-duration:${.9 + Math.random() * .8}s;animation-delay:${Math.random() * .25}s`;
       host.append(s); setTimeout(() => s.remove(), 2000);
     }
   }
