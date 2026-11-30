@@ -2283,7 +2283,7 @@ body.pv .skills a[data-gsk="score"] .sic,body.pv .skills a[data-gsk="total"] .si
 .sline.pvl .spl{white-space:nowrap;text-align:right}
 /* Score global : une seule colonne ; la barre prend toute la place entre le libellé (largeur commune) et la note */
 ul.chv-sc{grid-template-columns:minmax(0,1fr)}
-ul.chv-sc li{grid-template-columns:minmax(0,11em) minmax(64px,1fr) 40px}
+ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 @media (max-width:560px){ ul.chv-sc li{grid-template-columns:minmax(0,9em) minmax(48px,1fr)} }
 @container (max-width:420px){ .sline.pvl{grid-template-columns:28px minmax(0,1fr) auto;column-gap:8px} .sline.pvl .sbar{grid-column:2/-1;grid-row:2} }
 @media (max-width:1099px){ .chv-2{grid-template-columns:minmax(0,1fr)} }

@@ -7,7 +7,7 @@
 // Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
-// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)
+// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --scrollbars (barres de défilement visibles, comme sur un PC)
 //           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=');
-const WIDTHS = (arg('widths') || '360,390,768,900,1024,1180,1280,1440,1600,1920').split(',').map(Number);
+const WIDTHS = (arg('widths') || '360,390,768,900,1024,1100,1180,1200,1280,1306,1366,1440,1600,1920').split(',').map(Number);
 const PROD = arg('api') || 'https://api.dropamine.app';
 const OUT = join(tmpdir(), 'dropamine-check-layout');
 // fichier Dropamine.lua de test (personnage du faux compte connecté) pour les pages sync-file et sync-drop
@@ -42,6 +42,8 @@ const PAGES = {
   'sync-drop': ['/?p=join', 'js:(() => { const z = document.querySelector(".fsync"); if (!z) return; const dt = new DataTransfer(); dt.items.add(new File([' + JSON.stringify(SYNC_LUA) + '], "Dropamine.lua")); z.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); })()', '.fsync'],
   // onglets de la fiche : chaque onglet cliqué devient actif (classe on et aria-current) ; échecs relevés par le contrôle
   'char-tabs': ['/?p=char&c=eu%2Fray-kuilu', 'js:(async () => { window.__tabsFail = []; const nav = document.querySelector(".view.on .secnav"); if (!nav) return; for (const a of nav.querySelectorAll("[data-sec]")) { a.click(); const on = nav.querySelector(".on"); if (on !== a || a.getAttribute("aria-current") !== "true") window.__tabsFail.push(a.dataset.sec); await new Promise(r => setTimeout(r, 2800)); if (nav.querySelector(".on") !== a) window.__tabsFail.push(a.dataset.sec + " (après défilement)"); } })()', '.secnav'],
+  // en-tête avec un texte plus large que prévu (polices de Windows, mise à l'échelle) : zoom 120 % puis remesure ; rien ne doit se chevaucher
+  'header-zoom': ['/?p=rank', "js:(document.documentElement.style.zoom = '1.2', dispatchEvent(new Event('resize')))", ''],
   'home-live': ['/', "js:(() => { const g = document.querySelector('.lv-grid'); if (!g) return; const s = g.querySelector('.lv-side'), f = g.querySelector('.lv-feed ul'); if (f && f.children[0]) while (f.children.length < 8) f.append(f.children[0].cloneNode(true)); if (s && !s.querySelector('.lv-guilds')) s.insertAdjacentHTML('beforeend', '<section class=\"panel\"><div class=\"cathead\"><h3 class=\"sub\">Rising guilds</h3></div><ul class=\"dlist lv-guilds\">' + '<li><a><b>Clear Skies</b><small>228 active</small><span class=\"up\">+11,694</span></a></li>'.repeat(3) + '</ul></section>'); })()", '.lv-grid'],
   'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; const long = { ...ps[4], key: 'eu/long-test', slug: 'long-test', name: 'Phrimoxanthellus', surname: 'Shatterpulsevanguardian' }; b.skiller = b.skiller.map(() => [row(3, 46), { p: long, v: 31 }, row(5, 12)]); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-skiller'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
@@ -155,6 +157,18 @@ const CHECK = `(() => {
       out.push({ kind: 'texte coupé sans …', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
     }
   }
+  // en-tête (ordinateur) : logo, titre et sous-titre, sélecteurs, recherche, compte, « Télécharger » : aucun ne chevauche un autre ni ne sort de l'écran
+  if (W >= 900) {
+    const hd = [...document.querySelectorAll('.hero .brand-logo, .hero .brand h1, .hero .brand p, .hero .tag')];
+    for (const t of document.querySelectorAll('.hero .tools, .nav .tools')) for (const e of t.children) { if (e.id === 'acct-menu') continue; if (getComputedStyle(e).display === 'contents') hd.push(...e.children); else hd.push(e); }
+    // boîte réelle du texte : un titre ou sous-titre qui déborde de sa boîte (white-space:nowrap) compte jusqu'au bout du texte
+    const R = hd.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }).map(e => { const r = e.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const w = Math.max(r.width, e.matches('h1, p') ? rg.getBoundingClientRect().right - r.left : 0); return { e, r: { left: r.left, top: r.top, bottom: r.bottom, right: r.left + w, width: w, height: r.height } }; });
+    for (const a of R) if (a.r.right > W + 0.5 || a.r.left < -0.5) out.push({ kind: 'en-tête : hors de l’écran', el: path(a.e), detail: '+' + Math.round(a.r.right - W) + ' px', rect: [a.r.left, a.r.top + scrollY, a.r.width, a.r.height] });
+    for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const a = R[i].r, b2 = R[j].r; const ox = Math.min(a.right, b2.right) - Math.max(a.left, b2.left), oy = Math.min(a.bottom, b2.bottom) - Math.max(a.top, b2.top);
+      // titre ou sous-titre : au moins 8 px d'air avec un contrôle voisin sur la même rangée (collés = illisible)
+      const txt = R[i].e.matches('h1, p') || R[j].e.matches('h1, p'), lim = txt ? -8 : 2;
+      if (ox > lim && oy > 2 && !R[i].e.contains(R[j].e) && !R[j].e.contains(R[i].e)) out.push({ kind: ox > 2 ? 'en-tête : chevauchement' : 'en-tête : titre collé à un contrôle', el: path(R[i].e) + ' / ' + path(R[j].e), detail: Math.round(ox) + '×' + Math.round(oy) + ' px', rect: [Math.min(a.left, b2.left), Math.min(a.top, b2.top) + scrollY, Math.max(a.right, b2.right) - Math.min(a.left, b2.left), Math.max(a.bottom, b2.bottom) - Math.min(a.top, b2.top)] }); }
+  }
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)
   for (const nav of document.querySelectorAll('.view.on .secnav')) { const on = nav.querySelectorAll('.on'); const r = nav.getBoundingClientRect(); if (on.length !== 1 || on[0].getAttribute('aria-current') !== 'true') out.push({ kind: 'onglet actif', el: path(nav), detail: on.length + ' onglet(s) actif(s)', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   if (window.__tabsFail?.length) out.push({ kind: 'onglet cliqué pas actif', el: 'secnav', detail: window.__tabsFail.join(', '), rect: null });
@@ -204,7 +218,7 @@ const sitePort = await listen(site), adminPort = await listen(api(true)), visito
 await mkdir(OUT, { recursive: true });
 const browserPath = findBrowser(), dbg = 9300 + Math.floor(Math.random() * 600);
 const prof = join(tmpdir(), 'dropamine-check-layout-profile-' + dbg);
-const br = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+const br = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(arg('scrollbars') != null || process.argv.includes('--scrollbars') ? [] : ['--hide-scrollbars']), 'about:blank'], { stdio: 'ignore' });
 let ver = null; for (let i = 0; i < 60 && !ver; i++) { await sleep(250); ver = await fetch(`http://127.0.0.1:${dbg}/json/version`).then(r => r.json()).catch(() => null); }
 if (!ver) { br.kill(); throw new Error('Le navigateur ne répond pas'); }
 const target = await fetch(`http://127.0.0.1:${dbg}/json/new?about:blank`, { method: 'PUT' }).then(r => r.json());
@@ -227,6 +241,8 @@ for (const mode of MODES) {
       await sleep(450);
       if (pScroll) { await c.send('Runtime.evaluate', { expression: pScroll.startsWith('js:') ? pScroll.slice(3) : `document.querySelector(${JSON.stringify(pScroll)})?.scrollIntoView({ block: 'center' })` }); await sleep(1200); }
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
+      // contrôle en erreur (syntaxe, exception) : jamais un « OK » silencieux
+      if (!Array.isArray(result?.value)) { console.error('\nCONTRÔLE EN ERREUR :', JSON.stringify(result).slice(0, 300)); process.exitCode = 2; }
       if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
       checks++;
       if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); const im = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }).catch(() => null); if (im) await writeFile(join(arg('shots'), `${pg}-${mode}-${w}.jpg`), Buffer.from(im.data, 'base64')); }

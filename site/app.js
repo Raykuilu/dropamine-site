@@ -4134,7 +4134,7 @@ function fillPulse() {
 /* ---------- Texte fixe traduit (data-t) et pied de page ---------- */
 function applyStatic() {
   $$('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
-  fitNav();
+  placeTools();   // textes traduits (FR plus long) : l'en-tête est remesuré
   $('#install')?.setAttribute('title', t('install')); $('#install')?.setAttribute('aria-label', t('install'));
   $$('[data-t-title]').forEach(el => { el.title = t(el.dataset.tTitle); el.setAttribute('aria-label', t(el.dataset.tTitle)); });
   $$('[data-t-ph]').forEach(el => { el.placeholder = t(el.dataset.tPh); el.setAttribute('aria-label', t(el.dataset.tPh)); });
@@ -4676,11 +4676,23 @@ document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key
 })();
 // ordinateur large : langue, région, recherche, compte et téléchargement montent dans l'en-tête ; le menu ne garde que les onglets
 const wideMq = matchMedia('(min-width: 1221px)');
+// … seulement s'ils y tiennent vraiment : mesuré (polices, langue, connexion, zoom, barre de défilement), jamais sous le titre ni coupés au bord
 function placeTools() {
   const tools = $('.tools'), hero = $('.hero .wrap'), navWrap = $('.nav .wrap'); if (!tools || !hero || !navWrap) return;
-  if (wideMq.matches) { if (tools.parentNode !== hero) hero.append(tools); }
-  else if (tools.parentNode !== navWrap) navWrap.append(tools);
-  $('.hero').classList.toggle('has-tools', wideMq.matches);
+  let wide = matchMedia('(min-width: 1221px)').matches;
+  if (wide) {
+    if (tools.parentNode !== hero) hero.append(tools);
+    $('.hero').classList.add('has-tools');
+    const brand = $('.hero .brand'), txt = [brand, ...(brand ? brand.children : [])].filter(Boolean);
+    // bout réel du texte (Range : le texte qui déborde de sa boîte compte, quels que soient le zoom et la mise à l'échelle)
+    const textRight = Math.max(0, ...txt.map(e => { const rg = document.createRange(); rg.selectNodeContents(e); return Math.max(e.getBoundingClientRect().right, rg.getBoundingClientRect().right); }));
+    // les outils eux-mêmes (la rangée est alignée à droite : quand elle déborde, ses éléments passent à gauche, sur le titre)
+    const kids = [...tools.children].flatMap(e => getComputedStyle(e).display === 'contents' ? [...e.children] : [e]).filter(e => e.id !== 'acct-menu' && e.offsetWidth);
+    const rs = kids.map(e => e.getBoundingClientRect()), hr = hero.getBoundingClientRect();
+    const left = Math.min(...rs.map(r => r.left)), right = Math.max(...rs.map(r => r.right));
+    wide = !rs.length || (textRight + 16 <= left && right <= Math.min(hr.right, document.documentElement.clientWidth) + 1);
+  }
+  if (!wide) { if (tools.parentNode !== navWrap) navWrap.append(tools); $('.hero').classList.remove('has-tools'); }
   fitNav();
 }
 wideMq.addEventListener?.('change', placeTools);
@@ -4692,7 +4704,8 @@ placeTools();
   const set = () => document.documentElement.style.setProperty('--navh', (Math.ceil(nav.getBoundingClientRect().height) + 12) + 'px');
   set(); if (typeof ResizeObserver === 'function') new ResizeObserver(set).observe(nav); else addEventListener('resize', set);
 })();
-addEventListener('resize', () => { clearTimeout(fitNav.t); fitNav.t = setTimeout(fitNav, 120); });
+addEventListener('resize', () => { clearTimeout(fitNav.t); fitNav.t = setTimeout(placeTools, 120); });
+document.fonts?.ready.then(() => placeTools());   // polices chargées : largeurs définitives
 // langue en plus : ses textes et ses objets, une seule fois par langue
 const i18nCache = {};
 function loadLang(l) {
@@ -4974,8 +4987,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 setInterval(() => checkVersion(false), 60e3);
 // bouton « Installer l'app » quand le navigateur le propose (Android, Chrome, Edge) ; sur iPhone : Partager → Sur l'écran d'accueil
 let installEvt = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const b = $('#install'); if (b) b.hidden = false; fitNav(); });
-addEventListener('appinstalled', () => { installEvt = null; const b = $('#install'); if (b) b.hidden = true; fitNav(); });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; const b = $('#install'); if (b) b.hidden = false; placeTools(); });
+addEventListener('appinstalled', () => { installEvt = null; const b = $('#install'); if (b) b.hidden = true; placeTools(); });
 document.addEventListener('click', async e => {
   if (!e.target.closest('#install')) return;
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; e.target.closest('#install').hidden = true; }
