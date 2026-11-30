@@ -381,6 +381,22 @@ export function keepSiteHunt(entry, prev) {
 // Retour de la connexion Battle.net (29/11) : l'origine du login est mémorisée (liste fermée, pas de redirection ouverte) :
 // 'admin' (api.dropamine.app/admin, ?to=admin ou ?return=admin) ou le site. Échec ou refus : retour à cette origine.
 export const loginOrigin = params => (params?.get?.('to') === 'admin' || params?.get?.('return') === 'admin') ? 'admin' : '';
+// 30/11 (bug du user : connexion du site renvoyée sur /admin pendant un redémarrage) : l'origine voyage DANS le state OAuth scellé,
+// que Battle.net renvoie tel quel, et plus dans un cookie commun (dto) qu'une autre connexion lancée entre-temps écrasait.
+// state = seal("<nonce>:<origine>") ; le cookie dstate garde les LOGIN_NONCES dernières nonces (connexions croisées : chacune passe).
+export const LOGIN_NONCES = 4;
+export const loginState = (nonce, to, seal) => seal(`${nonce}:${to === 'admin' ? 'admin' : 'site'}`);
+// origine lue dans le state renvoyé : '' (site) par défaut, même illisible ou falsifié → une erreur s'affiche sur le site, jamais sur /admin
+export function loginStateRead(param, unseal) {
+  const v = typeof param === 'string' && param.length < 300 ? unseal(param) : null;
+  const m = /^([A-Za-z0-9_-]{16,64}):(site|admin)$/.exec(v ?? '');
+  return m ? { nonce: m[1], to: m[2] === 'admin' ? 'admin' : '' } : { nonce: null, to: '' };
+}
+// cookie dstate : liste scellée des dernières nonces (JSON) ; nonces = lecture, add = ajout (les plus récentes gardées)
+export function loginNonces(cookieVal, unseal) {
+  try { const a = JSON.parse(unseal(cookieVal ?? '') ?? '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(-LOGIN_NONCES) : []; } catch { return []; }
+}
+export const loginNoncesAdd = (list, nonce) => [...list.filter(x => x !== nonce), nonce].slice(-LOGIN_NONCES);
 // outcome : 'ok' | 'error' | 'blocked' (Battle.net injoignable) ; admin : la session ouverte est-elle admin ; waitMin : attente annoncée
 export function loginReturn(origin, outcome, { siteUrl, publicUrl, admin = false, waitMin = null } = {}) {
   if (origin !== 'admin') return `${siteUrl}/?p=join&bnet=${outcome === 'ok' || outcome === 'blocked' ? outcome : 'error'}`;

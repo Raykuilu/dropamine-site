@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
+import { loginOrigin, loginReturn, blizzardWaitMin, loginState, loginStateRead, loginNonces, loginNoncesAdd, LOGIN_NONCES } from './lib.mjs';
+import { createHmac } from 'node:crypto';
 
 const U = { siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' };
 const q = s => new URLSearchParams(s);
@@ -48,7 +49,49 @@ test('server.mjs : chaque sortie du callback passe par l’origine mémorisée',
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.ok(!/\bback\('/.test(src), 'plus aucun retour codé en dur vers le site');
   assert.match(src, /const to = loginOrigin\(url\.searchParams\)/);
-  assert.match(src, /loginBack\(req, 'ok', \{ admin: isAdmin\(/);
-  assert.match(src, /loginBack\(req, err\.bnetDown \? 'blocked' : 'error', \{ waitMin \}\)/);
-  assert.match(src, /loginBack\(req, 'error'\)/, 'state invalide : retour à l’origine aussi');
+  assert.match(src, /loginBack\(url, 'ok', \{ admin: isAdmin\(/);
+  assert.match(src, /loginBack\(url, err\.bnetDown \? 'blocked' : 'error', \{ waitMin \}\)/);
+  assert.match(src, /loginBack\(url, 'error'\)/, 'state invalide : retour à l’origine aussi');
+  assert.doesNotMatch(src, /\.dto === 'admin'/, 'plus aucune origine lue dans le cookie dto');
+});
+
+// 30/11 : origine dans le state OAuth scellé (renvoyé par Battle.net), plus dans un cookie commun
+const sign = v => createHmac('sha256', 'secret-de-test').update(v).digest('base64url');
+const seal = v => `${v}.${sign(v)}`;
+const unseal = s => { const i = String(s ?? '').lastIndexOf('.'); if (i < 1) return null; const v = s.slice(0, i); return sign(v) === s.slice(i + 1) ? v : null; };
+// le serveur, réduit à son aller-retour de connexion : /auth/login → Battle.net → /auth/callback (cookies du navigateur partagés)
+function browser() {
+  let dstate = null;
+  return {
+    login(params) { const nonce = Math.random().toString(36).slice(2).padEnd(20, 'x'); const state = loginState(nonce, loginOrigin(q(params)), seal); dstate = seal(JSON.stringify(loginNoncesAdd(loginNonces(dstate, unseal), nonce))); return state; },
+    callback(state) {
+      const st = loginStateRead(state, unseal), nonces = loginNonces(dstate, unseal);
+      if (!st.nonce || !nonces.includes(st.nonce)) return loginReturn(st.to, 'error', U);
+      const left = nonces.filter(x => x !== st.nonce); dstate = left.length ? seal(JSON.stringify(left)) : null;
+      return loginReturn(st.to, 'ok', { ...U, admin: true });
+    },
+  };
+}
+
+test('deux connexions croisées, site puis admin : chacune revient à sa propre origine', () => {
+  const b = browser();
+  const site = b.login(''), admin = b.login('to=admin');      // l'admin installée relance une connexion pendant celle du site
+  assert.equal(b.callback(site), 'https://dropamine.app/?p=join&bnet=ok', 'la connexion du site revient sur le site (bug du 30/11 : /admin)');
+  assert.equal(b.callback(admin), 'https://api.dropamine.app/admin');
+  const b2 = browser(); const a2 = b2.login('to=admin'), s2 = b2.login('');
+  assert.equal(b2.callback(a2), 'https://api.dropamine.app/admin'); assert.equal(b2.callback(s2), 'https://dropamine.app/?p=join&bnet=ok', 'dans l’autre ordre aussi');
+});
+
+test('state : origine en liste fermée, falsifié ou rejoué → erreur sur le site, jamais sur /admin', () => {
+  const b = browser(); const s = b.login('to=admin');
+  assert.deepEqual(loginStateRead(s, unseal).to, 'admin');
+  assert.equal(b.callback(s.replace(':admin', ':site')), 'https://dropamine.app/?p=join&bnet=error', 'falsifié : signature fausse');
+  assert.equal(b.callback(seal('abcdefghijklmnopqrstu:https://evil.test')), 'https://dropamine.app/?p=join&bnet=error', 'origine hors liste');
+  assert.equal(b.callback('n’importe quoi'), 'https://dropamine.app/?p=join&bnet=error');
+  assert.equal(b.callback(s), 'https://api.dropamine.app/admin');
+  assert.equal(b.callback(s), 'https://api.dropamine.app/admin?login=erreur', 'rejoué : nonce déjà utilisée');
+  const other = browser(); other.login('');
+  assert.equal(other.callback(b.login('')), 'https://dropamine.app/?p=join&bnet=error', 'state d’un autre navigateur : refusé');
+  let list = []; for (let i = 0; i < 10; i++) list = loginNoncesAdd(list, 'n' + i);
+  assert.equal(list.length, LOGIN_NONCES); assert.deepEqual(loginNonces('pas scellé', unseal), []);
 });

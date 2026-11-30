@@ -29,6 +29,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
+  loginState, loginStateRead, loginNonces, loginNoncesAdd,
   sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -546,8 +547,8 @@ async function readBody(req, max = 16e3) {   // max : 16 Ko par défaut ; la lig
   for await (const c of req) { size += c.length; if (size > max) throw new Error('requête trop grosse'); chunks.push(c); }
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
-// retour de connexion : vers l'origine mémorisée au login (cookie dto : 'admin' ou le site)
-const loginBack = (req, outcome, opts = {}) => loginReturn(parseCookies(req.headers.cookie).dto === 'admin' ? 'admin' : '', outcome, { siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl, ...opts });
+// retour de connexion : vers l'origine portée par le state OAuth scellé (30/11 ; avant : cookie dto, écrasé par une autre connexion)
+const loginBack = (url, outcome, opts = {}) => loginReturn(loginStateRead(url.searchParams.get('state'), unseal).to, outcome, { siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl, ...opts });
 
 // outils internes facultatifs (hors dépôt) : chargés seulement s'ils sont présents sur le serveur
 let internal = null;
@@ -791,16 +792,19 @@ const server = createServer(async (req, res) => {
       return send(res, 302, '', { Location: `${CFG.publicUrl}/admin`, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
     }
     if (url.pathname === '/auth/login' && req.method === 'GET') {
-      const state = randomBytes(18).toString('base64url');
+      const nonce = randomBytes(18).toString('base64url');
+      const to = loginOrigin(url.searchParams);
+      const state = loginState(nonce, to, seal);   // l'origine voyage dans le state scellé, renvoyé tel quel par Battle.net
+      const nonces = loginNoncesAdd(loginNonces(parseCookies(req.headers.cookie).dstate, unseal), nonce);
       const q = new URLSearchParams({ client_id: CFG.clientId, response_type: 'code', scope: 'openid wow.profile', state, redirect_uri: `${CFG.publicUrl}/auth/callback` });
       // ?to=admin (ou ?return=admin) : retour sur la page admin (api.dropamine.app/admin), y compris en cas d'échec (liste fermée : pas de redirection ouverte)
-      const to = loginOrigin(url.searchParams);
-      return send(res, 302, '', { Location: `https://oauth.battle.net/authorize?${q}`, 'Set-Cookie': [cookie('dstate', seal(state), 600), cookie('dto', to, to ? 600 : 0)] });
+      return send(res, 302, '', { Location: `https://oauth.battle.net/authorize?${q}`, 'Set-Cookie': [cookie('dstate', seal(JSON.stringify(nonces)), 600), cookie('dto', '', 0)] });
     }
 
     if (url.pathname === '/auth/callback' && req.method === 'GET') {
-      const expected = unseal(parseCookies(req.headers.cookie).dstate);
-      if (!expected || expected !== url.searchParams.get('state') || !url.searchParams.get('code')) return send(res, 302, '', { Location: loginBack(req, 'error'), 'Set-Cookie': [cookie('dstate', '', 0), cookie('dto', '', 0)] });
+      const st = loginStateRead(url.searchParams.get('state'), unseal), nonces = loginNonces(parseCookies(req.headers.cookie).dstate, unseal);
+      if (!st.nonce || !nonces.includes(st.nonce) || !url.searchParams.get('code')) return send(res, 302, '', { Location: loginBack(url, 'error'), 'Set-Cookie': [cookie('dto', '', 0)] });
+      const left = nonces.filter(x => x !== st.nonce);   // nonce utilisée : retirée ; les autres connexions en cours restent valables
       const tok = await bnetToken(url.searchParams.get('code'));
       const charInfo = {};
       const [user, characters] = await Promise.all([bnetUser(tok), accountCharacters(tok, charInfo)]);
@@ -812,7 +816,7 @@ const server = createServer(async (req, res) => {
       rememberAdmin(sessions.get(id));
       // le jeton Battle.net n'est pas gardé : seule la liste des personnages l'est, pour la durée de la session
       // depuis /admin avec un compte non admin : retour sur /admin avec « accès refusé »
-      return send(res, 302, '', { Location: loginBack(req, 'ok', { admin: isAdmin(sessions.get(id)) }), 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600), cookie('dstate', '', 0), cookie('dto', '', 0)] });
+      return send(res, 302, '', { Location: loginBack(url, 'ok', { admin: isAdmin(sessions.get(id)) }), 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600), cookie('dstate', left.length ? seal(JSON.stringify(left)) : '', left.length ? 600 : 0), cookie('dto', '', 0)] });
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
@@ -1007,7 +1011,7 @@ const server = createServer(async (req, res) => {
     // Blizzard refuse (403, 429, réseau, relais en pause) : message dédié, sur le site ou sur /admin selon l'origine du login
     if (url.pathname === '/auth/callback') {
       const waitMin = err.bnetDown && crawl ? blizzardWaitMin((await Promise.race([crawl.call('status').catch(() => null), new Promise(r => setTimeout(r, 2000, null))]))?.blizzard) : null;
-      return send(res, 302, '', { Location: loginBack(req, err.bnetDown ? 'blocked' : 'error', { waitMin }), 'Set-Cookie': [cookie('dstate', '', 0), cookie('dto', '', 0)] });
+      return send(res, 302, '', { Location: loginBack(url, err.bnetDown ? 'blocked' : 'error', { waitMin }), 'Set-Cookie': [cookie('dto', '', 0)] });
     }
     return send(res, 500, { error: 'erreur du service' }, cors);
   }
