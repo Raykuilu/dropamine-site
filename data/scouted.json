@@ -55,7 +55,7 @@
       "c": "MAGE",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/analia-rearguard": {
       "l": 34,
@@ -81,7 +81,7 @@
       "c": "WARRIOR",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/anima-lionpride": {
       "l": 49,
@@ -361,11 +361,11 @@
       "d": 20784
     },
     "eu/covert-sniper": {
-      "l": 18,
+      "l": 21,
       "c": "HUNTER",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/crazyhouston-druid": {
       "l": 34,
@@ -548,7 +548,7 @@
       "c": "ROGUE",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/faceyourfear-darkest": {
       "l": 1,
@@ -645,11 +645,11 @@
       "d": 20784
     },
     "eu/gim-lyx": {
-      "l": 20,
+      "l": 24,
       "c": "MAGE",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/goldenpower-theicecold": {
       "l": 51,
@@ -955,11 +955,11 @@
       "d": 20784
     },
     "eu/krisader-dawnbringer": {
-      "l": 45,
+      "l": 47,
       "c": "PALADIN",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/kroete-quack": {
       "l": 53,
@@ -1014,18 +1014,18 @@
       "d": 20784
     },
     "eu/li-keqiang": {
-      "l": 16,
+      "l": 24,
       "c": "PALADIN",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/liecorh-shuckiy": {
       "l": 5,
       "c": "WARRIOR",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/lokma-kid": {
       "l": 8,
@@ -1089,18 +1089,18 @@
       "d": 20784
     },
     "eu/lóck-jaw": {
-      "l": 43,
+      "l": 47,
       "c": "WARLOCK",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/mac-donnalt": {
       "l": 26,
       "c": "WARRIOR",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/mac-duck": {
       "l": 40,
@@ -1133,11 +1133,11 @@
       "d": 20784
     },
     "eu/martial-golden": {
-      "l": 12,
+      "l": 15,
       "c": "PALADIN",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/mayer-amschel": {
       "l": 1,
@@ -1326,11 +1326,11 @@
       "d": 20784
     },
     "eu/noname-whis": {
-      "l": 25,
+      "l": 30,
       "c": "SHAMAN",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/noswear-dis": {
       "l": 10,
@@ -1659,11 +1659,11 @@
       "d": 20784
     },
     "eu/stegrim-longbeard": {
-      "l": 21,
+      "l": 23,
       "c": "WARRIOR",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/suor-ginepria": {
       "l": 38,
@@ -1676,7 +1676,7 @@
       "c": "MAGE",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/syskilla-pvp": {
       "l": 1,
@@ -1709,11 +1709,11 @@
       "d": 20784
     },
     "eu/therona-starfury": {
-      "l": 45,
+      "l": 47,
       "c": "HUNTER",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/thoron-steel": {
       "l": 42,
@@ -1800,11 +1800,11 @@
       "d": 20784
     },
     "eu/valorian-ashbringer": {
-      "l": 35,
+      "l": 38,
       "c": "PALADIN",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/veesh-vikisson": {
       "l": 60,
@@ -1833,11 +1833,11 @@
       "d": 20784
     },
     "eu/vivi-selch": {
-      "l": 24,
+      "l": 26,
       "c": "MAGE",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/vlaletelma-monfrr": {
       "l": 40,
@@ -1850,7 +1850,7 @@
       "c": "WARRIOR",
       "g": "The Executioners",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/vyrosista-healingleaf": {
       "l": 58,
@@ -3812,7 +3812,7 @@
       "c": "PALADIN",
       "g": "NPRAP",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/tyo-ironballs": {
       "l": 42,
@@ -4776,7 +4776,7 @@
       "c": "MAGE",
       "g": "Manuel Feralas",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/namefor-banking": {
       "l": 1,
@@ -6175,7 +6175,7 @@
       "c": "PRIEST",
       "g": "Fais mes lacets",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/bay-terek": {
       "l": 51,
@@ -8919,119 +8919,119 @@
       "c": "DRUID",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/sassy-bee": {
-      "l": 20,
+      "l": 25,
       "c": "DRUID",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/rakshir-noirsillage": {
       "l": 38,
       "c": "HUNTER",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/forious-simath": {
       "l": 18,
       "c": "MAGE",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/rak-shir": {
-      "l": 31,
+      "l": 33,
       "c": "WARRIOR",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/ax-pirine": {
-      "l": 15,
+      "l": 21,
       "c": "HUNTER",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/colìn-maillard": {
-      "l": 33,
+      "l": 34,
       "c": "PRIEST",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/nagazach-heal": {
-      "l": 32,
+      "l": 33,
       "c": "SHAMAN",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/spell-cøre": {
-      "l": 33,
+      "l": 36,
       "c": "MAGE",
       "g": "Everybody Knows",
-      "s": "u",
-      "d": 20784
+      "s": "g",
+      "d": 20787
     },
     "eu/tim-plar": {
       "l": 36,
       "c": "PALADIN",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/framb-framb": {
-      "l": 34,
+      "l": 45,
       "c": "PALADIN",
       "g": "Everybody Knows",
-      "s": "u",
-      "d": 20784
+      "s": "g",
+      "d": 20787
     },
     "eu/yema-lobrah": {
-      "l": 42,
+      "l": 45,
       "c": "HUNTER",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/drazz-teck": {
-      "l": 42,
+      "l": 47,
       "c": "ROGUE",
       "g": "Everybody Knows",
-      "s": "u",
-      "d": 20784
+      "s": "g",
+      "d": 20787
     },
     "eu/ptitsupo-simath": {
       "l": 10,
       "c": "WARRIOR",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/seretide-ra": {
       "l": 9,
       "c": "PRIEST",
       "g": "Everybody Knows",
       "s": "u",
-      "d": 20784
+      "d": 20787
     },
     "eu/gue-rrier": {
       "l": 60,
       "c": "WARRIOR",
       "g": "Everybody Knows",
-      "s": "u",
-      "d": 20784
+      "s": "g",
+      "d": 20787
     },
     "eu/cado-bisou": {
-      "l": 40,
+      "l": 41,
       "c": "ROGUE",
       "g": "Savages",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/angry-canadian": {
       "l": 45,
@@ -9144,11 +9144,11 @@
       "d": 20784
     },
     "eu/buddy-argo": {
-      "l": 51,
+      "l": 52,
       "c": "HUNTER",
       "g": "Гопак",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/safe-place": {
       "l": 60,
@@ -9208,7 +9208,7 @@
       "c": "MAGE",
       "g": "stepfathers",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/pepper-trix": {
       "l": 60,
@@ -9620,7 +9620,7 @@
       "c": "ROGUE",
       "g": "Fin De Partie",
       "s": "x",
-      "d": 20784
+      "d": 20785
     },
     "eu/bastu-bright": {
       "l": 10,
@@ -9769,10 +9769,10 @@
       "d": 20784
     },
     "eu/glacius-shiverveil": {
-      "l": 36,
+      "l": 40,
       "c": "MAGE",
-      "s": "x",
-      "d": 20784
+      "s": "w",
+      "d": 20785
     },
     "eu/ozi-liath": {
       "l": 42,
@@ -10562,7 +10562,7 @@
       "d": 20785
     },
     "eu/rekuiem-corvisart": {
-      "l": 30,
+      "l": 31,
       "c": "PRIEST",
       "s": "x",
       "d": 20785
@@ -11045,6 +11045,7612 @@
     "eu/fjord-raptor": {
       "l": 25,
       "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/noobstyle-pwnz": {
+      "l": 40,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/valery-diablo": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "GERB",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/shinku-hadôken": {
+      "l": 21,
+      "c": "MAGE",
+      "g": "Ctrl Alt Défaite",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/elisabeth-holmes": {
+      "l": 37,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/bilej-monstriik": {
+      "l": 58,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/lilfira-zaia": {
+      "l": 18,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/traki-trakø": {
+      "l": 32,
+      "c": "PALADIN",
+      "g": "Optis Oignons",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/chano-mistcloud": {
+      "l": 12,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/sozo-hakai": {
+      "l": 38,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/reaper-ofgrandma": {
+      "l": 45,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/benos-gardener": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/neck-mar": {
+      "l": 19,
+      "c": "SHAMAN",
+      "g": "Duck You",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/crabbit-mcgonagall": {
+      "l": 24,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/gork-morkson": {
+      "l": 31,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/ravna-morkson": {
+      "l": 30,
+      "c": "DRUID",
+      "g": "HarbingersOfTheEndTimes",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/cheveuxbleus-bienpuant": {
+      "l": 0,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20787
+    },
+    "eu/nepeta-vulgaris": {
+      "l": 23,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20787
+    },
+    "eu/tataa-pablita": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "B O A R",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/éké-pablito": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "B O A R",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/chiassoeur-ledémouleur": {
+      "l": 35,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20787
+    },
+    "eu/luca-licious": {
+      "l": 34,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/gros-cailloux": {
+      "l": 36,
+      "c": "SHAMAN",
+      "g": "Gros Malins",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/kaali-stéryk": {
+      "l": 47,
+      "c": "ROGUE",
+      "g": "Garde De Nuit",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/razorjaw-stonehide": {
+      "l": 40,
+      "c": "DRUID",
+      "g": "Sestsedum",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/didnt-do": {
+      "l": 59,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/splatai-thunderfury": {
+      "l": 43,
+      "c": "DRUID",
+      "g": "Splats Merry Men",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/nemires-clouds": {
+      "l": 33,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/brother-braveheart": {
+      "l": 0,
+      "c": "PALADIN",
+      "s": "g",
+      "d": 20787
+    },
+    "eu/go-zz": {
+      "l": 35,
+      "c": "ROGUE",
+      "g": "Closure",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/pa-rø": {
+      "l": 56,
+      "c": "PALADIN",
+      "g": "Save SoKo",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/mirka-smirk": {
+      "l": 19,
+      "c": "ROGUE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/squibby-wildthorn": {
+      "l": 39,
+      "c": "HUNTER",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/weloor-chmelovous": {
+      "l": 15,
+      "c": "PALADIN",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/gabe-alls": {
+      "l": 46,
+      "c": "ROGUE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/purity-voodoo": {
+      "l": 12,
+      "c": "WARLOCK",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/father-kurabara": {
+      "l": 16,
+      "c": "PRIEST",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/kassalee-sandspinner": {
+      "l": 25,
+      "c": "ROGUE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/icé-cúbe": {
+      "l": 22,
+      "c": "MAGE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/confessor-joobah": {
+      "l": 24,
+      "c": "PALADIN",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/imnot-gavy": {
+      "l": 28,
+      "c": "MAGE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/dr-hudini": {
+      "l": 21,
+      "c": "ROGUE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/young-geezer": {
+      "l": 30,
+      "c": "DRUID",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/noone-ill": {
+      "l": 20,
+      "c": "PRIEST",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/karosh-stormfury": {
+      "l": 15,
+      "c": "SHAMAN",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/treville-muir": {
+      "l": 27,
+      "c": "ROGUE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/spyranza-delapaki": {
+      "l": 20,
+      "c": "WARLOCK",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/húnt-me": {
+      "l": 14,
+      "c": "HUNTER",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/houdini-weiss": {
+      "l": 31,
+      "c": "MAGE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/drinu-drei": {
+      "l": 30,
+      "c": "WARLOCK",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/mr-powerz": {
+      "l": 19,
+      "c": "MAGE",
+      "g": "The Executioners",
+      "s": "u",
+      "d": 20787
+    },
+    "eu/keenpachii-zaraki": {
+      "l": 33,
+      "c": "PALADIN",
+      "g": "Ludara",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/godly-erace": {
+      "l": 23,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/aaylya-laayly": {
+      "l": 36,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/artemis-shadowveil": {
+      "l": 2,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/ashen-boar": {
+      "l": 34,
+      "c": "PALADIN",
+      "g": "Blood Ironforge Barf",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/barones-berenklauw": {
+      "l": 44,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/eo-zen": {
+      "l": 60,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/naestra-dawnmaiden": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "not a good look",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/boka-xika": {
+      "l": 52,
+      "c": "PALADIN",
+      "g": "unempløyed",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/long-fox": {
+      "l": 1,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/løn-lone": {
+      "l": 3,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/shano-tarikat": {
+      "l": 39,
+      "c": "ROGUE",
+      "s": "g",
+      "d": 20787
+    },
+    "eu/iceman-forever": {
+      "l": 35,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20787
+    },
+    "eu/madesen-petme": {
+      "l": 35,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20786
+    },
+    "eu/xad-xypnotica": {
+      "l": 53,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20786
+    },
+    "eu/gro-péon": {
+      "l": 44,
+      "c": "SHAMAN",
+      "g": "Kaameløøt",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/gods-mum": {
+      "l": 36,
+      "c": "ROGUE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/amethys-duskblade": {
+      "l": 38,
+      "c": "ROGUE",
+      "g": "bums",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/gnota-gnelf": {
+      "l": 39,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/hermione-shanker": {
+      "l": 48,
+      "c": "ROGUE",
+      "g": "Unbuff",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/morgane-wildwhisper": {
+      "l": 47,
+      "c": "HUNTER",
+      "g": "Last Whisper",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/neexus-crocsdargent": {
+      "l": 34,
+      "c": "DRUID",
+      "g": "Ownage Dimension",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/zarriziz-greybeard": {
+      "l": 39,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/miss-fufutu": {
+      "l": 36,
+      "c": "DRUID",
+      "g": "Millenium",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/vesko-docev": {
+      "l": 46,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cérien-célarue": {
+      "l": 50,
+      "c": "MAGE",
+      "g": "Astral",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/koscha-moonpaw": {
+      "l": 39,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/signi-fication": {
+      "l": 37,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/juanitaa-delamedecina": {
+      "l": 50,
+      "c": "SHAMAN",
+      "g": "La confrérie du bacon",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/melayk-lól": {
+      "l": 36,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/rim-kus": {
+      "l": 49,
+      "c": "WARRIOR",
+      "g": "Sails",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/falkynn-shadoweave": {
+      "l": 51,
+      "c": "ROGUE",
+      "g": "Millenium",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/moonmaw-bearforce": {
+      "l": 37,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cihat-khan": {
+      "l": 39,
+      "c": "HUNTER",
+      "g": "Les Salopards",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bleed-moar": {
+      "l": 48,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kim-pump": {
+      "l": 34,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dolores-léducatrice": {
+      "l": 41,
+      "c": "SHAMAN",
+      "g": "Turbo Schneck",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/desolace-babe": {
+      "l": 1,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/aragorn-undomyel": {
+      "l": 50,
+      "c": "HUNTER",
+      "g": "Sails",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lia-althea": {
+      "l": 34,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/widzio-sunarc": {
+      "l": 41,
+      "c": "DRUID",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/supertomy-ougad": {
+      "l": 47,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/arrash-mimembre": {
+      "l": 36,
+      "c": "HUNTER",
+      "g": "A N S G U A R D E",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/altaria-delvar": {
+      "l": 34,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/maillor-barbefer": {
+      "l": 35,
+      "c": "WARRIOR",
+      "g": "TrashTalk Gods",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/regulus-crowe": {
+      "l": 35,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/chilek-cndn": {
+      "l": 36,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/amigo-ironshield": {
+      "l": 36,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/zycko-tics": {
+      "l": 1,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pelle-medpilen": {
+      "l": 37,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kofi-aromo": {
+      "l": 49,
+      "c": "ROGUE",
+      "g": "Stranglethorn Stranglers",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/adderal-enjoyer": {
+      "l": 60,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/infâ-mee": {
+      "l": 37,
+      "c": "WARLOCK",
+      "g": "Ownage Dimension",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jeger-jager": {
+      "l": 37,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mauvaise-idée": {
+      "l": 41,
+      "c": "MAGE",
+      "g": "OnlyRats",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/artemis-scattershot": {
+      "l": 49,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/balmora-numismatics": {
+      "l": 38,
+      "c": "ROGUE",
+      "g": "The Harrigans",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/shibo-ku": {
+      "l": 34,
+      "c": "SHAMAN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/zero-sonoyo": {
+      "l": 60,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jemitus-whitedragon": {
+      "l": 39,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/gauge-sap": {
+      "l": 35,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/elddris-swordmaster": {
+      "l": 48,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sakure-silver": {
+      "l": 39,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/why-mad": {
+      "l": 37,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/midnight-sheeverr": {
+      "l": 39,
+      "c": "PALADIN",
+      "g": "Exode",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/york-hawksmol": {
+      "l": 32,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/juiced-zneuf": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "For Shure",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/im-concerned": {
+      "l": 35,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ptitelame-furtive": {
+      "l": 52,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/le-puceau": {
+      "l": 35,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/natural-geezer": {
+      "l": 49,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/kilma-woodpecker": {
+      "l": 50,
+      "c": "DRUID",
+      "g": "Mind Tricks",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/biba-babun": {
+      "l": 43,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/owlbert-chungus": {
+      "l": 36,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lil-gay": {
+      "l": 43,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/smogogo-dancer": {
+      "l": 43,
+      "c": "PRIEST",
+      "g": "Ungoro Degenerates",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lucky-reaper": {
+      "l": 37,
+      "c": "PRIEST",
+      "g": "Garde De Nuit",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mal-function": {
+      "l": 47,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kleo-pattata": {
+      "l": 37,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ansanga-mor": {
+      "l": 54,
+      "c": "PRIEST",
+      "g": "Guardians of Azeroth",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/slrp-innit": {
+      "l": 32,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/trode-stormheir": {
+      "l": 37,
+      "c": "SHAMAN",
+      "g": "MACRON EXPLOSION",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sprout-wigglesworth": {
+      "l": 38,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/tekkila-berger": {
+      "l": 36,
+      "c": "WARLOCK",
+      "g": "STRAIGHT OUTTA STOCKADE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/onax-thesifther": {
+      "l": 40,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/laurana-lancedragon": {
+      "l": 51,
+      "c": "DRUID",
+      "g": "Le bouclier d Azeroth",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/yøru-dawnbringer": {
+      "l": 39,
+      "c": "PALADIN",
+      "g": "Les combattants du chill",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lebows-ki": {
+      "l": 47,
+      "c": "HUNTER",
+      "g": "Closure",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ashros-sunstriker": {
+      "l": 50,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/morrigan-eternal": {
+      "l": 48,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/saki-degurechaff": {
+      "l": 31,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/hypp-noz": {
+      "l": 43,
+      "c": "HUNTER",
+      "g": "Random Access Murlocs",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/gojko-knez": {
+      "l": 46,
+      "c": "PALADIN",
+      "g": "Bockam Fan Club",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ivana-jacov": {
+      "l": 36,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kloger-rotz": {
+      "l": 48,
+      "c": "ROGUE",
+      "g": "Les Jagons",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/watschn-gsicht": {
+      "l": 37,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lapplander-north": {
+      "l": 36,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/salasar-shardius": {
+      "l": 33,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/phrenzy-override": {
+      "l": 55,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/its-dimitar": {
+      "l": 34,
+      "c": "PALADIN",
+      "g": "Tam Kudeto Forever",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/borland-druid": {
+      "l": 48,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ihave-barkskin": {
+      "l": 36,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/oleg-vinnik": {
+      "l": 34,
+      "c": "ROGUE",
+      "g": "Гопак",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/francis-lannister": {
+      "l": 50,
+      "c": "PALADIN",
+      "g": "Crusaders",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/vana-stormsong": {
+      "l": 35,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/saint-chippies": {
+      "l": 50,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/butch-femboy": {
+      "l": 49,
+      "c": "SHAMAN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/zoltak-inho": {
+      "l": 34,
+      "c": "HUNTER",
+      "g": "La Gaule",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/clarence-beaumont": {
+      "l": 37,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mechko-vulk": {
+      "l": 31,
+      "c": "SHAMAN",
+      "g": "Tam Kudeto Forever",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bullet-gun": {
+      "l": 37,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/fallen-tooth": {
+      "l": 39,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/byzantine-boy": {
+      "l": 38,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bargeta-cinderblade": {
+      "l": 37,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/amri-kian": {
+      "l": 44,
+      "c": "SHAMAN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/frosh-igneel": {
+      "l": 40,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/айкава-чай": {
+      "l": 42,
+      "c": "ROGUE",
+      "g": "Гопак",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sumzup-onetwothree": {
+      "l": 38,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/the-undisputed": {
+      "l": 49,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/titan-qpqpqpq": {
+      "l": 36,
+      "c": "HUNTER",
+      "g": "yo",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/elpoyoloco-stache": {
+      "l": 37,
+      "c": "WARRIOR",
+      "g": "Stache Family",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/paranoia-mykolaiovych": {
+      "l": 54,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/peanut-wildfury": {
+      "l": 48,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/doctor-bingobango": {
+      "l": 51,
+      "c": "PALADIN",
+      "g": "Turbo Schneck",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sivi-forever": {
+      "l": 33,
+      "c": "DRUID",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/big-packz": {
+      "l": 38,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/brokkar-veinargent": {
+      "l": 41,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/slendr-draco": {
+      "l": 60,
+      "c": "WARLOCK",
+      "g": "Ultima",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/samou-stache": {
+      "l": 38,
+      "c": "HUNTER",
+      "g": "Stache Family",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dj-soke": {
+      "l": 36,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/дагрин-аэдукан": {
+      "l": 47,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cørvus-corax": {
+      "l": 45,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dr-eisen": {
+      "l": 36,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/minene-uryuu": {
+      "l": 37,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/syztem-dé": {
+      "l": 36,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/oikku-ok": {
+      "l": 43,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mearysa-moonclaw": {
+      "l": 34,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/rekfix-shadowlands": {
+      "l": 35,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/imo-syff": {
+      "l": 49,
+      "c": "DRUID",
+      "g": "Turbo Schneck",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miracle-drug": {
+      "l": 49,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arix-ologue": {
+      "l": 14,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/carrie-pigeon": {
+      "l": 33,
+      "c": "DRUID",
+      "g": "Gubbar Som Gibbar",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shenzi-cheeseburger": {
+      "l": 51,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/venom-doggo": {
+      "l": 44,
+      "c": "HUNTER",
+      "g": "No Life Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/indari-gomareel": {
+      "l": 27,
+      "c": "PRIEST",
+      "g": "Spielt Oben Ohne",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sanarkor-clebs": {
+      "l": 50,
+      "c": "PALADIN",
+      "g": "Horizon Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/viola-vikkelä": {
+      "l": 30,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gnom-cena": {
+      "l": 46,
+      "c": "ROGUE",
+      "g": "NovaLectio",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gwksy-gts": {
+      "l": 11,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dærk-cøbraks": {
+      "l": 6,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kindred-ko": {
+      "l": 11,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elims-moonbeam": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/taner-sabr": {
+      "l": 37,
+      "c": "DRUID",
+      "g": "Bulgarian Alliance",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kenshy-sama": {
+      "l": 48,
+      "c": "HUNTER",
+      "g": "La taverne des Hardos",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/mêlnîbone-cardd": {
+      "l": 10,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/valhalla-inquisitor": {
+      "l": 54,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elyss-chantelune": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/higure-sora": {
+      "l": 23,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/iron-bastard": {
+      "l": 47,
+      "c": "HUNTER",
+      "g": "SEND",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nex-sar": {
+      "l": 53,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sådär-inga": {
+      "l": 54,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/me-ga": {
+      "l": 57,
+      "c": "PRIEST",
+      "g": "no flame ofc",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/crazy-magé": {
+      "l": 55,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/blink-airlines": {
+      "l": 48,
+      "c": "MAGE",
+      "g": "Donjons et Cachetons",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zlyuk-stoptroll": {
+      "l": 56,
+      "c": "WARLOCK",
+      "g": "DownShifters",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nerfme-mylior": {
+      "l": 51,
+      "c": "PALADIN",
+      "g": "NostalGeek Kids",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/majik-systeme": {
+      "l": 56,
+      "c": "MAGE",
+      "g": "La Mort ou Tchitchi",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ofc-not": {
+      "l": 60,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kenneth-kaos": {
+      "l": 56,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rhaegal-teranis": {
+      "l": 51,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/espresso-coffee": {
+      "l": 54,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/synze-bb": {
+      "l": 59,
+      "c": "MAGE",
+      "g": "Houk Houk",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/snusk-habibi": {
+      "l": 9,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/былая-юность": {
+      "l": 52,
+      "c": "PALADIN",
+      "g": "На Пределе",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nerevar-thedriver": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "yo",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/prot-you": {
+      "l": 52,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/biboundee-reborn": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sykmaar-ezrael": {
+      "l": 54,
+      "c": "HUNTER",
+      "g": "Rune",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wako-mago": {
+      "l": 53,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tayken-nekyat": {
+      "l": 60,
+      "c": "MAGE",
+      "g": "Astralys",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/marg-oulin": {
+      "l": 51,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shloom-longnez": {
+      "l": 59,
+      "c": "SHAMAN",
+      "g": "La Congrégation",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nko-mvp": {
+      "l": 56,
+      "c": "SHAMAN",
+      "g": "Transylvania",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/brbrr-patapimm": {
+      "l": 52,
+      "c": "ROGUE",
+      "g": "Le Gnomedom",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/calia-gnomina": {
+      "l": 60,
+      "c": "PRIEST",
+      "g": "Astralys",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/emvi-wanted": {
+      "l": 50,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/some-person": {
+      "l": 55,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lechat-percher": {
+      "l": 59,
+      "c": "MAGE",
+      "g": "Renouveau",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chromyx-zelnyx": {
+      "l": 49,
+      "c": "MAGE",
+      "g": "La Croisade Fiscale",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rabi-wf": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Sans Pain Sans Beurre",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shadowswong-lechasseur": {
+      "l": 55,
+      "c": "HUNTER",
+      "g": "Sans Pain Sans Beurre",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gandàlf-leblanc": {
+      "l": 52,
+      "c": "MAGE",
+      "g": "The Last Gitan",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/leif-mcbeef": {
+      "l": 54,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mak-intoch": {
+      "l": 51,
+      "c": "MAGE",
+      "g": "Forever French",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vraccas-gotreksson": {
+      "l": 51,
+      "c": "PALADIN",
+      "g": "Rune",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gandalph-leptit": {
+      "l": 46,
+      "c": "MAGE",
+      "g": "Saint of Judgement",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/artosse-lebrun": {
+      "l": 48,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/epical-mago": {
+      "l": 55,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/selendis-jaia": {
+      "l": 47,
+      "c": "MAGE",
+      "g": "AirZeroSync",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/almighty-priest": {
+      "l": 16,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hesosh-mcgreagor": {
+      "l": 55,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kafesho-vapo": {
+      "l": 52,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/glunmar-grombrak": {
+      "l": 50,
+      "c": "SHAMAN",
+      "g": "SlackerZ",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fessie-licône": {
+      "l": 60,
+      "c": "MAGE",
+      "g": "Échec et Wipe",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zenjou-ursocborn": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mortimer-aristoph": {
+      "l": 46,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fio-dor": {
+      "l": 54,
+      "c": "SHAMAN",
+      "g": "Baguette Fromage",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wicket-constantine": {
+      "l": 47,
+      "c": "PRIEST",
+      "g": "La Croisade Fiscale",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/eclias-forgelumière": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "Les Gueux Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nqx-xael": {
+      "l": 51,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/saridas-inioch": {
+      "l": 48,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/draguz-larcaniste": {
+      "l": 12,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sreccenef-mrg": {
+      "l": 52,
+      "c": "MAGE",
+      "g": "Garde De Nuit",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ezforbro-ezforbro": {
+      "l": 11,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/willie-winkie": {
+      "l": 52,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/аленделон-мини": {
+      "l": 50,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vin-mos": {
+      "l": 52,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wombat-bow": {
+      "l": 49,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hollyfist-theoldone": {
+      "l": 53,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/andrej-plenky": {
+      "l": 60,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/höly-shut": {
+      "l": 52,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/whatizlove-babydonthurt": {
+      "l": 41,
+      "c": "SHAMAN",
+      "g": "Гопак",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jok-il": {
+      "l": 19,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/calvain-loverofbush": {
+      "l": 49,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/peanut-beteu": {
+      "l": 56,
+      "c": "PRIEST",
+      "g": "EUGM",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/raden-beastmode": {
+      "l": 56,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/uchiwa-madara": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "Come Back",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/beast-mila": {
+      "l": 47,
+      "c": "HUNTER",
+      "g": "La bande à Picsours",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/starost-neradost": {
+      "l": 44,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/insane-gimli": {
+      "l": 26,
+      "c": "SHAMAN",
+      "g": "Elements",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/susu-pernova": {
+      "l": 51,
+      "c": "MAGE",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/niko-shadowstep": {
+      "l": 25,
+      "c": "ROGUE",
+      "g": "RAKIJA",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elsa-granheirt": {
+      "l": 25,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/purris-hilton": {
+      "l": 46,
+      "c": "DRUID",
+      "g": "BAGAR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thorgamil-gunnarson": {
+      "l": 51,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maskaras-bampunk": {
+      "l": 40,
+      "c": "PRIEST",
+      "g": "The Odyssey",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bobbeddo-kun": {
+      "l": 47,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/judas-shields": {
+      "l": 60,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/areno-jazz": {
+      "l": 51,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/baba-ramus": {
+      "l": 55,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/super-null": {
+      "l": 60,
+      "c": "MAGE",
+      "g": "Had Stifflers Mom",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kirez-badecurt": {
+      "l": 43,
+      "c": "SHAMAN",
+      "g": "El Cártel Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/humanimal-animal": {
+      "l": 14,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/santanoel-sylvanduke": {
+      "l": 50,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ratedge-wrynn": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "La Haine",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/passion-champignon": {
+      "l": 48,
+      "c": "WARLOCK",
+      "g": "Bounty Hunter",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/humbert-dehauteville": {
+      "l": 27,
+      "c": "PALADIN",
+      "g": "Impel Dynasty",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bagniak-backstab": {
+      "l": 9,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/panagist-wyrdshifter": {
+      "l": 56,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mobilette-santrois": {
+      "l": 49,
+      "c": "SHAMAN",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/funkenfrieda-bierfaust": {
+      "l": 21,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/macka-hacka": {
+      "l": 47,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/color-taster": {
+      "l": 58,
+      "c": "PRIEST",
+      "g": "Les Grosses Chaussures",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/boom-swinger": {
+      "l": 12,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/brother-morgulis": {
+      "l": 57,
+      "c": "ROGUE",
+      "g": "PMC PvE DRAAGONZ",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hipo-lncc": {
+      "l": 41,
+      "c": "DRUID",
+      "g": "Hurlevent Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/heklis-iklik": {
+      "l": 24,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zuntag-returns": {
+      "l": 36,
+      "c": "ROGUE",
+      "g": "Horde Rodent Patrol",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/raptor-rr": {
+      "l": 43,
+      "c": "PRIEST",
+      "g": "DXB",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shc-lol": {
+      "l": 47,
+      "c": "HUNTER",
+      "g": "jet life",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mha-qs": {
+      "l": 33,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gal-galacta": {
+      "l": 46,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/minie-wat": {
+      "l": 50,
+      "c": "MAGE",
+      "g": "dog",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/giga-free": {
+      "l": 48,
+      "c": "PRIEST",
+      "g": "server police",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/frostburn-coldflare": {
+      "l": 59,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sly-poppy": {
+      "l": 60,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fiocco-ironclaw": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/aobness-stardragon": {
+      "l": 52,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/exînapriest-smurf": {
+      "l": 50,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cleya-azurewhisper": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lizan-dawnveil": {
+      "l": 57,
+      "c": "PRIEST",
+      "g": "Les Trois Fromages",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mrx-warrior": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/malinyata-brat": {
+      "l": 32,
+      "c": "PRIEST",
+      "g": "Imperial Trust",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nap-saps": {
+      "l": 58,
+      "c": "ROGUE",
+      "g": "Snøstorm",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shadow-néb": {
+      "l": 20,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fel-turbózás": {
+      "l": 51,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/humongous-nighthawk": {
+      "l": 58,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/liriell-nightflower": {
+      "l": 24,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/buff-insperctor": {
+      "l": 48,
+      "c": "ROGUE",
+      "g": "PMC PvE DRAAGONZ",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rake-swiftshadow": {
+      "l": 20,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kaups-yoo": {
+      "l": 55,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ahyden-windfury": {
+      "l": 56,
+      "c": "SHAMAN",
+      "g": "Pizzabricot",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/josephine-rutherford": {
+      "l": 23,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/xrist-oulis": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Polarity",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/anna-polina": {
+      "l": 50,
+      "c": "HUNTER",
+      "g": "jet life",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/limea-illandra": {
+      "l": 26,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pixie-chaosweaver": {
+      "l": 54,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/failedas-painter": {
+      "l": 20,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kryzalis-fae": {
+      "l": 51,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/abdel-bachir": {
+      "l": 12,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nova-attitude": {
+      "l": 60,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kite-forever": {
+      "l": 60,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/afreak-one": {
+      "l": 51,
+      "c": "DRUID",
+      "g": "TchouTchou Soldiers",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/embrisa-dawnbreaker": {
+      "l": 11,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thorgrim-peocaldo": {
+      "l": 48,
+      "c": "HUNTER",
+      "g": "unempløyed",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/грумель-угрум": {
+      "l": 31,
+      "c": "HUNTER",
+      "g": "Imperial Trust",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cleo-sinclair": {
+      "l": 56,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/scrum-mage": {
+      "l": 49,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/suppra-devour": {
+      "l": 60,
+      "c": "PRIEST",
+      "g": "Horizon",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sylandri-ynnead": {
+      "l": 24,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/repels-yellow": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "Progress",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/marlone-sunshield": {
+      "l": 52,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/who-ruxx": {
+      "l": 18,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sarthe-tv": {
+      "l": 58,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dura-aze": {
+      "l": 10,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/stamp-fairtex": {
+      "l": 50,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/atreus-atreus": {
+      "l": 45,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/moon-verdigris": {
+      "l": 20,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lukinio-lightbringes": {
+      "l": 28,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/moïra-tressedorée": {
+      "l": 60,
+      "c": "PRIEST",
+      "g": "Intauntables",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/melkhior-gruduux": {
+      "l": 54,
+      "c": "PALADIN",
+      "g": "Révélation",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thum-nor": {
+      "l": 37,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/golema-mechka": {
+      "l": 10,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ecco-paw": {
+      "l": 12,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/muhalif-biri": {
+      "l": 52,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bank-frø": {
+      "l": 1,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kittykoko-koko": {
+      "l": 48,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/alliance-biztosító": {
+      "l": 1,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kalou-kalou": {
+      "l": 14,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tenletters-delmonty": {
+      "l": 59,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/allastaur-crowley": {
+      "l": 60,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ïne-barbossa": {
+      "l": 60,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kuu-mies": {
+      "l": 12,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/veyrath-drak": {
+      "l": 49,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sister-svui": {
+      "l": 17,
+      "c": "PRIEST",
+      "g": "PMC PvE DRAAGONZ",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bella-ciao": {
+      "l": 51,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/joe-castagne": {
+      "l": 48,
+      "c": "DRUID",
+      "g": "Erebbor",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/simizimy-ruleta": {
+      "l": 59,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maximilen-underwood": {
+      "l": 42,
+      "c": "ROGUE",
+      "g": "La Team Croquette",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ahzura-hunter": {
+      "l": 53,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/eanach-lene": {
+      "l": 21,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/overkilling-regardless": {
+      "l": 52,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/feral-fanny": {
+      "l": 20,
+      "c": "DRUID",
+      "g": "Strax Huset",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zo-anthropy": {
+      "l": 10,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nocthira-mortombre": {
+      "l": 6,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/koz-ochka": {
+      "l": 23,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/zap-cham": {
+      "l": 48,
+      "c": "SHAMAN",
+      "g": "Millenium",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/feint-xd": {
+      "l": 51,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sariella-telperion": {
+      "l": 28,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zahyz-furax": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "The Last Gitan",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pia-rivera": {
+      "l": 48,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tamraideraid-sol": {
+      "l": 48,
+      "c": "MAGE",
+      "g": "Allience Imperium",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/luna-purr": {
+      "l": 32,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fumix-moonclaw": {
+      "l": 48,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/attry-bore": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "The Last Gitan",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yevgorin-zmeyev": {
+      "l": 23,
+      "c": "WARLOCK",
+      "g": "Оружейная",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yenthi-vagant": {
+      "l": 20,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/olly-flowers": {
+      "l": 49,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thelvis-priestley": {
+      "l": 22,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/eoss-ogham": {
+      "l": 51,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/beya-breya": {
+      "l": 42,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/руководитель-магии": {
+      "l": 30,
+      "c": "MAGE",
+      "g": "ПодпивковичИ",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maxima-overkill": {
+      "l": 17,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tracking-protein": {
+      "l": 22,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pani-demikova": {
+      "l": 40,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/im-slow": {
+      "l": 24,
+      "c": "WARRIOR",
+      "g": "Zebra",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/snarvitlaus-ix": {
+      "l": 47,
+      "c": "WARLOCK",
+      "g": "For lvling",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/père-boule": {
+      "l": 44,
+      "c": "PRIEST",
+      "g": "La Garde Noire",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zindariel-caedwedd": {
+      "l": 21,
+      "c": "HUNTER",
+      "g": "VV",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gerob-azenor": {
+      "l": 57,
+      "c": "PALADIN",
+      "g": "Aeinghest Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yogurd-fruchtzwerg": {
+      "l": 24,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nyxaria-vaelune": {
+      "l": 16,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elena-shadowsong": {
+      "l": 20,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/talfurion-starwhisper": {
+      "l": 14,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sara-mandra": {
+      "l": 36,
+      "c": "ROGUE",
+      "g": "Q U I M E R A",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wahi-ru": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/campero-malagueño": {
+      "l": 16,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/baw-zer": {
+      "l": 60,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tar-rain": {
+      "l": 31,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ant-forever": {
+      "l": 59,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gregordruid-moonfire": {
+      "l": 11,
+      "c": "DRUID",
+      "g": "Wraith",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ку-михо": {
+      "l": 20,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/softy-kitty": {
+      "l": 16,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/skyhawk-serredenuit": {
+      "l": 35,
+      "c": "HUNTER",
+      "g": "Garde De Nuit",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/reason-pending": {
+      "l": 37,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ariel-darkmoon": {
+      "l": 38,
+      "c": "HUNTER",
+      "g": "Lost Cause Classic",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/grimnar-wyntllid": {
+      "l": 34,
+      "c": "WARRIOR",
+      "g": "Lost Cause Classic",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/latent-apprehension": {
+      "l": 34,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fafnear-ogar": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "French and Sexy",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/labubu-collector": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/eragon-tusker": {
+      "l": 14,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/baldus-faithguard": {
+      "l": 48,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/grace-hopper": {
+      "l": 38,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/necrus-forever": {
+      "l": 27,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sunlaw-shot": {
+      "l": 34,
+      "c": "HUNTER",
+      "g": "Muscle Memory",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/arathene-critsson": {
+      "l": 24,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mazii-keen": {
+      "l": 25,
+      "c": "PRIEST",
+      "g": "REQUIIEM",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/tulius-flintus": {
+      "l": 31,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/fader-jeres": {
+      "l": 38,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/yone-rogue": {
+      "l": 25,
+      "c": "ROGUE",
+      "g": "AntiSocialFrenchies",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kevin-kriger": {
+      "l": 26,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jack-featheripper": {
+      "l": 29,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/evergrim-tymestl": {
+      "l": 30,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/thorryy-book": {
+      "l": 36,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/akyel-tymestl": {
+      "l": 30,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/constans-burninghand": {
+      "l": 21,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/valeera-evenstar": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/golf-wang": {
+      "l": 53,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jozeffina-borealis": {
+      "l": 24,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dumb-wife": {
+      "l": 31,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lunam-heirt": {
+      "l": 33,
+      "c": "DRUID",
+      "g": "LeRefuge",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/arc-anum": {
+      "l": 31,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/legal-immìgrant": {
+      "l": 28,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mitch-antidote": {
+      "l": 28,
+      "c": "WARRIOR",
+      "g": "MULHOUSE CITY GANG",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bob-chord": {
+      "l": 26,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/joha-nah": {
+      "l": 28,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/angelika-cat": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pope-shield": {
+      "l": 27,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ro-zen": {
+      "l": 30,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/edoryl-dal": {
+      "l": 31,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lothaar-ratmage": {
+      "l": 23,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pan-seuman": {
+      "l": 44,
+      "c": "PRIEST",
+      "g": "mom said im special",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/melian-silmarill": {
+      "l": 23,
+      "c": "DRUID",
+      "g": "LeRefuge",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/alkaloid-tanaris": {
+      "l": 30,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/aizen-exilé": {
+      "l": 24,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/gedzi-archwizard": {
+      "l": 28,
+      "c": "MAGE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/gale-thunderfury": {
+      "l": 35,
+      "c": "SHAMAN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kosa-ace": {
+      "l": 33,
+      "c": "ROGUE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/md-xd": {
+      "l": 29,
+      "c": "PRIEST",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/talar-kiorek": {
+      "l": 30,
+      "c": "ROGUE",
+      "g": "Donjon et Glouton",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/myggen-iskyggen": {
+      "l": 38,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/rip-fangg": {
+      "l": 33,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/teopax-hunt": {
+      "l": 27,
+      "c": "HUNTER",
+      "g": "Guardians of Azeroth",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sawarog-qusawa": {
+      "l": 60,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/elena-elemnis": {
+      "l": 33,
+      "c": "MAGE",
+      "g": "La French Camaraderie",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/phox-mulder": {
+      "l": 24,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/druid-miraculixx": {
+      "l": 23,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/lardon-tartiflette": {
+      "l": 31,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mina-valentine": {
+      "l": 27,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/barrick-crocenclume": {
+      "l": 38,
+      "c": "WARRIOR",
+      "g": "Brigade Bierdacier",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/tictac-tic": {
+      "l": 31,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sital-dalar": {
+      "l": 28,
+      "c": "DRUID",
+      "g": "Ultima",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cat-moufle": {
+      "l": 26,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/poyo-forever": {
+      "l": 35,
+      "c": "PALADIN",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/shalom-mancer": {
+      "l": 26,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/rexly-lightgod": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ghazala-alkhalid": {
+      "l": 24,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/noise-complaint": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/brylor-frapi": {
+      "l": 27,
+      "c": "PALADIN",
+      "g": "Les Salopards",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/gortak-reborn": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "ToYz",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/celia-dernierefois": {
+      "l": 30,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/budhill-forever": {
+      "l": 25,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/matt-hub": {
+      "l": 32,
+      "c": "PALADIN",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/boendäl-lightshield": {
+      "l": 34,
+      "c": "PALADIN",
+      "g": "La Botte Secrète",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/baine-witchslayer": {
+      "l": 50,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tankethor-forever": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zorghir-isback": {
+      "l": 56,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pixi-peters": {
+      "l": 26,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/layon-feet": {
+      "l": 37,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/starkay-dargent": {
+      "l": 30,
+      "c": "PRIEST",
+      "g": "Ingrid est ce que tu dez",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/wack-ness": {
+      "l": 40,
+      "c": "PRIEST",
+      "g": "big dogs",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/éréska-lebig": {
+      "l": 40,
+      "c": "HUNTER",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/arkilian-dawnbreaker": {
+      "l": 18,
+      "c": "PALADIN",
+      "g": "La première pénombre",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/chaoscommand-chaos": {
+      "l": 29,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pota-ssium": {
+      "l": 51,
+      "c": "SHAMAN",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/seaudeau-etsparadrap": {
+      "l": 26,
+      "c": "SHAMAN",
+      "g": "La brigade anti CANICHE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/thalvos-bubbleheart": {
+      "l": 49,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/velistra-ravensong": {
+      "l": 29,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dooms-feraloux": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/narouh-cowabunga": {
+      "l": 25,
+      "c": "MAGE",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/arthesia-nightwave": {
+      "l": 19,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/aurora-holyspark": {
+      "l": 23,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/norloth-faithguard": {
+      "l": 34,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pancetta-jamb": {
+      "l": 45,
+      "c": "PALADIN",
+      "g": "Guardians of Azeroth",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jokerz-jokerz": {
+      "l": 28,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/séve-quipeut": {
+      "l": 27,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/cøup-critique": {
+      "l": 26,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/rky-mage": {
+      "l": 26,
+      "c": "MAGE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/bazz-alright": {
+      "l": 26,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hilda-hearth": {
+      "l": 22,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/imperius-solarius": {
+      "l": 24,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yluna-patteféroce": {
+      "l": 34,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/randy-sausage": {
+      "l": 28,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bowman-blackarrow": {
+      "l": 29,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/memo-blood": {
+      "l": 30,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dan-cobra": {
+      "l": 26,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lagertha-skjoldr": {
+      "l": 24,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vilnear-adramelachia": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/esref-thesingleone": {
+      "l": 27,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/aslophys-rex": {
+      "l": 17,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/smilize-elunara": {
+      "l": 30,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/saikiji-sylvestars": {
+      "l": 31,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gagi-argetina": {
+      "l": 26,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/echo-switchblade": {
+      "l": 26,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/exploiteur-debête": {
+      "l": 29,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/cat-flag": {
+      "l": 26,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/client-wos": {
+      "l": 29,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elduron-dawn": {
+      "l": 30,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/alain-spiration": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/ainerya-starshadow": {
+      "l": 27,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maverik-ibnlaahad": {
+      "l": 29,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mephid-dvalin": {
+      "l": 36,
+      "c": "WARRIOR",
+      "g": "Clan Dvalin",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/perry-shoot": {
+      "l": 21,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/scrat-sama": {
+      "l": 24,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/brass-nuts": {
+      "l": 25,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maf-soitis": {
+      "l": 28,
+      "c": "PALADIN",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/miss-muffins": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/houdini-everlock": {
+      "l": 27,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/litvak-alifourchon": {
+      "l": 3,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chocia-drood": {
+      "l": 3,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cibelt-rhodia": {
+      "l": 3,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yx-göran": {
+      "l": 3,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lmz-mx": {
+      "l": 3,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thaalin-nilaaht": {
+      "l": 3,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/immovable-marn": {
+      "l": 3,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/svampe-jagt": {
+      "l": 4,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/flaekke-tid": {
+      "l": 4,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/saiyan-bzu": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/battlecat-hunt": {
+      "l": 25,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/армагеддон-попс": {
+      "l": 32,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bob-lowca": {
+      "l": 27,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dià-bolo": {
+      "l": 23,
+      "c": "SHAMAN",
+      "g": "Les Fonds Perdus",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/charles-magn": {
+      "l": 33,
+      "c": "PALADIN",
+      "g": "Horadrim Legacy",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gwym-blein": {
+      "l": 32,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/apex-thegoat": {
+      "l": 26,
+      "c": "HUNTER",
+      "g": "Houk Houk",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/seth-sourcet": {
+      "l": 26,
+      "c": "MAGE",
+      "g": "Les combattants du chill",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/coulded-irr": {
+      "l": 31,
+      "c": "PALADIN",
+      "g": "ToAd",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lazy-mood": {
+      "l": 28,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/manticore-raven": {
+      "l": 39,
+      "c": "ROGUE",
+      "g": "Ussel",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chicken-pala": {
+      "l": 30,
+      "c": "PALADIN",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/kantus-holyone": {
+      "l": 50,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lollipop-candyman": {
+      "l": 26,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/signor-magi": {
+      "l": 31,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/peintre-autrichienne": {
+      "l": 57,
+      "c": "PRIEST",
+      "g": "Perroquet Sauvage",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miro-bulj": {
+      "l": 60,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/numsei-kemsou": {
+      "l": 35,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jaena-lightingale": {
+      "l": 38,
+      "c": "PRIEST",
+      "g": "Est un Nainconnu",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/demon-húnter": {
+      "l": 20,
+      "c": "HUNTER",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/tim-ahkin": {
+      "l": 44,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lyräel-eryndor": {
+      "l": 38,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ares-petiteflamme": {
+      "l": 19,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/magebill-herve": {
+      "l": 32,
+      "c": "MAGE",
+      "g": "Délirium Eternels",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/morphix-vane": {
+      "l": 23,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/basim-alnìyran": {
+      "l": 35,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mr-gnomer": {
+      "l": 19,
+      "c": "MAGE",
+      "g": "The Hawks",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fire-fire": {
+      "l": 21,
+      "c": "WARLOCK",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/cath-blue": {
+      "l": 36,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fabulous-patapim": {
+      "l": 19,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/slavi-trifonovw": {
+      "l": 44,
+      "c": "PALADIN",
+      "g": "Dark Pulse",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ted-tank": {
+      "l": 38,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/davdusen-harbringer": {
+      "l": 44,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bishop-strongsword": {
+      "l": 19,
+      "c": "WARRIOR",
+      "g": "The Hawks",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vetra-stormbound": {
+      "l": 23,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sero-lechauve": {
+      "l": 41,
+      "c": "WARLOCK",
+      "g": "La KapitalRisk",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pascual-richelieu": {
+      "l": 47,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rejuvka-therapy": {
+      "l": 21,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ebcb-thesecond": {
+      "l": 50,
+      "c": "MAGE",
+      "g": "CASINO FUNGUS",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hisagi-kenpachi": {
+      "l": 18,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shallan-dávar": {
+      "l": 48,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/moumoune-delatanière": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/suñ-less": {
+      "l": 40,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/moonlight-whisperer": {
+      "l": 30,
+      "c": "PRIEST",
+      "g": "Sapins Barbus",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/soria-aldring": {
+      "l": 20,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thorwar-grimsson": {
+      "l": 21,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dau-lapispoaca": {
+      "l": 29,
+      "c": "PRIEST",
+      "g": "The Capital Of Banat",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/issou-lachanclla": {
+      "l": 39,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lina-boss": {
+      "l": 32,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elowenn-mya": {
+      "l": 22,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/xavien-polaretti": {
+      "l": 50,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rat-kill": {
+      "l": 29,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/anita-possai": {
+      "l": 39,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/asin-gg": {
+      "l": 27,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kelo-lolz": {
+      "l": 20,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bra-capital": {
+      "l": 47,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fufu-äijä": {
+      "l": 23,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/red-leaf": {
+      "l": 58,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/optimous-prime": {
+      "l": 27,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/void-guru": {
+      "l": 27,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chatta-lairé": {
+      "l": 54,
+      "c": "WARRIOR",
+      "g": "Pikon Bagarre",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tetra-kumberg": {
+      "l": 54,
+      "c": "SHAMAN",
+      "g": "Pikon Bagarre",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/missiz-frize": {
+      "l": 32,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tzion-ping": {
+      "l": 41,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ninefingers-sonsonvalano": {
+      "l": 31,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lisa-kveldsvakt": {
+      "l": 16,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zola-levier": {
+      "l": 54,
+      "c": "WARLOCK",
+      "g": "Kungfu Miaou",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dr-lecterr": {
+      "l": 55,
+      "c": "HUNTER",
+      "g": "Kungfu Miaou",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/toadpa-preston": {
+      "l": 54,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gloin-troodos": {
+      "l": 40,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/seleen-silverleaf": {
+      "l": 24,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/joze-baker": {
+      "l": 23,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/conrad-wavebreaker": {
+      "l": 18,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chokbar-dezinzin": {
+      "l": 20,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/brui-ser": {
+      "l": 29,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/øwø-øwø": {
+      "l": 27,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/gyozsh-kazan": {
+      "l": 24,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/blacko-grospiff": {
+      "l": 30,
+      "c": "SHAMAN",
+      "g": "Le Grand Remplacement",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miledja-full": {
+      "l": 22,
+      "c": "PRIEST",
+      "g": "La Légion Oubliée",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miros-lave": {
+      "l": 34,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chantal-rh": {
+      "l": 25,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gamberge-unpeu": {
+      "l": 47,
+      "c": "PALADIN",
+      "g": "Battle Royale",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gummy-doomblade": {
+      "l": 31,
+      "c": "ROGUE",
+      "g": "Odyssée",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/swolo-yag": {
+      "l": 31,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/babagaya-funkybeats": {
+      "l": 39,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mahamalan-bibla": {
+      "l": 22,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gymir-blotkwid": {
+      "l": 30,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shadow-rose": {
+      "l": 20,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/daimonos-rex": {
+      "l": 17,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ki-elzix": {
+      "l": 30,
+      "c": "PRIEST",
+      "g": "Les Piwinies",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vael-ora": {
+      "l": 19,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/colette-aspégic": {
+      "l": 24,
+      "c": "PRIEST",
+      "g": "Les Mille Pintes",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/findaryl-sombreval": {
+      "l": 54,
+      "c": "ROGUE",
+      "g": "La Botte Secrète",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/svetlana-sundaze": {
+      "l": 30,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gimlee-hendrix": {
+      "l": 49,
+      "c": "HUNTER",
+      "g": "Omnium",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hexiam-iridial": {
+      "l": 28,
+      "c": "SHAMAN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/alkior-porteurlumi": {
+      "l": 19,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wissreen-ill": {
+      "l": 20,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/draxzer-pala": {
+      "l": 21,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/aamutähti-soratami": {
+      "l": 51,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ritchy-cascade": {
+      "l": 19,
+      "c": "MAGE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/jo-torque": {
+      "l": 44,
+      "c": "SHAMAN",
+      "g": "Les Jagons",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/un-armed": {
+      "l": 18,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ao-ee": {
+      "l": 16,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nayrù-nayrù": {
+      "l": 45,
+      "c": "WARLOCK",
+      "g": "Ah sheep here wego again",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zinph-lala": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "Guild Not Found",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/deej-sp": {
+      "l": 24,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bro-lol": {
+      "l": 25,
+      "c": "DRUID",
+      "g": "Mercenary of Azeroth",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tiberius-crowhurst": {
+      "l": 13,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chuggernaut-lightborne": {
+      "l": 19,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miss-teada": {
+      "l": 22,
+      "c": "DRUID",
+      "g": "Ashes of Warcraft",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rip-ambush": {
+      "l": 17,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elrenda-lightkeeper": {
+      "l": 15,
+      "c": "PALADIN",
+      "g": "Azora Security Crew",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/oelle-boelle": {
+      "l": 31,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/algaiir-blanc": {
+      "l": 22,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chaynah-shieldheart": {
+      "l": 21,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sspey-metotedis": {
+      "l": 35,
+      "c": "SHAMAN",
+      "g": "BAGAR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shaizk-zero": {
+      "l": 60,
+      "c": "PRIEST",
+      "g": "Bourrins sans frontières",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/flodder-lejuste": {
+      "l": 36,
+      "c": "SHAMAN",
+      "g": "Cool Beans",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bolvar-henryson": {
+      "l": 13,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jane-westwood": {
+      "l": 48,
+      "c": "ROGUE",
+      "g": "Anthropique",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pøupette-yuya": {
+      "l": 34,
+      "c": "HUNTER",
+      "g": "Ivresse",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/proto-recallz": {
+      "l": 23,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lilla-älvis": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/vex-trixxwalker": {
+      "l": 37,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lely-ravenshade": {
+      "l": 39,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ormany-podzob": {
+      "l": 40,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tiberîus-kirk": {
+      "l": 24,
+      "c": "HUNTER",
+      "g": "Savages",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/tito-williams": {
+      "l": 27,
+      "c": "ROGUE",
+      "g": "Ishnoubalek Ouille",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/johnny-hustle": {
+      "l": 24,
+      "c": "HUNTER",
+      "g": "The Hustle",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/aewa-olywia": {
+      "l": 30,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/хтиве-штрикало": {
+      "l": 26,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/brother-hustle": {
+      "l": 24,
+      "c": "PALADIN",
+      "g": "The Hustle",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ulilin-abyss": {
+      "l": 26,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gogo-hustle": {
+      "l": 23,
+      "c": "PRIEST",
+      "g": "The Hustle",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thalo-cult": {
+      "l": 24,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/uncarved-block": {
+      "l": 23,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/anabolic-brad": {
+      "l": 30,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gotish-lebarbar": {
+      "l": 25,
+      "c": "WARRIOR",
+      "g": "Mercenary of Azeroth",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nivarys-forever": {
+      "l": 25,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/britka-sabljica": {
+      "l": 28,
+      "c": "WARRIOR",
+      "g": "BlueStar",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maïwenn-moonfire": {
+      "l": 43,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tellion-farren": {
+      "l": 30,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sirbolderiz-vamrpax": {
+      "l": 24,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/criplík-criplenson": {
+      "l": 31,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/clown-computing": {
+      "l": 27,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thirus-lightshield": {
+      "l": 45,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/theolthas-jorwick": {
+      "l": 24,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cheeser-cheese": {
+      "l": 32,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/omgnotagain-kapsimo": {
+      "l": 35,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/avanthas-lighwarden": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/monta-frost": {
+      "l": 34,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/druidesque-simard": {
+      "l": 28,
+      "c": "DRUID",
+      "g": "Compagons de la Lance",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hank-brewster": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pola-dine": {
+      "l": 35,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pascal-cogneur": {
+      "l": 26,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/malakor-borien": {
+      "l": 21,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/odd-luck": {
+      "l": 33,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rat-klùre": {
+      "l": 28,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/akadoc-mordhu": {
+      "l": 35,
+      "c": "PALADIN",
+      "g": "les graalériens",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/qkk-rmrf": {
+      "l": 31,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mazøka-urameshi": {
+      "l": 41,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pipas-delabitas": {
+      "l": 27,
+      "c": "HUNTER",
+      "g": "Vague de Sbires Canons",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/serchelsea-shef": {
+      "l": 28,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wrål-åke": {
+      "l": 27,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dufrenzo-furioso": {
+      "l": 32,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/biendur-lakeketh": {
+      "l": 33,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/allin-pathtolight": {
+      "l": 22,
+      "c": "PRIEST",
+      "g": "Griffes et Crocs",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/twinki-galexis": {
+      "l": 32,
+      "c": "SHAMAN",
+      "g": "Bratrstvo Neohrozenych",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/erenia-badlight": {
+      "l": 31,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tristanet-grosgourdin": {
+      "l": 34,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nami-mrt": {
+      "l": 27,
+      "c": "PRIEST",
+      "g": "Compagons de la Lance",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/stomper-pomper": {
+      "l": 25,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tony-das": {
+      "l": 28,
+      "c": "HUNTER",
+      "g": "La French Potato",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ubyt-bolware": {
+      "l": 21,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maikouille-anshort": {
+      "l": 32,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kaelor-sightless": {
+      "l": 32,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maximus-legus": {
+      "l": 40,
+      "c": "WARRIOR",
+      "g": "Les Inachevés",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/alkemist-jerry": {
+      "l": 35,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ignis-firebad": {
+      "l": 11,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mairon-valar": {
+      "l": 38,
+      "c": "WARLOCK",
+      "g": "Business Meeting",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wild-jones": {
+      "l": 24,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jay-malpartout": {
+      "l": 33,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/heck-nightmist": {
+      "l": 25,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/promanz-bromanz": {
+      "l": 35,
+      "c": "HUNTER",
+      "g": "Dönarhörnan",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hope-warden": {
+      "l": 45,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kragmar-rockbreaker": {
+      "l": 36,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/reddor-douglas": {
+      "l": 28,
+      "c": "SHAMAN",
+      "g": "Veridian",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bender-kooker": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "Zerø",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/happy-walker": {
+      "l": 25,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kuma-portalivna": {
+      "l": 52,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/koussin-dechiace": {
+      "l": 48,
+      "c": "MAGE",
+      "g": "Parallax Solutions",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dré-kawani": {
+      "l": 28,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gredin-ecuchene": {
+      "l": 34,
+      "c": "WARRIOR",
+      "g": "Les Tontons flingueurs",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maird-amberglow": {
+      "l": 38,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fedrowyoo-two": {
+      "l": 0,
+      "c": "PALADIN",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/kyuba-san": {
+      "l": 41,
+      "c": "WARRIOR",
+      "g": "PUG LIFE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/solanum-nomaï": {
+      "l": 31,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/denhal-pewpew": {
+      "l": 25,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/casino-slots": {
+      "l": 37,
+      "c": "SHAMAN",
+      "g": "GANK TROOPER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/morganá-blackthorn": {
+      "l": 26,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/healwest-kawani": {
+      "l": 28,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shady-shadowman": {
+      "l": 28,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/alain-waquebaert": {
+      "l": 26,
+      "c": "MAGE",
+      "g": "Les Tunnedins",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/draining-you": {
+      "l": 40,
+      "c": "WARLOCK",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/jiraiya-forever": {
+      "l": 32,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ciokko-via": {
+      "l": 30,
+      "c": "PRIEST",
+      "g": "FUTURO NAZlONALE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/luna-tickk": {
+      "l": 28,
+      "c": "DRUID",
+      "g": "REQUIIEM",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/avanus-orwell": {
+      "l": 31,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/nickandjonny-ice": {
+      "l": 40,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/iphazon-lemalfrat": {
+      "l": 36,
+      "c": "WARLOCK",
+      "g": "Ad Victis",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/insect-eater": {
+      "l": 41,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/saaturo-gojo": {
+      "l": 25,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/roywyn-haznedar": {
+      "l": 23,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mercato-elgato": {
+      "l": 33,
+      "c": "WARLOCK",
+      "g": "Les Faux Rêveurs",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/masina-nestaje": {
+      "l": 31,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/grey-kill": {
+      "l": 22,
+      "c": "ROGUE",
+      "g": "Horde Slayer",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lebu-lot": {
+      "l": 26,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/camaris-lindwurm": {
+      "l": 32,
+      "c": "WARRIOR",
+      "g": "Le fond de la charrette",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mrs-baba": {
+      "l": 23,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bellatrix-ledot": {
+      "l": 32,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/spum-ante": {
+      "l": 29,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bella-korr": {
+      "l": 29,
+      "c": "PRIEST",
+      "g": "StrandBrakke",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/zongolo-einsteino": {
+      "l": 23,
+      "c": "MAGE",
+      "g": "Crusaders",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/huisbaas-bøb": {
+      "l": 39,
+      "c": "PRIEST",
+      "g": "Ongediertebestrijding",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/aeldrida-majere": {
+      "l": 47,
+      "c": "HUNTER",
+      "g": "La Congrégation",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/rob-shadowrunner": {
+      "l": 29,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cooknoobs-eatgood": {
+      "l": 28,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/fatdog-mendoza": {
+      "l": 44,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/артас-утеров": {
+      "l": 22,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/kuzcho-dawnbringer": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lyraël-brisechêne": {
+      "l": 25,
+      "c": "HUNTER",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/donut-thechonk": {
+      "l": 25,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ashros-windshear": {
+      "l": 28,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sum-mus": {
+      "l": 26,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/moes-pyt": {
+      "l": 27,
+      "c": "PRIEST",
+      "g": "StrandBrakke",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/húnted-irønwill": {
+      "l": 24,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/hyst-erik": {
+      "l": 26,
+      "c": "DRUID",
+      "g": "REQUIIEM",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/solyana-syn": {
+      "l": 42,
+      "c": "PRIEST",
+      "g": "Savages",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/zarla-strife": {
+      "l": 23,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/storm-givrefeu": {
+      "l": 32,
+      "c": "MAGE",
+      "g": "Garde De Nuit",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/brother-flob": {
+      "l": 28,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/lavie-cettechienne": {
+      "l": 33,
+      "c": "HUNTER",
+      "g": "La Haine",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/nonalisa-davinci": {
+      "l": 26,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jaune-arc": {
+      "l": 19,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cam-pingaz": {
+      "l": 26,
+      "c": "WARRIOR",
+      "g": "Reckless",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/rogata-dusza": {
+      "l": 27,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sneakar-omkring": {
+      "l": 27,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hero-class": {
+      "l": 34,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/karlo-stormborn": {
+      "l": 36,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shenzi-marie": {
+      "l": 19,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/friendly-goose": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "Flat Azeroth Club",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/suppo-zitoir": {
+      "l": 47,
+      "c": "WARRIOR",
+      "g": "Brotopia",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rheda-moonwhisper": {
+      "l": 34,
+      "c": "DRUID",
+      "g": "OnlyRats",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/accroupi-toi": {
+      "l": 28,
+      "c": "PRIEST",
+      "g": "Erebbor",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/deux-aizan": {
+      "l": 46,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/muji-ka": {
+      "l": 33,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/doraaria-farshaw": {
+      "l": 25,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/iverloy-starwhisper": {
+      "l": 44,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pslscale-stacy": {
+      "l": 38,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cornelius-graydagger": {
+      "l": 55,
+      "c": "ROGUE",
+      "g": "Les Sans Cuivre",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/apothicaire-slv": {
+      "l": 39,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/anguish-forever": {
+      "l": 23,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kinda-paladin": {
+      "l": 32,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chama-shadowleaf": {
+      "l": 39,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yrjö-jääpuikko": {
+      "l": 25,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miss-gebhardt": {
+      "l": 31,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cool-whisp": {
+      "l": 37,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/thranduil-vondoom": {
+      "l": 24,
+      "c": "DRUID",
+      "g": "Maximum Effort",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fromage-parmesan": {
+      "l": 40,
+      "c": "PRIEST",
+      "g": "FINAL MARCH",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/privat-jokerr": {
+      "l": 27,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/baratus-margicus": {
+      "l": 30,
+      "c": "MAGE",
+      "g": "Nox Aeterna",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kheldora-neko": {
+      "l": 45,
+      "c": "DRUID",
+      "g": "Frozen Açaí",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mc-trying": {
+      "l": 26,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kalumbi-nightfall": {
+      "l": 60,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mr-autismo": {
+      "l": 60,
+      "c": "WARLOCK",
+      "g": "Jebaited",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/leaf-eiriksson": {
+      "l": 52,
+      "c": "DRUID",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/raimund-restschraube": {
+      "l": 12,
+      "c": "MAGE",
+      "g": "Ember Tales",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gorewyn-kerzenlos": {
+      "l": 33,
+      "c": "PALADIN",
+      "g": "PNX DIE KLEINSTEN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/umami-gecko": {
+      "l": 39,
+      "c": "SHAMAN",
+      "g": "Nox Aeterna",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/borbron-bohrbaron": {
+      "l": 21,
+      "c": "DRUID",
+      "g": "Rentnergilde ab fünfzig",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mean-boon": {
+      "l": 11,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gideon-dämmerwacht": {
+      "l": 56,
+      "c": "PALADIN",
+      "g": "Khadgars Pfeifen",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vun-halen": {
+      "l": 36,
+      "c": "HUNTER",
+      "g": "Oldschool",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/simsalabim-sábrina": {
+      "l": 22,
+      "c": "MAGE",
+      "g": "SechsAcht",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elyssa-silberhand": {
+      "l": 60,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dars-crazy": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Jeder fü sich",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pessi-misto": {
+      "l": 48,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shem-pate": {
+      "l": 53,
+      "c": "HUNTER",
+      "g": "Shemjunks",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/irish-habbit": {
+      "l": 46,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/smexi-hexi": {
+      "l": 25,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bruder-daltius": {
+      "l": 26,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shadow-mandl": {
+      "l": 47,
+      "c": "PRIEST",
+      "g": "Eingreiftrupp",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sturmwinds-bank": {
+      "l": 4,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/catharina-critcat": {
+      "l": 52,
+      "c": "DRUID",
+      "g": "Ruhestein ins Pflegeheim",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kimwa-stormborn": {
+      "l": 31,
+      "c": "MAGE",
+      "g": "Azeroth Invictus",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pencil-rouge": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "Hafensänger",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/omega-øæ": {
+      "l": 24,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/trixie-hackwrench": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "JourneyBeforeDestination",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arktice-frost": {
+      "l": 29,
+      "c": "MAGE",
+      "g": "Overrule",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chrissy-moonglade": {
+      "l": 57,
+      "c": "DRUID",
+      "g": "Murlocs außer Kontrolle",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/blitzbert-donnerlurch": {
+      "l": 29,
+      "c": "SHAMAN",
+      "g": "Swiss Guardians",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/strixferox-moonbomber": {
+      "l": 42,
+      "c": "DRUID",
+      "g": "Moralisch Flexibel",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hex-plosion": {
+      "l": 60,
+      "c": "MAGE",
+      "g": "Aschenwacht",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/prinz-ipien": {
+      "l": 18,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/feltor-mistwalker": {
+      "l": 34,
+      "c": "DRUID",
+      "g": "Mannä We Tannä",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vantur-bladefury": {
+      "l": 57,
+      "c": "WARRIOR",
+      "g": "BootyBaywatch",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/psia-wrld": {
+      "l": 41,
+      "c": "HUNTER",
+      "g": "Everil",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/borin-runenfels": {
+      "l": 21,
+      "c": "SHAMAN",
+      "g": "Swiss Guardians",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rambart-zamba": {
+      "l": 59,
+      "c": "WARRIOR",
+      "g": "Klassenkameraden",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/farandil-oakheart": {
+      "l": 11,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gniest-gnombert": {
+      "l": 52,
+      "c": "PRIEST",
+      "g": "Fußfreunde Azeroth",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/knuffi-hunt": {
+      "l": 40,
+      "c": "HUNTER",
+      "g": "Guantanamo Booty Bay",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/trick-meister": {
+      "l": 48,
+      "c": "PRIEST",
+      "g": "Second Wînd",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gay-jesus": {
+      "l": 60,
+      "c": "WARLOCK",
+      "g": "Blacklist",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/stips-geistesblitz": {
+      "l": 40,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/khurr-xl": {
+      "l": 35,
+      "c": "HUNTER",
+      "g": "Lords of Camping",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lucerya-celyssar": {
+      "l": 38,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/famothas-fordragon": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "Düsseldorf",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jessl-shame": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Beyond",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/surano-bergläufer": {
+      "l": 44,
+      "c": "HUNTER",
+      "g": "Nox Aeterna",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/douzer-diehard": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "Enzquisition",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sar-cedric": {
+      "l": 60,
+      "c": "WARLOCK",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/sauriel-menedil": {
+      "l": 46,
+      "c": "PRIEST",
+      "g": "Shameless",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hugi-dougi": {
+      "l": 38,
+      "c": "MAGE",
+      "g": "Royal Knights",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/seka-aleksic": {
+      "l": 60,
+      "c": "WARLOCK",
+      "g": "SPITFIRE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/euneike-stillwater": {
+      "l": 34,
+      "c": "PRIEST",
+      "g": "Nachtwächter",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/baldir-ashbringer": {
+      "l": 59,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/njz-iz": {
+      "l": 46,
+      "c": "WARRIOR",
+      "g": "Cry And Wype Again",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/didi-dosenbier": {
+      "l": 50,
+      "c": "ROGUE",
+      "g": "Orden des roten Löwen",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elturon-prime": {
+      "l": 41,
+      "c": "SHAMAN",
+      "g": "Chaos Rising",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/luniel-eichenherz": {
+      "l": 56,
+      "c": "DRUID",
+      "g": "Unvermeidbar",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dock-greenthumb": {
+      "l": 38,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/henny-sippahh": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "Ultra Instinct Crew",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/aethyria-moonveil": {
+      "l": 60,
+      "c": "MAGE",
+      "g": "Anima",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/proprockz-zz": {
+      "l": 46,
+      "c": "DRUID",
+      "g": "Piren Pub",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rex-ignivomus": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "SPITFIRE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/valandil-sternenweber": {
+      "l": 22,
+      "c": "WARRIOR",
+      "g": "GuN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/voltin-barthus": {
+      "l": 25,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/abodus-ankerarm": {
+      "l": 56,
+      "c": "WARRIOR",
+      "g": "Blutsbrüder",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/johnny-trap": {
+      "l": 43,
+      "c": "HUNTER",
+      "g": "Outplayed",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ares-goldstein": {
+      "l": 38,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/töte-mich": {
+      "l": 30,
+      "c": "HUNTER",
+      "g": "Encorè",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/iron-judicator": {
+      "l": 60,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lax-driel": {
+      "l": 21,
+      "c": "DRUID",
+      "g": "Justes Cieux",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wtb-starfall": {
+      "l": 11,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dennric-ashford": {
+      "l": 51,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/olorin-wanderer": {
+      "l": 16,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/white-monstera": {
+      "l": 14,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/philias-dreamweaver": {
+      "l": 18,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pauda-forever": {
+      "l": 20,
+      "c": "DRUID",
+      "g": "Atticus",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/merciful-murder": {
+      "l": 24,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/eïros-astorath": {
+      "l": 17,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zephyrus-thal": {
+      "l": 48,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/manas-deadeye": {
+      "l": 41,
+      "c": "ROGUE",
+      "g": "I N V I N C I B L E",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/reda-lesapin": {
+      "l": 20,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/totomas-ombrefeuille": {
+      "l": 13,
+      "c": "DRUID",
+      "g": "Les Bons à Rien",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vidar-thornweald": {
+      "l": 22,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/alley-katstert": {
+      "l": 18,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jor-dan": {
+      "l": 49,
+      "c": "DRUID",
+      "g": "Alt Army",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/catullus-blackmore": {
+      "l": 15,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ordric-roncelune": {
+      "l": 10,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kstor-skam": {
+      "l": 45,
+      "c": "WARRIOR",
+      "g": "Autres Options",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/abdu-pet": {
+      "l": 32,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kronox-baus": {
+      "l": 57,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fufu-shadowveil": {
+      "l": 15,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/smol-noliis": {
+      "l": 10,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fils-demomone": {
+      "l": 12,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/smol-corette": {
+      "l": 10,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/xol-eclipse": {
+      "l": 10,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/philippe-plein": {
+      "l": 20,
+      "c": "DRUID",
+      "g": "Spiters H",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lalo-forever": {
+      "l": 55,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/néné-hatun": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "Cassos de Lumière",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/black-sick": {
+      "l": 60,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/couboi-solitari": {
+      "l": 54,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/feelz-il": {
+      "l": 16,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/willy-womka": {
+      "l": 28,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/distributeur-delait": {
+      "l": 49,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/miss-fosteret": {
+      "l": 16,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zbiku-truposz": {
+      "l": 60,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rune-oremya": {
+      "l": 55,
+      "c": "DRUID",
+      "g": "Noßrain",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mighty-smallman": {
+      "l": 59,
+      "c": "SHAMAN",
+      "g": "La Cabale",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elearion-ithildin": {
+      "l": 59,
+      "c": "DRUID",
+      "g": "Balance Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/slacko-noir": {
+      "l": 42,
+      "c": "DRUID",
+      "g": "Remnant",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/neiyah-nowayzz": {
+      "l": 59,
+      "c": "DRUID",
+      "g": "Statistiquement ça passe",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rpzy-hustle": {
+      "l": 58,
+      "c": "WARLOCK",
+      "g": "Something Good",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elon-high": {
+      "l": 57,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/inner-bloom": {
+      "l": 55,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elornia-duskleaf": {
+      "l": 54,
+      "c": "DRUID",
+      "g": "Quintessence",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arcanist-kalyaev": {
+      "l": 44,
+      "c": "MAGE",
+      "g": "BlackScythe",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gentrit-eclipse": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/scarry-bush": {
+      "l": 56,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cayenne-sauvage": {
+      "l": 26,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bikchenceto-chernichkiya": {
+      "l": 23,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/the-smrt": {
+      "l": 17,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/skyborn-legolas": {
+      "l": 17,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nagini-vi": {
+      "l": 17,
+      "c": "WARLOCK",
+      "g": "VOITANS",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dr-phoeniix": {
+      "l": 16,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/justina-badmood": {
+      "l": 16,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rip-curl": {
+      "l": 32,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/paspatiente-dubulbe": {
+      "l": 56,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sae-ryn": {
+      "l": 12,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ilesia-duskfeather": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "LichKingPark",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hadhod-rockstout": {
+      "l": 55,
+      "c": "SHAMAN",
+      "g": "La Bagarre",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/walids-theunseen": {
+      "l": 53,
+      "c": "ROGUE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/girth-totem": {
+      "l": 60,
+      "c": "SHAMAN",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/lipov-lad": {
+      "l": 29,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/monkiy-nutz": {
+      "l": 40,
+      "c": "SHAMAN",
+      "g": "Avatar",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/baba-mustafa": {
+      "l": 46,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rick-rood": {
+      "l": 9,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rodeur-desbois": {
+      "l": 11,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lycia-aschenfrost": {
+      "l": 57,
+      "c": "MAGE",
+      "g": "Astralis",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elisade-mandétoiles": {
+      "l": 48,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zorc-magoz": {
+      "l": 60,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/acidus-umbra": {
+      "l": 1,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/velyssra-venomthorn": {
+      "l": 37,
+      "c": "ROGUE",
+      "g": "Néxus",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wasmachenn-sachen": {
+      "l": 34,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sun-strikê": {
+      "l": 1,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arageu-shadow": {
+      "l": 1,
+      "c": "ROGUE",
+      "g": "Bankai",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/altaïr-forever": {
+      "l": 59,
+      "c": "ROGUE",
+      "g": "La Confrérie Noire",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/roro-grosmarteau": {
+      "l": 47,
+      "c": "SHAMAN",
+      "g": "NoFake",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/moonblood-shadow": {
+      "l": 15,
+      "c": "ROGUE",
+      "g": "Imperial Trust",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nesamovita-mavka": {
+      "l": 26,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/shaquina-jackson": {
+      "l": 10,
+      "c": "WARRIOR",
+      "g": "Mithril Cartel",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/my-hex": {
+      "l": 54,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hollraizz-paladeux": {
+      "l": 34,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elran-vivevue": {
+      "l": 28,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hambrow-sneak": {
+      "l": 46,
+      "c": "ROGUE",
+      "g": "Arcadïa",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cordon-pegase": {
+      "l": 56,
+      "c": "DRUID",
+      "g": "LA CASTAGNE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tsotsona-lacafona": {
+      "l": 48,
+      "c": "ROGUE",
+      "g": "Arcadïa",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/xeap-idc": {
+      "l": 54,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/trickle-tickler": {
+      "l": 17,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lizey-lw": {
+      "l": 57,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/oksama-kakskiv": {
+      "l": 35,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arroow-shaaman": {
+      "l": 47,
+      "c": "SHAMAN",
+      "g": "Fearless Reborn",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sengo-darko": {
+      "l": 53,
+      "c": "ROGUE",
+      "g": "Houk Houk",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wang-man": {
+      "l": 47,
+      "c": "DRUID",
+      "g": "Orc Raiders",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/puszek-puszkier": {
+      "l": 38,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vitya-yanukovych": {
+      "l": 50,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/freya-vanyr": {
+      "l": 43,
+      "c": "MAGE",
+      "s": "g",
+      "d": 20785
+    },
+    "eu/bøa-hankøkku": {
+      "l": 46,
+      "c": "WARLOCK",
+      "g": "Garde De Nuit",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dakar-bowfury": {
+      "l": 36,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/black-spider": {
+      "l": 36,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/redmond-barry": {
+      "l": 30,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/alord-mrok": {
+      "l": 48,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/fada-beocca": {
+      "l": 36,
+      "c": "PRIEST",
+      "g": "stepfathers",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bald-tyrranax": {
+      "l": 49,
+      "c": "WARLOCK",
+      "g": "Emmerdale Farm",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/energizer-zero": {
+      "l": 37,
+      "c": "ROGUE",
+      "g": "Ownage Dimension",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cringe-ambasador": {
+      "l": 43,
+      "c": "ROGUE",
+      "g": "Гопак",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/tomster-lightson": {
+      "l": 34,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/vredjalica-dzouns": {
+      "l": 37,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sasãn-djalashnek": {
+      "l": 38,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/non-me": {
+      "l": 47,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sitna-pawsie": {
+      "l": 46,
+      "c": "DRUID",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/wicked-oz": {
+      "l": 40,
+      "c": "MAGE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pata-caisse": {
+      "l": 35,
+      "c": "WARRIOR",
+      "g": "LesDivins",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mooncrew-bitdaligator": {
+      "l": 41,
+      "c": "MAGE",
+      "g": "Unbuff",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/edwinn-wæyne": {
+      "l": 52,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/snus-mcbus": {
+      "l": 40,
+      "c": "WARLOCK",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/anque-piloulou": {
+      "l": 42,
+      "c": "WARRIOR",
+      "g": "NoDead",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/pocket-sanctuary": {
+      "l": 34,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/sera-croche": {
+      "l": 51,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/max-maol": {
+      "l": 41,
+      "c": "DRUID",
+      "g": "Гопак",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/elpibe-aranda": {
+      "l": 37,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/baamzito-prime": {
+      "l": 38,
+      "c": "PRIEST",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/giovanna-mozzarela": {
+      "l": 41,
+      "c": "ROGUE",
+      "g": "Aucune idée",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mel-pops": {
+      "l": 35,
+      "c": "WARLOCK",
+      "g": "Oblivìon",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/baudouin-sanctecroix": {
+      "l": 36,
+      "c": "DRUID",
+      "g": "Milites Christi",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/xeligoat-solocarry": {
+      "l": 35,
+      "c": "WARRIOR",
+      "g": "Wingardium",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dayo-ajuste": {
+      "l": 42,
+      "c": "HUNTER",
+      "g": "Last Whisper",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/bonnyy-blue": {
+      "l": 33,
+      "c": "PRIEST",
+      "g": "Lost Cause Classic",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/snurre-sprett": {
+      "l": 53,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/dota-boss": {
+      "l": 46,
+      "c": "WARRIOR",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/denis-grogniard": {
+      "l": 36,
+      "c": "DRUID",
+      "g": "LesDivins",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/laumast-út": {
+      "l": 37,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/cerwynn-marcherêve": {
+      "l": 35,
+      "c": "DRUID",
+      "g": "Garde de Valnuit",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/maikan-sylvenain": {
+      "l": 46,
+      "c": "SHAMAN",
+      "g": "FFB Forever",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/night-gød": {
+      "l": 37,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/tobu-lobu": {
+      "l": 36,
+      "c": "PALADIN",
+      "g": "Les Zigouilleurs",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/mamoudini-mamao": {
+      "l": 35,
+      "c": "ROGUE",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/grimmlock-grimmson": {
+      "l": 38,
+      "c": "HUNTER",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/the-mohp": {
+      "l": 42,
+      "c": "PALADIN",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/greentea-enjoyer": {
+      "l": 38,
+      "c": "MAGE",
+      "g": "Lumos",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/ks-groüph": {
+      "l": 37,
+      "c": "ROGUE",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "w",
+      "d": 20785
+    },
+    "eu/jackalz-ohealo": {
+      "l": 54,
+      "c": "SHAMAN",
+      "g": "SPA",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kyrios-thanatos": {
+      "l": 54,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/maggy-flow": {
+      "l": 31,
+      "c": "SHAMAN",
+      "g": "Les Tunnedins",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nydieu-nymaitre": {
+      "l": 36,
+      "c": "PALADIN",
+      "g": "Les darons gamers",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/andy-rayz": {
+      "l": 34,
+      "c": "DRUID",
+      "g": "Дети Ночи",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/synkeys-odachid": {
+      "l": 51,
+      "c": "MAGE",
+      "g": "Miséricørde",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/charm-ito": {
+      "l": 47,
+      "c": "WARLOCK",
+      "g": "Two",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wokken-roll": {
+      "l": 53,
+      "c": "ROGUE",
+      "g": "Le Bataillon",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/señor-pegatas": {
+      "l": 34,
+      "c": "WARLOCK",
+      "g": "Warseeker Tribe PVP",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ramoutchi-ledormeur": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "Hakaishin",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cutlass-keys": {
+      "l": 50,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/leiron-keats": {
+      "l": 54,
+      "c": "HUNTER",
+      "g": "unempløyed",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kecap-janndi": {
+      "l": 50,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/méyane-giulia": {
+      "l": 60,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/alyssa-ashcroft": {
+      "l": 60,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/twopaw-shakur": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "STRAIGHT OUTTA STOCKADE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/azurance-tourisk": {
+      "l": 11,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vex-stealth": {
+      "l": 60,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rideur-cochon": {
+      "l": 34,
+      "c": "ROGUE",
+      "g": "Sang Royal",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/altarosa-dehavremotte": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "STRAIGHT OUTTA STOCKADE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kalle-sham": {
+      "l": 40,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sorrowx-lecoquin": {
+      "l": 46,
+      "c": "SHAMAN",
+      "g": "PRIMÂL",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/talion-nfk": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "NoFake",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pací-paci": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "Salt Shakers",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/negan-pimp": {
+      "l": 55,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/beleg-duath": {
+      "l": 60,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kooma-gor": {
+      "l": 55,
+      "c": "HUNTER",
+      "g": "Escargot culbuté",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/framex-mendenhall": {
+      "l": 48,
+      "c": "MAGE",
+      "g": "Fimbuldwé",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/aberlour-aberlour": {
+      "l": 35,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/геймли-сынгея": {
+      "l": 14,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lyra-amane": {
+      "l": 54,
+      "c": "PRIEST",
+      "g": "Singe Fort Ensemble",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dumb-furry": {
+      "l": 47,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cubi-palombiere": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "Fin De Partie",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hyunah-labelette": {
+      "l": 60,
+      "c": "WARRIOR",
+      "g": "Guardians of Azeroth",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/haras-tor": {
+      "l": 44,
+      "c": "PALADIN",
+      "g": "UNION SOVIÉTIQUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/mouzd-danslebon": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Quintessence",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lyra-poingserre": {
+      "l": 60,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bibabop-bip": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Singes Forts Ensembles",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ruinate-ls": {
+      "l": 46,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dalt-grimwhispers": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/martinage-mart": {
+      "l": 54,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/elstöt-stormkarl": {
+      "l": 41,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kallikan-reborn": {
+      "l": 22,
+      "c": "SHAMAN",
+      "g": "We Live Forever",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arissa-aldale": {
+      "l": 19,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/delmas-trouttickler": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "Generic AI Consultancy",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/puzz-bank": {
+      "l": 1,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kirlik-marmorherz": {
+      "l": 60,
+      "c": "SHAMAN",
+      "g": "Royal Society",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bankar-berra": {
+      "l": 5,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/coco-byana": {
+      "l": 16,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pobla-keky": {
+      "l": 57,
+      "c": "HUNTER",
+      "g": "unempløyed",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jensen-huangbank": {
+      "l": 1,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sofokia-shiraya": {
+      "l": 53,
+      "c": "DRUID",
+      "g": "Farces et attrapes",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/windklinge-windstern": {
+      "l": 15,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sang-bash": {
+      "l": 6,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/chromie-cronoclobber": {
+      "l": 38,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zaa-waroudo": {
+      "l": 36,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tromulus-elhierbas": {
+      "l": 60,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dwälf-brassbiere": {
+      "l": 30,
+      "c": "WARRIOR",
+      "g": "Le Bataillon",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/banx-totmcarballo": {
+      "l": 33,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ionix-toisondor": {
+      "l": 49,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zinzo-delzinza": {
+      "l": 60,
+      "c": "PRIEST",
+      "g": "NoFake",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jean-buscade": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "Cassos de Lumière",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/coco-rogo": {
+      "l": 56,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/irhyl-velaki": {
+      "l": 58,
+      "c": "ROGUE",
+      "g": "Kaameløøt",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/stigmat-lesuricate": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "Unbuff",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/fenhta-deekt": {
+      "l": 44,
+      "c": "WARRIOR",
+      "g": "Desolate Era",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lil-wassie": {
+      "l": 60,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/deisukey-kong": {
+      "l": 46,
+      "c": "WARRIOR",
+      "g": "Barcraft The Achievement",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/owlin-ero": {
+      "l": 18,
+      "c": "SHAMAN",
+      "g": "Daddy Guild",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tonar-vendubouclié": {
+      "l": 58,
+      "c": "PRIEST",
+      "g": "Fables of War",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/finnei-huwr": {
+      "l": 60,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sushihotz-gospel": {
+      "l": 60,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sealofcash-tgl": {
+      "l": 15,
+      "c": "PALADIN",
+      "g": "Praxis",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/burin-runebearer": {
+      "l": 38,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bizzik-tinkerbolt": {
+      "l": 47,
+      "c": "MAGE",
+      "g": "Olympic Menethil",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/krank-tank": {
+      "l": 45,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/arathorn-fordragon": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "Minas Tirith",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gaia-nyx": {
+      "l": 60,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ishbala-nightwave": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "Last Whisper",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/emi-gration": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "SLAP",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ah-bahoe": {
+      "l": 60,
+      "c": "HUNTER",
+      "g": "WARSONG SAFARY CLUB",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/craziz-unhinged": {
+      "l": 55,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/caligula-incitatus": {
+      "l": 42,
+      "c": "WARLOCK",
+      "g": "unempløyed",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/tjener-nels": {
+      "l": 1,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/plebbels-stormcaller": {
+      "l": 35,
+      "c": "SHAMAN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/palle-gullscreech": {
+      "l": 30,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/hugh-whiff": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "High Hammer",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/borat-fromkazakh": {
+      "l": 39,
+      "c": "ROGUE",
+      "g": "La Sapologie",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/albatros-azg": {
+      "l": 60,
+      "c": "MAGE",
+      "g": "gandalf best",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/deldow-shwagens": {
+      "l": 57,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/clint-haurris": {
+      "l": 46,
+      "c": "SHAMAN",
+      "g": "Unguildead",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ralaan-nightclaw": {
+      "l": 45,
+      "c": "HUNTER",
+      "g": "Millenium",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gobby-chops": {
+      "l": 60,
+      "c": "PALADIN",
+      "g": "Gravy",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/incelus-thefirst": {
+      "l": 42,
+      "c": "WARRIOR",
+      "g": "Géralt Dérive",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/iliilliil-iliilliil": {
+      "l": 54,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jo-mojo": {
+      "l": 60,
+      "c": "DRUID",
+      "g": "mom said im special",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/foruo-sanctus": {
+      "l": 47,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/loophole-enjoyer": {
+      "l": 45,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/frank-ista": {
+      "l": 48,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/carnage-inhumain": {
+      "l": 32,
+      "c": "WARRIOR",
+      "g": "Crusaders",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nixsi-mage": {
+      "l": 9,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/valkyrie-starwalker": {
+      "l": 56,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lyna-neandril": {
+      "l": 54,
+      "c": "WARRIOR",
+      "g": "Desolate Era",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/wirzax-littlemenace": {
+      "l": 60,
+      "c": "ROGUE",
+      "g": "Kärnkraft",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/warpiggy-saltefanden": {
+      "l": 60,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jeanne-ausekours": {
+      "l": 40,
+      "c": "PRIEST",
+      "g": "Vitalité",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/néphénie-lancelune": {
+      "l": 60,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/diana-blinkerton": {
+      "l": 13,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/merelim-spellcraft": {
+      "l": 40,
+      "c": "MAGE",
+      "g": "Donjons et Dragon",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/solsol-enhärjar": {
+      "l": 25,
+      "c": "WARRIOR",
+      "g": "Drakjägarna",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/absolute-zerø": {
+      "l": 26,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/pistö-jr": {
+      "l": 30,
+      "c": "PRIEST",
+      "g": "MeuTaWorld",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ephée-mère": {
+      "l": 51,
+      "c": "HUNTER",
+      "g": "Le Pacte Originel",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nibell-mt": {
+      "l": 29,
+      "c": "WARRIOR",
+      "g": "Nitrodisiac",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rico-lechauve": {
+      "l": 41,
+      "c": "HUNTER",
+      "g": "World of Apéro",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/luniane-couette": {
+      "l": 14,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/yalemec-amila": {
+      "l": 17,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/umbra-xi": {
+      "l": 38,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/lara-clee": {
+      "l": 10,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/actually-angry": {
+      "l": 12,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/friede-ssael": {
+      "l": 15,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zarkorre-faithbrook": {
+      "l": 17,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/ranky-vex": {
+      "l": 7,
+      "c": "WARLOCK",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/zalia-moonlight": {
+      "l": 20,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kastor-fizzlespark": {
+      "l": 22,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/deathy-bel": {
+      "l": 26,
+      "c": "PRIEST",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/albus-leblanc": {
+      "l": 20,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/rogen-ragemourn": {
+      "l": 31,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/erickea-deshautbois": {
+      "l": 7,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/vukho-dovhe": {
+      "l": 3,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/edward-kr": {
+      "l": 60,
+      "c": "PRIEST",
+      "g": "Wipe to Win",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/firo-prochainezo": {
+      "l": 53,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cib-oolette": {
+      "l": 29,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/cally-néos": {
+      "l": 43,
+      "c": "WARRIOR",
+      "g": "Focus me im Famous",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/nikita-bëllucci": {
+      "l": 45,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/back-shank": {
+      "l": 28,
+      "c": "ROGUE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/jeanmichel-blanker": {
+      "l": 1,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/sloawn-lightmaker": {
+      "l": 11,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/choudini-houdini": {
+      "l": 41,
+      "c": "MAGE",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/dolores-prannadol": {
+      "l": 20,
+      "c": "DRUID",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/niolah-dawnheart": {
+      "l": 28,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/slipper-glijder": {
+      "l": 14,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/bozin-zbazin": {
+      "l": 35,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/déesse-xenesta": {
+      "l": 23,
+      "c": "HUNTER",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/erion-voltecendre": {
+      "l": 18,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/kias-forever": {
+      "l": 60,
+      "c": "WARRIOR",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/gorm-lancien": {
+      "l": 24,
+      "c": "PALADIN",
+      "s": "x",
+      "d": 20785
+    },
+    "eu/raphiki-singe": {
+      "l": 38,
+      "c": "PALADIN",
+      "g": "Vault Hunter",
       "s": "x",
       "d": 20785
     }
