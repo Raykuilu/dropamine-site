@@ -122,7 +122,7 @@ test('compteurs sur 24 h : par type d’appel, cases d’une heure qui glissent'
   assert.equal(callKind('/data/wow/token/index'), 'other');
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /calls24\.add\(manual \? 'visitor' : callKind\(path\)\)/);
-  assert.match(src, /last24h: \{ calls: calls24\.total\(\), reads: reads24\.total\(\) \}/);
+  assert.match(src, /last24h: \{ calls: calls24\.total\(\), reads: reads24\.total\(\), byRegion: /);
 });
 
 test('listes de guilde : niveau monté → relu demain ; inchangé sous 60, sans intérêt ni progrès → 28 jours', async () => {

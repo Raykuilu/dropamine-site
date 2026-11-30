@@ -62,6 +62,8 @@ export function openCrawlDb(file) {
     CREATE INDEX IF NOT EXISTS hc_deaths_at ON hc_deaths (dead_at);
     CREATE INDEX IF NOT EXISTS chars_hc ON chars (hc, hc_state);`);   // relectures rapprochées des joueurs qui progressent
   db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
+  // 30/11 (nuit) : découverte par région (pickFresh, une région à la fois) : sans lui, chercher les US parcourrait d'abord les EU
+  db.exec('CREATE INDEX IF NOT EXISTS chars_fresh_rg ON chars (region, level DESC, prio) WHERE fetched IS NULL AND gone = 0');
   // 30/11 (pickWork mesuré à ≈ 470 ms par choix sur 1,1 M de lignes) : index partiels sur les seules fiches lues (≈ 90 000),
   // dans l'ordre exact des requêtes de pickWork ; plus aucun parcours des inconnus ni tri temporaire
   db.exec(`CREATE INDEX IF NOT EXISTS chars_pick_prio ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0;
@@ -355,12 +357,75 @@ export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Dat
   return out;
 }
 // voie découverte (30/11) : seulement les inconnus, dans l'ordre de fresh() ; rien à lire → la voie reste inactive
-export function pickFresh(db, skip, regions = null) {
+// 30/11 (nuit, validé par le user : « fournir US aussi ») : dans la région choisie, d'abord les inscrits et le scout (prio <= 1),
+// puis la sonde de guilde (probe : un membre de plus haut niveau d'une guilde dont aucun membre n'est lu ; une lecture donne
+// le type de royaume de toute la guilde), puis le reste par niveau
+export function pickFresh(db, skip, regions = null, probe = null) {
   const R = regionSql(regions), lim = 1 + skip.size;
-  for (const q of [`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`,
-    `SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`])
-    for (const r of db.prepare(q).all(lim)) if (!skip.has(r.key)) return r;
+  for (const r of db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim)) if (!skip.has(r.key)) return r;
+  if (probe) { const p = probe(skip); if (p) return p; }
+  const rest = regions?.length === 1 && (regions[0] === 'eu' || regions[0] === 'us')
+    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_rg WHERE fetched IS NULL AND gone = 0 AND region = ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], lim)
+    : db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim);
+  for (const r of rest) if (!skip.has(r.key)) return r;
   return null;
+}
+// part de chaque région dans la découverte : prorata des non-lus, plancher floor (25 %) par région ; sans comptes, parts égales
+export function regionShares(waitingBy, regions = ['eu', 'us'], floor = 0.25) {
+  const w = regions.map(r => Math.max(0, Number(waitingBy?.[r]) || 0)), sum = w.reduce((a, b) => a + b, 0);
+  let s = sum > 0 ? w.map(x => x / sum) : regions.map(() => 1 / regions.length);
+  for (let k = 0; k < 3; k++) {   // plancher : les régions sous floor le reçoivent, les autres se partagent le reste au prorata
+    const low = s.map(x => x < floor), lowN = low.filter(Boolean).length;
+    if (!lowN || lowN * floor >= 1) break;
+    const hi = s.reduce((a, x, i) => a + (low[i] ? 0 : x), 0), rest = 1 - lowN * floor;
+    s = s.map((x, i) => (low[i] ? floor : hi > 0 ? (x / hi) * rest : rest / (regions.length - lowN)));
+  }
+  return Object.fromEntries(regions.map((r, i) => [r, s[i]]));
+}
+// ordre des régions pour le prochain choix : la plus en retard sur sa part d'abord (compte des choix depuis le démarrage)
+export function makeRegionPicker() {
+  const picked = {};
+  return {
+    order(shares, open) {
+      const total = open.reduce((a, r) => a + (picked[r] ?? 0), 0) + 1;
+      return [...open].sort((a, b) => ((shares[b] ?? 0) * total - (picked[b] ?? 0)) - ((shares[a] ?? 0) * total - (picked[a] ?? 0)));
+    },
+    took(r) { picked[r] = (picked[r] ?? 0) + 1; },
+    counts: () => ({ ...picked }),
+  };
+}
+// sonde de guilde : file par région, remplie par lots de 200 guildes sans aucun membre lu (absentes de gagg), dans l'ordre des clés ;
+// chaque guilde n'est sondée qu'une fois par tour (le temps que gagg la prenne) ; tour fini : on repart du début
+export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest = 10 * 60e3 } = {}) {
+  const start = `${region}/`, end = `${region}0`;   // clés « région/… » : seulement celles de la région ('0' suit '/')
+  let cursor = start, queue = [], probed = new Set(), done = 0, idleUntil = 0;   // tour fini : pause de rest (10 min) avant le suivant
+  const q = db.prepare(`SELECT g.key AS gk, (SELECT c.key FROM chars c WHERE c.guild = g.key AND c.fetched IS NULL AND c.gone = 0 ORDER BY c.level DESC, c.key LIMIT 1) AS ck
+    FROM guilds g WHERE g.key > ? AND g.key < ? AND g.region = ? AND NOT EXISTS (SELECT 1 FROM gagg a WHERE a.key = g.key) ORDER BY g.key LIMIT ?`);
+  const row = db.prepare('SELECT key, region, slug FROM chars WHERE key = ? AND fetched IS NULL AND gone = 0');
+  const refill = () => {
+    if (now() < idleUntil) return false;
+    const rows = q.all(cursor, end, region, batch);
+    if (!rows.length) { cursor = start; probed = new Set(); idleUntil = now() + rest; return false; }
+    cursor = rows.at(-1).gk;
+    for (const r of rows) if (r.ck && !probed.has(r.gk)) queue.push({ gk: r.gk, ck: r.ck });
+    return true;
+  };
+  return {
+    next(skip = new Set()) {
+      for (let pass = 0; pass < 3; pass++) {
+        while (queue.length) {
+          const { gk, ck } = queue.shift();
+          if (probed.has(gk) || skip.has(ck)) continue;
+          const c = row.get(ck); if (!c) continue;
+          probed.add(gk); done++;
+          return { ...c, why: 'probe' };
+        }
+        if (!refill()) return null;
+      }
+      return null;
+    },
+    info: () => ({ queued: queue.length, done, cursor, idleUntil: idleUntil > now() ? new Date(idleUntil).toISOString() : null }),
+  };
 }
 export function dueGuild(db, today = dayOf(), regions = null) {
   return db.prepare(`SELECT key, region, slug, src FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
@@ -452,6 +517,8 @@ export function crawlCounts(db, today = dayOf()) {
     guildsDue: db.prepare('SELECT COUNT(*) AS n FROM guilds WHERE roster_at IS NULL OR roster_at <= ?').get(today - CRAWL.ROSTER_DAYS).n,
     // guildes distinctes parmi les personnages lus (accueil du site), toutes régions : même nom dans deux régions = deux guildes
     guildsRead: db.prepare("SELECT COUNT(DISTINCT region || '/' || gname) AS n FROM chars WHERE data IS NOT NULL AND gone = 0 AND gname IS NOT NULL").get().n,
+    // 30/11 (nuit) : non-lus par région (index partiel chars_pending), pour la part de chaque région dans la découverte
+    waitingBy: Object.fromEntries(db.prepare('SELECT region, COUNT(*) AS n FROM chars INDEXED BY chars_pending WHERE data IS NULL AND gone = 0 GROUP BY region').all().map(r => [r.region, r.n])),
   };
 }
 
@@ -735,6 +802,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // compteurs sur 24 h (30/11) : appels par type (profil, métiers, équipement, statistiques, hauts faits, image, liste de guilde,
   // jeton, sonde, visiteur) et lectures par raison (reg, hot, prio, fresh, due, visiteur) et par sorte (légère, complète, découverte, introuvable)
   const calls24 = makeCounter24(), reads24 = makeCounter24();
+  const callsR24 = makeCounter24(), readsR24 = makeCounter24();   // 30/11 (nuit) : les mêmes, par région (eu, us)
   const tally = (k, n = 1) => { const d = dayOf(); if (d !== daily.day) Object.assign(daily, { day: d, calls: 0, refused: 0, fails: 0, probes: 0, tokens: 0, relayBusy: 0 }); daily[k] = (daily[k] ?? 0) + n; dailyDirty = true; };
   const saveDaily = () => { if (!dailyDirty) return; dailyDirty = false; try { writeFileSync(DAILY_FILE, JSON.stringify(daily)); } catch { /* disque */ } };
   const pauseUntil = () => Math.max(tokWait, brk.until);
@@ -785,7 +853,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (brk.fails >= 3 && brk.kind === 'net' && bnet.via === 'relay' && !(await checkEgress().catch(() => false))) { brk.fail(0); throw tokenPause('relais toujours injoignable'); }
     if (!regionOpen(region)) throw tokenPause(`relevé ${region} en pause`);
     await take(1, manual, lane);
-    calls24.add(manual ? 'visitor' : callKind(path));
+    calls24.add(manual ? 'visitor' : callKind(path)); callsR24.add(region);
     const sep = path.includes('?') ? '&' : '?';
     const rpath = `${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     return gate(async () => {
@@ -822,7 +890,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   async function readChar(w, manual = false, lane = 'main') {
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
     const profile = await get(w.region, base, manual, lane);
-    reads24.add(manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due')));
+    reads24.add(manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due'))); readsR24.add(`${w.region}/${manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due'))}`);
     if (!profile) { reads24.add('gone'); sync('goneChar', () => goneChar(db, w.key)); note({ type: 'gone', key: w.key, manual }); return; }
     for (const a of hcWatch.observe(profileSignals(profile), RULESETS, w.key)) { log.warn(`Hardcore (veille) : ${a.kind === 'ruleset' ? `style de jeu inconnu ${a.id} (${a.name ?? '?'})` : `nouveau champ du profil « ${a.field} »`} sur ${a.key}`); note({ type: 'hc-watch', ...a }); }
     const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
@@ -882,12 +950,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     }
   }
   // voie découverte : seulement les inconnus ; s'il n'y en a pas, elle attend (elle ne prend pas de relectures)
+  // 30/11 (nuit) : découverte répartie par région (prorata des non-lus, plancher 25 %) et sonde de guilde par région
+  const regionPick = makeRegionPicker(), probes = Object.fromEntries(REGIONS.map(r => [r, makeGuildProbe(db, r)]));
   async function discWorker() {
     while (!stopped) {
       const open = openRegions();
       if (!(laneEff().disc > 0) || !open.length) { await sleep(10e3); continue; }
       let w = null;
-      try { w = sync('pickFresh', () => pickFresh(db, inflight, open)); } catch (err) { errors++; lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(5e3); continue; }
+      try { w = sync('pickFresh', () => { for (const r of regionPick.order(regionShares(countsNow().waitingBy), open)) { const x = pickFresh(db, inflight, [r], s => probes[r]?.next(s)); if (x) { regionPick.took(r); return x; } } return null; }); } catch (err) { errors++; lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(5e3); continue; }
       discovering = !!w;
       if (!w) { await sleep(30e3); continue; }
       inflight.add(w.key); busy++;
@@ -1189,7 +1259,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         today: { ...daily, day: isoDay(daily.day) },
         totalLastHour: calls, manualLastHour: manualLastHour(), reserve: brake.reserve, brake: { level: brake.level, reason: brake.reason, hard: brake.hard, budget: brake.budget },
         interest: { keen: keenN, discovering, roster: { ...rosterSignal } },
-        last24h: { calls: calls24.total(), reads: reads24.total() },   // 30/11 : où va chaque appel
+        last24h: { calls: calls24.total(), reads: reads24.total(), byRegion: { calls: callsR24.total(), reads: readsR24.total() }, disc: { shares: regionShares(countsNow().waitingBy), picked: regionPick.counts(), probe: Object.fromEntries(Object.entries(probes).map(([r, p]) => [r, p.info()])) } },   // 30/11 : où va chaque appel
         loop: loopStat ?? loopSnapshot(loopH),   // 30/11 : retard de la boucle du fil (ms)
         tasks: tasks.snapshot(),   // 30/11 : temps des tâches synchrones du fil (ms), les plus longues d'abord
         heap: heapInfo(),   // 30/11 : tas de ce fil (Mo) ; le fil principal ajoute rss et les autres fils (status.mem)   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus

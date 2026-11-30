@@ -176,3 +176,46 @@ test('victoires honorables : un saut impossible n’est pas un gain ; rien avant
   assert.deepEqual(charByKey(db, 'eu/te-ji').history.map(h => h.hk), [undefined, 2674]);
   assert.deepEqual(db.prepare("SELECT hk FROM hist WHERE key = 'eu/te-ji' ORDER BY d").all().map(r => r.hk), [204, 2674], 'base intacte');
 });
+
+test('découverte par région (30/11, nuit) : prorata des non-lus avec plancher 25 %, sonde de guilde, inscrits et scout d’abord', async () => {
+  const { regionShares, makeRegionPicker, makeGuildProbe, addGuild, crawlCounts } = await import('./crawl.mjs');
+  // parts : prorata des non-lus, plancher 25 % ; sans comptes, parts égales
+  assert.deepEqual(regionShares({ eu: 750, us: 250 }), { eu: 0.75, us: 0.25 });
+  assert.deepEqual(regionShares({ eu: 950, us: 50 }), { eu: 0.75, us: 0.25 }, 'plancher');
+  assert.deepEqual(regionShares({ eu: 600, us: 400 }), { eu: 0.6, us: 0.4 });
+  assert.deepEqual(regionShares(undefined), { eu: 0.5, us: 0.5 });
+  assert.deepEqual(regionShares({ eu: 10, us: 0 }), { eu: 0.75, us: 0.25 }, 'région vide : plancher quand même (rien à lire : la suivante prend la main)');
+  // choix : la région la plus en retard sur sa part ; sur 100 choix, 75 / 25
+  const pk = makeRegionPicker(), sh = { eu: 0.75, us: 0.25 }, n = { eu: 0, us: 0 };
+  for (let i = 0; i < 100; i++) { const r = pk.order(sh, ['eu', 'us'])[0]; pk.took(r); n[r]++; }
+  assert.deepEqual(n, { eu: 75, us: 25 });
+  assert.deepEqual(pk.order(sh, ['us']), ['us'], 'régions ouvertes seulement');
+  // sonde : un membre (plus haut niveau) par guilde sans membre lu ; guilde déjà dans gagg : ignorée ; une seule fois par tour
+  const db = openCrawlDb(':memory:');
+  for (const g of ['g1', 'g2', 'g3']) addGuild(db, 'us', g, g, 'roster');
+  addGuild(db, 'eu', 'g9', 'g9', 'roster');
+  addChars(db, [{ key: 'us/a-1', level: 30, gkey: 'us/g1' }, { key: 'us/b-1', level: 60, gkey: 'us/g1' }, { key: 'us/c-2', level: 50, gkey: 'us/g2' },
+    { key: 'us/d-3', level: 60, gkey: 'us/g3' }, { key: 'us/z-0', level: 60 }, { key: 'eu/e-9', level: 40, gkey: 'eu/g9' }], 'guild', 100);
+  db.prepare("INSERT INTO gagg (key, region, rs, n) VALUES ('us/g3', 'us', 1, 1)").run();   // g3 a déjà un membre lu
+  let t = 0; const probe = makeGuildProbe(db, 'us', 200, { now: () => t });
+  const a = probe.next(), b = probe.next();
+  assert.deepEqual([a.key, a.why, b.key], ['us/b-1', 'probe', 'us/c-2'], 'g1 : le niveau 60 ; puis g2 ; g3 (dans gagg) ignorée');
+  assert.equal(probe.next(), null, 'tour fini');
+  assert.ok(probe.info().idleUntil, 'pause de 10 min avant le tour suivant');
+  t = 11 * 60e3; assert.equal(probe.next()?.key, 'us/b-1', 'tour suivant : g1 toujours sans membre lu → sondée de nouveau');
+  assert.equal(makeGuildProbe(db, 'us').next(new Set(['us/b-1']))?.key, 'us/c-2', 'en cours de lecture : sauté');
+  // pickFresh : inscrits / scout d'abord, puis la sonde, puis le reste par niveau ; région demandée seulement
+  addChars(db, [{ key: 'us/s-1', level: 10 }], 'scout', 100);
+  const p2 = makeGuildProbe(db, 'us');
+  assert.equal(pickFresh(db, new Set(), ['us'], s => p2.next(s))?.key, 'us/s-1', 'scout d’abord');
+  assert.equal(pickFresh(db, new Set(['us/s-1']), ['us'], s => p2.next(s))?.key, 'us/b-1', 'puis la sonde');
+  assert.equal(pickFresh(db, new Set(['us/s-1']), ['eu'])?.key, 'eu/e-9', 'autre région : la sienne seulement');
+  // comptes : non-lus par région
+  assert.deepEqual(crawlCounts(db, 100).waitingBy, { eu: 1, us: 6 });
+  // câblage : statut last24h par région, découverte par région
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /byRegion: \{ calls: callsR24\.total\(\), reads: readsR24\.total\(\) \}/);
+  assert.match(src, /regionPick\.order\(regionShares\(countsNow\(\)\.waitingBy\), open\)/);
+  assert.match(src, /pickFresh\(db, inflight, \[r\], s => probes\[r\]\?\.next\(s\)\)/);
+});
