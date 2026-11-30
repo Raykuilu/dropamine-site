@@ -75,7 +75,9 @@ test('export /hs/all.gz : même contenu { at, status, players }, construit par l
   assert.deepEqual(Object.keys(j), ['at', 'status', 'players']); assert.equal(j.at, '2026-11-30T16:00:00.000Z'); assert.deepEqual(j.status, { known: 3 }); assert.deepEqual(j.players, []);
   assert.equal(EXPORT_TTL, 10 * 60e3);
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(srv, /if \(fn === 'allGz' && statsW\) \{ try \{ return await exportGz\(\); \}/, 'le fil principal demande l’export au fil des statistiques');
+  assert.match(srv, /if \(fn === 'allGz'\) \{ if \(!statsW\) throw new Error\('export indisponible/, 'export : fil des statistiques seulement, jamais de repli dans le relevé');
+  assert.match(srv, /resourceLimits: \{ maxOldGenerationSizeMb: STATS_HEAP_MB \}/, 'tas du fil des statistiques plafonné');
+  assert.match(sw, /Math\.max\(cache \? FIRST : 5e3, BOOT_DELAY\)/, 'premier calcul après le démarrage du relevé');
   assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null\)/);
 });
 

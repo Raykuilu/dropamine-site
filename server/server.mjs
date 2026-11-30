@@ -613,7 +613,7 @@ function startCrawlWorker() {
       if (fn === 'stats' && statsW) return statsOf(...args);
       if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
       if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } return r; }   // 30/11 : mémoire du processus et de chaque fil
-      if (fn === 'allGz' && statsW) { try { return await exportGz(); } catch (err) { console.warn('export (fil des statistiques) :', err.message); } }   // repli : l'ancien chemin
+      if (fn === 'allGz') { if (!statsW) throw new Error('export indisponible (fil des statistiques arrêté)'); return await exportGz(); }   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go)
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
       if (reader && READ_FNS.has(fn)) {
@@ -648,8 +648,10 @@ async function exportGz() {
 }
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
+const STATS_HEAP_MB = 700;   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
 function startStats() {
-  const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR } });
+  // 30/11 (soir) : tas plafonné (STATS_HEAP_MB) : s'il déborde, seul ce fil s'arrête (le site reste en ligne), relancé 15 min plus tard
+  const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR }, resourceLimits: { maxOldGenerationSizeMb: STATS_HEAP_MB } });
   statsW = w;
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
@@ -659,7 +661,7 @@ function startStats() {
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));
-  w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); console.warn(`statistiques : fil arrêté (${code}), relance dans 30 s`); setTimeout(startStats, 30e3).unref(); });
+  w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); const wait = code ? 15 * 60e3 : 30e3; console.warn(`statistiques : fil arrêté (${code}), relance dans ${wait / 1000} s`); setTimeout(startStats, wait).unref(); });
   w.postMessage({ type: 'config', compute: STATS_COMPUTE });
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
