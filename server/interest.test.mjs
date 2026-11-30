@@ -143,3 +143,11 @@ test('listes de guilde : niveau monté → relu demain ; inchangé sous 60, sans
   assert.equal(db.prepare("SELECT fetched FROM chars WHERE key = 'eu/new-f'").get().fetched, null, 'nouveau : simplement ajouté');
   assert.deepEqual({ up: rosterSignal.up - before.up, idle: rosterSignal.idle - before.idle }, { up: 1, idle: 1 });
 });
+
+test('images : jamais en relevé de fond ; à la demande (visiteur, fiche ouverte), une fois par jour au plus', () => {
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(manual && needsMedia\(player\)\) setMedia/);
+  assert.doesNotMatch(src, /if \(active && needsMedia/, 'plus en relevé de fond');
+  assert.match(src, /async seen\(k\) \{\n\s+if \(!markSeen\(db, k\)\) return false;/, 'seulement si la fiche est notée « vue » aujourd’hui (plafond du jour)');
+  assert.match(src, /character-media`, true\)\); \}/, 'compté comme appel visiteur');
+});

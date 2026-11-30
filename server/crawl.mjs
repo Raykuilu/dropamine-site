@@ -709,7 +709,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const { active } = saveChar(db, player); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
     note({ type: 'char', key: player.key, name: player.name, surname: player.surname, cls: player.classId, level: player.level, total: player.total,
       guild: player.guild?.name ?? null, faction: player.faction ?? null, rs: player.rulesetId ?? null, active, manual, first: !prev });
-    if (active && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`, false, lane).catch(() => null));
+    // images (30/11, validé par le user) : plus jamais en relevé de fond ; à la demande d'un visiteur ou quand la fiche est ouverte (seenMedia)
+    if (manual && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`, true).catch(() => null));
   }
   async function readGuild(g) {
     const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`);
@@ -824,7 +825,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   function scores() { try { const n = refreshPending(db, pendingFull); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
     try { const t = Date.now(), n = computeScores(db); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
     try { const t = Date.now(); keenN = refreshKeen(db); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
-  let keenN = null;
+  let keenN = null; const mediaBusy = new Set();
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
@@ -973,7 +974,17 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   return {
     db,
     reloadSettings: () => settings(),
-    seen: k => markSeen(db, k),   // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS   // 30/11 : enregistrés sur le serveur, appliqués tout de suite
+    // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours
+    // (une fois par jour et par fiche au plus, SEEN_DAY_MAX fiches par jour : voir markSeen)
+    async seen(k) {
+      if (!markSeen(db, k)) return false;
+      const row = db.prepare('SELECT region, slug, data FROM chars WHERE key = ? AND data IS NOT NULL').get(k);
+      if (!row || !needsMedia(JSON.parse(row.data)) || mediaBusy.has(k) || rate <= 0 || !regionOpen(row.region)) return true;
+      mediaBusy.add(k);
+      try { setMedia(db, k, await get(row.region, `/profile/wow/character/${encodeURIComponent(row.slug)}/character-media`, true)); }
+      catch { /* pas d'image : le site affiche l'icône de classe */ } finally { mediaBusy.delete(k); }
+      return true;
+    },   // 30/11 : enregistrés sur le serveur, appliqués tout de suite
     status() {
       const c = crawlCounts(db), calls = callsLastHour();
       const manual = manualLastMin();
