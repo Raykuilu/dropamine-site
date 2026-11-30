@@ -7,7 +7,7 @@
 // Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
-// Options : --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>
+// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>
 //           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -46,10 +46,16 @@ const MODES = (arg('modes') || 'visitor-fr,visitor-en,admin-fr,admin-en').split(
 // ---------- serveurs : site statique + API locale (admin / visiteur) ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const listen = srv => new Promise(r => srv.listen(0, () => r(srv.address().port)));   // « localhost » : le site n'accepte une API locale que sur ce nom
+const PRODDATA = new Map();   // --data=prod
 const site = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html';
   const f = normalize(join(ROOT, p));
   if (!f.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }
+  if (arg('data') === 'prod' && p.startsWith('/data/') && !p.startsWith('/data/i18n/')) {
+    if (!PRODDATA.has(p)) PRODDATA.set(p, fetch('https://dropamine.app' + p).then(async r => r.ok ? Buffer.from(await r.arrayBuffer()) : null).catch(() => null));
+    const d = await PRODDATA.get(p); if (!d) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': MIME[extname(f)] || 'application/json', 'Cache-Control': 'no-store' }); return res.end(d);
+  }
   try { const b = await readFile(f); res.writeHead(200, { 'Content-Type': MIME[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(b); }
   catch { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(await readFile(join(ROOT, '404.html')).catch(() => '404')); }
 });
@@ -135,18 +141,37 @@ const CHECK = `(() => {
       out.push({ kind: 'texte coupé sans …', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
     }
   }
-  // colonnes côte à côte (accueil : fil « En ce moment » | sorties + guildes) : hauts et bas alignés, cartes empilées à écart égal
-  for (const g of document.querySelectorAll('.lv-grid')) {
-    const kids = [...g.children].filter(k => k.getBoundingClientRect().height > 0);
-    if (kids.length < 2 || new Set(kids.map(k => Math.round(k.getBoundingClientRect().left))).size < 2) continue;   // une seule colonne
-    const R = kids.map(k => k.getBoundingClientRect()), gr = g.getBoundingClientRect();
-    const dTop = Math.max(...R.map(r => r.top)) - Math.min(...R.map(r => r.top)), dBot = Math.max(...R.map(r => r.bottom)) - Math.min(...R.map(r => r.bottom));
-    if (dTop > 2 || dBot > 2) out.push({ kind: 'colonnes non alignées', el: path(g), detail: 'haut ±' + Math.round(dTop) + ' px, bas ±' + Math.round(dBot) + ' px', rect: [gr.left, gr.top + scrollY, gr.width, gr.height] });
-    for (const col of kids.filter(k => !k.matches('.panel'))) {   // colonne faite de plusieurs cartes
-      const cards = [...col.children].filter(c => c.getBoundingClientRect().height > 0); if (cards.length < 2) continue;
-      const gaps = cards.slice(1).map((c, i) => Math.round(c.getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom));
-      const lastBot = cards.at(-1).getBoundingClientRect().bottom, colBot = col.getBoundingClientRect().bottom;
-      if (Math.max(...gaps) - Math.min(...gaps) > 2 || gaps.some(x => x > 24) || colBot - lastBot > 2) out.push({ kind: 'vide entre les cartes', el: path(col), detail: 'écarts ' + gaps.join('/') + ' px, bas ' + Math.round(colBot - lastBot) + ' px', rect: [gr.left, gr.top + scrollY, gr.width, gr.height] });
+  // Grilles à plusieurs colonnes (écran ≥ 1000 px) : pas de vide de plus de 48 px sous une carte (ou une colonne de cartes)
+  // à côté d'une voisine plus haute, ni entre deux cartes empilées d'une même colonne. Générique : toute grille ou rangée flex
+  // de la page dont au moins deux enfants (≥ 200 × 100 px) sont côte à côte.
+  if (W >= 1000) {
+    const GAP = 48, seenC = new Set();
+    const box = e => e.getBoundingClientRect();
+    const flow = e => { const p = getComputedStyle(e).position; return p !== 'absolute' && p !== 'fixed'; };
+    const put = (kind, e, detail) => { const k = kind + '|' + path(e); if (seenC.has(k)) return; seenC.add(k); const r = box(e); out.push({ kind, el: path(e), detail, rect: [r.left, r.top + scrollY, r.width, r.height] }); };
+    for (const g of document.querySelectorAll('main *, #home *, .view *')) {
+      const cs = getComputedStyle(g); if (cs.display !== 'grid' && cs.display !== 'flex') continue;
+      if (cs.display === 'flex' && cs.flexDirection.startsWith('column')) continue;
+      if (g.closest('[hidden]') || box(g).width < 600) continue;
+      const R = [...g.children].filter(k => flow(k) && box(k).height >= 100 && box(k).width >= 200).map(k => ({ k, r: box(k) }));
+      if (R.length < 2) continue;
+      const cols = new Set(R.map(x => Math.round(x.r.left / 10))); if (cols.size < 2) continue;
+      for (const a of R) {
+        const mates = R.filter(b => b !== a && Math.abs(b.r.left - a.r.left) > 20 && b.r.top < a.r.bottom - 1 && a.r.top < b.r.bottom - 1);
+        if (!mates.length) continue;
+        const next = R.filter(c => c !== a && Math.abs(c.r.left - a.r.left) <= 20 && c.r.top >= a.r.bottom - 1).sort((x, y) => x.r.top - y.r.top)[0];
+        const end = Math.min(Math.max(...mates.map(b => b.r.bottom)), next ? next.r.top : Infinity);
+        const hole = Math.round(end - a.r.bottom);
+        const above = Math.round(a.r.top - Math.min(...mates.map(b => b.r.top)));   // bloc centré à côté d'un plus haut (texte et image) : voulu
+        if (hole > GAP && !(above > 8 && Math.abs(above - hole) <= 12)) put('colonnes déséquilibrées', a.k, 'vide de ' + hole + ' px sous la carte (voisine plus haute)');
+        // colonne faite de plusieurs cartes : écarts entre cartes
+        const cards = [...a.k.children].filter(c => flow(c) && box(c).height >= 60 && c.matches(CARDS));   // une colonne de cartes, pas une liste de lignes
+        const acs = getComputedStyle(a.k);
+        if (cards.length >= 2 && (acs.display === 'grid' || (acs.display === 'flex' && acs.flexDirection.startsWith('column')))) {
+          const want = parseFloat(acs.rowGap) || 0;   // écart prévu par la colonne ; une marge en plus (ex. .panel+.panel) crée un trou
+          for (let i = 1; i < cards.length; i++) { const gap = Math.round(box(cards[i]).top - box(cards[i - 1]).bottom); if (gap > GAP || (gap > 24 && gap > want + 8)) put('vide entre les cartes', cards[i], gap + ' px au-dessus (prévu ' + Math.round(want) + ' px)'); }
+        }
+      }
     }
   }
   return out;
@@ -171,7 +196,7 @@ for (const mode of MODES) {
   for (const pg of pages) {
     await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     const loaded = c.once('Page.loadEventFired');
-    const [pUrl, pClick, pScroll] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]];   // pScroll : élément amené en haut à chaque largeur
+    const [pUrl, pClick, pScroll0] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]], pScroll = arg('scroll') || pScroll0;   // --scroll=<sélecteur> : le même élément amené à l'écran sur toutes les pages (captures --shots)   // pScroll : élément amené en haut à chaque largeur
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
     await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
     if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }

@@ -2123,15 +2123,17 @@ function pendCard(x) {
 }
 
 /* ---------- Personnage ---------- */
-function chartSvg(hist) {
+// fill : la courbe s'étire à la hauteur de son conteneur (le point final reste rond : posé en HTML, en %)
+function chartSvg(hist, fill) {
   if (!hist || hist.length < 2) return `<div class="empty" style="padding:30px 0">${t('chartSoon')}</div>`;
   const W = 420, H = 140, pad = 12, ts = hist.map(h => h.t), lo = Math.min(...ts), hi = Math.max(...ts), span = Math.max(1, hi - lo);
   const pts = hist.map((h, i) => [(i / (hist.length - 1)) * W, H - pad - ((h.t - lo) / span) * (H - 2 * pad)]);
   const line = pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join(' L');
   const [lx, ly] = pts[pts.length - 1];
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" aria-label="${t('progress')}"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c49a5c" stop-opacity=".32"/><stop offset="1" stop-color="#c49a5c" stop-opacity="0"/></linearGradient></defs>
-    <path d="M${line} L${W} ${H} L0 ${H}Z" fill="url(#area)"/><path class="stroke" d="M${line}" fill="none" stroke="#e8c88a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.5" fill="#e8c88a"/></svg>`;
+  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}"${fill ? ' preserveAspectRatio="none"' : ''} aria-label="${t('progress')}"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c49a5c" stop-opacity=".32"/><stop offset="1" stop-color="#c49a5c" stop-opacity="0"/></linearGradient></defs>
+    <path d="M${line} L${W} ${H} L0 ${H}Z" fill="url(#area)"/><path class="stroke" d="M${line}" fill="none" stroke="#e8c88a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${fill ? '' : `
+    <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.5" fill="#e8c88a"/>`}</svg>`;
+  return fill ? `<div class="chart-fill">${svg}<i class="chart-dot" style="left:${(100 * lx / W).toFixed(2)}%;top:${(100 * ly / H).toFixed(2)}%"></i></div>` : svg;
 }
 /* Grille de tuiles, comme le panneau de l'addon : icône, rang en bas à droite, « /max » dessous.
    Ordre de l'addon : Niveau, armes, Défense, métiers. Survol = infobulle façon jeu. */
@@ -2525,7 +2527,7 @@ function advPanel(p, hist, gained) {
       st.manaPotions != null ? t('subPotions', { h: fmt(st.healthPotions || 0), m: fmt(st.manaPotions || 0) }) : ''),
   ].join('');
   return `<section class="cat" id="sec-adv">${catHead('adv', t('advT'), 'arm')}
-    <div class="advgrid"><div class="prog"><h4 class="minor">${t('progress')}${gained ? ` <span>+${fmt(gained)}</span>` : ''}</h4>${chartSvg(hist)}</div>
+    <div class="advgrid"><div class="prog"><h4 class="minor">${t('progress')}${gained ? ` <span>+${fmt(gained)}</span>` : ''}</h4>${chartSvg(hist, true)}</div>
     <div class="stiles">${tiles || `<div class="empty">—</div>`}</div></div></section>`;
 }
 // saison JcJ : pour chaque semaine (lundi), la dernière semaine déclarée par l'addon ; honneur par victoire et victoires
@@ -2973,16 +2975,16 @@ function renderWeekNow(box) {
           ${barOf(b.common, b.goal, b.commonToday)}
           <p class="wk-line"><b>${fmt(b.common)}</b> / ${fmt(b.goal)} · ${t('wkHelpers', { n: b.helpers })}${b.commonToday ? ` · <span class="wk-today">+${fmt(b.commonToday)} ${t('wkToday')}</span>` : ''}${b.common >= b.goal ? ` · <span class="wk-done">${t('wkDone')}</span>` : ''}</p>
           ${guildHtml}</div>
+        <div class="wk-card wk-skillw"><p class="wk-lbl">${t('wkSkillT')}</p>${sk ? `<p class="wk-skill">${sk.icon ? `<img width="56" height="56" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<b>${esc(sk.label())}</b></p>` : ''}${wkList(b.skillTop, t('wkNoneSkill'))}</div>
       </div>
       <div class="wk-side">
         ${you}
         <div class="wk-card wk-skiller"><p class="wk-lbl">${t('wkSkillerT')}</p><div class="chips wk-br" role="group" aria-label="${t('level')}">${chips}</div>${podium}</div>
         <div class="wk-card wk-hunter"><p class="wk-lbl">${t('wkHunterT')}</p>${b.hunters ? wkList(b.hunter, t('wkNoneHunter')) : `<p class="wk-empty">${t('wkNoHunters')}</p>`}<p class="wk-how">${t('wkHunterHow')}</p></div>
-        <div class="wk-card"><p class="wk-lbl">${t('wkSkillT')}</p>${sk ? `<p class="wk-skill">${sk.icon ? `<img width="56" height="56" src="${icon(sk.icon)}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<b>${esc(sk.label())}</b></p>` : ''}${wkList(b.skillTop, t('wkNoneSkill'))}
-          <p class="wk-lbl" style="margin-top:14px">${t('wkFighterT')}</p>${wkList(b.fighter, t('wkNoneHk'), true)}</div>
+        <div class="wk-card wk-fighter"><p class="wk-lbl">${t('wkFighterT')}</p>${wkList(b.fighter, t('wkNoneHk'), true)}</div>
       </div>
     </div>
-    ${past ? `<div class="wk-past"><p class="wk-lbl">${t('wkPastT')}</p><ol>${past}</ol></div>` : ''}
+    ${past ? `<div class="wk-card wk-past"><p class="wk-lbl">${t('wkPastT')}</p><ol>${past}</ol></div>` : ''}
     <p class="wk-foot">${t('wkFoot')}</p>`;
 }
 document.addEventListener('click', e => {
