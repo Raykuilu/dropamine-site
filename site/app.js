@@ -399,10 +399,10 @@ function loadDetail(p) {
   if (!p || p._full) return Promise.resolve(p);
   const k = pkey(p);
   const stat = () => fetch(`data/c/${encodeURIComponent(p.region || 'eu')}/${encodeURIComponent(p.slug)}.json?v=${encodeURIComponent(DATA.updated || '')}`, tmo(10e3)).then(r => r.ok ? r.json() : null);
-  if (!DETAIL.has(k)) DETAIL.set(k, Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).catch(() => null).then(d => d?.key === k ? d : stat())
-    .then(d => { if (d && d.key === k) Object.assign(p, d); p._full = true; return p; })
-    .catch(() => { p._full = true; return p; }));   // fiche introuvable : on montre ce que l'index sait
-  return DETAIL.get(k);
+  // le cache garde la FICHE, pas l'objet joueur : si l'index complet remplace DATA pendant la lecture, le nouvel objet
+  // reçoit aussi la fiche et _full (sinon le tableau de bord se redessinait sans fin et l'accueil connecté disparaissait)
+  if (!DETAIL.has(k)) DETAIL.set(k, Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).catch(() => null).then(d => d?.key === k ? d : stat()).catch(() => null));
+  return DETAIL.get(k).then(d => { if (!p._full && d && d.key === k) Object.assign(p, d); p._full = true; return p; });   // fiche introuvable : on montre ce que l'index sait
 }
 // Accueil léger : data/home.json (inscrits, joueurs qui ont bougé, top 5, totaux) suffit à l'accueil ;
 // l'index complet (data/hiscores.json) n'est chargé qu'une fois, en ouvrant une autre page, en cherchant ou une fois connecté.
