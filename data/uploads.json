@@ -404,7 +404,7 @@
       },
       {
         "id": "fishing",
-        "rank": 1
+        "rank": 6
       },
       {
         "id": "firstaid",
@@ -415,9 +415,9 @@
         "rank": 0
       }
     ],
-    "version": "3.12.1",
-    "at": "2026-11-27",
-    "played": 35045,
+    "version": "3.14.1",
+    "at": "2026-11-30",
+    "played": 42114,
     "lc": "frFR",
     "collection": {
       "x": 0,
@@ -437,10 +437,10 @@
       "bestSession": 11,
       "bestHour": 7,
       "bestDay": 7,
-      "longestCombo": 3,
-      "sessions": 20,
+      "longestCombo": 5,
+      "sessions": 24,
       "goalsHit": 0,
-      "playtime": 20160
+      "playtime": 27148
     },
     "hunt": [
       {
