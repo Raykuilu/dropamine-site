@@ -250,6 +250,8 @@
     const cors = u => u ? u + (u.includes('?') ? '&' : '?') + 'cors=1' : u;
     const [portrait, logo, bg, ...rest] = await Promise.all([load(cors(p.render)), load('Dropamine-Logo.png'), load(cors(bgUrl(p))), ...rows.map(r => load(cors(r.img))), ...bi.map(k => load(cors(iconUrl(NAMES[k]))))]);
     const icons = rest.slice(0, rows.length), BI = Object.fromEntries(bi.map((k, i) => [k, rest[rows.length + i]]));
+    // image d'une ligne qui ne se charge pas (portrait sans inset, par exemple) : son image de repli (r.fb), l'emblème de la classe
+    await Promise.all(rows.map(async (r, i) => { if (!icons[i] && r.fb) icons[i] = await load(cors(r.fb)); }));
     // fond et portrait
     g.fillStyle = '#0b0806'; g.fillRect(0, 0, W, H);
     g.fillStyle = grad(0, 0, 0, H, [[0, '#1d2433'], [1, '#07080b']]); g.fillRect(0, 0, 400, H);

@@ -2256,6 +2256,8 @@ const Tip = (() => {
 
 // personnages connus du relevé serveur mais pas publiés sur le site (pas actifs) : fiche demandée à l'API, gardée en mémoire
 const SERVER_CHARS = new Map();
+// un personnage par sa clé : dans les données du site, sinon lu à part sur le serveur (aperçus hors de home.json, comme eu/testy-coul)
+const anyPlayer = k => DATA.players.find(x => pkey(x) === k) || SERVER_CHARS.get(k) || null;
 function loadServerChar(k) {
   if (SERVER_CHARS.has(k)) return Promise.resolve(SERVER_CHARS.get(k));
   // 404 : pas (encore) dans le relevé, retenu ; serveur muet ou trop lent : rien de retenu, message et nouvel essai possible
@@ -2421,7 +2423,7 @@ document.addEventListener('click', async e => {
     text = `${g.name} · ${t('membersN', { n: g.members.length })} · Dropamine`;
   } else {
     // personnage : sa page d'aperçu avec son résumé et son buste (WhatsApp, Discord…), qui mène à la fiche
-    const p = DATA.players.find(x => pkey(x) === b.dataset.share); if (!p) return;
+    const p = anyPlayer(b.dataset.share); if (!p) return;
     url = `https://dropamine.app/c/${p.region || 'eu'}/${slug(p.slug)}/`;
     text = `${p.name} ${p.surname} · ${fmt(p.total)} / ${fmt(p.max || 2460)} · Dropamine Hiscores`;
   }
@@ -2471,7 +2473,7 @@ function hsRows(p) {
   const rank = id => p.ranks ? p.ranks[id]?.r || null : DATA.partial ? null : rankBy(skillById(id), peers).find(x => x.p === p)?.r || null;
   const row = (name, img, v, max, group, id, hkey) => ({ name, img, v, max, group, rank: rank(id), week: weekGain(p, hkey), vText: fmt(v), maxText: fmt(max) });
   const rows = [{ ...row(t('total'), null, p.total, p.max || 2460, 'lvl', 'total', 't'), total: true, parts: p.parts }];
-  rows.push(row(t('level'), p.avatar, p.level, 60, 'lvl', 'level', 'l'));
+  rows.push({ ...row(t('level'), p.avatar || clsIcon(p), p.level, 60, 'lvl', 'level', 'l'), fb: clsIcon(p) });   // portrait absent ou illisible : l'emblème de la classe
   const prim = (p.professions || []).filter(x => !SECONDARY_PROFS.includes(x.id)).sort((a, b) => b.skill - a.skill).slice(0, 2);
   for (const x of [...prim, ...SECONDARY_PROFS.map(id => p.professions?.find(y => y.id === id)).filter(Boolean)])
     rows.push(row(profName(x.id, x.name), icon(PROF_ICON[x.id] || 'inv_misc_note_01'), x.skill, x.max || 300, 'prf', 'p' + x.id, 'p' + x.id));
@@ -2531,7 +2533,7 @@ const HsImage = (() => {
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-hsimg]'); if (!b) return;
-    const pl = DATA.players.find(x => pkey(x) === b.dataset.hsimg); if (pl) { Tip.hide(); open(pl); }
+    const pl = anyPlayer(b.dataset.hsimg); if (pl) { Tip.hide(); open(pl); }   // aussi un personnage lu à part (pas dans home.json)
   });
   return { open };
 })();
