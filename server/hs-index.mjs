@@ -320,8 +320,11 @@ export function guildSkillList(db, { region, rs, skill = 'total', cls = null, fa
 export function guildFull(db, gkey) {
   const g = st(db, 'SELECT key, slug, name, faction, rs, region, n, l60, total, hk, prof, g7 FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey);
   if (!g) return { rs: null, rank: null, of: null, players: [] };
-  const players = st(db, 'SELECT key, data, fetched, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(gkey, g.rs)
-    .map(r => rowOut(db, r)?.p).filter(Boolean);
+  // score (30/11) : le Score global sur 100, même valeur que /hs/rank?skill=score (sk, skill = 'score') ; null s'il n'est pas encore calculé
+  const players = st(db, `SELECT c.key, c.data, c.fetched, c.g1, c.g7, s.v AS score FROM chars c
+      LEFT JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs
+      WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY c.total DESC, c.key`).all(gkey, g.rs)
+    .map(r => { const p = rowOut(db, r)?.p; if (p) p.score = r.score ?? null; return p; }).filter(Boolean);
   const rank = st(db, 'SELECT COUNT(*) AS n FROM gagg WHERE region = ? AND rs = ? AND (total > ? OR (total = ? AND key < ?))').get(g.region, g.rs, g.total, g.total, g.key).n + 1;
   const of = st(db, 'SELECT COUNT(*) AS n FROM gagg WHERE region = ? AND rs = ?').get(g.region, g.rs).n;
   return { rs: g.rs, rank, of, agg: g, players };

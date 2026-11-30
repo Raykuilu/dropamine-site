@@ -120,6 +120,14 @@ test('fiche : rangs de toutes ses compétences ; gains par compétence ; armes e
   assert.deepEqual(f.players.map(p => p.key), ['eu/c-d', 'eu/a-b']);
   assert.ok(f.players.every(p => !('history' in p) && 'g1' in p && 'g7' in p));
   assert.deepEqual(guildFull(db, 'eu/inconnue').players, []);
+  // 30/11 : Score global de chaque membre, même valeur que le classement skill=score ; null s'il n'est pas encore calculé
+  assert.ok(f.players.every(p => p.score === null), 'pas encore calculé');
+  db.prepare("INSERT INTO sk (region, rs, skill, v, key, cls, fac, g1, g7) VALUES ('eu', 1, 'score', 61.25, 'eu/a-b', NULL, NULL, 0, 0)").run();
+  const f2 = guildFull(db, 'eu/les-gens');
+  assert.equal(f2.players.find(p => p.key === 'eu/a-b').score, 61.25);
+  assert.equal(f2.players.find(p => p.key === 'eu/c-d').score, null);
+  assert.equal(rankList(db, { region: 'eu', rs: 1, skill: 'score' }).rows.find(x => x.p.key === 'eu/a-b').v, 61.25, 'même valeur que /hs/rank?skill=score');
+  assert.deepEqual(f2.players.map(p => p.key), ['eu/c-d', 'eu/a-b'], 'ordre inchangé');
 });
 
 test('guildes par compétence : moyenne des 10 meilleurs, au moins 5 classés, classe, gains, recherche', () => {
