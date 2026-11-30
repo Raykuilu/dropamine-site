@@ -249,9 +249,10 @@ export function computeScores(db) {
   for (const { region, rs } of types) {
     const by = new Map(), people = new Map();
     // une seule lecture : toutes les valeurs du type, par compétence et par personnage
-    for (const r of st(db, "SELECT skill, v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill != 'score' AND skill NOT LIKE '~%'").iterate(region, rs)) {
-      (by.get(r.skill) ?? by.set(r.skill, []).get(r.skill)).push(r.v);
+    for (const r of st(db, "SELECT skill, v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill != 'score' AND (skill NOT LIKE '~%' OR skill = '~defense')").iterate(region, rs)) {
       const p = people.get(r.key) ?? people.set(r.key, { cls: r.cls, fac: r.fac, v: {} }).get(r.key);
+      if (r.skill === '~defense') { p.defEst = true; continue; }   // Défense estimée (30/11) : pas une vraie valeur, notée comme absente
+      (by.get(r.skill) ?? by.set(r.skill, []).get(r.skill)).push(r.v);
       p.v[r.skill] = r.v;
     }
     for (const [k, p] of people) if (p.v.total == null) people.delete(k);   // classé seulement avec un total
@@ -267,7 +268,7 @@ export function computeScores(db) {
       c.prof = ((pr[0] ?? 0) + (pr[1] ?? 0)) / 2;
       const vals = Object.values(c), score = vals.reduce((a, b) => a + b, 0) / vals.length;   // valeur exacte : le site l'affiche à 2 décimales, le rang se joue sur tout (0,1 % d'ex æquo)
       rows.push([region, rs, score, key, p.cls, p.fac]);
-      parts.push([key, JSON.stringify(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v)])))]);
+      parts.push([key, JSON.stringify({ ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v)])), ...(p.defEst ? { defenseEst: true } : {}) })]);   // le site marque la Défense « estimée »
     }
   }
   db.exec('BEGIN');

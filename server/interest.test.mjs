@@ -90,3 +90,20 @@ test('voie découverte : 60 % du total tant qu’il reste des inconnus, partage 
   assert.deepEqual(laneRates(5, 0, true), { main: 5, disc: 0 }, 'découverte coupée par l’admin : reste coupée');
   const r = laneRates(5, 3, true); assert.ok(r.disc <= GUARD.DISC_BOOST_MAX && r.main + r.disc <= GUARD.PER_SEC + 1e-9);
 });
+
+test('Défense estimée : liste à part servie (est=1), notée comme absente dans le Score global, marquée dans son détail', async () => {
+  const { computeScores, scoreParts } = await import('./hs-stats.mjs');
+  const db = openCrawlDb(':memory:');
+  const c = { profile: { name: 'A', level: 50, character_class: { id: 1 }, ruleset: { id: 1 } }, professions: {}, equipment: {}, achStats: { categories: [] } };
+  saveChar(db, { ...crawlPlayer('eu', 'es-t', { ...c, statistics: null }), key: 'eu/es-t' }, today);
+  saveChar(db, { ...crawlPlayer('eu', 're-al', { ...c, statistics: { defense: { base: 250 } } }), key: 'eu/re-al' }, today);
+  computeScores(db);
+  const est = scoreParts(db, 'eu/es-t'), real = scoreParts(db, 'eu/re-al');
+  assert.equal(est.defenseEst, true); assert.equal(real.defenseEst, undefined);
+  assert.ok(est.defense < real.defense, 'estimée : notée comme absente, pas au maximum');
+  assert.deepEqual(rankList(db, { region: 'eu', rs: 1, skill: 'defense', est: true }).rows.map(r => [r.p.key, r.v]), [['eu/es-t', 250]], 'liste des estimées');
+  assert.deepEqual(rankList(db, { region: 'eu', rs: 1, skill: 'defense' }).rows.map(r => r.p.key), ['eu/re-al'], 'classement : vraies valeurs seulement');
+  const routes = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(routes, /est: url\.searchParams\.get\('est'\) === '1' && \/\^\(w\|defense\$\)\/\.test\(skill\)/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sk WHERE skill = '~defense' AND key = 'eu/es-t'").get().n, 1);
+});

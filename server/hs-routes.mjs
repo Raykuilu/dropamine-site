@@ -67,8 +67,8 @@ return async function crawlRoute(req, res, url) {
       if (!SKILL_RE.test(skill) || (k && !validKey(k))) { send(res, 400, { error: 'paramètre' }, cors); return true; }
       await sendHs(req, res, url, 60, () => crawl.call('rankList', { region: regionOf(url), rs: rsParam(url), skill, cls: intParam(url, 'cls', null, 1, 20),
         fac: facParam(url), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100), k: k || null,
-        // sort=g1|g7 : meilleurs gains dans cette compétence ; est=1 : armes estimées (sans rang)
-        sort: ['g1', 'g7'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : null, est: url.searchParams.get('est') === '1' && /^w/.test(skill),
+        // sort=g1|g7 : meilleurs gains dans cette compétence ; est=1 : armes ou Défense estimées (sans rang)
+        sort: ['g1', 'g7'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : null, est: url.searchParams.get('est') === '1' && /^(w|defense$)/.test(skill),   // armes ou Défense estimées (30/11)
         low: url.searchParams.get('low') === '1' }));   // low=1 : seulement les niveaux 10 à 59 (catégorie Leveling)
     }
     else if (p === '/hs/guilds' && ['skill', 'cls', 'sort'].some(x => url.searchParams.has(x))) {
