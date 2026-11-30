@@ -81,3 +81,23 @@ test('marge mémoire : statistiques identiques avec les fiches allégées ; cach
   assert.match(srv, /const STATS_HEAP_MB = 600;/); assert.match(srv, /maxYoungGenerationSizeMb: 16/);
   assert.match(sw, /allPlayers\(d, \{ history: false, trim: true, region: x \}\)/);
 });
+
+test('garde-fou rss : au-delà de 1 400 Mo, le fil des statistiques est arrêté et l’événement noté (rss simulé)', async () => {
+  const { makeRssGuard, RSS_GUARD_MB, RSS_GUARD_EVERY } = await import('./mem-watch.mjs');
+  assert.equal(RSS_GUARD_MB, 1400); assert.equal(RSS_GUARD_EVERY, 2e3);
+  let rss = 900 * 2 ** 20, alive = true, stops = 0; const trips = [];
+  const g = makeRssGuard({ rss: () => rss, active: () => alive, stop: () => { stops++; alive = false; }, onTrip: t => trips.push(t), now: () => 0 });
+  assert.equal(g.tick(), false, 'sous la limite : rien');
+  rss = 1400 * 2 ** 20; assert.equal(g.tick(), false, 'à la limite : rien');
+  rss = 1450 * 2 ** 20; assert.equal(g.tick(), true, 'au-delà : arrêt');
+  assert.equal(stops, 1); assert.deepEqual(trips, [{ at: '1970-01-01T00:00:00.000Z', rss: 1450, limit: 1400 }]);
+  assert.equal(g.tick(), false, 'fil déjà arrêté : plus rien');
+  assert.deepEqual(g.info(), { limit: 1400, trips: 1, last: trips[0] });
+  // câblage dans le serveur : relevé toutes les 2 s, arrêt du fil, journal des arrêts, status.mem.guard, relance retardée
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(srv, /makeRssGuard\(\{ active: \(\) => !!statsW, stop: \(\) => \{ STATS_TRIPPED = true; statsW\?\.terminate\(\); \}/);
+  assert.match(srv, /EXITS\.record\('garde mémoire'/);
+  assert.match(srv, /guard: RSS_GUARD\?\.info\(\) \?\? null/);
+  assert.match(srv, /setInterval\(\(\) => RSS_GUARD\.tick\(\), RSS_GUARD_EVERY\)/);
+  assert.match(srv, /const wait = code \|\| STATS_TRIPPED \? 15 \* 60e3 : 30e3;/);
+});

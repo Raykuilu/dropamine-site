@@ -34,7 +34,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
-import { heapInfo, memLimit, memSnapshot, makeExitLog } from './mem-watch.mjs';
+import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, RSS_GUARD_EVERY } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
 import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
 
@@ -261,7 +261,11 @@ const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../
 process.on('uncaughtExceptionMonitor', (err, origin) => ERRORS.record('fatal', 'process', err, { origin }));
 // 30/11 : journal des arrêts et de la mémoire (.state/exits.jsonl, .state/mem.json) — raison et mémoire au moment de l'arrêt
 const EXITS = makeExitLog(STATE_DIR), MEM_LIMIT = memLimit(), MEM = { stats: null, reader: null, crawl: null };
-const memNow = () => memSnapshot({ heaps: { main: heapInfo(), crawl: MEM.crawl, stats: MEM.stats, reader: MEM.reader }, limit: MEM_LIMIT });
+const memNow = () => ({ ...memSnapshot({ heaps: { main: heapInfo(), crawl: MEM.crawl, stats: MEM.stats, reader: MEM.reader }, limit: MEM_LIMIT }), guard: RSS_GUARD?.info() ?? null });
+// 30/11 (nuit) : garde-fou rss (mem-watch.makeRssGuard) : fil des statistiques arrêté au-delà de 1 400 Mo, noté dans exits.jsonl et status.mem.guard
+let STATS_TRIPPED = false;
+const RSS_GUARD = makeRssGuard({ active: () => !!statsW, stop: () => { STATS_TRIPPED = true; statsW?.terminate(); }, onTrip: t => { EXITS.record('garde mémoire', { thread: 'statistiques', ...t, mem: memSnapshot({ limit: MEM_LIMIT }) }); console.warn(`garde mémoire : rss ${t.rss} Mo > ${t.limit} Mo, fil des statistiques arrêté (relance dans 15 min)`); } });
+setInterval(() => RSS_GUARD.tick(), RSS_GUARD_EVERY).unref();
 process.on('uncaughtExceptionMonitor', (err, origin) => EXITS.record('exception', { origin, message: String(err?.message ?? err).slice(0, 300), mem: memNow() }));
 // promesse rejetée sans gestion : notée, puis même comportement que Node par défaut (arrêt), pour ne rien masquer
 process.on('unhandledRejection', err => { EXITS.record('promesse rejetée', { message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); throw err; });
@@ -661,7 +665,7 @@ function startStats() {
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));
-  w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); const wait = code ? 15 * 60e3 : 30e3; console.warn(`statistiques : fil arrêté (${code}), relance dans ${wait / 1000} s`); setTimeout(startStats, wait).unref(); });
+  w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); const wait = code || STATS_TRIPPED ? 15 * 60e3 : 30e3; STATS_TRIPPED = false; console.warn(`statistiques : fil arrêté (${code}), relance dans ${wait / 1000} s`); setTimeout(startStats, wait).unref(); });
   w.postMessage({ type: 'config', compute: STATS_COMPUTE });
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
