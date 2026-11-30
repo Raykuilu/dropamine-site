@@ -3542,7 +3542,7 @@ const Notif = (() => {
     snap = new Map(RUNS.filter(involved).map(r => [r.id, structuredClone(r)]));
   }
   // hors de la page Chasse en groupe : on relit les sorties chaque minute si l'on est connecté
-  setInterval(async () => { if (state.view !== 'runs' && Bnet.mine().length && !runsBackoff) { await loadRuns(true); check(); } }, 60e3);
+  setInterval(async () => { if (!document.hidden && state.view !== 'runs' && Bnet.mine().length && !runsBackoff) { await loadRuns(true); check(); } }, 60e3);   // onglet caché : rien (les alertes push prennent le relais)
   // --------------------------------------------------- push (site fermé)
   const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;

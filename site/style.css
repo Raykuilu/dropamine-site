@@ -497,8 +497,12 @@ html:not([data-lang=fr]) [lang=fr],html[data-lang=fr] [lang=en]{display:none!imp
 /* ---------- Accueil : chiffres vivants, « Et aussi », démarrer + FAQ ---------- */
 .pulse{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-size:14px;color:var(--muted)}
 .pulse:empty{display:none}
-.pulse .live{width:8px;height:8px;border-radius:50%;background:#5f9a4a;box-shadow:0 0 0 0 rgba(95,154,74,.6);animation:live 2.4s infinite}
-@keyframes live{0%{box-shadow:0 0 0 0 rgba(95,154,74,.55)}70%{box-shadow:0 0 0 8px rgba(95,154,74,0)}100%{box-shadow:0 0 0 0 rgba(95,154,74,0)}}
+.pulse .live{width:8px;height:8px;border-radius:50%;background:#5f9a4a}
+/* point « en direct » : l'anneau grandit et s'efface en transform/opacity (animé par le compositeur, sans recalcul de style à chaque image ;
+   l'ancienne ombre animée coûtait du CPU en continu) */
+@keyframes live{0%{transform:scale(1);opacity:.55}70%{transform:scale(2.6);opacity:0}100%{transform:scale(2.6);opacity:0}}
+.pulse .live,.lv-feed .cathead i.live{position:relative}
+.pulse .live::after,.lv-feed .cathead i.live::after{content:"";position:absolute;inset:0;border-radius:50%;background:#5f9a4a;animation:live 2.4s ease-out infinite;will-change:transform,opacity}
 .also{margin:clamp(40px,6vw,80px) 0}
 .also .kicker{margin-bottom:16px}
 .minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
@@ -840,7 +844,7 @@ html.static .pulse .live{animation:none}
 .lv-side>.panel:last-child{flex:1 1 auto}
 .lvbox .panel{padding:16px 18px}
 .lvbox .cathead .sub{display:flex;align-items:center;gap:10px}
-.lv-feed .cathead i.live{width:8px;height:8px;border-radius:50%;background:#5f9a4a;animation:live 2.4s infinite;flex:none}
+.lv-feed .cathead i.live{width:8px;height:8px;border-radius:50%;background:#5f9a4a;flex:none}
 .lv-feed ul{list-style:none;margin:0;padding:0}
 .lv-feed li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid rgba(196,154,92,.12);cursor:pointer;border-radius:4px;animation:enter .5s var(--ease) both}
 .lv-feed li:nth-child(2){animation-delay:.05s}.lv-feed li:nth-child(3){animation-delay:.1s}.lv-feed li:nth-child(4){animation-delay:.15s}.lv-feed li:nth-child(5){animation-delay:.2s}.lv-feed li:nth-child(n+6){animation-delay:.25s}
@@ -880,7 +884,7 @@ html.static .pulse .live{animation:none}
   .lv-count div:nth-child(4)::before{display:none}
   #ltoasts{bottom:calc(96px + env(safe-area-inset-bottom));left:12px}
 }
-@media (prefers-reduced-motion:reduce){.lv-feed li,.ltoast{animation:none}.lv-feed .cathead i.live{animation:none}}
+@media (prefers-reduced-motion:reduce){.lv-feed li,.ltoast{animation:none}.lv-feed .cathead i.live::after,.pulse .live::after{animation:none}}
 /* les icônes du menu prennent de la place : « Installer l'app » devient une icône tant que l'écran n'est pas très large */
 .acct.install{padding:0;width:36px;justify-content:center}
 .acct.install span{display:none}
@@ -1629,7 +1633,7 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 .skel{padding:6px 2px;animation:enter .25s ease-out both}
 .sk-row{display:grid;grid-template-columns:34px minmax(0,1fr) 64px;align-items:center;gap:14px;padding:13px 10px;border-bottom:1px solid var(--line)}
 .sk-row span{display:grid;gap:8px}
-.sk,.ci img:not(.ld),.dsteps img:not(.ld),img.ava:not(.ld),img.sic:not(.ld),.wk-skill img:not(.ld){background:linear-gradient(100deg,rgba(196,154,92,.07) 30%,rgba(196,154,92,.2) 50%,rgba(196,154,92,.07) 70%) 0 0/250% 100%;animation:shim 1.4s linear infinite}
+.sk,.ci img:not(.ld),.dsteps img:not(.ld),img.ava:not(.ld),img.sic:not(.ld),.wk-skill img:not(.ld){background:linear-gradient(100deg,rgba(196,154,92,.07) 30%,rgba(196,154,92,.2) 50%,rgba(196,154,92,.07) 70%) 0 0/250% 100%;animation:shim 1.4s linear 5}   /* 5 passages puis fixe : 19 avatars en attente coûtaient ~37 % de CPU au repos */
 .sk{display:block;border-radius:4px}
 .sk-c{width:34px;height:34px;border-radius:50%}
 .sk-l{height:12px}.sk-l.s{height:9px;opacity:.7}
