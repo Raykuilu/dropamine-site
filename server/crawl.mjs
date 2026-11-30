@@ -26,7 +26,7 @@ export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '')
 export function openCrawlDb(file) {
   const db = new DatabaseSync(file);
   db.exec(`
-    PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -65536;
+    PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16384;
     CREATE TABLE IF NOT EXISTS chars (
       key TEXT PRIMARY KEY, region TEXT NOT NULL, slug TEXT NOT NULL, src TEXT, prio INTEGER DEFAULT 9, level INTEGER DEFAULT 0,
       found INTEGER, fetched INTEGER, next_at INTEGER, active_at INTEGER, gone INTEGER DEFAULT 0, fails INTEGER DEFAULT 0,
@@ -364,13 +364,17 @@ const hydrate = (db, row) => {
   return p;
 };
 // history: false (30/11, statistiques) : sans charger la table des historiques (des millions de points, ≈ 1 Go au total)
-export function allPlayers(db, { history = true } = {}) {
+// trim (30/11, soir) : sans les champs que les statistiques n'utilisent pas (armes, réputations, addon, images, loots…)
+export const STATS_DROP = ['weaponList', 'weapons', 'weaponsSource', 'reps', 'dropamine', 'dropamineAt', 'loots', 'render', 'inset', 'mediaAt', 'pvpArmory', 'played', 'playedAt', 'lastLogin', 'via', 'preview', 'complete', 'max', 'equippedItems'];
+export function allPlayers(db, { history = true, trim = false } = {}) {
   const hist = new Map();
   if (history) for (const h of db.prepare('SELECT key, d, t, s, hk, r, ll FROM hist ORDER BY key, d').iterate())
     (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r ? { r: 1 } : {}), ...(h.ll ? { ll: h.ll } : {}) });
   const out = [];
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
-    const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched; out.push(p);
+    const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched;
+    if (trim) for (const k of STATS_DROP) delete p[k];
+    out.push(p);
   }
   return out;
 }

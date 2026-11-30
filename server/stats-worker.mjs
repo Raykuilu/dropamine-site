@@ -32,7 +32,7 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const all = allPlayers(d, { history: false }), by = {}, codex = {};   // 30/11 (soir) : les statistiques n'utilisent pas l'historique (≈ 1 Go de moins)
+  const all = allPlayers(d, { history: false, trim: true }), by = {}, codex = {};   // 30/11 (soir) : les statistiques n'utilisent pas l'historique (≈ 1 Go de moins)
   addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
   for (const x of REGIONS) {
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };

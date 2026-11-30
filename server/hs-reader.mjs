@@ -18,7 +18,7 @@ let db = null;
 function base() {
   if (!db) {
     db = new DatabaseSync(FILE, { readOnly: true });
-    db.exec('PRAGMA busy_timeout = 5000; PRAGMA cache_size = -32768;');
+    db.exec('PRAGMA busy_timeout = 5000; PRAGMA cache_size = -16384;');   // 30/11 (soir) : 32 → 16 Mo, marge mémoire du conteneur (1 536 Mo)
   }
   return db;
 }

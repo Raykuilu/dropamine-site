@@ -57,6 +57,22 @@ test('mémoire : statistiques sans historique, export fiche par fiche (même tex
   const before = JSON.stringify({ at: new Date(0).toISOString(), status: { a: 1 }, players: allPlayers(db) });
   assert.equal(gunzipSync(buildExportGz(db, { a: 1 }, 0)).toString(), before, 'export : exactement le même texte');
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /allPlayers\(d, \{ history: false \}\)/);
+  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true \}\)/);
   assert.match(srv, /if \(fn === 'stats'\) return statsW \? statsOf\(\.\.\.args\) : null;/, '/hs/stats : jamais calculé dans le relevé');
+});
+
+test('marge mémoire : statistiques identiques avec les fiches allégées ; caches SQLite et tas des statistiques réduits', async () => {
+  const { openCrawlDb, saveChar, allPlayers, STATS_DROP } = await import('./crawl.mjs');
+  const { computeStats } = await import('./stats-lib.mjs');
+  const db = openCrawlDb(':memory:');
+  for (let i = 0; i < 30; i++) saveChar(db, { key: `eu/t-${i}`, region: 'eu', slug: `t-${i}`, name: 'n' + i, surname: 's', level: 30 + i, total: 800 + i, rulesetId: 1, classId: 1 + (i % 9), raceId: 1 + (i % 8), gender: 'MALE', faction: i % 2 ? 'HORDE' : 'ALLIANCE',
+    defense: 100 + i, weaponList: [{ id: 'sword', rank: 100, est: true }], weapons: 100, equipped: ['sword'], professions: [{ id: 164, skill: 10 * i }], stats: { hk: i, duelsWon: 1, kills: 2 }, reps: [{ id: 1 }], render: 'u', inset: 'v', avatar: 'a', guild: { name: 'G', slug: 'g' } }, 20800);
+  const noAt = o => { const { at, ...r } = o; return r; };
+  assert.deepEqual(noAt(computeStats(allPlayers(db, { history: false, trim: true }), 'eu')), noAt(computeStats(allPlayers(db, { history: false }), 'eu')), 'mêmes statistiques (hors heure du calcul)');
+  assert.ok(allPlayers(db, { trim: true, history: false }).every(p => STATS_DROP.every(k => !(k in p))));
+  const cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), rd = readFileSync(new URL('./hs-reader.mjs', import.meta.url), 'utf8');
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(cr, /PRAGMA cache_size = -16384;/); assert.match(rd, /PRAGMA cache_size = -16384;/);
+  assert.match(srv, /const STATS_HEAP_MB = 450;/); assert.match(srv, /maxYoungGenerationSizeMb: 16/);
+  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true \}\)/);
 });
