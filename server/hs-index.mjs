@@ -400,7 +400,12 @@ export function meDash(db, keys, hydrate) {
     if (c?.guild) {
       const g = db.prepare('SELECT key, slug, name, faction, rs, n, l60, total, g7 FROM gagg WHERE key = ? AND rs = ?').get(c.guild, c.rs);
       const mates = db.prepare('SELECT key, total, data, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(c.guild, c.rs);
+      // scoreRank (30/11, rang officiel = Score global) : place parmi les membres de la guilde classés au Score global (sans score : à la fin) ;
+      // null si le personnage n'a pas encore de Score global. rank (au total) gardé tel quel.
+      const byScore = db.prepare("SELECT c.key, s.v FROM chars c LEFT JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY s.v IS NULL, s.v DESC, c.key").all(c.guild, c.rs);
+      const si = byScore.findIndex(m => m.key === key);
       guild = { ...(g ?? { key: c.guild, name: p.guild?.name ?? null }), rank: mates.findIndex(m => m.key === key) + 1, members: mates.length,
+        scoreRank: si >= 0 && byScore[si].v != null ? si + 1 : null, scored: byScore.filter(m => m.v != null).length,
         movers: [...mates].filter(m => m.g7 > 0).sort((a, b) => b.g7 - a.g7).slice(0, 3).map(r => rowOut(db, r)).filter(Boolean) };
     }
     out[key] = { p, g1: c?.g1 ?? 0, g7: c?.g7 ?? 0, rs: c?.rs ?? null, ranks: ranksOf(db, key), guild };

@@ -92,3 +92,17 @@ test('/me : 401 sans session ; /auth/login : vers Battle.net, origine dans le st
   assert.match(src, /Location: `https:\/\/oauth\.battle\.net\/authorize\?\$\{q\}`/);
   assert.match(src, /const state = loginState\(nonce, to, seal\);/);
 });
+
+test('/hs/me-dash : guild.scoreRank = place dans la guilde au Score global (rank au total inchangé)', async () => {
+  const { meDash, ranksOf: _r } = await import('./hs-index.mjs');
+  const db = world();
+  const out = meDash(db, ['eu/p-1', 'eu/p-7'], k => charByKey(db, k));
+  const order = db.prepare("SELECT c.key FROM chars c JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = 'eu/guilde' ORDER BY s.v DESC, c.key").all().map(r => r.key);
+  for (const k of ['eu/p-1', 'eu/p-7']) {
+    assert.equal(out[k].guild.scoreRank, order.indexOf(k) + 1, k);
+    assert.ok(Number.isInteger(out[k].guild.rank), 'rang au total gardé');
+  }
+  assert.equal(out['eu/p-1'].guild.scored, 20);
+  db.exec("DELETE FROM sk WHERE key = 'eu/p-7' AND skill = 'score'");
+  assert.equal(meDash(db, ['eu/p-7'], k => charByKey(db, k))['eu/p-7'].guild.scoreRank, null, 'pas encore de Score global : null');
+});
