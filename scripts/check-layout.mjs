@@ -27,6 +27,7 @@ const PAGES = {
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
   'guilds-prof': '/?p=guild&gk=g.prof', 'guilds-members': '/?p=guild&gk=g.members', 'guilds-skill': '/?p=guild&gk=defense', 'guilds-alltotal': '/?p=guild&gk=total',
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
+  'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
 };
@@ -150,7 +151,7 @@ for (const mode of MODES) {
     const [pUrl, pClick] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]];
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
     await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
-    if (pClick) { await c.send('Runtime.evaluate', { expression: `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }
+    if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()` }); await sleep(1200); }
     for (const w of WIDTHS) {
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
       await sleep(450);

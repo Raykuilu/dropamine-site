@@ -2986,7 +2986,12 @@ function renderGuild() {
   const faction = members.find(p => p.faction)?.faction || unread.find(p => p.faction)?.faction || null;
   const hk = members.reduce((n, p) => n + (armoryStat(p, 'hk') || 0), 0);
   const tab = ['members', 'stats', 'progress'].includes(state.gt) ? state.gt : 'members';
-  const gsk = skillById(state.gs), avail = SKILLS.filter(s => s.id === 'total' || members.some(p => s.get(p) && !(s.est && s.est(p))));
+  // Score global en tête, comme dans les classements : la valeur vient de /hs/guild (p.score, sur 100) ;
+  // proposé seulement si le serveur la donne pour au moins la moitié des membres
+  const GSCORE = { ...SCORE_SK, get: p => typeof p.score === 'number' ? p.score : null };
+  const hasScore = members.length && members.filter(p => GSCORE.get(p) != null).length >= members.length / 2;
+  const gsk = state.gs === 'score' && hasScore ? GSCORE : skillById(state.gs === 'score' ? 'total' : state.gs);
+  const avail = [...(hasScore ? [GSCORE] : []), ...SKILLS.filter(s => s.id === 'total' || members.some(p => s.get(p) && !(s.est && s.est(p))))];
   // filtres de la liste des membres : recherche, classe, niveau 60 seulement
   const q = foldTxt(state.gq || ''), cl = +state.gcl || 0, only60 = !!state.g60;
   const keep = p => (!q || foldTxt(`${p.name} ${p.surname}`).includes(q)) && (!cl || p.classId === cl) && (!only60 || p.level >= 60);
