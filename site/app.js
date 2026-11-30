@@ -54,6 +54,7 @@ const I18N = {
   tilesEst: ['hatched tiles: weapons estimated, waiting for the Dropamine export', "tuiles hachurées : armes estimées, en attente de la ligne Dropamine"],
   tipRank: ['Rank {r} / {m}', 'Rang {r} / {m}'], tipPlace: ['{r} in the Hiscores', '{r} au classement'],
   tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'],
+  bnSrvDown: ['The server is briefly unavailable. Try again in a minute.', 'Le serveur est momentanément indisponible. Réessaie dans une minute.'],
   tipEstDef: ['Estimated: Defense counted at its maximum until the armory is read again (when the character logs in)', 'Estimée : Défense comptée au maximum jusqu’à la prochaine lecture de l’armurerie (à la reconnexion du personnage)'],
   estSepDef: ['ESTIMATED · NOT RANKED UNTIL THE ARMORY IS READ AGAIN', 'ESTIMÉES · SANS RANG JUSQU’À LA PROCHAINE LECTURE DE L’ARMURERIE'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
   runsT: ['Find a group', 'Trouver un groupe'],
@@ -694,8 +695,9 @@ const estTag = p => p.preview ? `<em class="pv">${t('preview')}</em>` : p.comple
 /* ---------- Accueil : le pont vers les classements ---------- */
 // téléchargements CurseForge, mis à jour à la main (chiffre donné par l'auteur)
 let CF_DOWNLOADS = 593;   // valeur de secours ; le vrai chiffre vient du serveur (relevé CurseForge toutes les 3 h)
+try { CF_DOWNLOADS = Math.max(CF_DOWNLOADS, +localStorage.getItem('dropCf') || 0); } catch (e) { /* stockage indisponible */ }   // serveur muet : le dernier chiffre lu
 let cfLoad = null;
-const loadCf = () => cfLoad ??= fetch(API + '/stats').then(r => r.json()).then(j => { const n = j?.curseforge?.downloads; if (n > CF_DOWNLOADS) { CF_DOWNLOADS = n; if (state.view === 'home') renderHome(); } }).catch(() => {});
+const loadCf = () => cfLoad ??= fetch(API + '/stats').then(r => r.json()).then(j => { const n = j?.curseforge?.downloads; if (n > CF_DOWNLOADS) { CF_DOWNLOADS = n; try { localStorage.setItem('dropCf', String(n)); } catch (e) { /* rien */ } if (state.view === 'home') renderHome(); } }).catch(() => {});
 // une sortie prévue, en ligne compacte sur fond de donjon (accueil, accueil connecté)
 const runLine = r => { const dd = LOOT?.dungeons.find(x => x.key === r.dungeon), d0 = new Date(r.at);
   return `<li class="drun"${dd ? artStyle(dd.key) : ''}><a href="?p=runs&run=${esc(r.id)}" data-runlink="${esc(r.id)}"><b>${esc(dd?.name || r.dungeon)}</b><span>${d0.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} · ${d0.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })} · ${relWhen(d0)}</span><small>${t('runCount', { n: r.members.length })}</small></a></li>`; };
@@ -1215,10 +1217,12 @@ function homeFan(tj, line, me) {
 // Chiffres de l'accueil (variante 2 validée par le user) : UNE base, toutes régions, lue dans /hs/status, pour la ligne « pulse »
 // et les 4 tuiles. Joueurs = tous les personnages repérés en jeu (known) ; lus = fiches lues (read) ; niveaux 60 lus (lvl60) ;
 // guildes des joueurs lus (guildsRead quand le serveur l'expose, sinon le compte des données du site).
-let GSTAT = null;
+// serveur muet (redémarrage) : le dernier état lu sur ce navigateur (moins de 24 h), relu une fois au premier dessin
+let GSTAT = null, GSTAT_OLD = false;
+try { const k = JSON.parse(localStorage.getItem('dropGStat') || 'null'); if (k?.j && Date.now() - k.at < 864e5) { GSTAT = k.j; GSTAT_OLD = true; } } catch (e) { /* rien */ }
 // guildes des joueurs lus : guildsRead du serveur, sinon le compte des données du site (même valeur pour la ligne et la tuile)
 const siteGuilds = () => DATA.counts?.guilds ?? new Set(DATA.players.filter(p => p.guild).map(p => (p.region || 'eu') + '/' + p.guild.slug)).size;
-const loadGStat = () => Hs.get('/hs/status', 5 * 60e3).then(j => (GSTAT = j)).catch(() => null);
+const loadGStat = () => Hs.get('/hs/status', 5 * 60e3).then(j => { GSTAT = j; GSTAT_OLD = false; try { localStorage.setItem('dropGStat', JSON.stringify({ at: Date.now(), j })); } catch (e) { /* rien */ } return j; }).catch(() => null);
 function homeNums() {
   const g = GSTAT; if (!g || !(g.known > 0)) return null;
   return { players: g.known, read: g.read ?? 0, l60: g.lvl60 ?? 0, guilds: g.guildsRead ?? siteGuilds() };
@@ -1227,6 +1231,7 @@ function homeKpis() {
   let el = $('#home-kpis');
   if (!el) { el = document.createElement('div'); el.id = 'home-kpis'; el.className = 'rk-kpis home-kpis'; $('#home .intro')?.after(el); }
   const N = homeNums();
+  if (GSTAT_OLD) { GSTAT_OLD = false; loadGStat().then(j => { if (j && state.view === 'home') { homeKpis(); fillPulse(); } }); }
   if (!N) { el.innerHTML = ''; if (!GSTAT) loadGStat().then(j => { if (j && state.view === 'home') { homeKpis(); fillPulse(); } }); return; }
   const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
   const kpi = (n, l, sub, bar) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span><small>${sub}</small>${bar != null ? `<i class="hk-bar"><i style="width:${Math.max(1, bar)}%"></i></i>` : ''}</div>`;
@@ -4195,22 +4200,29 @@ const Bnet = (() => {
     try { alive = (await fetch(API + '/health', { cache: 'no-store', ...tmo(6e3) })).ok; } catch { alive = false; }
     return alive;
   }
+  // dernier compte connu (battletag et personnages, comme dropChars) : si le serveur ne répond pas, le site reste « connecté »
+  // en lecture seule (accueil, ligne YOU, étapes, pas de bouton S'inscrire) ; un vrai « non connecté » (401) l'efface
+  const saveMe = m => { try { if (!m) localStorage.removeItem('dropMe'); else if (m.characters?.length && !m.charsBlocked) localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c: m.characters })); } catch (e) { /* rien */ } };
+  const lastMe = () => { try { const k = JSON.parse(localStorage.getItem('dropMe') || 'null'); return k?.c?.length && Date.now() - k.at < 30 * 864e5 ? { battletag: k.bt, characters: k.c, offline: true } : null; } catch (e) { return null; } };
   // compte : 10 s au plus ; serveur lent ou en erreur (pas un simple « non connecté ») → on le dit, sans bloquer le site
   async function load() {
     try {
       const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) });
       if (r.status >= 500) throw new Error(r.status);
       me = r.ok ? await r.json() : null;
+      saveMe(me);
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
         if (me?.characters?.length) localStorage.setItem('dropChars', JSON.stringify({ bt: me.battletag, c: me.characters }));
         else if (me?.charsBlocked) { const k = JSON.parse(localStorage.getItem('dropChars') || 'null'); if (k && k.bt === me.battletag && k.c?.length) me.characters = k.c; }
       } catch {}
       if (msg === t('apiSlow')) msg = '';
-    } catch { me = null; msg = t('apiSlow'); }
+    } catch { me = lastMe(); msg = t('apiSlow'); }
   }
   function draw() {
     const b = box(); b.hidden = false;
+    // serveur muet, compte connu : lecture seule, le message à la place des actions
+    if (me?.offline) { b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b></div><p class="msg" role="status">${t('apiSlow')}</p>`; return; }
     if (!alive) { b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div><p class="lead">${t('bnDown')}</p>`; return; }
     if (!me) {
       b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}<p class="lead">${t('bnPitch')}</p>
@@ -4237,7 +4249,7 @@ const Bnet = (() => {
     { const b = box(); if (b.hidden) { b.hidden = false; b.innerHTML = loadingBox(); } }
     // Blizzard a refusé la connexion (le serveur renvoie ?bnet=blocked) : le message clair, pas l'échec générique ; connecté ou non
     if (BNET_RET === 'blocked') msg = t('bnBlocked');
-    if (!(await probe())) { draw(); return; }
+    if (!(await probe())) { if (!me) me = lastMe(); draw(); return; }
     if (BNET_RET === 'error') msg = t('bnAuthError');
     await load(); draw(); header();
     // retour de Battle.net ouvert hors de l'app installée (Android : onglet Chrome à part) : on renvoie vers l'app
@@ -4249,7 +4261,7 @@ const Bnet = (() => {
   document.addEventListener('click', async e => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
-    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
+    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); localStorage.removeItem('dropMe'); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
@@ -4303,10 +4315,20 @@ const Bnet = (() => {
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
   }
   let done = false;
-  async function init() { try { if (await probe()) await load(); } finally { done = true; } }
+  async function init() { try { if (await probe()) await load(); else { me = lastMe(); if (me) msg = t('apiSlow'); } } finally { done = true; } if (me?.offline) retry(); }
+  // compte « hors ligne » : on relit le serveur toutes les 45 s, et on repasse en vrai connecté dès qu'il répond
+  function retry() {
+    const it = setInterval(async () => {
+      if (!me?.offline) return clearInterval(it);
+      const ok = await fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(r => r.ok).catch(() => false);
+      if (!ok) return;
+      alive = true; await load();
+      if (!me?.offline) { clearInterval(it); msg = ''; render(false); }
+    }, 45e3);
+  }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
-    await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); } catch {} me = null; msg = ''; upMsg = '';
+    await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); localStorage.removeItem('dropMe'); } catch {} me = null; msg = ''; upMsg = '';
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
@@ -4327,14 +4349,23 @@ const Bnet = (() => {
   // /me les rend depuis le registre, souvent avec level 0) ; jamais les masqués
   const keys = () => (me?.characters || []).filter(c => !c.optout && (c.level >= 10 || c.registered)).map(c => c.key);
   const registered = () => (me?.characters || []).some(c => c.registered && !c.optout);
-  return { show, keys, registered, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
 // et passe en connecté sans rechargement.
+// Serveur muet (redémarrage) : on ne part pas vers une page d'erreur ; message sur le site, sous le bouton, dans sa langue.
 document.addEventListener('click', e => {
-  if (!e.target.closest('a[href$="/auth/login"]')) return;
-  try { localStorage.setItem('bnPend', JSON.stringify({ at: Date.now(), app: STANDALONE })); } catch (err) { /* stockage indisponible */ }
+  const a = e.target.closest('a[href$="/auth/login"]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault(); if (a.dataset.wait) return;
+  a.dataset.wait = '1'; a.setAttribute('aria-busy', 'true');
+  const box = a.parentElement; box.parentElement?.querySelector('.bn-srv')?.remove();
+  fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(r => r.ok).catch(() => false).then(ok => {
+    delete a.dataset.wait; a.removeAttribute('aria-busy');
+    if (!ok) { box.insertAdjacentHTML('afterend', `<p class="msg bn-srv" role="alert">${t('bnSrvDown')}</p>`); return; }
+    try { localStorage.setItem('bnPend', JSON.stringify({ at: Date.now(), app: STANDALONE })); } catch (err) { /* stockage indisponible */ }
+    location.href = a.href;
+  });
 }, true);
 let bnCheck = 0;
 function bnBack() {

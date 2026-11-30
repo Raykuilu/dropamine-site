@@ -413,6 +413,7 @@
   "rkKfRead": "última lectura",
   "rkKfPaused": "(en pausa)",
   "rkGapTip": "Diferencia con el 1.º",
+  "bnSrvDown": "El servidor no está disponible por un momento. Vuelve a intentarlo en un minuto.",
   "tipEstDef": "Estimada: Defensa contada al máximo hasta la próxima lectura de la armería (al reconectarse el personaje)",
   "estSepDef": "ESTIMADAS · SIN PUESTO HASTA LA PRÓXIMA LECTURA DE LA ARMERÍA",
   "acctMine": "Mi cuenta",

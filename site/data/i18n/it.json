@@ -413,6 +413,7 @@
   "rkKfRead": "ultima lettura",
   "rkKfPaused": "(in pausa)",
   "rkGapTip": "Distacco dal 1°",
+  "bnSrvDown": "Il server è momentaneamente non disponibile. Riprova tra un minuto.",
   "tipEstDef": "Stimata: Difesa contata al massimo fino alla prossima lettura dell’armeria (alla riconnessione del personaggio)",
   "estSepDef": "STIMATE · SENZA POSIZIONE FINO ALLA PROSSIMA LETTURA DELL’ARMERIA",
   "acctMine": "Il mio account",
