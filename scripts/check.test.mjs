@@ -40,3 +40,16 @@ test('mode de la mise à jour selon le relevé du serveur', () => {
   assert.equal(serverMode({ status: { target: 0 }, players: [] }), 'off', 'relevé arrêté dans l’admin');
   assert.equal(serverMode({ status: { target: 8 }, players: [] }), 'all');
 });
+
+import { homePlayer, HOME_DROP } from './build.mjs';
+test('home.json allégé : sans les champs que l’accueil ne lit pas, le reste intact', () => {
+  const p = { key: 'eu/a-b', region: 'eu', slug: 'a-b', name: 'A', surname: 'B', classId: 5, class: 'Prêtre', raceId: 7, race: 'Gnome', rulesetId: 1, ruleset: 'JcJ',
+    gender: 'MALE', faction: 'ALLIANCE', level: 60, total: 2000, parts: { level: 60 }, complete: true, defense: 300, guild: { name: 'G', slug: 'g' },
+    stats: { hk: 3 }, weaponList: [{ id: 'daggers', rank: 300 }], weaponsSource: 'estimate', equipped: ['daggers'], lastLogin: 1, via: 'crawl', avatar: 'x',
+    professions: [{ id: 197, name: 'Tailoring', skill: 279, max: 300 }], history: [{ d: '2026-11-30', t: 2000, s: { p197: 279 }, r: 1 }] };
+  const h = homePlayer(p);
+  for (const k of HOME_DROP) assert.ok(!(k in h), k);
+  assert.deepEqual(h.professions, [{ id: 197, skill: 279, max: 300 }]);
+  for (const k of ['key', 'slug', 'name', 'surname', 'classId', 'raceId', 'rulesetId', 'faction', 'level', 'total', 'parts', 'complete', 'defense', 'guild', 'avatar', 'history']) assert.deepEqual(h[k], p[k], k);
+  assert.equal(p.stats.hk, 3, 'l’original n’est pas modifié');
+});

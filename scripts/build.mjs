@@ -406,7 +406,17 @@ export function homeIndex(players, updated) {
   for (const list of byRegion.values()) [...list].sort((a, b) => b.total - a.total).slice(0, HOME_TOP).forEach(p => keep.add(p));
   const guilds = new Set(players.filter(p => p.guild?.slug).map(p => (p.region || 'eu') + '/' + p.guild.slug));
   const counts = { players: players.length, guilds: guilds.size, found: players.reduce((n, p) => n + (p.dropamine?.collection?.x || 0), 0) };
-  return { updated, partial: true, counts, players: players.filter(p => keep.has(p)).map(indexPlayer) };
+  return { updated, partial: true, counts, players: players.filter(p => keep.has(p)).map(p => homePlayer(indexPlayer(p))) };
+}
+// home.json allégé (option A, 26,6 → 15 Mo) : sans ce que le site ne lit jamais depuis l'accueil (la fiche et les classements
+// relisent la fiche complète ou l'API) : stats, armes détaillées, textes de classe, race et royaume (le site part des identifiants),
+// genre, dernière connexion, origine, noms des métiers (le site a les siens, par identifiant)
+export const HOME_DROP = ['stats', 'weaponList', 'weaponsSource', 'equipped', 'class', 'race', 'ruleset', 'gender', 'lastLogin', 'via'];
+export function homePlayer(p) {
+  const o = { ...p };
+  for (const k of HOME_DROP) delete o[k];
+  if (o.professions) o.professions = o.professions.map(({ name, ...x }) => x);
+  return o;
 }
 export function detailPlayer(p) {
   const { history, ...rest } = p;
