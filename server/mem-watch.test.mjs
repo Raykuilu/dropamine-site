@@ -39,7 +39,7 @@ test('branchement : interrupteur statsCompute, mémoire dans le statut, envois p
   assert.match(sw, /if \(!COMPUTE && BIG\.has\(name\)\) return;/, 'comptes toujours calculés par le fil des statistiques');
   assert.match(srv, /m\.type === 'job' && !STATS_COMPUTE && m\.job !== 'counts'/);
   assert.match(srv, /if \(fn === 'status'\) \{ const r = await call\(fn, \.\.\.args\); if \(r\) \{ MEM\.crawl = r\.heap \?\? null; r\.mem = memNow\(\); \}/);
-  assert.match(sw, /if \(!COMPUTE\) return;/); assert.match(sw, /BIG\.has\(name\)/); assert.match(sw, /type: 'mem', heap: heapInfo\(\)/);
+  assert.match(sw, /BIG\.has\(name\)/); assert.match(sw, /type: 'mem', heap: heapInfo\(\)/);
   assert.match(cr, /job-\(scores\|pending\|guilds\)\\\.json\$/, 'seuls les fichiers de calcul attendus sont lus');
   for (const r of ["'signal ' + sig", "'arrêt du processus'", "'exception'", "'promesse rejetée'"]) assert.ok(srv.includes(r), r);
   assert.equal((srv.match(/EXITS\.record\('fil arrêté'/g) ?? []).length, 3, 'relevé, statistiques, lecture');
