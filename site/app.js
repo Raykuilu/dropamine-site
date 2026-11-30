@@ -2320,7 +2320,7 @@ function charPv(p, peers, { picker, desc, totalRank, hist }) {
   // Score global en 2 colonnes, En chiffres (+ progression)
   const parts = p.scoreParts || {}, sp = SCORE_PARTS.filter(([k]) => parts[k] != null);
   const score = sp.length ? `<section class="cx-card"><h3>${t('scoreT')}${qtip(capF(t('scoreNote')) + '. ' + t('scoreMax'))}<small>${t('chScoreSub', { m: esc(rs) })}</small></h3>
-    <ul class="qlist sc-list chv-sc">${sp.map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('')}</ul></section>` : '';
+    <ul class="qlist sc-list chv-sc">${sp.map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}${k === 'defense' && parts.defenseEst ? ` <em class="sc-est" title="${esc(t('tipEstDef'))}">${t('est')}</em>` : ''}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('')}</ul></section>` : '';
   const num = (v, l) => v == null ? '' : `<div class="chv-n"><b>${fmt(v)}</b><span>${l}</span></div>`;
   const nums = [num(st.quests, t('quests')), num(st.kills, t('kills')), num(st.dungeons, t('dungeons')), num(st.flights, t('flights')), num(st.fish, t('fish')), num(st.deaths, t('deaths'))].join('');
   const prog = hist.length > 1 ? chartSvg(hist) : `<p class="chv-info">${t('chOnePoint', { d: hist[0] ? new Date(hist[0].d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '–' })}</p>`;

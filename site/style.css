@@ -2317,3 +2317,5 @@ ul.chv-sc li{grid-template-columns:minmax(0,1fr) minmax(40px,90px) 32px}
 }
 @media (max-width:389px){ .nav-brand{font-size:17px;letter-spacing:.03em;gap:6px} }
 @media (max-width:339px){ .nav-brand span{display:none} }
+/* Score global : ligne Défense notée sans vraie valeur (Défense estimée) */
+.qlist li .sc-est,.sc-est{font-size:var(--fs-12);font-weight:400;color:var(--faint);letter-spacing:.04em}
