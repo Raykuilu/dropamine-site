@@ -337,10 +337,30 @@ export function guildsToRead(players, queue, day, n = QUEUE.GUILDS) {
 //  - site/data/c/<région>/<slug>.json : la fiche complète, chargée à la demande (fiche, image Hiscores, page Moi).
 // Statistiques gardées dans l'index : celles des classements (le reste n'est montré que sur la fiche)
 export const RANK_STATS = ['killingBlows', 'kills', 'quests', 'dungeons', 'flights', 'hk', 'pvpDeaths', 'duelsWon', 'duelsLost'];
+// Victoires honorables (30/11, « Fighter of the week » : +2 470 pour un prêtre 49) : la statistique 588 de Blizzard
+// fait parfois des sauts sans rapport avec le jeu (relevés du 28/11 : 69 de plus en moyenne le lendemain contre 7 à 18
+// les autres jours, jusqu'à +3 142 en un jour). Un saut au-delà de HK_JUMP n'est pas un gain : la série repart de ce
+// point (les valeurs d'avant sont retirées de l'historique servi, la base de données n'est pas modifiée).
+// Seuil : le plus gros gain constaté un jour ordinaire est d'environ 1 100 ; 1 200 le 1er jour, +300 par jour suivant.
+export const HK_JUMP = { BASE: 1200, PER_DAY: 300 };
+export function sanitizeHk(hist, { base = HK_JUMP.BASE, perDay = HK_JUMP.PER_DAY } = {}) {
+  if (!Array.isArray(hist) || hist.length < 2) return hist;
+  let cut = -1, prev = -1;
+  for (let i = 0; i < hist.length; i++) {
+    if (!Number.isFinite(hist[i]?.hk)) continue;
+    if (prev >= 0) {
+      const days = Math.max(1, Math.round((Date.parse(hist[i].d) - Date.parse(hist[prev].d)) / 864e5));
+      if (hist[i].hk - hist[prev].hk > base + perDay * (days - 1)) cut = i;   // saut impossible : repartir d'ici
+    }
+    prev = i;
+  }
+  if (cut < 0) return hist;
+  return hist.map((h, i) => { if (i >= cut || h.hk == null) return h; const { hk, ...rest } = h; return rest; });
+}
 // historique compact : seuls les points où une valeur change (le dernier d'une série et le premier de la suivante),
 // plus le premier et le dernier. Les gains (jour, semaine, défis) donnent le même résultat : entre deux points gardés, rien n'a bougé.
 export function compactHistory(hist) {
-  const h = (hist ?? []).map(({ hq, ...x }) => x);   // hq ne sert qu'au relevé (fichiers data/history)
+  const h = sanitizeHk((hist ?? []).map(({ hq, ...x }) => x));   // hq ne sert qu'au relevé (fichiers data/history) ; sauts de victoires honorables retirés
   const key = x => JSON.stringify([x.t, x.s, x.hk, x.pw, x.hf]);
   return h.filter((x, i) => i === 0 || i === h.length - 1 || key(x) !== key(h[i - 1]) || key(x) !== key(h[i + 1]));
 }

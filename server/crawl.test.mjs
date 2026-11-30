@@ -151,3 +151,25 @@ test('guildsRead : guildes distinctes parmi les personnages lus, toutes régions
   goneChar(db, 'eu/g-h', 100);
   assert.equal(crawlCounts(db, 100).guildsRead, 2, 'introuvable : ne compte plus');
 });
+
+test('victoires honorables : un saut impossible n’est pas un gain (Fighter of the week, 30/11)', async () => {
+  const { sanitizeHk, HK_JUMP } = await import('./crawl-lib.mjs');
+  const H = (d, hk, t = 1000) => ({ d, t, s: {}, ...(hk != null ? { hk } : {}) });
+  // cas réel : eu/teji-nightstalker, +2 470 en deux jours (total +3)
+  const teji = sanitizeHk([H('2026-11-28', 204), H('2026-11-30', 2674)]);
+  assert.equal(teji[0].hk, undefined, 'avant le saut : retiré'); assert.equal(teji[1].hk, 2674, 'la série repart du saut');
+  // gains ordinaires gardés (plus gros constaté un jour ordinaire : ~1 100)
+  const ok = [H('2026-11-27', 100), H('2026-11-28', 1150), H('2026-11-30', 2600)];
+  assert.deepEqual(sanitizeHk(ok), ok, '1 050 en 1 jour et 1 450 en 2 jours : gardés');
+  assert.equal(HK_JUMP.BASE + HK_JUMP.PER_DAY, 1500);
+  // plusieurs sauts : on repart du dernier ; points sans hk ignorés ; rien ne change sans saut
+  const two = sanitizeHk([H('2026-11-25', 10), H('2026-11-26', 3000), H('2026-11-27'), H('2026-11-28', 3100), H('2026-11-29', 6000)]);
+  assert.deepEqual(two.map(x => x.hk), [undefined, undefined, undefined, undefined, 6000]);
+  assert.deepEqual(sanitizeHk([H('2026-11-28', 5)]), [H('2026-11-28', 5)]);
+  // la fiche servie (et l'export du site) ne montre plus le saut ; la base n'est pas modifiée
+  const db = openCrawlDb(':memory:');
+  const P = (hk, total) => ({ key: 'eu/te-ji', region: 'eu', slug: 'te-ji', name: 'T', level: 49, total, rulesetId: 1, stats: { hk } });
+  saveChar(db, P(204, 1248), 20785); saveChar(db, P(2674, 1251), 20787);
+  assert.deepEqual(charByKey(db, 'eu/te-ji').history.map(h => h.hk), [undefined, 2674]);
+  assert.deepEqual(db.prepare("SELECT hk FROM hist WHERE key = 'eu/te-ji' ORDER BY d").all().map(r => r.hk), [204, 2674], 'base intacte');
+});

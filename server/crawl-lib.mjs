@@ -98,6 +98,8 @@ export function hotNext(isProgress, prev = { at: null, n: 0 }, now = Date.now())
   const n = (prev.n ?? 0) + 1, delay = HOT.BASE * 2 ** n;
   return delay > HOT.MAX ? { at: null, n: 0 } : { at: now + delay, n };
 }
+// sauts de victoires honorables impossibles : voir scripts/build.mjs (partagé avec la mise à jour du site)
+export { sanitizeHk, HK_JUMP } from '../scripts/build.mjs';
 export function moved(prev, cur) {
   if (!prev) return false;                                   // premier passage : rien à comparer
   return prev.t !== cur.t || (prev.hk ?? 0) !== (cur.hk ?? 0) || JSON.stringify(prev.s) !== JSON.stringify(cur.s);
