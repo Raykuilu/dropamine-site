@@ -2269,7 +2269,7 @@ body.pv .skills a[data-gsk="score"] .sic,body.pv .skills a[data-gsk="total"] .si
 /* ---------- Fiche (aperçu) : aucune colonne ne déborde de sa carte, de 360 à 1920 px (scripts/check-layout.mjs) ---------- */
 .chv-2>.cx-card,.chv-total{container-type:inline-size;min-width:0}
 .sline.pvl{grid-template-columns:32px minmax(0,1.4fr) minmax(40px,1fr) auto;gap:10px}   /* plus de colonne de rang */
-.sline.pvl .sv{white-space:nowrap}
+.sline.pvl .sv{white-space:nowrap;min-width:5.6em;text-align:right}   /* « 38 / 60 » et « 128 / 190 » : les barres commencent au même endroit */
 .sline.pvl .spl{white-space:nowrap;text-align:right}
 /* Score global : une seule colonne ; la barre prend toute la place entre le libellé (largeur commune) et la note */
 ul.chv-sc{grid-template-columns:minmax(0,1fr)}

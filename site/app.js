@@ -425,7 +425,8 @@ const locale = () => LOCALES[LANG] || 'en-GB';
 const fmt = n => Math.round(n).toLocaleString(locale());
 // rangs longs (« 12 052 ») : une taille plus petite pour tenir dans la colonne des rangs, jusqu'à 6 chiffres
 const rkC = r => r >= 100000 ? ' rk6' : r >= 10000 ? ' rk5' : r >= 1000 ? ' rk4' : '';
-const ord = n => LANG === 'fr' ? (n === 1 ? '1ᵉʳ' : n + 'ᵉ') : LANG === 'de' ? n + '.' : LANG === 'ru' ? n + '-й' : extra() ? n + 'º' : n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// rang ordinal, avec le séparateur de milliers de la langue (« 50 894ᵉ », « 50,894th »)
+const ord = n => { const f = fmt(n); return LANG === 'fr' ? (n === 1 ? '1ᵉʳ' : f + 'ᵉ') : LANG === 'de' ? f + '.' : LANG === 'ru' ? f + '-й' : extra() ? f + 'º' : f + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); };
 
 /* ---------- Référentiels (identifiants de l'API → noms dans les deux langues) ---------- */
 const PROF = { 165: ['Leatherworking', 'Travail du cuir'], 393: ['Skinning', 'Dépeçage'], 185: ['Cooking', 'Cuisine'], 356: ['Fishing', 'Pêche'],

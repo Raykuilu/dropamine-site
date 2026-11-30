@@ -124,17 +124,16 @@
     // 0) Score global : note sur 100, rang réel (« 1er sur 54 979 »), puis la note de chaque stat (couleurs de la fiche, foncées pour le papier)
     if (B.score) {
       const sp = B.noScoreParts ? [] : B.score.parts || [];
-      S.push([34 + Math.ceil(sp.length / 2) * 19, y => {
-        head(x, w, y + 14, BI.score, BL.score, null);
-        let rx = x + w;
-        if (B.score.rank) rx -= T(B.score.rank, rx, y + 12, 16, INK2, { f: NARROW, w: 700, a: 'right' }) + 12;
-        rx -= T('/ 100', rx, y + 12, 13, SOFT, { f: NARROW, a: 'right' }) + 5;
-        T(B.score.v, rx, y + 12, 26, '#3a2410', { f: NARROW, w: 700, a: 'right' });
+      // en-tête : libellé à gauche, rang réel à droite ; dessous, la note en grand ; puis le détail (même taille de texte partout)
+      S.push([70 + Math.ceil(sp.length / 2) * 19, y => {
+        head(x, w, y + 14, BI.score, BL.score, B.score.rank || null);
+        const vw = T(B.score.v, x, y + 50, 30, '#3a2410', { f: NARROW, w: 700 });
+        T('/ 100', x + vw + 6, y + 50, 15, SOFT, { f: NARROW });
         sp.forEach(([k, v, q], i) => {
-          const cx = x + (i % 2) * (w / 2 + 8), cw = w / 2 - 8, yy = y + 42 + Math.floor(i / 2) * 19, col = QINK[q] || INK;
-          T(k, cx, yy, 15, INK2, { f: NARROW, max: cw - 104 });
-          rr(cx + cw - 94, yy - 8, 62, 5, 2.5); g.fillStyle = '#5a3a1026'; g.fill();
-          rr(cx + cw - 94, yy - 8, Math.max(5, 62 * Math.min(1, v / 100)), 5, 2.5); g.fillStyle = col; g.fill();
+          const cx = x + (i % 2) * (w / 2 + 8), cw = w / 2 - 8, yy = y + 76 + Math.floor(i / 2) * 19, col = QINK[q] || INK;
+          T(k, cx, yy, 14, INK2, { f: NARROW, max: cw - 78, min: 14 });
+          rr(cx + cw - 70, yy - 8, 38, 5, 2.5); g.fillStyle = '#5a3a1026'; g.fill();
+          rr(cx + cw - 70, yy - 8, Math.max(5, 38 * Math.min(1, v / 100)), 5, 2.5); g.fillStyle = col; g.fill();
           T(fmtN(v, loc), cx + cw, yy, 15, col, { f: NARROW, w: 700, a: 'right' });
         });
       }]);
@@ -228,8 +227,9 @@
     const noTitle = sparse && !preview;
     const [title, ...body] = S, top = noTitle ? PAGE.top + 4 : PAGE.top + title[0] + 10, avail = PAGE.bottom - top;
     if (!noTitle) title[1](PAGE.top);
-    const used = body.reduce((a, [h]) => a + h, 0), gap = Math.max(8, Math.min(26, (avail - used) / Math.max(1, body.length)));
-    let y = top + (sparse && !noTitle ? Math.max(0, (avail - used - gap * (body.length - 1)) / 2) : 0);
+    const used = body.reduce((a, [h]) => a + h, 0), gap = Math.max(8, Math.min(sparse ? 40 : 26, (avail - used) / Math.max(1, body.length)));
+    // page peu remplie (pas de carnet) : le bloc est centré en hauteur, plus de grand vide en bas
+    let y = top + (sparse ? Math.max(0, (avail - used - gap * (body.length - 1)) / 2) : 0);
     body.forEach(([h, fn]) => { fn(y); y += h + gap; });
   }
 
