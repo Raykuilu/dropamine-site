@@ -37,3 +37,11 @@ test('build.mjs vérifie avant d\'écrire quoi que ce soit (export dès le dépa
   for (const f of ["'data/queue.json'", "'site/data/hiscores.json'", "'site/data/home.json'", "'site/data/reg.json'"])
     assert.ok(g2 < main.indexOf(`writeFile(join(ROOT, ${f}`), `chute vérifiée avant l'écriture de ${f}`);
 });
+
+test('build.mjs : pas de push(...tableau) ni de Math.max(...tableau) (145 000 joueurs font déborder la pile, 01/12)', () => {
+  const src = readFileSync(new URL('./build.mjs', import.meta.url), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+  assert.ok(!/\.push\(\.\.\./.test(src), 'push(...) dans build.mjs');
+  assert.ok(!/Math\.(max|min)\(\.\.\./.test(src), 'Math.max(...) dans build.mjs');
+  // un appel avec 145 000 arguments dépasse bien la pile : la règle protège d'un vrai cas
+  assert.throws(() => [].push(...new Array(500000).fill(0)), RangeError);
+});

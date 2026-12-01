@@ -535,7 +535,7 @@ async function main() {
     fresh = nextFromQueue(queue, Math.min(NEW, room));
     run = { t: new Date().toISOString(), added: qAdd, refreshed: plan.refresh.length, kept: plan.keep.length, fresh: fresh.length, previews: plan.count };
     console.log(`file : ${Object.keys(queue.players).length} en attente (+${qAdd}) · aperçus : ${plan.count} (${plan.refresh.length} relus, ${plan.keep.length} gardés) · nouveaux : ${fresh.length}`);
-    entries.push(...plan.refresh, ...fresh);
+    for (const e of [...plan.refresh, ...fresh]) entries.push(e);
     for (const e of fresh) delete queue.players[e.key];
   } else {
     const out = k => regKeys.has(k) || optout.has(k);
@@ -618,7 +618,7 @@ async function main() {
     console.log(`✓ ${e.key} : ${s.total}${s.complete ? '' : ' (estimé)'}${e.preview ? ' [aperçu]' : ''}`);
   });
 
-  players.push(...srvPlayers);
+  for (const p of srvPlayers) players.push(p);   // pas de push(...) : 145 000 arguments font déborder la pile (« Maximum call stack size exceeded », 01/12)
   const done = new Set(players.map(p => p.key));
   // aperçus gardés tels quels : leur fiche complète vient du site en ligne (l'index n'a plus tout)
   await pool(plan.keep.filter(p => !done.has(p.key)), 16, async p => {
