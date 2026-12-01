@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { previewHtml, previewPath } from './preview.mjs';
 
@@ -28,4 +29,25 @@ test('aperçu de guilde : nom, membres, rang, carte Guilde et renvoi vers la gui
   assert.match(h, /summary_large_image/);
   assert.match(h, /url=https:\/\/dropamine\.app\/\?p=guild&amp;g=everybody-knows/);
   assert.equal(guildPath('eu', 'L’Ordre du Pain'), '/g/eu/lordre-du-pain/'.replace('lordre-du-pain', 'lordredupain'));
+});
+
+import { previewKeep, PREVIEW_TOP } from './preview.mjs';
+test('pages d\'aperçu : inscrits, classés au Score global et actifs de la semaine seulement', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const mk = (i, o = {}) => ({ key: 'eu/p-' + i, region: 'eu', slug: 'p-' + i, total: i, preview: true, score: { v: i / 100 }, history: [{ d: '2026-11-01', t: i }], ...o });
+  const ps = Array.from({ length: PREVIEW_TOP + 50 }, (_, i) => mk(i));
+  ps[0] = mk(0, { preview: undefined });                                                                  // inscrit, en bas du classement
+  ps[1] = mk(1, { history: [{ d: '2026-11-27', t: 1 }, { d: '2026-11-30', t: 5 }] });                       // actif cette semaine
+  ps[2] = mk(2, { history: [{ d: '2026-11-10', t: 1 }, { d: '2026-11-12', t: 5 }] });                       // actif il y a trois semaines
+  const k = previewKeep(ps, { now });
+  assert.ok(k.has('eu/p-0') && k.has('eu/p-1'));
+  assert.ok(!k.has('eu/p-2') && !k.has('eu/p-3'), 'ni classé ni actif : pas de page');
+  assert.ok(k.has('eu/p-' + (PREVIEW_TOP + 49)) && k.has('eu/p-50'));
+  assert.equal(k.size, PREVIEW_TOP + 2);
+});
+
+test('404 : un lien d\'aperçu sans page mène à la fiche ou à la guilde', () => {
+  const html = readFileSync(new URL('../site/404.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('([cg])') && html.includes('(eu|us|tw|kr)'), 'redirection des aperçus absents');
+  assert.match(html, /'char&c=' \+ encodeURIComponent/);
 });

@@ -663,8 +663,8 @@ async function main() {
 
   await writeFile(join(ROOT, 'site/sitemap.xml'), sitemap(players, today));
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
-  const { writePreviews } = await import('./preview.mjs');
-  console.log(`aperçus de liens : ${await writePreviews(ROOT, players)} page(s)`);
+  const { writePreviews, previewKeep } = await import('./preview.mjs');
+  console.log(`aperçus de liens : ${await writePreviews(ROOT, players, previewKeep(players))} page(s) (inscrits, classés, actifs)`);
   await stampAssets();
 
   // Nouveautés : le CHANGELOG public de l'addon (une erreur ici ne bloque pas le classement)

@@ -71,8 +71,26 @@ export function previewHtml(p) {
   return stubHtml({ title, desc, img, path: previewPath(p), url, type: 'profile', label: `${name} · Dropamine` });
 }
 
-// toutes les pages, refaites à chaque relevé (un personnage retiré perd la sienne)
-export async function writePreviews(root, players) {
+// Pages d'aperçu (01/12, « on veut un site rapide ») : plus une page par personnage connu (175 000 pages), seulement pour
+// ceux qu'on partage vraiment : inscrits, classés (les PREVIEW_TOP premiers au Score global de chaque région) et actifs
+// (un gain dans les 7 derniers jours) ; guildes : les PREVIEW_GUILDS premières de chaque région et celles des inscrits.
+// Un lien vers une page absente mène à la fiche (404.html renvoie /c/<région>/<slug>/ vers ?p=char).
+export const PREVIEW_TOP = 2000, PREVIEW_GUILDS = 1000, PREVIEW_ACTIVE_DAYS = 7;
+export function previewKeep(players, { now = Date.now() } = {}) {
+  const keep = new Set(), cut = new Date(now - PREVIEW_ACTIVE_DAYS * 864e5).toISOString().slice(0, 10), byRegion = new Map();
+  for (const p of players) {
+    if (!p.preview) keep.add(p.key);
+    const h = p.history || [];
+    for (let i = h.length - 1; i > 0 && h[i].d >= cut; i--) if (h[i].t !== h[i - 1].t || h[i].hk !== h[i - 1].hk) { keep.add(p.key); break; }
+    (byRegion.get(p.region || 'eu') ?? byRegion.set(p.region || 'eu', []).get(p.region || 'eu')).push(p);
+  }
+  const sc = p => (p.score && Number.isFinite(p.score.v) ? p.score.v : -1);
+  for (const list of byRegion.values()) [...list].sort((a, b) => sc(b) - sc(a) || b.total - a.total).slice(0, PREVIEW_TOP).forEach(p => keep.add(p.key));
+  return keep;
+}
+
+// les pages, refaites à chaque relevé (un personnage retiré perd la sienne) ; keep : les personnages qui ont la leur
+export async function writePreviews(root, players, keep = null) {
   const dir = join(root, 'site/c');
   await rm(dir, { recursive: true, force: true });
   const byRegion = new Map();
@@ -80,7 +98,7 @@ export async function writePreviews(root, players) {
   let n = 0;
   for (const list of byRegion.values()) {
     for (const p of list) {
-      if (!p.slug) continue;
+      if (!p.slug || (keep && !keep.has(p.key))) continue;
       const d = join(dir, p.region || 'eu', previewSlug(p.slug));
       await mkdir(d, { recursive: true });
       await writeFile(join(d, 'index.html'), previewHtml(p));
@@ -95,10 +113,12 @@ export async function writePreviews(root, players) {
     for (const p of list) if (p.guild?.slug) (m.get(p.guild.slug) ?? m.set(p.guild.slug, { ...p.guild, region, members: [] }).get(p.guild.slug)).members.push(p);
     const gs = [...m.values()].map(g => ({ ...g, total: g.members.reduce((t, p) => t + p.total, 0) })).sort((a, b) => b.total - a.total);
     for (const [i, g] of gs.entries()) {
+      guildCount++;
+      if (keep && i >= PREVIEW_GUILDS && !g.members.some(p => !p.preview)) continue;   // au-delà des premières : guildes des inscrits seulement
       const d = join(root, 'site/g', region, previewSlug(g.slug));
       await mkdir(d, { recursive: true });
       await writeFile(join(d, 'index.html'), guildPreviewHtml(g, i + 1));
-      n++; guildCount++;
+      n++;
     }
   }
   // sections
