@@ -258,3 +258,23 @@ test('CurseForge (01/12) : relecture toutes les 30 min ; page Addon : relue d’
   assert.match(src, /if \(cfStale\(CF_RAW, Date\.now\(\), CF_FRESH_MS\)\) await cfRefreshOnce\(\);/);
   assert.ok(!/setInterval\(cfRefresh, 3 \* 3600e3\)/.test(src), 'plus de relecture toutes les 3 h');
 });
+
+test('collection (01/12, deux PC) : union des objets à chaque envoi, jamais de retrait ; total et donjons au plus haut ; chasse remplacée', async () => {
+  const { mergeCollection, COLLECTION_MAX_ITEMS, extras } = await import('./lib.mjs');
+  const { readFileSync } = await import('node:fs');
+  const full = { x: 40, y: 100, dungeons: [{ name: 'Mortemines', x: 10, y: 20 }, { name: 'Stratholme', x: 5, y: 30 }], items: [1, 2, 3, 4] };
+  const partial = { x: 12, y: 100, dungeons: [{ name: 'Mortemines', x: 8, y: 20 }, { name: 'Maraudon', x: 2, y: 25 }], items: [2, 9] };
+  const m = mergeCollection(partial, full);
+  assert.deepEqual(m.items, [1, 2, 3, 4, 9], 'le PC au log incomplet n’efface rien et ajoute le sien');
+  assert.equal(m.x, 40); assert.equal(m.y, 100);
+  assert.deepEqual(m.dungeons, [{ name: 'Mortemines', x: 10, y: 20 }, { name: 'Maraudon', x: 2, y: 25 }, { name: 'Stratholme', x: 5, y: 30 }]);
+  assert.equal(mergeCollection(undefined, full), full, 'envoi sans collection : celle du site reste');
+  assert.equal(mergeCollection(partial, undefined), partial, 'premier envoi');
+  assert.equal(mergeCollection({ x: 3, y: 4, dungeons: [], items: [1, 2, 3, 4, 5] }, { x: 1, y: 4, dungeons: [], items: [] }).x, 4, 'jamais au-delà de y');
+  assert.equal(COLLECTION_MAX_ITEMS, 10000);
+  const many = Array.from({ length: 5000 }, (_, i) => (i + 1).toString(36)).join('.');
+  assert.equal(extras({ ct: '5000~6000', ci: many }).collection.items.length, 5000, 'plus de 3 000 objets gardés');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /parseHiscoresLine\(\(await readBody\(req, 128e3\)\)\.line\)/);
+  assert.match(src, /col = mergeCollection\(e\.collection, u\[c\.key\]\?\.collection\)/);
+});

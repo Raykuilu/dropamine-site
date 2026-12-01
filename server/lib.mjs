@@ -220,9 +220,9 @@ export function extras(f) {
       const dungeons = String(f.cl ?? '').split(',').filter(Boolean).slice(0, 80).map(p => {
         const [name, a, b] = tilde(p); return { name: txt(name), x: num(a, 1e4), y: num(b, 1e4) };
       }).filter(d => d.name && d.x != null && d.y && d.x <= d.y);
-      // objets obtenus (Dropamine 3.11.1+) : identifiants en base 36 séparés par des points, 3 000 au plus
+      // objets obtenus (Dropamine 3.11.1+) : identifiants en base 36 séparés par des points, COLLECTION_MAX_ITEMS au plus (01/12 : 3 000 → 10 000)
       const items = [...new Set(String(f.ci ?? '').split('.').filter(v => /^[0-9a-z]{1,6}$/.test(v)).map(v => parseInt(v, 36)))]
-        .filter(id => id > 0 && id < 1e7).slice(0, 3000).sort((a, b) => a - b);
+        .filter(id => id > 0 && id < 1e7).slice(0, COLLECTION_MAX_ITEMS).sort((a, b) => a - b);
       o.collection = { x, y, dungeons, ...(items.length ? { items } : {}) };
     }
   }
@@ -609,3 +609,17 @@ export function addonSummary({ release = null, tags = null, runs = null, cf = nu
 // CurseForge (01/12) : relecture de cfwidget toutes les 30 min ; la page Addon de l'admin relit d'abord si la version a plus de 10 min
 export const CF_EVERY_MS = 30 * 60e3, CF_FRESH_MS = 10 * 60e3;
 export const cfStale = (raw, now = Date.now(), maxAge = CF_FRESH_MS) => !raw?.at || !(now - Date.parse(raw.at) <= maxAge);
+// Collection (01/12, deux PC, colog-deux-pc.md) : une synchro ne retire jamais d'objet de la collection d'un personnage.
+// Objets : union de l'envoi et de ce que le site a déjà ; total et chaque donjon : le plus haut des deux (jamais au-delà de y).
+// La chasse, elle, reste remplacée par l'envoi (keepSiteHunt).
+export const COLLECTION_MAX_ITEMS = 10000;
+export function mergeCollection(next, prev) {
+  if (!next) return prev ?? null;
+  if (!prev) return next;
+  const items = [...new Set([...(prev.items ?? []), ...(next.items ?? [])])].sort((a, b) => a - b).slice(0, COLLECTION_MAX_ITEMS);
+  const y = Math.max(next.y ?? 0, prev.y ?? 0);
+  const byName = new Map((prev.dungeons ?? []).map(d => [d.name, d]));
+  const dungeons = (next.dungeons ?? []).map(d => { const p = byName.get(d.name); byName.delete(d.name); return p ? { ...d, x: Math.min(Math.max(d.x, p.x), Math.max(d.y, p.y)), y: Math.max(d.y, p.y) } : d; });
+  for (const d of byName.values()) dungeons.push(d);   // donjon absent de l'envoi : gardé
+  return { ...next, x: Math.min(y, Math.max(next.x ?? 0, prev.x ?? 0, items.length)), y, dungeons, ...(items.length ? { items } : {}) };
+}

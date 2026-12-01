@@ -30,7 +30,7 @@ import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypt
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
@@ -904,7 +904,7 @@ const server = createServer(async (req, res) => {
         return send(res, 200, { done: r.done, refused: r.refused }, cors);
       }
       if (url.pathname === '/upload' && req.method === 'POST') {
-        const p = parseHiscoresLine((await readBody(req)).line);
+        const p = parseHiscoresLine((await readBody(req, 128e3)).line);   // 01/12 : 16 → 128 Ko (collection jusqu'à 10 000 objets)
         if (p.error) return send(res, 400, { error: p.error }, cors);
         const c = matchUpload(p, s.characters);
         if (!c) return send(res, 400, { error: 'not-yours' }, cors);
@@ -914,7 +914,8 @@ const server = createServer(async (req, res) => {
           professions: p.professions, version: p.version, at: new Date().toISOString().slice(0, 10),
           ...(p.played ? { played: p.played } : {}), ...(p.lc ? { lc: p.lc } : {}),
           ...Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'pvp'].filter(k => p[k]).map(k => [k, p[k]])) };
-        await updateUploads(u => ({ registry: { ...u, [c.key]: keepSiteHunt(entry, u[c.key]) }, changed: true }), `Hiscores: Dropamine line for ${c.key}`);
+        // 01/12 (deux PC) : la collection s'additionne à celle du site, jamais de retrait ; la chasse reste remplacée
+        await updateUploads(u => { const e = keepSiteHunt(entry, u[c.key]), col = mergeCollection(e.collection, u[c.key]?.collection); return { registry: { ...u, [c.key]: col ? { ...e, collection: col } : e }, changed: true }; }, `Hiscores: Dropamine line for ${c.key}`);
         AUDIT.log('upload', s.battletag, c.key);
         refreshSite();
         return send(res, 200, { key: c.key, weapons: p.weapons, count: p.weaponList.length }, cors);
