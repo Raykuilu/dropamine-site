@@ -242,3 +242,19 @@ test('connexion Battle.net : une seule adresse (oauth.battle.net), aucun repli v
   await assert.rejects(makeOauthFetch({ fetchImpl: fake(429) })('/token'), e => e.bnetDown && e.status === 429, '429 : injoignable aussi (retour ?bnet=blocked)');
   assert.equal((await makeOauthFetch({ fetchImpl: fake(400) })('/token')).status, 400, 'autre refus : rendu tel quel (retour ?bnet=error)');
 });
+
+test('CurseForge (01/12) : relecture toutes les 30 min ; page Addon : relue d’abord si la version a plus de 10 min', async () => {
+  const { cfStale, CF_EVERY_MS, CF_FRESH_MS } = await import('./lib.mjs');
+  assert.equal(CF_EVERY_MS, 30 * 60e3); assert.equal(CF_FRESH_MS, 10 * 60e3);
+  const now = Date.parse('2026-12-01T05:00:00Z');
+  assert.equal(cfStale(null, now), true, 'jamais lue');
+  assert.equal(cfStale({ at: '2026-12-01T04:55:00Z' }, now), false, '5 min : fraîche');
+  assert.equal(cfStale({ at: '2026-12-01T04:50:00Z' }, now), false, '10 min pile : fraîche');
+  assert.equal(cfStale({ at: '2026-12-01T04:37:00Z' }, now), true, '23 min : relue');
+  assert.equal(cfStale({ at: 'n’importe quoi' }, now), true);
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /setInterval\(cfRefreshOnce, CF_EVERY_MS\)/);
+  assert.match(src, /if \(cfStale\(CF_RAW, Date\.now\(\), CF_FRESH_MS\)\) await cfRefreshOnce\(\);/);
+  assert.ok(!/setInterval\(cfRefresh, 3 \* 3600e3\)/.test(src), 'plus de relecture toutes les 3 h');
+});

@@ -605,3 +605,7 @@ export function addonSummary({ release = null, tags = null, runs = null, cf = nu
   const curseforge = cf ? { downloads: Number(cf.downloads?.total) || null, at: cf.at ?? null, latest: files[0] ?? null, files } : null;
   return { at, release: rel, tag: tags?.[0]?.name ?? rel?.tag ?? null, workflows, curseforge, error };
 }
+
+// CurseForge (01/12) : relecture de cfwidget toutes les 30 min ; la page Addon de l'admin relit d'abord si la version a plus de 10 min
+export const CF_EVERY_MS = 30 * 60e3, CF_FRESH_MS = 10 * 60e3;
+export const cfStale = (raw, now = Date.now(), maxAge = CF_FRESH_MS) => !raw?.at || !(now - Date.parse(raw.at) <= maxAge);

@@ -30,7 +30,7 @@ import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypt
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
@@ -340,6 +340,7 @@ const ghAny = path => fetch(`https://api.github.com${path}`, { headers: { Author
 async function addonData() {
   if (ADDON.data && Date.now() - ADDON.t < 10 * 60e3) return ADDON.data;
   ADDON.pending ??= (async () => {
+    if (cfStale(CF_RAW, Date.now(), CF_FRESH_MS)) await cfRefreshOnce();   // 01/12 : version CurseForge de plus de 10 min → relue d'abord
     const errs = [];
     const j = async (path, label) => { try { const r = await ghAny(`/repos/${ADDON_REPO}${path}`); if (r.ok) return r.json(); errs.push(`${label} : ${r.status}`); } catch (e) { errs.push(`${label} : ${e.message}`); } return null; };
     const [release, tags, runs] = await Promise.all([j('/releases/latest', 'release'), j('/tags?per_page=1', 'tags'), j('/actions/runs?per_page=60', 'workflows')]);
@@ -348,7 +349,8 @@ async function addonData() {
   })();
   try { return await ADDON.pending; } finally { ADDON.pending = null; }
 }
-// téléchargements CurseForge : relevés toutes les 3 h via cfwidget (la page CurseForge refuse les robots)
+// téléchargements CurseForge : relevés toutes les 30 min via cfwidget (la page CurseForge refuse les robots) ; 01/12 : 3 h → 30 min
+// (au démarrage de 04:37, cfwidget n'avait pas encore la 3.15.0, listée à 04:39 : l'admin et le site ont gardé l'ancienne version des heures)
 let cfStats = { downloads: 593, at: null }, CF_RAW = null;
 async function cfRefresh() {
   try {
@@ -358,7 +360,9 @@ async function cfRefresh() {
     if (j) CF_RAW = { downloads: j.downloads, files: Array.isArray(j.files) ? j.files : [], at: new Date().toISOString() };
   } catch (err) { console.warn('téléchargements CurseForge :', err.message); }
 }
-cfRefresh(); setInterval(cfRefresh, 3 * 3600e3).unref();
+let cfPending = null;
+const cfRefreshOnce = () => (cfPending ??= cfRefresh().finally(() => { cfPending = null; }));   // un seul appel à la fois
+cfRefreshOnce(); setInterval(cfRefreshOnce, CF_EVERY_MS).unref();
 // donjons connus : les tables de butin du site (même dépôt), relues au plus une fois par heure
 const LOOT_FILE = fileURLToPath(new URL('../site/data/loot.json', import.meta.url));
 let dunCache = { t: 0, set: new Set(), names: new Map() };
