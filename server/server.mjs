@@ -30,7 +30,7 @@ import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypt
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, makeStaleCache, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
@@ -148,8 +148,9 @@ async function accountCharacters(tok, info = {}) {
 }
 
 // ---------------------------------------------------------------- GitHub (registre + historique)
+// 01/12 : 20 s au plus par appel GitHub (avant : aucun délai, une requête bloquée pouvait attendre des minutes)
 const gh = (path, init = {}) => fetch(`https://api.github.com/repos/${CFG.ghRepo}${path}`, {
-  ...init, headers: { Authorization: `Bearer ${CFG.ghToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'dropamine-api', ...(init.headers || {}) },
+  signal: AbortSignal.timeout(20e3), ...init, headers: { Authorization: `Bearer ${CFG.ghToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'dropamine-api', ...(init.headers || {}) },
 });
 async function readFile(path, fallback) {
   const res = await gh(`/contents/${path}?ref=main`);
@@ -172,13 +173,9 @@ function sealStored(path, data) {
 }
 // registre lu à chaque appel de /me : gardé 3 min en mémoire (une lecture GitHub lente ne ralentit plus la connexion),
 // oublié dès qu'on l'écrit ; une lecture en cours est partagée
-let REG_CACHE = null;
-const readRegistry = () => {
-  if (REG_CACHE && Date.now() - REG_CACHE.at < 180e3) return REG_CACHE.p;
-  const p = readFile('data/registry.json').then(({ data, sha }) => ({ registry: data, sha }));
-  REG_CACHE = { at: Date.now(), p }; p.catch(() => { if (REG_CACHE?.p === p) REG_CACHE = null; });
-  return p;
-};
+// 01/12 : GitHub lent ou en panne → /me répond en 2,5 s au plus avec le dernier registre lu (lib.makeStaleCache)
+const REG = makeStaleCache(() => readFile('data/registry.json').then(({ data, sha }) => ({ registry: data, sha })), { ttl: 180e3, wait: 2500 });
+const readRegistry = () => REG.get();
 async function writeFile(path, data, sha, message) {
   const res = await gh(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({
     message, sha, branch: 'main',
@@ -249,7 +246,7 @@ async function updateFile(path, fallback, fn, message) {
   }
   throw new Error(`${path} occupé, réessaie dans un instant`);
 }
-const updateRegistry = async (fn, message) => { try { return await updateFile('data/registry.json', undefined, fn, message); } finally { REG_CACHE = null; } };
+const updateRegistry = async (fn, message) => { try { return await updateFile('data/registry.json', undefined, fn, message); } finally { REG.clear(); } };
 const updateUploads = (fn, message) => updateFile('data/uploads.json', {}, fn, message);
 // ---------------------------------------------------------------- runs : en mémoire, sauvegardés sur le disque du serveur
 // Beaucoup d'inscriptions possibles : pas un commit GitHub par clic. La mémoire fait foi, chaque changement est écrit

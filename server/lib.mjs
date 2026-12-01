@@ -623,3 +623,22 @@ export function mergeCollection(next, prev) {
   for (const d of byName.values()) dungeons.push(d);   // donjon absent de l'envoi : gardé
   return { ...next, x: Math.min(y, Math.max(next.x ?? 0, prev.x ?? 0, items.length)), y, dungeons, ...(items.length ? { items } : {}) };
 }
+// Lecture partagée avec repli (01/12, connexions de 19:17-19:18 UTC : « The server is not answering ») : /me attendait la lecture du
+// registre sur GitHub, sans délai maximal ; une seule requête GitHub qui traîne bloquait tous les /me (lecture partagée).
+// get() : valeur fraîche (moins de ttl) tout de suite ; sinon une lecture (partagée) ; si une valeur plus ancienne existe, on
+// n'attend la lecture que `wait` ms au plus, puis on rend l'ancienne (la lecture continue et la remplace en fond) ; échec : l'ancienne.
+export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now } = {}) {
+  let good = null, pending = null;
+  const start = () => (pending ??= Promise.resolve().then(load).then(v => { good = { v, at: now() }; return v; }).finally(() => { pending = null; }));
+  return {
+    async get() {
+      if (good && now() - good.at < ttl) return good.v;
+      const p = start();
+      if (!good) return p;
+      const old = good.v;
+      return Promise.race([p.catch(() => old), new Promise(r => setTimeout(r, wait, old).unref?.())]);
+    },
+    clear() { if (good) good.at = 0; },   // après une écriture : la prochaine lecture repart de GitHub (l'ancienne reste en secours)
+    peek: () => good,
+  };
+}

@@ -278,3 +278,26 @@ test('collection (01/12, deux PC) : union des objets à chaque envoi, jamais de 
   assert.match(src, /parseHiscoresLine\(\(await readBody\(req, 128e3\)\)\.line\)/);
   assert.match(src, /col = mergeCollection\(e\.collection, u\[c\.key\]\?\.collection\)/);
 });
+
+test('registre (01/12, /me bloqué par une lecture GitHub lente) : lecture partagée, 2,5 s au plus avec la dernière valeur connue', async () => {
+  const { makeStaleCache } = await import('./lib.mjs');
+  let t = 0, calls = 0, release = null;
+  const c = makeStaleCache(() => { calls++; return calls === 1 ? 'v1' : new Promise(r => { release = r; }); }, { ttl: 1000, wait: 30, now: () => t });
+  assert.equal(await c.get(), 'v1', 'première lecture : attendue');
+  assert.equal(await c.get(), 'v1'); assert.equal(calls, 1, 'fraîche : pas de relecture');
+  t = 2000;
+  const a = Date.now(), [x, y] = await Promise.all([c.get(), c.get()]);
+  assert.deepEqual([x, y], ['v1', 'v1'], 'GitHub lent : ancienne valeur après « wait »'); assert.ok(Date.now() - a < 500); assert.equal(calls, 2, 'une seule lecture partagée');
+  release('v2'); await new Promise(r => setImmediate(r));
+  assert.equal(await c.get(), 'v2', 'la lecture lente a remplacé la valeur en fond');
+  t = 5000;
+  const bad = makeStaleCache(() => { throw new Error('GitHub 503'); }, { now: () => t });
+  await assert.rejects(bad.get(), /503/, 'aucune valeur connue : l’erreur remonte (500, comme avant)');
+  let n = 0; const fail = makeStaleCache(() => (++n === 1 ? 'ok' : Promise.reject(new Error('panne'))), { ttl: 10, wait: 1000, now: () => t });
+  await fail.get(); t += 100; assert.equal(await fail.get(), 'ok', 'panne : ancienne valeur');
+  fail.clear(); assert.equal(fail.peek().at, 0, 'après une écriture : relue au prochain appel');
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /signal: AbortSignal\.timeout\(20e3\), \.\.\.init,/);
+  assert.match(src, /const REG = makeStaleCache\(/);
+});
