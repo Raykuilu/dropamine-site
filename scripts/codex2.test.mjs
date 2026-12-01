@@ -40,8 +40,11 @@ test('deux couches : « connectés dans la semaine » n\'est pas affiché (93 à
 });
 
 test('type inconnu (rs=0) : seulement pour un admin, jamais dans l\'adresse', () => {
-  assert.match(app, /rs = CX_RS0 && preview\(\) \? 0 :/);
+  // admins : filtre propre au Codex (Monde / EU / US × types, Monde et Tous par défaut), jamais enregistré
+  assert.match(app, /let CX_R = 'all', CX_RS = 'all';/);
+  assert.match(app, /const cxSel = \(\) => preview\(\) \? \{ r: CX_R, rs: CX_RS \}/);
+  assert.match(app, /if \(preview\(\)\) \{ CX_RS = rs; renderStats\(\); return; \}/);
   // pastille seulement si une réponse rs=0 est vraiment du type 0 et compte des personnages ; puis recensement seul (chapitres I et II)
-  assert.match(app, /const chip0 = preview\(\) && j0\?\.rs === 0 && j0\.population\?\.total > 0 \?/);
+  assert.match(app, /const chip0 = world && j0\?\.rs === 0 && j0\.population\?\.total > 0 \?/);
   assert.match(app, /built = only \? 2 : CX_BUILT\.length/);
 });

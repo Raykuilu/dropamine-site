@@ -97,6 +97,9 @@ const api = admin => createServer(async (req, res) => {
     if ((arg('fakecodex') || process.argv.includes('--fakecodex')) && r.st === 200 && url.pathname === '/hs/codex') { try { const j = JSON.parse(r.b); if (j?.stats) Object.assign(j, fakeCodex(j));
       // rs=0 (type inconnu) : recensement seul, comme le servira le serveur (detail null, stats vide)
       if (url.searchParams.get('rs') === '0') Object.assign(j, { rs: 0, detail: null, stats: { empty: true } });
+      // Codex « Monde » (r=all, rs=all) : simulé à partir de la réponse servie (format de DEV SERVEUR : champs hérités à null en r=all)
+      if (url.searchParams.get('rs') === 'all') j.rs = 'all';
+      if (url.searchParams.get('r') === 'all') Object.assign(j, { region: 'all', levels: null, levelsUnknown: null, known: null, knownAgg: null, wall: null, week: null, quantiles: null, compare: null });
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }
