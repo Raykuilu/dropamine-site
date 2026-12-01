@@ -168,6 +168,14 @@ test('Codex « Monde » (01/12) : r=all et rs=all par sommes (population, guilde
   const cw = codexOf(cache, ALL, ALL), ce = codexOf(cache, 'eu', ALL);
   assert.deepEqual([cw.region, cw.rs, cw.population.total, cw.detail.sample, cw.levels], [ALL, ALL, world.total, 9, null]);
   assert.deepEqual([ce.population.total, ce.detail.sample], [euAll.total, 7]);
+  assert.equal(ce.population.byRegion, undefined, 'découpage par région : Monde seulement');
+  // Monde : découpage par région (carte Représentativité)
+  const cache2 = { at: 0, by: { all: { n: 9, lvl60: 4 }, eu: { n: 7, lvl60: 3 }, us: { n: 2, lvl60: 1 }, 'eu/1': { n: 5, lvl60: 2 } },
+    codex: { all: { pop: { byRs: { all: { total: 100, l60: 10 }, 1: { total: 60, l60: 6 } } } }, eu: { pop: { byRs: { all: { total: 70, l60: 7 }, 1: { total: 60, l60: 6 } } } }, us: { pop: { byRs: { all: { total: 30, l60: 3 } } } } } };
+  const wa = codexOf(cache2, ALL, ALL), w1c = codexOf(cache2, ALL, 1);
+  assert.deepEqual(wa.population.byRegion, { eu: { total: 70, l60: 7 }, us: { total: 30, l60: 3 } });
+  assert.deepEqual(wa.detail.byRegion, { eu: { sample: 7, lvl60: 3 }, us: { sample: 2, lvl60: 1 } });
+  assert.deepEqual(w1c.population.byRegion, { eu: { total: 60, l60: 6 }, us: { total: 0, l60: 0 } });
   const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
   assert.match(src, /url\.searchParams\.get\('r'\) === 'all' \? 'all' : regionOf\(url\), rsq === '0' \? 0 : rsq === 'all' \? 'all' : rsParam\(url\)/);
   assert.match(sw, /by\[ALL\] = \{ \.\.\.computeStats\(world, ALL\)/); assert.match(sw, /codex\[ALL\] = \{ pop:/);

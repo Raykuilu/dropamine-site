@@ -153,13 +153,19 @@ export function addOverlayAvatars(db, players) {
 }
 
 // réponse de /hs/codex pour une région et un type (jamais mélangés) ; null tant que le premier calcul n'est pas fini
-function twoLayers(c, stats, rs) {
+function twoLayers(c, stats, rs, cache = null, region = null) {
   const pop = c?.pop?.byRs?.[rs] ?? null, sn = c?.pop?.surnames ?? null;
   const gs = c?.pop?.guilds ?? null;
   const population = pop ? { ...pop, history: undefined, factionsByRs: c.pop.factionsByRs ?? null,
     surnames: sn ? { top: sn.tops?.[rs] ?? [], classWords: sn.classWords?.[rs] ?? {} } : null,
     guilds: gs ? (gs.byRs?.[rs] ?? { n: 0, top: [] }) : null, coverage: gs?.coverage ?? null } : null;
   const detail = stats && !stats.empty ? { source: 'read-profiles', sample: stats.n ?? 0, lvl60: stats.lvl60 ?? 0, of: pop?.total ?? null, of60: pop?.l60 ?? null, ...(stats.detail ?? {}), stats } : null;
+  // 01/12 (Codex « Monde », carte Représentativité) : en r=all, découpage par région du recensement et de l'échantillon
+  if (region === 'all' && cache) {
+    const regs = Object.keys(cache.codex ?? {}).filter(r => r !== 'all');
+    if (population) population.byRegion = Object.fromEntries(regs.map(r => { const p = cache.codex[r]?.pop?.byRs?.[rs]; return [r, { total: p?.total ?? 0, l60: p?.l60 ?? 0 }]; }));
+    if (detail) detail.byRegion = Object.fromEntries(regs.map(r => { const b = cache.by?.[rs === 'all' ? r : r + '/' + rs]; return [r, { sample: b?.n ?? 0, lvl60: b?.lvl60 ?? 0 }]; }));
+  }
   return { population, history: pop?.history ?? [], detail };
 }
 export function codexOf(cache, region, rs) {
@@ -181,6 +187,6 @@ export function codexOf(cache, region, rs) {
     wall: ex('wall'), week: ex('weekSkill'), quantiles: ex('quantiles'), compare: ex('compare'),
     // 01/12 : Codex en deux couches (docs/codex-deux-couches.md, section 7). population : listes de guilde, comptée chaque jour ;
     // detail : fiches lues seulement (échantillon : sample sur of)
-    ...twoLayers(c, stats, rs),
+    ...twoLayers(c, stats, rs, cache, region),
   };
 }
