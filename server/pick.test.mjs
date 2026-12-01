@@ -149,3 +149,9 @@ test('export /hs/all.gz (01/12, plantage de 13:22) : compressé par blocs (membr
   const j = JSON.parse(gunzipSync(gz).toString('utf8'));
   assert.equal(j.players.length, 90); assert.deepEqual(j.status, { k: 1 }); assert.equal(j.players[89].pad.length, 200000);
 });
+
+test('graines (01/12) : le relevé ne télécharge plus data/hiscores.json (172,8 Mo) ; inscrits, scout, guildes suivies et file seulement', () => {
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.ok(!/fetch\('https:\/\/dropamine\.app\/data\/hiscores\.json'\)/.test(src));
+  for (const f of ['data/registry.json', 'data/scouted.json', 'data/guilds.json', 'data/queue.json']) assert.ok(src.includes(`readRaw('${f}'`), f);
+});

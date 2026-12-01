@@ -995,22 +995,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       try { for (const g of follow.guilds ?? []) { const [r, s] = String(g).toLowerCase().split('/'); addGuild(db, r, s, null, 'follow'); } db.exec('COMMIT'); }
       catch (err) { db.exec('ROLLBACK'); throw err; }
       addChars(db, Object.entries(queue.players ?? {}).map(([key, v]) => ({ key, level: v.l })), 'site');
-      const site = await fetch('https://dropamine.app/data/hiscores.json').then(r => r.ok ? r.json() : null).catch(() => null);
-      if (site?.players) {
-        addChars(db, site.players.map(p => ({ key: p.key, level: p.level })), 'site');
-        // une seule transaction : hors transaction, chaque guilde était validée une par une sur le disque réseau
-        // (28/11 : 421 s de démarrage, le relevé ne répondait pas pendant ce temps)
-        db.exec('BEGIN');
-        try { for (const p of site.players) if (p.guild?.slug) addGuild(db, p.region || 'eu', p.guild.slug, p.guild.name, 'site'); db.exec('COMMIT'); }
-        catch (err) { db.exec('ROLLBACK'); throw err; }
-        const stamp = String(site.updated ?? '');
-        if (!stamp || db.prepare("SELECT v FROM meta WHERE k = 'siteImport'").get()?.v !== stamp) try {
-          const r = await importHistory(db, site.players);
-          log.info?.(`site : ${r.points} points d'historique, ${r.fiches} fiches, ${r.reindexed} recalculées`);
-          if (stamp) db.prepare("INSERT INTO meta (k, v) VALUES ('siteImport', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(stamp);
-        }
-        catch (err) { log.warn('historique du site :', err.message); }
-      }
+      // 01/12 (demande de DEV SITE, site plus léger) : plus de data/hiscores.json (172,8 Mo, 145 785 fiches) téléchargé et lu en entier
+      // à chaque graine (démarrage, puis toutes les 6 h) : ses joueurs viennent désormais de l'export du relevé lui-même, et
+      // l'historique d'avant le relevé a déjà été importé une fois pour toutes (importHistory, meta siteImport du 28/11)
       db.prepare("INSERT INTO meta (k, v) VALUES ('seeded', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(new Date().toISOString());
       if (!db.prepare("SELECT v FROM meta WHERE k = 'since'").get()) db.prepare("INSERT INTO meta (k, v) VALUES ('since', ?)").run(String(dayOf()));
     } catch (err) { log.warn('relevé serveur, graines :', err.message); }
