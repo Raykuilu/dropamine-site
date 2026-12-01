@@ -63,11 +63,13 @@ export function knownAgg(db, players, region) {
   };
   for (const p of players) if ((p.region || 'eu') === region && p.level >= 1) put(p.rulesetId ?? null, { cls: p.classId ?? null, race: p.raceId ?? null, faction: p.faction ?? null,
     b: bracketOf(p.level), guild: p.guild?.slug ? `${region}/${String(p.guild.slug).toLowerCase()}` : null, gname: p.guild?.name ?? null }, 1);
-  let rows;
+  let stmt;
   const q = prs => `SELECT ${prs} AS prs, cls, race, faction, CASE WHEN level >= 60 THEN 6 ELSE level / 10 END AS b, guild, MAX(gname) AS gname, COUNT(*) AS n FROM chars
     WHERE region = ? AND data IS NULL AND gone = 0 AND level >= 1 GROUP BY 1, 2, 3, 4, 5, 6`;
-  try { rows = db.prepare(q('prs')).all(region); } catch { rows = db.prepare(q('NULL')).all(region); }
-  for (const r of rows) put(r.prs, { cls: r.cls, race: r.race, faction: r.faction, b: r.b, guild: r.guild, gname: r.gname }, r.n);
+  try { stmt = db.prepare(q('prs')); } catch { stmt = db.prepare(q('NULL')); }
+  // 01/12 (arrêts du fil des statistiques, puis du processus, 02:58 → 04:37) : un groupe par guilde × classe × race × tranche, soit
+  // des centaines de milliers de lignes pour ≈ 1,3 M de non-lus ; .all() les gardait toutes en mémoire d'un coup. Lues en flux.
+  for (const r of stmt.iterate(region)) put(r.prs, { cls: r.cls, race: r.race, faction: r.faction, b: r.b, guild: r.guild, gname: r.gname }, r.n);
   const ratio = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
   return Object.fromEntries(Object.entries(by).map(([rs, a]) => {
     const cn = Object.values(a.classes).reduce((x, y) => x + y, 0), c60 = Object.values(a.classes60).reduce((x, y) => x + y, 0);
