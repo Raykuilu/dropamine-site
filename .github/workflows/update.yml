@@ -6,7 +6,7 @@ name: Update hiscores and deploy
 on:
   schedule:
     - cron: "17 5 * * *"   # 05:17 UTC : mise à jour du jour
-    - cron: "41 1,7,9,13,17,21,23 * * *"   # republication depuis le relevé serveur (Suisse, heure d'hiver : 8:41 … 2:41)
+    - cron: "41 * * * *"   # republication depuis le relevé serveur, toutes les heures (build allégé : ~2 min 30)
   workflow_dispatch:
   push:
     branches: [main]
