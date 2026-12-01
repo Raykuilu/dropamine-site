@@ -130,3 +130,11 @@ test('guildes par type (type dominant, 0 = aucun membre lu) : nombre, plus gross
   assert.equal(r.byRs[0].n, 1, 'g3 : aucun membre lu');
   assert.deepEqual(r.coverage, { guilds: 3, guildsRead24h: 0.667 });
 });
+
+test('Codex, type 0 (« inconnu ») : la route le sert tel quel ; population du type 0 depuis pop_day', () => {
+  const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(src, /crawl\.call\('codex', regionOf\(url\), url\.searchParams\.get\('rs'\) === '0' \? 0 : rsParam\(url\)\)/);
+  const cache = { at: 0, by: {}, codex: { eu: { levels: { byRs: {}, unknown: [] }, pop: { byRs: { 0: { day: today, total: 77, l60: 5, history: [] } } } } } };
+  const c = codexOf(cache, 'eu', 0);
+  assert.equal(c.rs, 0); assert.equal(c.population.total, 77); assert.equal(c.detail, null, 'aucune fiche lue dans le type inconnu');
+});
