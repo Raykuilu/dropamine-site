@@ -6,9 +6,11 @@ import { createHash } from 'node:crypto';
 export function hsRoutes({ getCrawl, send, cors, validKey, regions }) {
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
-function sendPublic(req, res, body, maxAge = 60, pre = null) {
+// 01/12 (site plus léger, go du user) : swr = stale-while-revalidate (le navigateur sert sa copie et revalide en fond, avec l'ETag)
+const BROWSER_TTL = { rank: 3 * 3600, guilds: 3 * 3600, pending: 3 * 3600, codex: 24 * 3600 };
+function sendPublic(req, res, body, maxAge = 60, pre = null, swr = 0) {
   const text = pre?.text ?? JSON.stringify(body), etag = pre?.etag ?? etagOf(text);
-  const h = { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge}`, ETag: etag };
+  const h = { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge}${swr ? `, stale-while-revalidate=${swr}` : ''}`, ETag: etag };
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, h); return res.end(); }
   if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, { ...h, 'Content-Encoding': 'gzip' }); return res.end(pre?.gz ?? gzipSync(text)); }
   res.writeHead(200, h); res.end(text);
@@ -30,9 +32,10 @@ const intParam = (url, k, def, min, max) => { const v = Math.floor(+url.searchPa
 const rsParam = url => { const v = +url.searchParams.get('rs'); return [1, 2, 3, 15].includes(v) ? v : null; };
 const facParam = url => { const f = url.searchParams.get('fac'); return f === 'ALLIANCE' || f === 'HORDE' ? f : null; };
 const SKILL_RE = /^(score|total|level|defense|hk|kd|duels|hpk|pvprank|killingBlows|kills|quests|dungeons|flights|clog|ach|played|rsession|rday|rhour|rcombo|w[a-z0-9]{2,12}|p\d{2,4})$/;
-async function sendHs(req, res, url, ttl, fn) {
+// browser : durée de cache du navigateur (BROWSER_TTL) ; sans elle, au plus 120 s comme avant. ttl : cache interne (HS_CACHE), inchangé
+async function sendHs(req, res, url, ttl, fn, browser = 0) {
   const r = await hsCached(url.pathname + '?' + [...url.searchParams].sort().map(([k, v]) => k + '=' + v).join('&'), ttl, fn);
-  sendPublic(req, res, r.body, Math.min(ttl, 120), r);
+  sendPublic(req, res, r.body, browser || Math.min(ttl, 120), r, browser);
 }
 const lookups = { hour: 0, n: 0, by: new Map() };   // quotas de la recherche directe chez Blizzard
 const regionOf = url => REGIONS.includes(url.searchParams.get('r')) ? url.searchParams.get('r') : 'eu';
@@ -58,7 +61,7 @@ return async function crawlRoute(req, res, url) {
       // Codex : stats, niveaux 1 à 60, connus par type, mur, semaine, centiles, face-à-face ; une seule réponse, depuis le cache
       // 01/12 : rs=0 (type « inconnu » : guilde pas encore sondée) servi tel quel, pour le Codex seulement
       const c = await crawl.call('codex', regionOf(url), url.searchParams.get('rs') === '0' ? 0 : rsParam(url));
-      c ? sendPublic(req, res, c, 600) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
+      c ? sendPublic(req, res, c, BROWSER_TTL.codex, null, BROWSER_TTL.codex) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
     }
     else if (p === '/hs/search') sendPublic(req, res, { results: await crawl.call('search', String(url.searchParams.get('q') || '').slice(0, 40), 20, rsParam(url)) }, 60);
     else if (p === '/hs/rsinfo') await sendHs(req, res, url, 600, () => crawl.call('rsinfo', regionOf(url)));
@@ -70,7 +73,7 @@ return async function crawlRoute(req, res, url) {
         fac: facParam(url), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100), k: k || null,
         // sort=g1|g7 : meilleurs gains dans cette compétence ; est=1 : armes ou Défense estimées (sans rang)
         sort: ['g1', 'g7'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : null, est: url.searchParams.get('est') === '1' && /^(w|defense$)/.test(skill),   // armes ou Défense estimées (30/11)
-        low: url.searchParams.get('low') === '1' }));   // low=1 : seulement les niveaux 10 à 59 (catégorie Leveling)
+        low: url.searchParams.get('low') === '1' }), BROWSER_TTL.rank);   // low=1 : seulement les niveaux 10 à 59 (catégorie Leveling)
     }
     else if (p === '/hs/guilds' && ['skill', 'cls', 'sort'].some(x => url.searchParams.has(x))) {
       // classement des guildes par compétence (moyenne de leurs 10 meilleurs membres), filtres classe et faction, meilleurs gains
@@ -78,12 +81,12 @@ return async function crawlRoute(req, res, url) {
       if (!SKILL_RE.test(skill)) { send(res, 400, { error: 'paramètre' }, cors); return true; }
       await sendHs(req, res, url, 300, () => crawl.call('guildSkills', { region: regionOf(url), rs: rsParam(url), skill, cls: intParam(url, 'cls', null, 1, 20), fac: facParam(url),
         q: String(url.searchParams.get('q') || '').slice(0, 40), sort: ['g1', 'g7'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : null,
-        page: intParam(url, 'pg', 1, 1, 10000), per: intParam(url, 'per', 50, 10, 100) }));
+        page: intParam(url, 'pg', 1, 1, 10000), per: intParam(url, 'per', 50, 10, 100) }), BROWSER_TTL.guilds);
     }
     else if (p === '/hs/guilds') {
       const m = String(url.searchParams.get('m') || 'total');
       await sendHs(req, res, url, 120, () => crawl.call('guilds', { region: regionOf(url), rs: rsParam(url), m: ['total', 'avg', 'l60', 'hk', 'prof', 'members', 'g7'].includes(m) ? m : 'total',
-        q: String(url.searchParams.get('q') || '').slice(0, 40), fac: facParam(url), page: intParam(url, 'pg', 1, 1, 10000), per: intParam(url, 'per', 50, 10, 100) }));
+        q: String(url.searchParams.get('q') || '').slice(0, 40), fac: facParam(url), page: intParam(url, 'pg', 1, 1, 10000), per: intParam(url, 'per', 50, 10, 100) }), BROWSER_TTL.guilds);
     }
     // page Stats : mur du maximum, compétence de la semaine (k= : ta place), centiles, face-à-face des types de royaume
     else if (p === '/hs/wall') await sendHs(req, res, url, 300, () => crawl.call('wall', { region: regionOf(url), rs: rsParam(url) }));
@@ -95,7 +98,7 @@ return async function crawlRoute(req, res, url) {
     else if (p === '/hs/quantiles') await sendHs(req, res, url, 600, () => crawl.call('quantiles', { region: regionOf(url), rs: rsParam(url) }));
     // en attente d'armurerie : connus par les listes de guilde, jamais lus en détail (par niveau, par type de royaume)
     else if (p === '/hs/pending') await sendHs(req, res, url, 300, () => crawl.call('pending', { region: regionOf(url), rs: rsParam(url), cls: intParam(url, 'cls', null, 1, 20), fac: facParam(url),
-      q: String(url.searchParams.get('q') || '').slice(0, 40), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100) }));
+      q: String(url.searchParams.get('q') || '').slice(0, 40), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100) }), BROWSER_TTL.pending);
     else if (p === '/hs/compare') await sendHs(req, res, url, 600, () => crawl.call('compare', { region: regionOf(url) }));
     else if (p === '/hs/movers') await sendHs(req, res, url, 300, () => crawl.call('movers', { region: regionOf(url), rs: rsParam(url), n: intParam(url, 'n', 10, 1, 30) }));
     else if (p === '/hs/me-dash') {
@@ -129,7 +132,7 @@ return async function crawlRoute(req, res, url) {
     }
     else if (p === '/hs/rank') {
       const pg = Math.max(1, Math.min(10000, Math.floor(+url.searchParams.get('pg') || 1)));
-      sendPublic(req, res, await crawl.call('rank', regionOf(url), pg, 50), 120);
+      sendPublic(req, res, await crawl.call('rank', regionOf(url), pg, 50), BROWSER_TTL.rank, null, BROWSER_TTL.rank);
     }
     else send(res, 404, { error: 'inconnu' }, cors);
   } catch (err) { send(res, 503, { error: 'relevé indisponible' }, cors); }
