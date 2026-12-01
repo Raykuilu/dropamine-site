@@ -153,6 +153,13 @@ export function addOverlayAvatars(db, players) {
 }
 
 // réponse de /hs/codex pour une région et un type (jamais mélangés) ; null tant que le premier calcul n'est pas fini
+function twoLayers(c, stats, rs) {
+  const pop = c?.pop?.byRs?.[rs] ?? null, sn = c?.pop?.surnames ?? null;
+  const population = pop ? { ...pop, history: undefined, factionsByRs: c.pop.factionsByRs ?? null,
+    surnames: sn ? { top: sn.tops?.[rs] ?? [], classWords: sn.classWords?.[rs] ?? {} } : null } : null;
+  const detail = stats && !stats.empty ? { source: 'read-profiles', sample: stats.n ?? 0, of: pop?.total ?? null, ...(stats.detail ?? {}) } : null;
+  return { population, history: pop?.history ?? [], detail };
+}
 export function codexOf(cache, region, rs) {
   if (!cache) return null;
   const x = cache.x, c = cache.codex?.[region];
@@ -169,5 +176,8 @@ export function codexOf(cache, region, rs) {
     // tous les connus de ce type (lus + non lus rangés par guilde) : niveau 60, classes, races, factions, guildes
     knownAgg: c?.agg ? (c.agg[rs] ?? null) : null, knownAggUnknown: c?.agg ? (c.agg.unknown ?? null) : null,
     wall: ex('wall'), week: ex('weekSkill'), quantiles: ex('quantiles'), compare: ex('compare'),
+    // 01/12 : Codex en deux couches (docs/codex-deux-couches.md, section 7). population : listes de guilde, comptée chaque jour ;
+    // detail : fiches lues seulement (échantillon : sample sur of)
+    ...twoLayers(c, stats, rs),
   };
 }

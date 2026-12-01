@@ -35,6 +35,7 @@ const API = {
   applyScores: r => crawl.applyScores(r),
   applyPending: c => crawl.applyPending(c),
   applyGuilds: l => crawl.applyGuilds(l),
+  applyPop: v => crawl.applyPop(v),
   feed: since => ({ status: crawl.status(), events: crawl.feed(since) }),
   search: (q, limit, rs) => crawl.search(q, limit, rs),
   rsinfo: r => crawl.rsinfo(r),

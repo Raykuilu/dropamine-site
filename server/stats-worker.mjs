@@ -15,6 +15,8 @@ import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
+import { popRows, popView, popFactionsByRs, surnameStats } from './pop-lib.mjs';
+import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -40,9 +42,12 @@ export function buildStats(d) {
     addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
     codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };   // Codex : niveaux 1 à 60 et personnages connus par type
+    // 01/12 : Codex en deux couches — population (pop_day, listes de guilde) par type, faction par type, noms de famille
+    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: POPX?.surnames?.[x] ?? null };
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
-      if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null };
+      // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
+      if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } };
     }
     all = null;   // libéré avant la région suivante
   }
@@ -70,7 +75,9 @@ setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, Math.max
 let exp = null;
 // 30/11 : calculs lourds sortis du fil du relevé (status.tasks : Score global 59 s, comptes 4 à 14 s, en attente 9 s, guildes 3 s).
 // Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
-const JOBS = { counts: 5 * 60e3, guilds: 10 * 60e3, scores: 30 * 60e3 };
+const JOBS = { counts: 5 * 60e3, guilds: 10 * 60e3, scores: 30 * 60e3, pop: 3 * 3600e3 };
+// 01/12 : population du jour (pop_day, écrite par le relevé) et noms de famille (gardés ici pour le Codex), toutes les 3 h
+let POPX = null;
 let pendingAll = true;
 // 30/11 (soir) : interrupteur statsCompute (envoyé par le fil principal) ; gros résultats écrits dans .state/job-<nom>.json
 // (fichier temporaire puis renommage) et seul le chemin voyage : plus de gros tableaux copiés de fil en fil
@@ -88,7 +95,9 @@ setInterval(() => parentPort.postMessage({ type: 'mem', heap: heapInfo() }), 60e
 const jobCounts = () => job('counts', () => ({ ...crawlCounts(base()), hcSums: base().prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() }));
 const jobGuilds = () => job('guilds', () => guildsCompute(base()));
 const jobScores = () => { job('scores', () => scoreCompute(base())); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
+const jobPop = () => job('pop', () => { const day = dayOf(), rows = popRows(base(), day); POPX = { at: Date.now(), surnames: Object.fromEntries(REGIONS.map(r => [r, surnameStats(base(), r, { today: day })])) }; return { day, rows }; });
 setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }, 20e3).unref?.();
+setTimeout(() => { jobPop(); setInterval(jobPop, JOBS.pop).unref?.(); }, 4 * 60e3).unref?.();
 setTimeout(() => { jobGuilds(); setInterval(jobGuilds, JOBS.guilds).unref?.(); }, 90e3).unref?.();
 setTimeout(() => { jobScores(); setInterval(jobScores, JOBS.scores).unref?.(); }, 150e3).unref?.();
 parentPort.on('message', m => {

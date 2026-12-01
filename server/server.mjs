@@ -664,8 +664,8 @@ function startStats() {
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
     else if (m.type === 'mem') MEM.stats = m.heap;
-    else if (m.type === 'job' && !STATS_COMPUTE && m.job !== 'counts') { /* interrupteur à 0 : gros calculs ignorés ; les comptes passent toujours */ }
-    else if (m.type === 'job') { const fn = { counts: 'applyCounts', scores: 'applyScores', pending: 'applyPending', guilds: 'applyGuilds' }[m.job]; if (fn && crawlWorker) crawlCall(fn, m.data).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }
+    else if (m.type === 'job' && !STATS_COMPUTE && m.job !== 'counts' && m.job !== 'pop') { /* interrupteur à 0 : gros calculs ignorés ; les comptes et la population passent toujours */ }
+    else if (m.type === 'job') { const fn = { counts: 'applyCounts', scores: 'applyScores', pending: 'applyPending', guilds: 'applyGuilds', pop: 'applyPop' }[m.job]; if (fn && crawlWorker) crawlCall(fn, m.data).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
   w.on('error', err => console.warn('statistiques (fil) :', err.message));

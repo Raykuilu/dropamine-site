@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply } from './hs-stats.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
+import { openPop, popApply } from './pop-lib.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , AT_NONE } from './hs-index.mjs';
 import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
@@ -73,17 +74,20 @@ export function openCrawlDb(file) {
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
+  openPop(db);     // 01/12 : Codex, couche population (pop_day, seen_at, guilds.n60)
   return db;
 }
 
 // ajoute des personnages à découvrir (une meilleure source fait passer devant)
 export function addChars(db, items, src, today = dayOf()) {
-  const ins = db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, next_at, name, surname, cls, race, faction, gname, nf, sf, guild)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // seen_at (01/12) : dernier jour où une liste de guilde le montre (Codex, couche population)
+  const ins = db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, next_at, name, surname, cls, race, faction, gname, nf, sf, guild, seen_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET prio = MIN(prio, excluded.prio), src = CASE WHEN excluded.prio < prio THEN excluded.src ELSE src END,
       level = MAX(level, excluded.level), name = COALESCE(excluded.name, name), surname = COALESCE(excluded.surname, surname),
       cls = COALESCE(excluded.cls, cls), race = COALESCE(excluded.race, race), faction = COALESCE(excluded.faction, faction),
-      gname = COALESCE(excluded.gname, gname), nf = COALESCE(nf, excluded.nf), sf = COALESCE(sf, excluded.sf), guild = COALESCE(excluded.guild, guild)`);
+      gname = COALESCE(excluded.gname, gname), nf = COALESCE(nf, excluded.nf), sf = COALESCE(sf, excluded.sf), guild = COALESCE(excluded.guild, guild),
+      seen_at = MAX(IFNULL(seen_at, 0), excluded.seen_at)`);
   // signal d'activité des listes de guilde (30/11, validé par le user) : pour un personnage déjà lu, niveau de la liste comparé au
   // niveau connu. Monté → relu dès demain. Inchangé, sous 60, sans intérêt particulier ni progression ces 7 jours → relu à
   // fetched + ROSTER_IDLE (28 jours, sous les 30 jours de Blizzard). Rien d'autre ne change.
@@ -102,7 +106,7 @@ export function addChars(db, items, src, today = dayOf()) {
       }
       const [region, slug] = it.key.split('/');
       ins.run(it.key, region, slug, src, SRC_PRIO[src] ?? 9, it.level ?? 0, today, today, it.name ?? null, it.surname ?? null, it.cls ?? null,
-        it.race ?? null, it.faction ?? null, it.gname ?? null, it.name ? fold(it.name) : null, it.surname ? fold(it.surname) : null, it.gkey ?? null);
+        it.race ?? null, it.faction ?? null, it.gname ?? null, it.name ? fold(it.name) : null, it.surname ? fold(it.surname) : null, it.gkey ?? null, today);
       n++;
     }
     db.exec('COMMIT');
@@ -441,7 +445,7 @@ const hydrate = (db, row) => {
 };
 // history: false (30/11, statistiques) : sans charger la table des historiques (des millions de points, ≈ 1 Go au total)
 // trim (30/11, soir) : sans les champs que les statistiques n'utilisent pas (armes, réputations, addon, images, loots…)
-export const STATS_DROP = ['weaponList', 'weapons', 'weaponsSource', 'reps', 'dropamine', 'dropamineAt', 'loots', 'render', 'inset', 'mediaAt', 'pvpArmory', 'played', 'playedAt', 'lastLogin', 'via', 'preview', 'complete', 'max', 'equippedItems'];
+export const STATS_DROP = ['weaponList', 'weapons', 'weaponsSource', 'reps', 'dropamine', 'dropamineAt', 'loots', 'render', 'inset', 'mediaAt', 'pvpArmory', 'played', 'playedAt', 'via', 'preview', 'complete', 'max', 'equippedItems'];
 export function allPlayers(db, { history = true, trim = false, region = null } = {}) {
   const hist = new Map();
   if (history) for (const h of db.prepare('SELECT key, d, t, s, hk, r, ll FROM hist ORDER BY key, d').iterate())
@@ -921,7 +925,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // 30/11 : par lots de ROSTER_BATCH (une liste peut compter 1 000 membres : jusqu'à 2,3 s d'un bloc), le fil rend la main entre deux lots
     const all = members.map(m => ({ ...m, gkey: g.key })), src = g.src === 'follow' ? 'follow' : 'guild';
     for (let i = 0; i < all.length; i += ROSTER_BATCH) { sync('addChars(guilde)', () => addChars(db, all.slice(i, i + ROSTER_BATCH), src)); if (i + ROSTER_BATCH < all.length) await new Promise(r => setImmediate(r)); }
-    db.prepare('UPDATE guilds SET roster_at = ?, members = ? WHERE key = ?').run(dayOf(), roster ? (roster.members ?? []).length : 0, g.key);
+    // n60 (01/12) : niveaux 60 de la liste (Codex, grosses guildes)
+    db.prepare('UPDATE guilds SET roster_at = ?, members = ?, n60 = ? WHERE key = ?').run(dayOf(), roster ? (roster.members ?? []).length : 0, members.filter(m => m.level >= 60).length, g.key);
     note({ type: 'guild', key: g.key, name: roster?.guild?.name ?? g.slug, faction: roster?.guild?.faction?.type ?? null, members: members.length });
   }
   // une tâche à la fois par « ouvrier » ; une liste de guilde toutes les 4 tâches, pour que la boule de neige grossisse
@@ -1228,6 +1233,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       return n;
     },
     async applyPending(changes) { changes = jobData(changes); const a = performance.now(); const n = await pendingApply(db, changes ?? []); tasks.add('scores:attente (lots)', performance.now() - a); return n; },
+    applyPop(v) { if (!v || !Number.isInteger(v.day)) return 0; const n = sync('population (écriture)', () => popApply(db, v.day, v.rows ?? [])); return n; },   // 01/12 : Codex, couche population
     applyGuilds(list) { list = jobData(list); const n = sync('guildes (écriture)', () => guildsApply(db, list ?? [])); jobsAt.guilds = Date.now(); return n; },
     // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours
     // (une fois par jour et par fiche au plus, SEEN_DAY_MAX fiches par jour : voir markSeen)

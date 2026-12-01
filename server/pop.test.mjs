@@ -1,0 +1,113 @@
+// Codex en deux couches (01/12) : couche population (pop_day depuis les listes de guilde) et couche détail (fiches lues)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { openCrawlDb, addChars, saveChar, goneChar } from './crawl.mjs';
+import { popRows, popApply, popView, popFactionsByRs, surnameStats, levelStats, POP_DAYS } from './pop-lib.mjs';
+import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
+import { codexOf } from './codex-lib.mjs';
+
+const today = 20800;
+const mk = () => {
+  const db = openCrawlDb(':memory:');
+  addChars(db, [
+    { key: 'eu/a-mage', level: 60, cls: 8, race: 1, faction: 'ALLIANCE', name: 'A', surname: 'Mage', gkey: 'eu/g1' },
+    { key: 'eu/b-x', level: 40, cls: 8, race: 1, faction: 'ALLIANCE', name: 'B', surname: 'Stark', gkey: 'eu/g1' },
+    { key: 'eu/c-x', level: 20, cls: 1, race: 2, faction: 'HORDE', name: 'C', surname: 'Stark', gkey: 'eu/g2' },
+    { key: 'eu/d-x', level: 5, cls: 1, race: 2, faction: 'HORDE', name: 'D', surname: 'Petit', gkey: 'eu/g2' },   // sous 10 : jamais gardé
+    { key: 'eu/e-guerrier', level: 30, cls: 1, race: 2, faction: 'HORDE', name: 'E', surname: 'Guerrier', gkey: 'eu/g2' },
+    { key: 'us/f-x', level: 60, cls: 11, race: 4, faction: 'ALLIANCE', name: 'F', surname: 'Stark', gkey: 'us/g3' },
+  ], 'guild', today);
+  db.prepare("UPDATE chars SET prs = 1 WHERE guild = 'eu/g1'").run();   // type de la guilde g1 connu (un membre lu)
+  return db;
+};
+
+test('population : comptée par jour depuis les listes (seen_at), type de la fiche, sinon de la guilde, sinon inconnu', () => {
+  const db = mk();
+  assert.ok(db.prepare("SELECT seen_at FROM chars WHERE key = 'eu/b-x'").get().seen_at === today, 'liste de guilde : seen_at du jour');
+  const rows = popRows(db, today);
+  const eu = rows.filter(r => r[0] === 'eu');
+  assert.equal(eu.reduce((a, r) => a + r[6], 0), 4, 'niveau 10 et plus seulement');
+  assert.deepEqual(eu.filter(r => r[1] === 1).map(r => r[2]).sort(), [40, 60], 'g1 : type 1 (prs)');
+  assert.deepEqual(eu.filter(r => r[1] === 0).map(r => r[2]).sort(), [20, 30], 'g2 : type inconnu (0)');
+  // absent des listes depuis plus de POP_DAYS jours : plus compté ; parti (gone) : plus compté
+  db.prepare("UPDATE chars SET seen_at = ? WHERE key = 'eu/c-x'").run(today - POP_DAYS - 1);
+  goneChar(db, 'eu/e-guerrier');
+  assert.equal(popRows(db, today).filter(r => r[0] === 'eu' && r[1] === 0).length, 0);
+});
+
+test('population : pop_day (jour remplacé, 90 jours gardés), vue du dernier jour, historique, niveau moyen et médian par classe', () => {
+  const db = mk();
+  assert.equal(popApply(db, today - 1, popRows(db, today - 1)), popRows(db, today - 1).length);
+  addChars(db, [{ key: 'eu/g-x', level: 60, cls: 8, race: 1, faction: 'ALLIANCE', name: 'G', surname: 'Neuf', gkey: 'eu/g1' }], 'guild', today);
+  db.prepare("UPDATE chars SET prs = 1 WHERE guild = 'eu/g1'").run();
+  popApply(db, today, popRows(db, today)); popApply(db, today, popRows(db, today));   // deux fois le même jour : remplacé
+  popApply(db, today - 200, [['eu', 1, 10, 1, 1, 'HORDE', 1]]);   // trop vieux : effacé au prochain jour
+  popApply(db, today, popRows(db, today));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pop_day WHERE day < ?').get(today - 90).n, 0);
+  const v = popView(db, 'eu', 1);
+  assert.equal(v.day, today); assert.equal(v.total, 3); assert.equal(v.l60, 2); assert.equal(v.share60, 0.667);
+  assert.equal(v.levels[60], 2); assert.equal(v.levels[40], 1);
+  assert.deepEqual(v.classes, { 8: 3 }); assert.deepEqual(v.raceClass, { 1: { 8: 3 } }); assert.deepEqual(v.factionClass, { 8: { ALLIANCE: 3 } });
+  assert.deepEqual(v.classLevel[8], { n: 3, mean: 53.3, median: 60 });
+  assert.deepEqual(v.history.map(h => [h.day, h.total, h.l60]), [[today - 1, 2, 1], [today, 3, 2]], 'jour par jour');
+  assert.deepEqual(v.history[1].classLevel[8], [53.3, 60]);
+  assert.deepEqual(popFactionsByRs(db, 'eu'), { 0: { HORDE: 2 }, 1: { ALLIANCE: 3 } });
+  assert.equal(popView(db, 'tw', 1), null, 'rien pour cette région');
+  assert.deepEqual(levelStats([0, 2, 0, 1]), { n: 3, mean: 1.7, median: 1 });
+});
+
+test('noms de famille : les plus fréquents par type, et « classe en nom de famille » (anglais ou français)', () => {
+  const db = mk();
+  const s = surnameStats(db, 'eu', { today });
+  assert.deepEqual(s.tops[1], [{ surname: 'Mage', n: 1 }, { surname: 'Stark', n: 1 }]);
+  assert.deepEqual(s.tops[0][0], { surname: 'Guerrier', n: 1 });
+  assert.deepEqual(s.classWords[1], { 8: { n: 1, same: 1, sameShare: 1 } }, 'Mage, et joue mage');
+  assert.deepEqual(s.classWords[0], { 1: { n: 1, same: 1, sameShare: 1 } }, 'Guerrier (français), et joue guerrier');
+});
+
+test('détail (échantillon des fiches lues) : connectés dans la semaine par tranche, niveaux de métier, armes, temps pour le 60', () => {
+  const now = Date.parse('2026-12-01T00:00:00Z'), day = 864e5;
+  const d = detailExtras([
+    { level: 60, lastLogin: now - day, professions: [{ id: 171, skill: 300 }, { id: 182, skill: 150 }] },
+    { level: 60, lastLogin: now - 10 * day, professions: [{ id: 171, skill: 80 }] },
+    { level: 60 }, { level: 15, lastLogin: now - 2 * day },
+  ], now);
+  const b60 = d.activeWeek.find(x => x.a === 60), b10 = d.activeWeek.find(x => x.a === 10);
+  assert.deepEqual([b60.n, b60.known, b60.week, b60.share], [3, 2, 1, 0.5], 'dernière connexion connue seulement');
+  assert.deepEqual([b10.n, b10.week, b10.share], [1, 1, 1]);
+  assert.deepEqual(d.profLevels, { 171: [0, 1, 0, 0, 1], 182: [0, 0, 1, 0, 0] });
+  assert.deepEqual(d.profBuckets, ['1-74', '75-149', '150-224', '225-299', '300']);
+  // armes réelles (sk « w… »), jamais les estimations « ~w »
+  const db = openCrawlDb(':memory:');
+  const P = (i, lv) => ({ key: `eu/w-${i}`, region: 'eu', slug: `w-${i}`, name: 'w', surname: 's', level: lv, total: 900, rulesetId: 1, classId: 1, defense: 5 * lv, professions: [], stats: {} });
+  saveChar(db, P(1, 60), today); saveChar(db, P(2, 60), today); saveChar(db, P(3, 59), today - 5);
+  const ins = db.prepare('INSERT INTO sk (region, rs, skill, v, key, cls, fac, g1, g7) VALUES (?, ?, ?, ?, ?, 1, NULL, 0, 0)');
+  ins.run('eu', 1, 'wsword', 300, 'eu/w-1'); ins.run('eu', 1, 'wsword', 250, 'eu/w-2'); ins.run('eu', 1, '~wsword', 300, 'eu/w-2');
+  assert.deepEqual(weaponSkills(db, 'eu', 1), { sword: { n: 2, mean: 275, median: 275, maxShare: 0.5 } });
+  // temps pour le 60 : vu sous le 60 le jour today - 5, arrivé au 60 le jour today
+  saveChar(db, P(3, 60), today);
+  const t = timeTo60(db, 'eu', 1);
+  assert.equal(t.n, 1); assert.equal(t.median, 5); assert.equal(t.hist.find(h => h.a === 3).n, 1);
+});
+
+test('Codex : réponse en deux couches (population, history, detail avec sample / of) ; câblage du fil et du relevé', () => {
+  const cache = { at: 0, by: { 'eu/1': { n: 120, detail: { activeWeek: [] } } }, codex: { eu: { levels: { byRs: {}, unknown: [] }, known: null, agg: null,
+    pop: { byRs: { 1: { day: today, total: 1000, l60: 100, history: [{ day: today, total: 1000, l60: 100 }] } }, factionsByRs: { 1: { HORDE: 1000 } },
+      surnames: { tops: { 1: [{ surname: 'Stark', n: 9 }] }, classWords: { 1: { 8: { n: 2, same: 1 } } } } } } } };
+  const c = codexOf(cache, 'eu', 1);
+  assert.equal(c.population.total, 1000); assert.equal(c.population.history, undefined, 'historique à part');
+  assert.deepEqual(c.history, [{ day: today, total: 1000, l60: 100 }]);
+  assert.deepEqual(c.population.surnames.top, [{ surname: 'Stark', n: 9 }]);
+  assert.deepEqual(c.population.factionsByRs, { 1: { HORDE: 1000 } });
+  assert.deepEqual([c.detail.source, c.detail.sample, c.detail.of], ['read-profiles', 120, 1000]);
+  assert.ok(Array.isArray(c.detail.activeWeek));
+  const empty = codexOf({ at: 0, by: {}, codex: { eu: { levels: { byRs: {}, unknown: [] } } } }, 'eu', 1);
+  assert.deepEqual([empty.population, empty.history, empty.detail], [null, [], null], 'avant le premier jour compté');
+  const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(sw, /job\('pop', \(\) => \{ const day = dayOf\(\), rows = popRows\(base\(\), day\)/);
+  assert.match(srv, /m\.job !== 'counts' && m\.job !== 'pop'/, 'population calculée même avec statsCompute = 0');
+  assert.match(srv, /pop: 'applyPop'/);
+  assert.match(cr, /applyPop\(v\) \{/); assert.match(cr, /openPop\(db\);/);
+  assert.ok(!/'lastLogin'/.test(cr.match(/STATS_DROP = \[[^\]]*\]/)[0]), 'dernière connexion gardée pour la couche détail');
+});
