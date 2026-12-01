@@ -92,7 +92,7 @@ test('détail (échantillon des fiches lues) : connectés dans la semaine par tr
 });
 
 test('Codex : réponse en deux couches (population, history, detail avec sample / of) ; câblage du fil et du relevé', () => {
-  const cache = { at: 0, by: { 'eu/1': { n: 120, detail: { activeWeek: [] } } }, codex: { eu: { levels: { byRs: {}, unknown: [] }, known: null, agg: null,
+  const cache = { at: 0, by: { 'eu/1': { n: 120, lvl60: 30, detail: { activeWeek: [] } } }, codex: { eu: { levels: { byRs: {}, unknown: [] }, known: null, agg: null,
     pop: { byRs: { 1: { day: today, total: 1000, l60: 100, history: [{ day: today, total: 1000, l60: 100 }] } }, factionsByRs: { 1: { HORDE: 1000 } },
       surnames: { tops: { 1: [{ surname: 'Stark', n: 9 }] }, classWords: { 1: { 8: { n: 2, same: 1 } } } } } } } };
   const c = codexOf(cache, 'eu', 1);
@@ -100,7 +100,7 @@ test('Codex : réponse en deux couches (population, history, detail avec sample 
   assert.deepEqual(c.history, [{ day: today, total: 1000, l60: 100 }]);
   assert.deepEqual(c.population.surnames.top, [{ surname: 'Stark', n: 9 }]);
   assert.deepEqual(c.population.factionsByRs, { 1: { HORDE: 1000 } });
-  assert.deepEqual([c.detail.source, c.detail.sample, c.detail.of], ['read-profiles', 120, 1000]);
+  assert.deepEqual([c.detail.source, c.detail.sample, c.detail.lvl60, c.detail.of, c.detail.of60], ['read-profiles', 120, 30, 1000, 100], 'échantillon et recensement, tous niveaux et 60');
   assert.ok(Array.isArray(c.detail.activeWeek));
   const empty = codexOf({ at: 0, by: {}, codex: { eu: { levels: { byRs: {}, unknown: [] } } } }, 'eu', 1);
   assert.deepEqual([empty.population, empty.history, empty.detail], [null, [], null], 'avant le premier jour compté');

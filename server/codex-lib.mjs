@@ -157,7 +157,7 @@ function twoLayers(c, stats, rs) {
   const pop = c?.pop?.byRs?.[rs] ?? null, sn = c?.pop?.surnames ?? null;
   const population = pop ? { ...pop, history: undefined, factionsByRs: c.pop.factionsByRs ?? null,
     surnames: sn ? { top: sn.tops?.[rs] ?? [], classWords: sn.classWords?.[rs] ?? {} } : null } : null;
-  const detail = stats && !stats.empty ? { source: 'read-profiles', sample: stats.n ?? 0, of: pop?.total ?? null, ...(stats.detail ?? {}) } : null;
+  const detail = stats && !stats.empty ? { source: 'read-profiles', sample: stats.n ?? 0, lvl60: stats.lvl60 ?? 0, of: pop?.total ?? null, of60: pop?.l60 ?? null, ...(stats.detail ?? {}) } : null;
   return { population, history: pop?.history ?? [], detail };
 }
 export function codexOf(cache, region, rs) {
