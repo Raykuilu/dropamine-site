@@ -101,3 +101,9 @@ test('garde-fou rss : au-delà de 1 400 Mo, le fil des statistiques est arrêté
   assert.match(srv, /setInterval\(\(\) => RSS_GUARD\.tick\(\), RSS_GUARD_EVERY\)/);
   assert.match(srv, /const wait = code \|\| STATS_TRIPPED \? 15 \* 60e3 : 30e3;/);
 });
+
+test('allocateur (01/12) : npm start limite glibc à 2 réserves (MALLOC_ARENA_MAX=2) ; rss natif ≈ 1 Go hors tas JS', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.scripts.start, 'MALLOC_ARENA_MAX=2 node server/server.mjs');
+});

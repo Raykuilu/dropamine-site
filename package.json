@@ -5,7 +5,7 @@
   "description": "Dropamine website (addon showcase, WoW Forever hiscores) and its api service",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "start": "node server/server.mjs",
+    "start": "MALLOC_ARENA_MAX=2 node server/server.mjs",
     "test": "node --test scripts/*.test.mjs server/*.test.mjs"
   },
   "engines": { "node": ">=24" }
