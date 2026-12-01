@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { homeAgg } from './home-agg.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const REGIONS = ['eu', 'us', 'tw'];
@@ -419,7 +420,13 @@ export function homeIndex(players, updated) {
   for (const list of byRegion.values()) [...list].sort((a, b) => b.total - a.total).slice(0, HOME_TOP).forEach(p => keep.add(p));
   const guilds = new Set(players.filter(p => p.guild?.slug).map(p => (p.region || 'eu') + '/' + p.guild.slug));
   const counts = { players: players.length, guilds: guilds.size, found: players.reduce((n, p) => n + (p.dropamine?.collection?.x || 0), 0) };
-  return { updated, partial: true, counts, players: players.filter(p => keep.has(p)).map(p => homePlayer(indexPlayer(p))) };
+  const sel = players.filter(p => keep.has(p)).map(p => homePlayer(indexPlayer(p)));
+  // accueil allégé (scripts/home-agg.mjs) : agrégats calculés ici sur toute la sélection, et seulement les joueurs affichables,
+  // les inscrits et le top de chaque région ; le site recalcule le reste sur ces joueurs (les agrégats priment)
+  const top = new Set([...byRegion.values()].flatMap(list => [...list].sort((a, b) => b.total - a.total).slice(0, HOME_TOP).map(p => p.key)));
+  const agg = homeAgg(sel, { now: Date.parse(updated) || Date.now() });
+  return { updated, partial: true, counts, week: agg.week, rising: agg.rising,
+    players: sel.filter(p => !p.preview || top.has(p.key) || agg.keep.has(p.key)) };
 }
 // home.json allégé (option A, 26,6 → 15 Mo) : sans ce que le site ne lit jamais depuis l'accueil (la fiche et les classements
 // relisent la fiche complète ou l'API) : stats, armes détaillées, textes de classe, race et royaume (le site part des identifiants),

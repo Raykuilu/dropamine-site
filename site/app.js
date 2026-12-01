@@ -762,7 +762,7 @@ function renderLive() {
   // les guildes qui montent (le podium de la semaine est dans « Cette semaine », juste au-dessus)
   const gmap = new Map();
   for (const p of region) if (p.guild && gain7(p) > 0) { const g = gmap.get(p.guild.slug) || { g: p.guild, n: 0, m: 0 }; g.n += gain7(p); g.m++; gmap.set(p.guild.slug, g); }
-  const rising = [...gmap.values()].sort((a, b) => b.n - a.n).slice(0, 3)
+  const rising = (DATA.rising?.[`${state.region}|${+state.rs || 0}`] || [...gmap.values()].sort((a, b) => b.n - a.n).slice(0, 3))
     .map(x => `<li><a href="?p=guild&g=${esc(x.g.slug)}" data-g="${esc(x.g.slug)}"><b>${esc(x.g.name)}</b><small>${t('lvMembers', { n: x.m })}</small><span class="up">+${fmt(x.n)}</span></a></li>`).join('');
   const loots = region.flatMap(p => (p.loots || []).map(([id, d]) => ({ p, id, at: Date.parse(d) }))).sort((a, b) => b.at - a.at).slice(0, 10);
   const lootRow = loots.length && ITEMS ? `<section class="panel lv-loots"><div class="cathead"><h3 class="sub">${t('lvLoots')}</h3><span class="cx2">${t('lvLootsSub')}</span></div>
@@ -3074,10 +3074,11 @@ const WEEK = (() => {
   const goalFor = (last, active) => last > 0 ? round50(last * 1.1) : Math.max(300, round50(Math.max(1, active) * 60));
   const commonOf = (players, m) => players.reduce((n, p) => n + gain(p.history, m).prof, 0);
   // tout le tableau d'une semaine (« last » = date du dernier relevé : le jour en cours)
-  function board(players, m, last) {
+  // skill0 : compétence de la semaine déjà tirée (accueil allégé : tirée par la mise à jour sur tous les joueurs)
+  function board(players, m, last, skill0) {
     const rows = players.map(p => ({ p, g: gain(p.history, m) }));
     const active = rows.filter(r => r.g.total > 0 || r.g.hk > 0);
-    const skill = skillOf(players, m);
+    const skill = skill0 !== undefined ? skill0 : skillOf(players, m);
     const lastCommon = commonOf(players, prev(m));
     const common = rows.reduce((n, r) => n + r.g.prof, 0);
     const dayRows = d => players.map(p => ({ p, g: gainDay(p.history, d) }));
@@ -3105,10 +3106,10 @@ const WEEK = (() => {
       goal: last > 0 ? round50(last * 1.1) : Math.max(100, round50(Math.max(1, active) * 60)), helpers: rows.filter(r => r.g.prof > 0).length };
   }
   // champions des semaines passées (l'historique garde 30 jours : 3 semaines complètes au plus)
-  function past(players, m, n = 3) {
+  function past(players, m, n = 3, skills) {
     const out = []; let w = prev(m);
     for (let i = 0; i < n; i++, w = prev(w)) {
-      const b = board(players, w, null);
+      const b = board(players, w, null, skills ? skills[w] : undefined);
       if (b.skiller.some(x => x.length) || b.hunter.length || b.skillTop.length || b.fighter.length) out.push(b);
     }
     return out;
@@ -3138,15 +3139,20 @@ function renderWeek() {
   renderWeekNow(box);
   box.dataset.k = key();   // après le dessin : il choisit la tranche (WB) la première fois
 }
+// home.json allégé (01/12) : seuls les joueurs affichables sont envoyés ; ce qui dépend de tous (défi commun, effectifs des
+// tranches, rang des inscrits, défi de guilde, compétence tirée) vient de DATA.week, calculé par la mise à jour avec le même code
+const weekAgg = () => DATA.week?.[`${state.region}|${+state.rs || 0}`] || null;
 function renderWeekNow(box) {
-  const players = weekPlayers(), m = weekNow(players);
+  const players = weekPlayers(), A = weekAgg(), m = A?.m || weekNow(players);
   if (!m || DATA.failed) { box.hidden = true; return; }
   box.hidden = false;
-  const last = players.reduce((d, p) => { const x = p.history[p.history.length - 1].d; return x > d ? x : d; }, '');
-  const b = WEEK.board(players, m, last), mineKeys = new Set(Bnet.mine().map(pkey));
+  const last = A?.last || players.reduce((d, p) => { const x = p.history[p.history.length - 1].d; return x > d ? x : d; }, '');
+  const b = WEEK.board(players, m, last, A ? A.skill : undefined), mineKeys = new Set(Bnet.mine().map(pkey));
+  if (A) Object.assign(b, { common: A.common, lastCommon: A.lastCommon, goal: A.goal, active: A.active, helpers: A.helpers, hunters: A.hunters, commonToday: A.commonToday });
+  const brN = i => A ? A.n[i] || 0 : b.skiller[i].length;   // joueurs classés par tranche
   const me = b.rows.filter(r => mineKeys.has(pkey(r.p))).sort((x, y) => y.g.total - x.g.total || y.p.total - x.p.total)[0];
   if (WB == null) WB = me && WEEK.bracketOf(me.p.level) >= 0 ? WEEK.bracketOf(me.p.level)
-    : [0, 1, 2].sort((x, y) => b.skiller[y].length - b.skiller[x].length || y - x)[0];
+    : [0, 1, 2].sort((x, y) => brN(y) - brN(x) || y - x)[0];
   const dayName = d => new Date(d + 'T12:00:00Z').toLocaleDateString(locale(), { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
   // 1) la frise : meilleur gain de chaque jour ; un jour choisi montre son top 3
   const sel = b.days.find(x => x.d === WD) || b.days.find(x => x.d === b.today) || b.days.filter(x => !x.future).pop() || b.days[0];
@@ -3161,7 +3167,7 @@ function renderWeekNow(box) {
   const commonGoalTxt = b.lastCommon > 0 ? t('wkBeat', { n: b.num - 1, x: fmt(b.lastCommon) }) : t('wkCommonGoal', { n: fmt(b.goal) });
   let guildHtml = '';
   if (me?.p.guild) {
-    const gu = WEEK.guild(players, m, (me.p.region || 'eu') + '/' + me.p.guild.slug);
+    const gk = (me.p.region || 'eu') + '/' + me.p.guild.slug, gu = A?.guilds?.[gk] || WEEK.guild(players, m, gk);
     if (gu) guildHtml = `<div class="wk-sub"><div class="wk-cl"><p class="wk-lbl">${t('wkGuildT', { g: esc(gu.name) })}</p><p class="wk-goal sm">${gu.last > 0 ? t('wkBeatG', { x: fmt(gu.last) }) : t('wkCommonGoal', { n: fmt(gu.goal) })}</p></div>
       ${barOf(gu.common, gu.goal, 0)}<p class="wk-line"><b>${fmt(gu.common)}</b> / ${fmt(gu.goal)} · ${t('wkHelpers', { n: gu.helpers })}${gu.common >= gu.goal ? ` · <span class="wk-done">${t('wkDone')}</span>` : ''}</p></div>`;
   }
@@ -3169,20 +3175,21 @@ function renderWeekNow(box) {
   const pod = b.skiller[WB];
   const podium = pod.length ? `<div class="wk-pod">${[1, 0, 2].map(i => pod[i] ? `<div class="wk-p r${i + 1}">${wkWho(pod[i])}<span class="wk-rk">${ord(i + 1)}</span></div>` : '<div class="wk-p none"></div>').join('')}</div>`
     : `<p class="wk-empty">${t('wkNoneYet')}</p>`;
-  const chips = WEEK.BRACKETS.map(([a, z], i) => `<span class="chip${i === WB ? ' on' : ''}" data-wb="${i}" role="button" tabindex="0">${a}-${z}<span class="n">${b.skiller[i].length}</span></span>`).join('');
+  const chips = WEEK.BRACKETS.map(([a, z], i) => `<span class="chip${i === WB ? ' on' : ''}" data-wb="${i}" role="button" tabindex="0">${a}-${z}<span class="n">${brN(i)}</span></span>`).join('');
   const sk = b.skill ? skillById(b.skill) : null;
   // 4) toi cette semaine : ton gain, ta place, ta propre frise
   let you = '';
   if (me) {
     const hunt = WEEK.maxed(me.p), br = WEEK.bracketOf(me.p.level);
-    const pos = hunt ? b.hunter.findIndex(r => r.p === me.p) + 1 : br >= 0 ? b.skiller[br].findIndex(r => r.p === me.p) + 1 : 0;
+    const pos = A?.pos && pkey(me.p) in A.pos ? A.pos[pkey(me.p)]
+      : hunt ? b.hunter.findIndex(r => r.p === me.p) + 1 : br >= 0 ? b.skiller[br].findIndex(r => r.p === me.p) + 1 : 0;
     const mine = b.days.map(x => ({ x, v: WEEK.gainDay(me.p.history, x.d)[hunt ? 'hunt' : 'total'] })), mp = Math.max(1, ...mine.map(y => y.v));
     you = `<div class="wk-card wk-you"><p class="wk-lbl">${t('wkYou')}</p><div class="wk-yh"><div class="wk-big">+${fmt(hunt ? me.g.hunt : me.g.total)}<small>${t(hunt ? 'wkHuntVerified' : 'wkVerified')}</small></div>
       <div class="wk-mini" aria-hidden="true">${mine.map(({ x, v }) => `<s class="${x.d === b.today ? 'now' : ''}${x.future ? ' fut' : ''}" style="height:${x.future ? 2 : Math.max(3, Math.round(34 * v / mp))}px"></s>`).join('')}</div></div>
       <p class="wk-line">${!pos ? t('wkYouNone') : hunt ? t('wkYouHunt', { r: ord(pos) }) : t('wkYouPos', { r: ord(pos), a: WEEK.BRACKETS[br][0], z: WEEK.BRACKETS[br][1] })}</p>
       ${me.g.prof ? `<p class="wk-line">${t('wkYouCommon', { n: fmt(me.g.prof), s: b.common ? Math.round(100 * me.g.prof / b.common) : 0 })}</p>` : ''}</div>`;
   }
-  const past = WEEK.past(players, m).map(w => { const best = w.skiller.map(x => x[0]).filter(Boolean).sort((x, y) => y.v - x.v)[0];
+  const past = WEEK.past(players, m, 3, A?.pastSkills).map(w => { const best = w.skiller.map(x => x[0]).filter(Boolean).sort((x, y) => y.v - x.v)[0];
     const hu = w.hunter[0];
     return best || hu ? `<li><span class="wk-wn">S${w.num}</span>${best ? wkWho(best, ' sm') : ''}${hu ? wkWho(hu, ' sm') : ''}</li>` : ''; }).join('');
   box.innerHTML = `

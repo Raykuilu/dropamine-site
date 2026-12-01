@@ -23,7 +23,10 @@ test('accueil léger : inscrits, joueurs qui ont progressé, top 5 par région, 
   const mk = (i, o = {}) => ({ key: 'eu/p-' + i, region: 'eu', slug: 'p-' + i, total: i, preview: true, history: [{ d: '2026-11-27', t: i }], ...o });
   const ps = Array.from({ length: 20 }, (_, i) => mk(i));
   ps[0] = mk(0, { preview: undefined, guild: { slug: 'g1' }, dropamine: { collection: { x: 7 } } });   // inscrit, petit total
-  ps[1] = mk(1, { history: [{ d: '2026-11-20', t: 0 }, { d: '2026-11-27', t: 1 }], guild: { slug: 'g2' } });
+  // a progressé cette semaine (niveau vérifié) : sur le podium, donc gardé
+  ps[1] = mk(1, { level: 12, history: [{ d: '2026-11-23', t: 0, s: { l: 10 } }, { d: '2026-11-27', t: 1, s: { l: 12 } }], guild: { slug: 'g2', name: 'G2' } });
+  // historique sans aucun gain affichable : plus envoyé à l'accueil (accueil allégé, 01/12)
+  ps[2] = mk(2, { history: [{ d: '2026-11-20', t: 2 }, { d: '2026-11-27', t: 2 }] });
   ps.push(mk(99, { region: 'us', key: 'us/x' }));
   const h = homeIndex(ps, 'T');
   const keys = new Set(h.players.map(p => p.key));
@@ -31,7 +34,11 @@ test('accueil léger : inscrits, joueurs qui ont progressé, top 5 par région, 
   assert.deepEqual(h.counts, { players: 21, guilds: 2, found: 7 });
   assert.ok(keys.has('eu/p-0') && keys.has('eu/p-1') && keys.has('us/x'));
   for (let i = 19; i > 19 - HOME_TOP; i--) assert.ok(keys.has('eu/p-' + i));
+  assert.ok(!keys.has('eu/p-2'), 'sans gain affichable : pas envoyé');
   assert.equal(h.players.length, 2 + HOME_TOP + 1);
+  // agrégats de l'accueil, par région et type de royaume (0 : tous)
+  assert.equal(h.week['eu|0'].n[0], 1); assert.equal(h.week['eu|0'].m, '2026-11-23');
+  assert.deepEqual(h.rising['eu|0'].map(x => x.g.slug), ['g2']);
 });
 
 import { serverMode } from './build.mjs';

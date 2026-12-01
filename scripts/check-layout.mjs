@@ -7,7 +7,7 @@
 // Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
-// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --fakecodex (Codex en deux couches simulé)  --scrollbars (barres de défilement visibles, comme sur un PC)
+// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --fakecodex (Codex en deux couches simulé)  --home=<fichier> (home.json donné)  --scrollbars (barres de défilement visibles, comme sur un PC)
 //           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -63,6 +63,8 @@ const site = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html';
   const f = normalize(join(ROOT, p));
   if (!f.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }
+  // --home=<fichier> : un home.json donné (accueil allégé construit en local, par exemple)
+  if (arg('home') && p === '/data/home.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(await readFile(arg('home'))); }
   if (arg('data') === 'prod' && p.startsWith('/data/') && !p.startsWith('/data/i18n/')) {
     if (!PRODDATA.has(p)) PRODDATA.set(p, fetch('https://dropamine.app' + p).then(async r => r.ok ? Buffer.from(await r.arrayBuffer()) : null).catch(() => null));
     const d = await PRODDATA.get(p); if (!d) { res.writeHead(404); return res.end(); }
