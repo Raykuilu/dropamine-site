@@ -21,7 +21,8 @@ export const CRAWL = {
   SEEN_DAY_MAX: 5000,   // au plus 5 000 nouveaux « vus » par jour (un robot ne peut pas faire tout relire chaque jour)
   ACTIVE_DAYS: 14,      // « actif » : a progressé ces 14 derniers jours
   ROSTER_IDLE: 28,      // membre sous 60 dont le niveau ne bouge pas (liste de guilde) : relu 28 jours après sa lecture
-  ROSTER_DAYS: 7,       // jours entre deux lectures de la liste d'une guilde (30/11 : 3 → 7, la file a déjà 1 M de personnages)
+  ROSTER_DAYS: 1,       // jours entre deux lectures de la liste d'une guilde (30/11 : 3 → 7 ; 01/12 : 7 → 1, Codex en deux couches : population du jour)
+  FRESH_MIN_LEVEL: 60,  // 01/12 : découverte des non-lus limitée aux 60 (après inscrits, scout et sonde de guilde) ; les autres sont comptés, pas lus
   KEEP_DAYS: 30,        // conditions Blizzard : rien de plus vieux que 30 jours
   GONE_RETRY: 30,       // un personnage introuvable n'est retenté qu'après 30 jours
 };

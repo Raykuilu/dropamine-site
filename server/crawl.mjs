@@ -368,9 +368,11 @@ export function pickFresh(db, skip, regions = null, probe = null) {
   const R = regionSql(regions), lim = 1 + skip.size;
   for (const r of db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim)) if (!skip.has(r.key)) return r;
   if (probe) { const p = probe(skip); if (p) return p; }
+  // 01/12 (Codex en deux couches, go du user) : fin de la course aux non-lus ; les listes de guilde les comptent (pop_day).
+  // Après les inscrits, le scout et la sonde : seulement les niveaux 60 jamais lus (FRESH_MIN_LEVEL)
   const rest = regions?.length === 1 && (regions[0] === 'eu' || regions[0] === 'us')
-    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_rg WHERE fetched IS NULL AND gone = 0 AND region = ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], lim)
-    : db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim);
+    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_rg WHERE fetched IS NULL AND gone = 0 AND region = ? AND level >= ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], CRAWL.FRESH_MIN_LEVEL, lim)
+    : db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND level >= ? ${R} ORDER BY level DESC, prio LIMIT ?`).all(CRAWL.FRESH_MIN_LEVEL, lim);
   for (const r of rest) if (!skip.has(r.key)) return r;
   return null;
 }

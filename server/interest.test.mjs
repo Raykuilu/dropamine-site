@@ -20,7 +20,7 @@ test('rythme : 1 jour (intérêt), 3 jours (actif 60), 7 jours (autre actif), 14
   assert.equal(nextVisit(100, 50, false, { level: 60 }), 114);
   assert.equal(nextVisit(100, null, true, { level: 60 }), 103, 'première lecture : comme un actif');
   assert.ok(CRAWL.REFRESH_IDLE < CRAWL.KEEP_DAYS, 'relu avant les 30 jours de Blizzard');
-  assert.equal(CRAWL.ROSTER_DAYS, 7);
+  assert.equal(CRAWL.ROSTER_DAYS, 1);   // 01/12 : listes de guilde chaque jour (Codex, population du jour)
 });
 
 test('intérêt : inscrit, Hardcore, top d’un classement, fiche vue sur le site', () => {

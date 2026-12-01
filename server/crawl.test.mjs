@@ -133,7 +133,10 @@ test('voie découverte : seulement les inconnus, même ordre que la découverte 
   addChars(db, [{ key: 'eu/a-b' }], 'scout', 100);
   assert.equal(pickFresh(db, new Set())?.key, 'eu/a-b', 'Scout d’abord');
   assert.equal(pickFresh(db, new Set(['eu/a-b']))?.key, 'eu/c-d', 'puis les plus hauts niveaux');
-  assert.equal(pickFresh(db, new Set(['eu/a-b']), ['us'])?.key, 'us/e-f', 'régions ouvertes seulement');
+  assert.equal(pickFresh(db, new Set(['eu/a-b']), ['us']), null, '01/12 : non-lu sous le 60 (us/e-f, 50) : compté par les listes, plus lu');
+  addChars(db, [{ key: 'us/g-h', level: 60 }], 'guild', 100);
+  assert.equal(pickFresh(db, new Set(['eu/a-b']), ['us'])?.key, 'us/g-h', 'régions ouvertes seulement ; les 60 jamais lus, oui');
+  saveChar(db, crawlPlayer('us', 'g-h', api()), 100);
   saveChar(db, crawlPlayer('eu', 'c-d', api()), 100); saveChar(db, crawlPlayer('eu', 'a-b', api()), 100); saveChar(db, crawlPlayer('us', 'e-f', api()), 100);
   assert.equal(pickFresh(db, new Set()), null, 'plus d’inconnus : aucune relecture prise');
 });
@@ -209,7 +212,8 @@ test('découverte par région (30/11, nuit) : prorata des non-lus avec plancher 
   const p2 = makeGuildProbe(db, 'us');
   assert.equal(pickFresh(db, new Set(), ['us'], s => p2.next(s))?.key, 'us/s-1', 'scout d’abord');
   assert.equal(pickFresh(db, new Set(['us/s-1']), ['us'], s => p2.next(s))?.key, 'us/b-1', 'puis la sonde');
-  assert.equal(pickFresh(db, new Set(['us/s-1']), ['eu'])?.key, 'eu/e-9', 'autre région : la sienne seulement');
+  assert.equal(pickFresh(db, new Set(['us/s-1']), ['eu']), null, 'autre région : la sienne seulement ; eu/e-9 (40) : plus lu (01/12)');
+  assert.equal(pickFresh(db, new Set(['us/s-1', 'us/b-1', 'us/c-2']), ['us'])?.key, 'us/d-3', 'après la sonde : les 60 jamais lus');
   // comptes : non-lus par région
   assert.deepEqual(crawlCounts(db, 100).waitingBy, { eu: 1, us: 6 });
   // câblage : statut last24h par région, découverte par région
