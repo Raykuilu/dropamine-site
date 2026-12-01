@@ -45,3 +45,17 @@ test('build.mjs : pas de push(...tableau) ni de Math.max(...tableau) (145 000 jo
   // un appel avec 145 000 arguments dépasse bien la pile : la règle protège d'un vrai cas
   assert.throws(() => [].push(...new Array(500000).fill(0)), RangeError);
 });
+
+import { slimIndex, prevPlayersOf } from './build.mjs';
+test('hiscores.json réduit : inscrits complets et clés des aperçus ; la liste précédente se refait avec des talons', () => {
+  const ps = [{ key: 'eu/a-b', region: 'eu', slug: 'a-b', total: 9, history: [] }, { key: 'eu/c-d', region: 'eu', slug: 'c-d', preview: true, total: 5, history: [] }];
+  const idx = slimIndex(ps, 'T');
+  assert.deepEqual(idx.players.map(p => p.key), ['eu/a-b']);
+  assert.deepEqual(idx.previewKeys, ['eu/c-d']);
+  const prev = prevPlayersOf(idx);
+  assert.equal(prev.length, 2, 'garde-fou : le compte de la version en ligne reste juste');
+  assert.deepEqual(prev[1], { key: 'eu/c-d', region: 'eu', slug: 'c-d', preview: true, stub: true });
+  assert.equal(prevPlayersOf({ players: ps }).length, 2, 'ancien index complet : lu tel quel');
+  const src = readFileSync(new URL('./build.mjs', import.meta.url), 'utf8');
+  assert.match(src, /else if \(!p\.stub\) players\.push\(p\)/, 'un talon sans fiche n\'est pas publié');
+});

@@ -408,6 +408,18 @@ export function indexPlayer(p) {
 // Accueil léger (site/data/home.json) : l'accueil n'a besoin que des inscrits, de ceux qui ont bougé (semaine, direct),
 // du top 5 de chaque région et de quelques totaux ; l'index complet n'est chargé qu'en ouvrant une autre page.
 export const HOME_TOP = 5;
+// hiscores.json réduit (01/12, « on veut un site rapide » ; 172,8 Mo avec 145 785 personnages) : le site ne le lit qu'en
+// secours (home.json absent), le serveur ne le lit plus (DEV SERVEUR, 8b478826). Il garde les inscrits complets et les clés
+// des aperçus publiés, de quoi refaire la liste précédente à la mise à jour suivante (aperçus pas encore relus, garde-fou).
+export function slimIndex(players, updated) {
+  return { updated, players: players.filter(p => !p.preview).map(indexPlayer), previewKeys: players.filter(p => p.preview).map(p => p.key) };
+}
+// liste précédente : l'index réduit (inscrits + talons des aperçus) ou l'ancien index complet
+export function prevPlayersOf(idx) {
+  const out = Array.isArray(idx?.players) ? [...idx.players] : [];
+  for (const key of idx?.previewKeys ?? []) { const [region, slug] = String(key).split('/'); if (slug) out.push({ key, region, slug, preview: true, stub: true }); }
+  return out;
+}
 export function regIndex(players, updated) {
   return { updated, players: players.filter(p => !p.preview).map(({ history, reps, ...p }) => p) };
 }
@@ -496,8 +508,8 @@ async function main() {
   const day = Math.floor(Date.now() / 864e5);
   // relevé précédent : celui du site en ligne (le fichier du dépôt n'est pas versionné), sinon la copie locale
   let prevList = null;
-  try { const r = await fetch(`https://dropamine.app/data/hiscores.json?nc=${Date.now()}`); if (r.ok) prevList = (await r.json()).players; } catch { /* hors ligne */ }
-  if (!Array.isArray(prevList)) prevList = (await readJson(join(ROOT, 'site/data/hiscores.json'), { players: [] })).players ?? [];
+  try { const r = await fetch(`https://dropamine.app/data/hiscores.json?nc=${Date.now()}`); if (r.ok) prevList = prevPlayersOf(await r.json()); } catch { /* hors ligne */ }
+  if (!Array.isArray(prevList)) prevList = prevPlayersOf(await readJson(join(ROOT, 'site/data/hiscores.json'), { players: [] }));
   // relevé du serveur (api.dropamine.app, server/crawl.mjs) : quand il tourne, c'est lui qui lit les aperçus chez Blizzard,
   // la mise à jour ne relit plus que les inscrits (la limite Blizzard de 36 000 appels / h est partagée)
   // export déjà compressé (/hs/all.gz : ≈ 200 octets par personnage au lieu de 1,3 Ko)
@@ -634,7 +646,7 @@ async function main() {
       const r = await fetch(`https://dropamine.app/${detailPath(p).split('/').map(encodeURIComponent).join('/')}?v=${day}`);
       if (r.ok) full = await r.json();
     } catch { /* hors ligne */ }
-    players.push(full && full.key === p.key ? full : p);
+    if (full && full.key === p.key) players.push(full); else if (!p.stub) players.push(p);   // talon sans fiche : pas publié à moitié
   });
   // garde-fou : chute du nombre de joueurs par rapport à la version en ligne (avant d'écrire la file, l'index, l'accueil et les fiches)
   { const why = publishGuard({ srv, prevCount: prevList.length, count: players.length, force }); if (why) throw new Error(why); }
@@ -647,24 +659,27 @@ async function main() {
   await writeFile(join(ROOT, 'data/queue.json'), JSON.stringify({ _comment: 'File d\'attente des aperçus (scripts/build.mjs, QUEUE) : écrite par le relevé.', ...queue }));
   players.sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
   await mkdir(join(ROOT, 'site/data'), { recursive: true });
-  const updated = new Date().toISOString(), index = JSON.stringify({ updated, players: players.map(indexPlayer) });
+  const updated = new Date().toISOString(), index = JSON.stringify(slimIndex(players, updated));
   await writeFile(join(ROOT, 'site/data/hiscores.json'), index);
   const home = JSON.stringify(homeIndex(players, updated));
   await writeFile(join(ROOT, 'site/data/home.json'), home);
   // inscrits, avec ce que l'armurerie n'a pas (ligne Dropamine, vraies armes, /played) : repris par l'API (server/hs-index.mjs, table ov)
   await writeFile(join(ROOT, 'site/data/reg.json'), JSON.stringify(regIndex(players, updated)));
+  // fiches statiques (secours de /hs/char), pages d'aperçu et plan du site : pour les personnages qu'on partage et qu'on visite
+  // (inscrits, classés, actifs : previewKeep) ; les autres fiches viennent de l'API
+  const { writePreviews, previewKeep } = await import('./preview.mjs');
+  const shown = previewKeep(players), shownPlayers = players.filter(p => shown.has(p.key));
   await rm(join(ROOT, 'site/data/c'), { recursive: true, force: true });
-  for (const p of players) {
+  for (const p of shownPlayers) {
     const f = join(ROOT, 'site', detailPath(p));
     await mkdir(dirname(f), { recursive: true });
     await writeFile(f, JSON.stringify(detailPlayer(p)));
   }
-  console.log(`${players.length} personnage(s) : index ${(index.length / 1e6).toFixed(2)} Mo (site/data/hiscores.json), fiches dans site/data/c/`);
+  console.log(`${players.length} personnage(s) : index ${(index.length / 1e6).toFixed(2)} Mo (site/data/hiscores.json), ${shownPlayers.length} fiches dans site/data/c/`);
 
-  await writeFile(join(ROOT, 'site/sitemap.xml'), sitemap(players, today));
+  await writeFile(join(ROOT, 'site/sitemap.xml'), sitemap(shownPlayers, today));   // 50 000 adresses au plus par plan (sitemaps.org)
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
-  const { writePreviews, previewKeep } = await import('./preview.mjs');
-  console.log(`aperçus de liens : ${await writePreviews(ROOT, players, previewKeep(players))} page(s) (inscrits, classés, actifs)`);
+  console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);
   await stampAssets();
 
   // Nouveautés : le CHANGELOG public de l'addon (une erreur ici ne bloque pas le classement)
