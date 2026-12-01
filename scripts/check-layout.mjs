@@ -100,6 +100,8 @@ const api = admin => createServer(async (req, res) => {
       // Codex « Monde » (r=all, rs=all) : simulé à partir de la réponse servie (format de DEV SERVEUR : champs hérités à null en r=all)
       if (url.searchParams.get('rs') === 'all') j.rs = 'all';
       if (url.searchParams.get('r') === 'all') Object.assign(j, { region: 'all', levels: null, levelsUnknown: null, known: null, knownAgg: null, wall: null, week: null, quantiles: null, compare: null });
+      if (url.searchParams.get('r') === 'all' && j.population && j.detail) { const T = j.population.total, S = j.detail.sample;   // Amérique sous-représentée (chiffres inventés)
+        j.population.byRegion = { eu: { total: Math.round(T * .8), l60: 0 }, us: { total: T - Math.round(T * .8), l60: 0 } }; j.detail.byRegion = { eu: { sample: Math.round(S * .95), lvl60: 0 }, us: { sample: S - Math.round(S * .95), lvl60: 0 } }; }
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }

@@ -1966,17 +1966,20 @@ function cxRepr(j) {
   const rows = Object.entries(P.classes || {}).map(([c, n]) => ({ c: +c, a: n / pt, b: (S[c] || 0) / st })).filter(x => CLASS[x.c]).sort((x, y) => y.a - x.a);
   const mx = Math.max(0.01, ...rows.flatMap(x => [x.a, x.b]));
   const s60 = D.sample ? (D.lvl60 || 0) / D.sample : 0, p60 = P.share60 ?? (P.total ? P.l60 / P.total : 0);
-  return cxCard(t('cxRpT'), `<p class="cx-lead">${t('cxRpLead', { a: `<b class="num">${cxPct(s60, 1)} %</b>`, b: `<b class="num">${cxPct(p60, 1)} %</b>` })}</p>${cxReprRegions()}
+  return cxCard(t('cxRpT'), `<p class="cx-lead">${t('cxRpLead', { a: `<b class="num">${cxPct(s60, 1)} %</b>`, b: `<b class="num">${cxPct(p60, 1)} %</b>` })}</p>${cxReprRegions(X)}
     <div class="cx-pot-l"><span><i style="background:var(--rim)"></i>${t('cxRpC')}</span><span><i style="background:var(--prf-hi)"></i>${t('cxRpS')}</span></div>
     <div class="cx-rows">${rows.map(x => `<div class="cx-row pot" data-tip="${esc(t('cxRpTip', { c: capF(L2(CLASS[x.c])), a: `${cxPct(x.a, 1, 1)} %`, b: `${cxPct(x.b, 1, 1)} %` }))}">${cxCls(x.c)}${cxClsName(x.c)}
       <span class="cx-pbars"><i style="width:${(100 * x.a / mx).toFixed(1)}%;background:var(--rim)"></i><i style="width:${(100 * x.b / mx).toFixed(1)}%;background:var(--prf-hi)"></i></span>
       <span class="num cx-v">${cxPct(x.a, 1, 1)} · ${cxPct(x.b, 1, 1)}</span></div>`).join('')}</div><p class="cx-note">${t('cxRpNote')}</p>`,
   { q: t('cxRpQ', { c: fmt(P.total || 0), s: fmt(D.sample || 0) }), cls: 'cx2-rp' });
 }
-// Monde : part de chaque région dans le recensement et dans l'échantillon (réponses EU et US du même type, demandées en fond)
-function cxReprRegions() {
+// Monde : part de chaque région dans le recensement et dans l'échantillon ; population.byRegion et detail.byRegion de la
+// réponse r=all (DEV SERVEUR, 4a1f23ad), sinon les réponses EU et US du même type, demandées en fond
+function cxReprRegions(j) {
   const sel = cxSel(); if (!preview() || sel.r !== 'all') return '';
-  const R = ['eu', 'us'].map(r => ({ r, j: Hs.peek(cxPath(r, sel.rs)) }));
+  const PB = j?.population?.byRegion, DB = j?.detail?.byRegion;
+  const R = PB && DB ? ['eu', 'us'].map(r => ({ r, j: { population: { total: PB[r]?.total || 0 }, detail: { sample: DB[r]?.sample || 0 } } }))
+    : ['eu', 'us'].map(r => ({ r, j: Hs.peek(cxPath(r, sel.rs)) }));
   const miss = R.filter(x => !x.j);
   if (miss.length) { Promise.all(miss.map(x => Hs.get(cxPath(x.r, sel.rs), 10 * 60e3))).then(() => { if (state.view === 'stats') renderStats(); }).catch(() => {}); return ''; }
   const rows = R.map(x => ({ r: x.r, c: x.j.population?.total || 0, s: x.j.detail?.sample || 0 })), ct = rows.reduce((n, x) => n + x.c, 0) || 1, st = rows.reduce((n, x) => n + x.s, 0) || 1;
