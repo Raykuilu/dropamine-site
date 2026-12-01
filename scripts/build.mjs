@@ -305,7 +305,20 @@ export function serverMode(srv) {
   const st = srv?.status;
   return st && st.target > 0 && Array.isArray(srv.players) ? 'all' : 'off';
 }
-export const validEntryKey = k => typeof k === 'string' && KEY_RE.test(k);
+// Garde-fou de publication (incident du 01/12, 13:22 UTC : l'export /hs/all.gz manquait, la mise à jour est passée en mode
+// « off » et a publié un home.json de 14 joueurs). On ne publie jamais sans l'export du serveur, ni quand le nombre de joueurs
+// chute de plus de 20 % par rapport à la version en ligne : la mise à jour échoue avant d'écrire, la publication (update.yml,
+// deploy : needs.build.result == 'success') n'a pas lieu et les fichiers en ligne restent. PUBLISH_FORCE=1 : publication voulue.
+export const PUBLISH_MAX_DROP = 0.2, PUBLISH_MIN_PREV = 50;
+export const publishForced = (env = process.env) => String(env.PUBLISH_FORCE ?? '') === '1';
+export function publishGuard({ srv, prevCount = 0, count = null, maxDrop = PUBLISH_MAX_DROP, force = false } = {}) {
+  if (force) return null;
+  if (serverMode(srv) !== 'all') return 'export du serveur absent ou vide (/hs/all.gz) : rien n\'est publié, les fichiers en ligne restent';
+  if (count != null && prevCount >= PUBLISH_MIN_PREV && count < prevCount * (1 - maxDrop))
+    return `chute du nombre de joueurs : ${count} contre ${prevCount} en ligne (plus de ${Math.round(maxDrop * 100)} %) : rien n'est publié, les fichiers en ligne restent`;
+  return null;
+}
+export const validEntryKey = k =>typeof k === 'string' && KEY_RE.test(k);
 export function emptyQueue() { return { players: {}, guilds: {}, gone: {}, runs: [] }; }
 // ajoute des candidats { key, via, l } : ni inscrits, ni retirés, ni déjà montrés, ni introuvables récemment ; garde la meilleure source
 export function enqueue(queue, items, taken, optout, day) {
@@ -483,8 +496,11 @@ async function main() {
   // export déjà compressé (/hs/all.gz : ≈ 200 octets par personnage au lieu de 1,3 Ko)
   const srv = await fetch('https://api.dropamine.app/hs/all.gz', { signal: AbortSignal.timeout(300e3) })
     .then(async r => r.ok ? JSON.parse(gunzipSync(Buffer.from(await r.arrayBuffer())).toString('utf8')) : null).catch(() => null);
-  const mode = serverMode(srv);
+  const mode = serverMode(srv), force = publishForced();
   console.log(`relevé serveur : ${mode}${srv?.status ? ` (${srv.status.read} lus, ${srv.status.active} actifs, ${srv.status.waiting} à découvrir)` : ''}`);
+  // garde-fou : sans l'export du serveur, on s'arrête ici, avant toute écriture
+  { const why = publishGuard({ srv, force }); if (why) throw new Error(why); }
+  if (force) console.warn('PUBLISH_FORCE=1 : garde-fou de publication désactivé');
   // file d'attente (mode « off ») : guildes suivies et Scout y entrent ; puis les guildes des joueurs connus (un seul niveau)
   const queue = { ...emptyQueue(), ...(await readJson(join(ROOT, 'data/queue.json'), emptyQueue())) };
   let plan, fresh = [], qAdd = 0, run, srvPlayers = [];
@@ -613,6 +629,8 @@ async function main() {
     } catch { /* hors ligne */ }
     players.push(full && full.key === p.key ? full : p);
   });
+  // garde-fou : chute du nombre de joueurs par rapport à la version en ligne (avant d'écrire la file, l'index, l'accueil et les fiches)
+  { const why = publishGuard({ srv, prevCount: prevList.length, count: players.length, force }); if (why) throw new Error(why); }
   for (const [k, d] of Object.entries(queue.gone)) if (d < day - QUEUE.GONE_DAYS) delete queue.gone[k];
   for (const [k, d] of Object.entries(queue.guilds)) if (d < day - 60) delete queue.guilds[k];
   run.waiting = Object.keys(queue.players).length; run.published = players.length;
