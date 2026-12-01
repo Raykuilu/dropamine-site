@@ -34,6 +34,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
+import { SessionMap, makeAccountChars, within, SESSION_DAYS } from './session-store.mjs';
 import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, RSS_GUARD_EVERY } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
 import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
@@ -66,8 +67,11 @@ const PASSKEY = (() => { const u = new URL(CFG.publicUrl); return { rpId: u.host
 const REGIONS = ['eu', 'us', 'tw'];
 const SESSION_HOURS = 12;
 
-// ---------------------------------------------------------------- sessions (en mémoire)
-const sessions = new Map();          // id → { exp, bnetId, battletag, characters: Map(key → perso) }
+// ---------------------------------------------------------------- sessions
+// 01/12 (bug de connexion du soir, validé par le user) : gardées sur disque (un redémarrage ne déconnecte plus personne) ;
+// Battle.net : SESSION_DAYS (60 jours), prolongées à chaque visite ; comptes admin, lien et clé d'accès : SESSION_HOURS (12 h)
+const sessions = new SessionMap(fileURLToPath(new URL('./.state/sessions.json', import.meta.url)));   // id → { exp, bnetId, battletag, characters: Map(key → perso), long?, loginAt }
+const ACCOUNT_CHARS = makeAccountChars(fileURLToPath(new URL('./.state/account-chars.json', import.meta.url)));   // dernière liste de personnages par compte
 const sign = v => createHmac('sha256', CFG.sessionSecret).update(v).digest('base64url');
 const seal = v => `${v}.${sign(v)}`;
 // Le registre est public : on n'y écrit jamais le numéro de compte Battle.net, seulement une empreinte
@@ -78,7 +82,7 @@ function unseal(s) {
   const v = s.slice(0, i), a = Buffer.from(s.slice(i + 1)), b = Buffer.from(sign(v));
   return a.length === b.length && timingSafeEqual(a, b) ? v : null;
 }
-setInterval(() => { const now = Date.now(); for (const [k, s] of sessions) if (s.exp < now) sessions.delete(k); }, 10 * 60e3).unref();
+setInterval(() => sessions.prune(), 10 * 60e3).unref();
 const cookie = (name, value, maxAge) =>
   `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 function session(req) {
@@ -174,7 +178,10 @@ function sealStored(path, data) {
 // registre lu à chaque appel de /me : gardé 3 min en mémoire (une lecture GitHub lente ne ralentit plus la connexion),
 // oublié dès qu'on l'écrit ; une lecture en cours est partagée
 // 01/12 : GitHub lent ou en panne → /me répond en 2,5 s au plus avec le dernier registre lu (lib.makeStaleCache)
-const REG = makeStaleCache(() => readFile('data/registry.json').then(({ data, sha }) => ({ registry: data, sha })), { ttl: 180e3, wait: 2500 });
+const REG_FILE = fileURLToPath(new URL('./.state/registry-cache.json', import.meta.url));   // dernier registre lu, pour les redémarrages (jamais versionné)
+const REG = makeStaleCache(() => readFile('data/registry.json').then(({ data, sha }) => ({ registry: data, sha })), { ttl: 180e3, wait: 2500,
+  initial: (() => { try { return { registry: JSON.parse(readFileSync(REG_FILE, 'utf8')), sha: null }; } catch { return null; } })(),
+  onLoad: v => { try { writeFileSync(REG_FILE + '.tmp', JSON.stringify(v.registry), { mode: 0o600 }); renameSync(REG_FILE + '.tmp', REG_FILE); } catch { /* disque */ } } });
 const readRegistry = () => REG.get();
 async function writeFile(path, data, sha, message) {
   const res = await gh(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({
@@ -842,16 +849,21 @@ const server = createServer(async (req, res) => {
       const left = nonces.filter(x => x !== st.nonce);   // nonce utilisée : retirée ; les autres connexions en cours restent valables
       const tok = await bnetToken(url.searchParams.get('code'));
       const charInfo = {};
-      const [user, characters] = await Promise.all([bnetUser(tok), accountCharacters(tok, charInfo)]);
+      // 01/12 : liste des personnages bornée à 6 s ; Blizzard ou relais en échec ou trop lent → dernière liste connue du compte (stale)
+      const [user, fresh] = await Promise.all([bnetUser(tok), within(accountCharacters(tok, charInfo), 6e3, null)]);
       if (!user?.id && !user?.sub) throw new Error('compte Battle.net illisible');
-      const id = randomBytes(24).toString('base64url');
-      sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: String(user?.id ?? user?.sub ?? ''), battletag: user?.battletag ?? '',
-        characters: new Map(characters.map(c => [c.key, c])), charsBlocked: !!charInfo.blocked && !characters.length });
+      const bnetId = String(user?.id ?? user?.sub ?? ''), owner = ownerOf({ bnetId }), known = ACCOUNT_CHARS.get(owner);
+      let characters = fresh ?? [], charsStale = false;
+      if (fresh?.length) ACCOUNT_CHARS.put(owner, fresh);
+      else if (known?.chars?.length) { characters = known.chars; charsStale = true; }
+      const id = randomBytes(24).toString('base64url'), admin = isAdmin({ battletag: user?.battletag ?? '' }), now = Date.now();
+      sessions.set(id, { exp: now + (admin ? SESSION_HOURS * 3600e3 : SESSION_DAYS * 864e5), long: !admin, loginAt: now, bnetId, battletag: user?.battletag ?? '',
+        characters: new Map(characters.map(c => [c.key, c])), charsBlocked: !characters.length && (!!charInfo.blocked || fresh === null), ...(charsStale ? { charsStale: true, charsAt: known.at } : {}) });
       AUDIT.log('login', user?.battletag ?? '', `${characters.length} personnage(s)`);
       rememberAdmin(sessions.get(id));
       // le jeton Battle.net n'est pas gardé : seule la liste des personnages l'est, pour la durée de la session
       // depuis /admin avec un compte non admin : retour sur /admin avec « accès refusé »
-      return send(res, 302, '', { Location: loginBack(url, 'ok', { admin: isAdmin(sessions.get(id)) }), 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600), cookie('dstate', left.length ? seal(JSON.stringify(left)) : '', left.length ? 600 : 0), cookie('dto', '', 0)] });
+      return send(res, 302, '', { Location: loginBack(url, 'ok', { admin: isAdmin(sessions.get(id)) }), 'Set-Cookie': [cookie('dsid', seal(id), Math.round((sessions.get(id).exp - Date.now()) / 1000)), cookie('dstate', left.length ? seal(JSON.stringify(left)) : '', left.length ? 600 : 0), cookie('dto', '', 0)] });
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
@@ -865,7 +877,10 @@ const server = createServer(async (req, res) => {
       if (!s) return send(res, 401, { error: 'non connecté' }, cors);
 
       if (url.pathname === '/me' && req.method === 'GET') {
-        const { registry } = await readRegistry();
+        // 01/12 : registre 3 s au plus (sinon le dernier lu, ou vide avec registryStale) ; session longue prolongée à chaque visite
+        const renew = sessions.touch(s) ? { 'Set-Cookie': cookie('dsid', parseCookies(req.headers.cookie).dsid, Math.round((s.exp - Date.now()) / 1000)) } : {};
+        try {
+        const got = await within(readRegistry(), 3e3, null), registry = got?.registry ?? {}, registryStale = !got;
         const reg = new Set((registry.characters ?? []).map(k => String(k).toLowerCase()));
         const out = new Set((registry.optout ?? []).map(k => String(k).toLowerCase()));
         let list = [...s.characters.values()].sort((a, b) => b.level - a.level).map(c => ({ ...c, registered: reg.has(c.key), optout: out.has(c.key) }));
@@ -873,12 +888,16 @@ const server = createServer(async (req, res) => {
         if (s.charsBlocked && !list.length) {
           const mine = ownerOf(s);
           const keys = Object.entries(registry.owners ?? {}).filter(([, o]) => o === mine).map(([k]) => (String(k).includes('/') ? String(k) : 'eu/' + k).toLowerCase());
-          const local = await Promise.all(keys.map(k => crawl ? crawl.call('charLocal', k).catch(() => null) : null));
+          const local = await within(Promise.all(keys.map(k => crawl ? crawl.call('charLocal', k).catch(() => null) : null)), 1500, keys.map(() => null));
           list = keys.map((key, i) => { const c = local[i]; const [region, slug] = key.split('/');
             return { key, region, slug, name: c?.name ?? null, surname: c?.surname ?? null, level: c?.level ?? 0, classId: c?.classId ?? null, raceId: c?.raceId ?? null,
               faction: c?.faction ?? null, registered: reg.has(key), optout: out.has(key), fromRegistry: true }; }).sort((a, b) => b.level - a.level);
         }
-        return send(res, 200, { battletag: s.battletag, characters: list, ...(s.charsBlocked ? { charsBlocked: true } : {}), ...(isAdmin(s) ? { admin: true, roles: ['admin'] } : {}) }, cors);   // charsBlocked : Blizzard injoignable, liste vide
+        return send(res, 200, { battletag: s.battletag, characters: list, ...(s.charsBlocked ? { charsBlocked: true } : {}), ...(s.charsStale ? { stale: true, staleAt: new Date(s.charsAt).toISOString() } : {}), ...(registryStale ? { registryStale: true } : {}), ...(isAdmin(s) ? { admin: true, roles: ['admin'] } : {}) }, { ...cors, ...renew });   // charsBlocked : Blizzard injoignable, liste vide ; stale : dernière liste connue du compte
+        } catch (err) {   // jamais de 5xx pour un compte connecté : la session telle quelle
+          console.warn('/me :', err.message);
+          return send(res, 200, { battletag: s.battletag, characters: [...s.characters.values()].map(c => ({ ...c, registered: false })), registryStale: true, ...(isAdmin(s) ? { admin: true, roles: ['admin'] } : {}) }, { ...cors, ...renew });
+        }
       }
       if ((url.pathname === '/claim' || url.pathname === '/release') && req.method === 'POST') {
         const body = await readBody(req);

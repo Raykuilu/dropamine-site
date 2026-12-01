@@ -627,9 +627,10 @@ export function mergeCollection(next, prev) {
 // registre sur GitHub, sans délai maximal ; une seule requête GitHub qui traîne bloquait tous les /me (lecture partagée).
 // get() : valeur fraîche (moins de ttl) tout de suite ; sinon une lecture (partagée) ; si une valeur plus ancienne existe, on
 // n'attend la lecture que `wait` ms au plus, puis on rend l'ancienne (la lecture continue et la remplace en fond) ; échec : l'ancienne.
-export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now } = {}) {
-  let good = null, pending = null;
-  const start = () => (pending ??= Promise.resolve().then(load).then(v => { good = { v, at: now() }; return v; }).finally(() => { pending = null; }));
+// initial : valeur gardée d'avant le démarrage (périmée, sert de secours) ; onLoad : appelé après chaque lecture réussie
+export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now, initial = undefined, onLoad = null } = {}) {
+  let good = initial !== undefined && initial !== null ? { v: initial, at: 0 } : null, pending = null;
+  const start = () => (pending ??= Promise.resolve().then(load).then(v => { good = { v, at: now() }; try { onLoad?.(v); } catch { /* disque */ } return v; }).finally(() => { pending = null; }));
   return {
     async get() {
       if (good && now() - good.at < ttl) return good.v;
