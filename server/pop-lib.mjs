@@ -101,3 +101,20 @@ export function surnameStats(db, region, { top = 20, days = POP_DAYS, today } = 
   for (const byCls of Object.values(words)) for (const w of Object.values(byCls)) w.sameShare = ratio(w.same, w.n);
   return { tops, classWords: words };
 }
+// guildes par type de royaume (type dominant de la guilde, depuis gagg ; 0 = pas encore de membre lu) : nombre et plus grosses
+// (membres et 60 de la dernière liste) ; couverture : part des guildes de la région dont la liste a été relue ces 24 h
+export function popGuilds(db, region, { top = 10, today } = {}) {
+  const day = today ?? Math.floor(Date.now() / 864e5), byRs = {};
+  let all = 0, fresh = 0;
+  for (const g of db.prepare(`SELECT g.key, g.name, g.members, g.n60, g.roster_at,
+      (SELECT a.rs FROM gagg a WHERE a.key = g.key ORDER BY a.n DESC LIMIT 1) AS rs FROM guilds g WHERE g.region = ?`).iterate(region)) {
+    all++; if (g.roster_at != null && g.roster_at >= day - 1) fresh++;
+    const b = byRs[g.rs ?? 0] ??= { n: 0, top: [] };
+    b.n++;
+    if (g.members > 0) {
+      const t = b.top, x = { key: g.key, name: g.name ?? null, n: g.members, n60: g.n60 ?? null };
+      if (t.length < top || x.n > t[t.length - 1].n) { t.push(x); t.sort((p, q) => q.n - p.n || (p.key < q.key ? -1 : 1)); if (t.length > top) t.pop(); }
+    }
+  }
+  return { byRs, coverage: { guilds: all, guildsRead24h: all ? Math.round((fresh / all) * 1000) / 1000 : null } };
+}

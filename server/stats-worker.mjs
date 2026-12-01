@@ -15,7 +15,7 @@ import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
-import { popRows, popView, popFactionsByRs, surnameStats } from './pop-lib.mjs';
+import { popRows, popView, popFactionsByRs, surnameStats, popGuilds } from './pop-lib.mjs';
 import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
@@ -43,7 +43,7 @@ export function buildStats(d) {
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
     codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };   // Codex : niveaux 1 à 60 et personnages connus par type
     // 01/12 : Codex en deux couches — population (pop_day, listes de guilde) par type, faction par type, noms de famille
-    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: POPX?.surnames?.[x] ?? null };
+    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: POPX?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60

@@ -94,7 +94,8 @@ test('détail (échantillon des fiches lues) : connectés dans la semaine par tr
 test('Codex : réponse en deux couches (population, history, detail avec sample / of) ; câblage du fil et du relevé', () => {
   const cache = { at: 0, by: { 'eu/1': { n: 120, lvl60: 30, detail: { activeWeek: [] } } }, codex: { eu: { levels: { byRs: {}, unknown: [] }, known: null, agg: null,
     pop: { byRs: { 1: { day: today, total: 1000, l60: 100, history: [{ day: today, total: 1000, l60: 100 }] } }, factionsByRs: { 1: { HORDE: 1000 } },
-      surnames: { tops: { 1: [{ surname: 'Stark', n: 9 }] }, classWords: { 1: { 8: { n: 2, same: 1 } } } } } } } };
+      surnames: { tops: { 1: [{ surname: 'Stark', n: 9 }] }, classWords: { 1: { 8: { n: 2, same: 1 } } } },
+      guilds: { byRs: { 1: { n: 3, top: [{ key: 'eu/g', name: 'G', n: 50, n60: 9 }] } }, coverage: { guilds: 4, guildsRead24h: 0.75 } } } } } };
   const c = codexOf(cache, 'eu', 1);
   assert.equal(c.population.total, 1000); assert.equal(c.population.history, undefined, 'historique à part');
   assert.deepEqual(c.history, [{ day: today, total: 1000, l60: 100 }]);
@@ -102,6 +103,9 @@ test('Codex : réponse en deux couches (population, history, detail avec sample 
   assert.deepEqual(c.population.factionsByRs, { 1: { HORDE: 1000 } });
   assert.deepEqual([c.detail.source, c.detail.sample, c.detail.lvl60, c.detail.of, c.detail.of60], ['read-profiles', 120, 30, 1000, 100], 'échantillon et recensement, tous niveaux et 60');
   assert.ok(Array.isArray(c.detail.activeWeek));
+  assert.equal(c.detail.stats, cache.by['eu/1'], 'detail.stats = stats (base des fiches lues)');
+  assert.deepEqual(c.population.guilds, { n: 3, top: [{ key: 'eu/g', name: 'G', n: 50, n60: 9 }] });
+  assert.deepEqual(c.population.coverage, { guilds: 4, guildsRead24h: 0.75 });
   const empty = codexOf({ at: 0, by: {}, codex: { eu: { levels: { byRs: {}, unknown: [] } } } }, 'eu', 1);
   assert.deepEqual([empty.population, empty.history, empty.detail], [null, [], null], 'avant le premier jour compté');
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
@@ -110,4 +114,19 @@ test('Codex : réponse en deux couches (population, history, detail avec sample 
   assert.match(srv, /pop: 'applyPop'/);
   assert.match(cr, /applyPop\(v\) \{/); assert.match(cr, /openPop\(db\);/);
   assert.ok(!/'lastLogin'/.test(cr.match(/STATS_DROP = \[[^\]]*\]/)[0]), 'dernière connexion gardée pour la couche détail');
+});
+
+test('guildes par type (type dominant, 0 = aucun membre lu) : nombre, plus grosses avec leurs 60, couverture des listes relues en 24 h', async () => {
+  const { popGuilds } = await import('./pop-lib.mjs');
+  const { addGuild } = await import('./crawl.mjs');
+  const db = openCrawlDb(':memory:');
+  for (const g of ['g1', 'g2', 'g3']) addGuild(db, 'eu', g, g.toUpperCase(), 'roster');
+  const up = db.prepare('UPDATE guilds SET members = ?, n60 = ?, roster_at = ? WHERE key = ?');
+  up.run(40, 10, today, 'eu/g1'); up.run(90, 30, today - 1, 'eu/g2'); up.run(5, 0, today - 9, 'eu/g3');
+  db.prepare("INSERT INTO gagg (key, region, rs, n) VALUES ('eu/g1', 'eu', 1, 3), ('eu/g2', 'eu', 1, 2), ('eu/g2', 'eu', 2, 5)").run();
+  const r = popGuilds(db, 'eu', { today });
+  assert.deepEqual(r.byRs[1], { n: 1, top: [{ key: 'eu/g1', name: 'G1', n: 40, n60: 10 }] });
+  assert.deepEqual(r.byRs[2].top[0], { key: 'eu/g2', name: 'G2', n: 90, n60: 30 }, 'type dominant de la guilde');
+  assert.equal(r.byRs[0].n, 1, 'g3 : aucun membre lu');
+  assert.deepEqual(r.coverage, { guilds: 3, guildsRead24h: 0.667 });
 });

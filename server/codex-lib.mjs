@@ -155,9 +155,11 @@ export function addOverlayAvatars(db, players) {
 // réponse de /hs/codex pour une région et un type (jamais mélangés) ; null tant que le premier calcul n'est pas fini
 function twoLayers(c, stats, rs) {
   const pop = c?.pop?.byRs?.[rs] ?? null, sn = c?.pop?.surnames ?? null;
+  const gs = c?.pop?.guilds ?? null;
   const population = pop ? { ...pop, history: undefined, factionsByRs: c.pop.factionsByRs ?? null,
-    surnames: sn ? { top: sn.tops?.[rs] ?? [], classWords: sn.classWords?.[rs] ?? {} } : null } : null;
-  const detail = stats && !stats.empty ? { source: 'read-profiles', sample: stats.n ?? 0, lvl60: stats.lvl60 ?? 0, of: pop?.total ?? null, of60: pop?.l60 ?? null, ...(stats.detail ?? {}) } : null;
+    surnames: sn ? { top: sn.tops?.[rs] ?? [], classWords: sn.classWords?.[rs] ?? {} } : null,
+    guilds: gs ? (gs.byRs?.[rs] ?? { n: 0, top: [] }) : null, coverage: gs?.coverage ?? null } : null;
+  const detail = stats && !stats.empty ? { source: 'read-profiles', sample: stats.n ?? 0, lvl60: stats.lvl60 ?? 0, of: pop?.total ?? null, of60: pop?.l60 ?? null, ...(stats.detail ?? {}), stats } : null;
   return { population, history: pop?.history ?? [], detail };
 }
 export function codexOf(cache, region, rs) {
