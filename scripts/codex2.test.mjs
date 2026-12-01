@@ -33,3 +33,12 @@ test('deux couches : la taille de l\'échantillon est dite sur les cartes des fi
   assert.match(app, /CX2N = two \? j\.detail\.sample \|\| 0 : 0;/);
   assert.match(app, /cxPartC: \[[^\]]*Characters without a guild are not counted/);
 });
+
+test('deux couches : « connectés dans la semaine » n\'est pas affiché (93 à 99 %, gonflé par les relectures)', () => {
+  assert.match(app, /const t6 = cxTimeTo60\(j\), aw = '';/);
+});
+
+test('type inconnu (rs=0) : seulement pour un admin, jamais dans l\'adresse', () => {
+  assert.match(app, /rs = CX_RS0 && preview\(\) \? 0 :/);
+  assert.match(app, /const chip0 = preview\(\) \?/);
+});

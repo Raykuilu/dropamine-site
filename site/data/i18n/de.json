@@ -413,6 +413,7 @@
   "rkKfRead": "zuletzt gelesen",
   "rkKfPaused": "(pausiert)",
   "rkGapTip": "Abstand zum 1.",
+  "cxRs0": "Unbekannter Typ",
   "cxLvNote2": "Stufe für Stufe, {n} gezählte Charaktere. Stufen 1 bis 9 werden nicht gezählt.",
   "cxPartCg": "Jedes Mitglied der Listen von {g} Gilden dieses Realmtyps, gezählt am {d}. Charaktere ohne Gilde werden nicht gezählt.",
   "cxPartP": "Teilzählung: {p} % der Listen in den letzten 24 h gelesen.",

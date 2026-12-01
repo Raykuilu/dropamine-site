@@ -413,6 +413,7 @@
   "rkKfRead": "ultima lettura",
   "rkKfPaused": "(in pausa)",
   "rkGapTip": "Distacco dal 1°",
+  "cxRs0": "Tipo sconosciuto",
   "cxLvNote2": "Livello per livello, {n} personaggi censiti. I livelli da 1 a 9 non sono contati.",
   "cxPartCg": "Ogni membro delle liste di {g} gilde di questo tipo di reame, contato il {d}. I personaggi senza gilda non sono contati.",
   "cxPartP": "Conteggio parziale: {p} % delle liste lette nelle ultime 24 h.",

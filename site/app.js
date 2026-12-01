@@ -1543,7 +1543,7 @@ const cxCls9 = j => (j.stats.classes || []).filter(c => CLASS[c.id]);
 // Ton rang : le meilleur personnage du joueur dans ce type de royaume, ses rangs exacts (/hs/me-dash, déjà chargé)
 const CX_RANK = [['quests', 'stQuests'], ['flights', 'stFlights'], ['killingBlows', 'qKb'], ['defense', 'defense'], ['hk', 'stHk'], ['dungeons', 'stDungeons'], ['kills', 'stKills'], ['kd', 'stColKd']];
 function cxRank(j) {
-  const s = j.stats, N = s.n, m = esc(rsLabel(j.rs));
+  const s = j.stats, N = s.n, m = esc(cxRsL(j.rs));
   if (!Bnet.logged()) return `<section class="cx-rank"><div class="cx-card cx-off"><span class="cx-eye">${t('cxRankT')}</span>
     <h3 class="cx-hh">${t('cxOffT')}</h3><p class="cx-mut">${t('cxOffP')}</p><a class="btn gold" href="?p=join" data-view-link="join">${t('cxOffB')}</a></div></section>`;
   const own = Object.values(MEDASH || {}).filter(c => c?.p && (c.p.region || 'eu') === j.region && c.rs === j.rs).sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0];
@@ -1712,7 +1712,8 @@ function cxAdventure(j) {
       <p class="cx-note">${t('cxBsNote', { d: cxNum(s.pve60?.bosses || 0, 0), k: cxNum(bk, 0) })}</p>` : ''}`, { small: t('cxMedian'), base: 'r' });
     v3 = `<div class="cx-g2">${qaCard}${dbCard}</div>`;
   }
-  const t6 = cxTimeTo60(j), aw = cxActive(j);
+  // « connectés dans la semaine » (detail.activeWeek) n'est pas affiché : 93 à 99 % selon la tranche, gonflé par les relectures des joueurs actifs (pas fidèle)
+  const t6 = cxTimeTo60(j), aw = '';
   return cxHead(3, t('cxAvS'), []) + `<div class="cx-g2">${sheet}${totals}</div>` + v3 + (t6 || aw ? `<div class="cx-g2">${t6}${aw}</div>` : '');
 }
 
@@ -1856,6 +1857,7 @@ function cxModes(j) {
 // population : chaque membre des listes de guilde, compté chaque jour (recensement) ; detail : fiches lues seulement
 // (échantillon : sample sur of). Sans ces champs, ou pour un visiteur, le Codex reste tel qu'avant.
 Object.assign(I18N, {
+  cxRs0: ['Unknown type', 'Type inconnu'],
   cxBaseC: ['census', 'recensement'], cxBaseS: ['sample · {n} read', 'échantillon · {n} fiches lues'],
   cxPartCT: ['Census', 'Recensement'], cxPartST: ['Sample', 'Échantillon'],
   cxPartCg: ['Every member of the rosters of {g} guilds of this realm type, counted on {d}. Characters without a guild are not counted.',
@@ -2005,9 +2007,12 @@ function cxProfLevels(j) {
 // les huit chapitres, dans l'ordre ; le sommaire suit cette liste
 const CX_BUILT =[cxPopulation, cxClasses, cxCombat, cxAdventure, cxProfessions, cxRecords, cxFacts, cxModes];
 let cxIO = null;
+// type de royaume « inconnu » (0 : guilde pas encore sondée) : admins seulement, choisi par sa pastille, jamais dans l'adresse
+let CX_RS0 = false;
+const cxRsL = id => id === 0 ? t('cxRs0') : rsLabel(id);
 function renderCodex() {
   const box = $('#stats-panel'); if (!box) return;
-  const r = state.region, rs = [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1, path = `/hs/codex?r=${r}&rs=${rs}`, j = Hs.peek(path);
+  const r = state.region, rs = CX_RS0 && preview() ? 0 : [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1, path = `/hs/codex?r=${r}&rs=${rs}`, j = Hs.peek(path);
   if (!j) {
     box.innerHTML = `<div class="codex">${loadingBox()}</div>`;
     Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
@@ -2018,10 +2023,12 @@ function renderCodex() {
   // seulement s'il y a des personnages à demander, et on ne redessine que si me-dash est vraiment arrivé : un compte connecté sans personnage
   // (Blizzard bloqué : charsBlocked, ou aucun personnage) faisait boucler renderStats sans fin (promesses résolues aussitôt, page figée sur le squelette)
   if (Bnet.logged() && !MEDASH && (Bnet.keys?.() || []).length) loadMeDash().then(m => { if (m && state.view === 'stats') renderStats(); });
-  const s = j.stats || {}, B = cxBase(j), m = rsLabel(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const s = j.stats || {}, B = cxBase(j), m = cxRsL(j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
   const byRs = j.compare?.types || {}, kBy = j.known?.byRs || {};
   const chips = [1, 2, 3, 15].filter(id => byRs[id]?.n || kBy[id]?.n)
     .map(id => `<button type="button" class="cx-chip${id === j.rs ? ' on' : ''}" data-cxrs="${id}" aria-pressed="${id === j.rs}">${esc(rsLabel(id))}<span class="num">${fmt(kBy[id]?.n ?? byRs[id].n)}</span></button>`).join('');
+  // admins : la pastille du type inconnu (0), sans effectif tant qu'il n'est pas ouvert
+  const chip0 = preview() ? `<button type="button" class="cx-chip${j.rs === 0 ? ' on' : ''}" data-cxrs="0" aria-pressed="${j.rs === 0}">${esc(t('cxRs0'))}${j.rs === 0 && j.population ? `<span class="num">${fmt(j.population.total || 0)}</span>` : ''}</button>` : '';
   const cnt = (n, l) => `<div class="cx-cnt"><b class="num" data-n="${n}">${fmt(n)}</b><span>${l}</span></div>`;
   const built = CX_BUILT.length, two = !!cx2(j);
   CX2N = two ? j.detail.sample || 0 : 0;
@@ -2032,7 +2039,7 @@ function renderCodex() {
       <p class="cx-lede">${B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
       <div class="cx-meta"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
       <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${cnt(s.pvp?.hk || 0, t('stHk'))}</div>
-      <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}</div></div></section>
+      <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}${chip0}</div></div></section>
     <div class="cx-lay"><nav class="cx-toc" aria-label="${esc(t('cxToc'))}"><b>${t('cxToc')}</b>${CX_CH.slice(0, built).map(([id, k], i) =>
       `${tg(i)}<button type="button" data-cxgo="${id}"><i>${ROMAN[i]}</i>${t(k)}</button>`).join('')}</nav>
       <main class="cx-main">${cxRank(j)}${CX_BUILT.map(f => { try { return f(j); } catch (e) { console.error(e); return ''; } }).join('')}</main></div></div>`;
@@ -2051,7 +2058,7 @@ document.addEventListener('click', e => {
   const g = e.target.closest('[data-cxgo]');
   if (g) { const h = $('#cx-' + g.dataset.cxgo); if (h) scrollTo({ top: h.getBoundingClientRect().top + scrollY - (($('.nav')?.offsetHeight || 0) + ($('.cx-toc')?.offsetHeight || 0) * (matchMedia('(max-width:860px)').matches ? 1 : 0) + 12), behavior: reduce ? 'auto' : 'smooth' }); return; }
   const c = e.target.closest('[data-cxrs]');
-  if (c) { const rs = +c.dataset.cxrs; try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs }); }
+  if (c) { const rs = +c.dataset.cxrs; CX_RS0 = rs === 0; if (CX_RS0) { renderStats(); return; } try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs }); }
 });
 
 // la page Codex (?p=stats)

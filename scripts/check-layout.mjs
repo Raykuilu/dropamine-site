@@ -32,6 +32,8 @@ const PAGES = {
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
   // semaine avec de faux gains (combattants en VH, skillers en niveaux, un nom très long sur le podium) : les données locales n'ont souvent pas de semaine en cours
   'home-sync': ['/', '', '.dsync'],
+  // Codex, type de royaume inconnu (rs=0, admins) : pastille cliquée
+  'codex-rs0': ['/?p=stats', "js:document.querySelector('[data-cxrs=\"0\"]')?.click()", ''],
   // en-tête téléphone : rangée cachée en descendant, revenue en remontant d'un cran ; menu du compte ouvert
   'rank-down': ['/?p=rank', '', 'js:window.scrollTo(0, 900)'],
   'rank-up': ['/?p=rank', '', 'js:(window.scrollTo(0, 900), setTimeout(() => window.scrollTo(0, 820), 400))'],
