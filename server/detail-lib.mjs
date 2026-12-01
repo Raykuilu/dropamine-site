@@ -26,10 +26,12 @@ export function detailExtras(ps, now = Date.now()) {
 }
 // compétences d'armes réelles (envoyées par l'addon, jamais les estimations « ~w ») : n, moyenne, médiane, part au maximum
 // (rang = 5 × niveau du personnage)
+// 01/12 (Codex « Monde ») : region / rs = 'all' → sans filtre
+const skWhere = (region, rs) => { const w = [], a = []; if (region !== 'all') { w.push('s.region = ?'); a.push(region); } if (rs !== 'all') { w.push('s.rs = ?'); a.push(rs); } return { sql: w.map(x => x + ' AND ').join(''), args: a }; };
 export function weaponSkills(db, region, rs) {
-  const by = {};
+  const by = {}, W = skWhere(region, rs);
   for (const r of db.prepare(`SELECT s.skill, s.v, c.level FROM sk s JOIN chars c ON c.key = s.key
-      WHERE s.region = ? AND s.rs = ? AND s.skill LIKE 'w%'`).iterate(region, rs)) {
+      WHERE ${W.sql}s.skill LIKE 'w%'`).iterate(...W.args)) {
     const w = by[r.skill.slice(1)] ??= { vs: [], max: 0 };
     w.vs.push(r.v); if (r.level > 0 && r.v >= 5 * r.level) w.max++;
   }
@@ -38,9 +40,9 @@ export function weaponSkills(db, region, rs) {
 // temps pour atteindre le 60 : jours entre la première lecture (encore sous le 60) et l'arrivée au 60 (dates d'arrivée,
 // sk.at). Seulement les personnages vus avant leur 60 (pre = 0) : c'est le temps observé, pas l'âge du personnage.
 export function timeTo60(db, region, rs) {
-  const days = [];
+  const days = [], W = skWhere(region, rs);
   for (const r of db.prepare(`SELECT s.at, (SELECT MIN(h.d) FROM hist h WHERE h.key = s.key) AS first FROM sk s
-      WHERE s.region = ? AND s.rs = ? AND s.skill = 'level' AND s.v >= 60 AND s.pre = 0 AND s.at != ${AT_NONE}`).iterate(region, rs)) {
+      WHERE ${W.sql}s.skill = 'level' AND s.v >= 60 AND s.pre = 0 AND s.at != ${AT_NONE}`).iterate(...W.args)) {
     if (r.first != null && r.at >= r.first) days.push(r.at - r.first);
   }
   if (!days.length) return { n: 0, median: null, p25: null, p75: null, hist: [] };

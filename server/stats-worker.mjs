@@ -15,7 +15,7 @@ import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
-import { popRows, popView, popFactionsByRs, surnameStats, popGuilds } from './pop-lib.mjs';
+import { popRows, popView, popFactionsByRs, surnameStats, popGuilds, ALL } from './pop-lib.mjs';
 import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
@@ -34,7 +34,7 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const by = {}, codex = {};
+  const by = {}, codex = {}, world = [];   // 01/12 : Codex « Monde » (toutes les régions) : fiches allégées des deux régions, gardées pour un calcul de plus
   // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
   // Chaque calcul ne regarde que sa région : résultat identique. Sans historique (≈ 1 Go de moins).
   for (const x of REGIONS) {
@@ -43,14 +43,24 @@ export function buildStats(d) {
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
     codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };   // Codex : niveaux 1 à 60 et personnages connus par type
     // 01/12 : Codex en deux couches — population (pop_day, listes de guilde) par type, faction par type, noms de famille
-    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: POPX?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
+    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: POPX?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
+    by[x].detail = { ...detailExtras(all), weapons: weaponSkills(d, x, ALL), timeTo60: timeTo60(d, x, ALL) };   // 01/12 : tous les types de la région
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
       if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } };
     }
-    all = null;   // libéré avant la région suivante
+    for (const p of all) world.push(p);
+    all = null;   // libéré avant la région suivante (gardé dans world pour le Monde)
   }
+  // 01/12 : Monde (toutes les régions) : mêmes calculs sur les deux régions ensemble, population par sommes de pop_day
+  by[ALL] = { ...computeStats(world, ALL), rs: ALL, known: null, detail: { ...detailExtras(world), weapons: weaponSkills(d, ALL, ALL), timeTo60: timeTo60(d, ALL, ALL) } };
+  for (const t of RULESETS) {
+    const part = world.filter(p => p.rulesetId === t);
+    if (part.length) by[ALL + '/' + t] = { ...computeStats(part, ALL), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, ALL, t), timeTo60: timeTo60(d, ALL, t) } };
+  }
+  world.length = 0;
+  codex[ALL] = { pop: { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, ALL, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, ALL), surnames: POPX?.surnames?.[ALL] ?? null, guilds: popGuilds(d, ALL) } };
   return { at: Date.now(), by, codex };
 }
 function rebuild() {
@@ -95,7 +105,7 @@ setInterval(() => parentPort.postMessage({ type: 'mem', heap: heapInfo() }), 60e
 const jobCounts = () => job('counts', () => ({ ...crawlCounts(base()), hcSums: base().prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() }));
 const jobGuilds = () => job('guilds', () => guildsCompute(base()));
 const jobScores = () => { job('scores', () => scoreCompute(base())); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
-const jobPop = () => job('pop', () => { const day = dayOf(), rows = popRows(base(), day); POPX = { at: Date.now(), surnames: Object.fromEntries(REGIONS.map(r => [r, surnameStats(base(), r, { today: day })])) }; return { day, rows }; });
+const jobPop = () => job('pop', () => { const day = dayOf(), rows = popRows(base(), day); POPX = { at: Date.now(), surnames: Object.fromEntries([...REGIONS, ALL].map(r => [r, surnameStats(base(), r, { today: day })])) }; return { day, rows }; });
 setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }, 20e3).unref?.();
 setTimeout(() => { jobPop(); setInterval(jobPop, JOBS.pop).unref?.(); }, 4 * 60e3).unref?.();
 setTimeout(() => { jobGuilds(); setInterval(jobGuilds, JOBS.guilds).unref?.(); }, 90e3).unref?.();

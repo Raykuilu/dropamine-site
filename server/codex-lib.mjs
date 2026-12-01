@@ -167,13 +167,14 @@ export function codexOf(cache, region, rs) {
   const x = cache.x, c = cache.codex?.[region];
   if (rs == null) rs = x?.def?.[region] ?? +Object.entries(c?.known?.byRs ?? {}).sort((a, b) => b[1].n - a[1].n)[0]?.[0] ?? null;
   if (rs == null) return null;
-  const stats = cache.by?.[region + '/' + rs] ?? { rs, n: 0, empty: true };
+  // 01/12 (Codex « Monde ») : rs = 'all' → toute la région (by[region]) ; region = 'all' → le Monde (by.all, by['all/<type>'])
+  const stats = cache.by?.[rs === 'all' ? region : region + '/' + rs] ?? { rs, n: 0, empty: true };
   const ex = fn => (x ? fromExtras(x, fn, { region, rs }) ?? null : null);
   return {
     region, rs, at: new Date(cache.at).toISOString(),
     stats,
-    levels: c ? (c.levels.byRs[rs] ?? Array(61).fill(0)) : null,
-    levelsUnknown: c ? c.levels.unknown : null,
+    levels: c?.levels ? (c.levels.byRs[rs] ?? Array(61).fill(0)) : null,
+    levelsUnknown: c?.levels ? c.levels.unknown : null,
     known: c ? c.known : null,
     // tous les connus de ce type (lus + non lus rangés par guilde) : niveau 60, classes, races, factions, guildes
     knownAgg: c?.agg ? (c.agg[rs] ?? null) : null, knownAggUnknown: c?.agg ? (c.agg.unknown ?? null) : null,

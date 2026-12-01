@@ -61,7 +61,7 @@ export function computeDepth(ps) {
 }
 
 export function computeStats(players, region) {
-  const ps = players.filter(p => (p.region || 'eu') === region && p.level >= 10);
+  const ps = players.filter(p => (region === 'all' || (p.region || 'eu') === region) && p.level >= 10);   // 01/12 : 'all' = Monde
   const out = {
     region, n: ps.length, lvl60: 0, at: new Date().toISOString(),
     rulesets: {}, factions: {}, genders: {}, levels: LEVEL_BRACKETS.map(([a, b]) => ({ a, b, n: 0 })),

@@ -128,13 +128,47 @@ test('guildes par type (type dominant, 0 = aucun membre lu) : nombre, plus gross
   assert.deepEqual(r.byRs[1], { n: 1, top: [{ key: 'eu/g1', name: 'G1', n: 40, n60: 10 }] });
   assert.deepEqual(r.byRs[2].top[0], { key: 'eu/g2', name: 'G2', n: 90, n60: 30 }, 'type dominant de la guilde');
   assert.equal(r.byRs[0].n, 1, 'g3 : aucun membre lu');
-  assert.deepEqual(r.coverage, { guilds: 3, guildsRead24h: 0.667 });
+  assert.deepEqual(r.coverage, { guilds: 3, read24h: 2, guildsRead24h: 0.667 });
+  assert.deepEqual(r.byRs.all.n, 3, 'tous les types');
 });
 
 test('Codex, type 0 (« inconnu ») : la route le sert tel quel ; population du type 0 depuis pop_day', () => {
   const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
-  assert.match(src, /crawl\.call\('codex', regionOf\(url\), url\.searchParams\.get\('rs'\) === '0' \? 0 : rsParam\(url\)\)/);
+  assert.match(src, /rsq === '0' \? 0 : rsq === 'all' \? 'all' : rsParam\(url\)/);
   const cache = { at: 0, by: {}, codex: { eu: { levels: { byRs: {}, unknown: [] }, pop: { byRs: { 0: { day: today, total: 77, l60: 5, history: [] } } } } } };
   const c = codexOf(cache, 'eu', 0);
   assert.equal(c.rs, 0); assert.equal(c.population.total, 77); assert.equal(c.detail, null, 'aucune fiche lue dans le type inconnu');
+});
+
+test('Codex « Monde » (01/12) : r=all et rs=all par sommes (population, guildes, noms, faction), statistiques sur toutes les régions', async () => {
+  const { ALL, popGuilds } = await import('./pop-lib.mjs');
+  const { computeStats } = await import('./stats-lib.mjs');
+  const db = mk();
+  db.prepare("UPDATE chars SET prs = 2 WHERE guild = 'us/g3'").run();
+  popApply(db, today, popRows(db, today));
+  const eu1 = popView(db, 'eu', 1), eu0 = popView(db, 'eu', 0), us2 = popView(db, 'us', 2);
+  const euAll = popView(db, 'eu', ALL), world = popView(db, ALL, ALL), w1 = popView(db, ALL, 1);
+  assert.equal(euAll.total, eu1.total + eu0.total, 'Tous = somme des types');
+  assert.equal(world.total, euAll.total + us2.total, 'Monde = somme des régions');
+  assert.equal(world.l60, 2); assert.equal(w1.total, eu1.total);
+  assert.deepEqual(world.levels.reduce((a, b) => a + b, 0), world.total);
+  assert.equal(world.history.at(-1).total, world.total);
+  assert.deepEqual(popFactionsByRs(db, ALL), { 0: { HORDE: 2 }, 1: { ALLIANCE: 2 }, 2: { ALLIANCE: 1 } });
+  const sn = surnameStats(db, ALL, { today });
+  assert.deepEqual(sn.tops[ALL][0], { surname: 'Stark', n: 3 }, 'Stark : EU (2) + US (1), tous types');
+  assert.equal(sn.classWords[ALL][8].n, 1); assert.equal(sn.classWords[ALL][1].n, 1);
+  const { addGuild } = await import('./crawl.mjs');
+  for (const g of ['g1', 'g2']) addGuild(db, 'eu', g, g, 'roster'); addGuild(db, 'us', 'g3', 'g3', 'roster');
+  const gw = popGuilds(db, ALL, { today });
+  assert.equal(gw.byRs[ALL].n, 3); assert.equal(gw.coverage.guilds, 3);
+  const ps = [{ region: 'eu', level: 60, classId: 1 }, { region: 'us', level: 50, classId: 2 }, { region: 'us', level: 5 }];
+  assert.equal(computeStats(ps, ALL).n, 2, 'Monde : les deux régions (niveau 10 et plus)'); assert.equal(computeStats(ps, 'eu').n, 1);
+  // codexOf : Monde / Tous, et une région / Tous
+  const cache = { at: 0, by: { all: { n: 9, lvl60: 4 }, eu: { n: 7, lvl60: 3 } }, codex: { all: { pop: { byRs: { all: { ...world } } } }, eu: { levels: { byRs: {}, unknown: [] }, pop: { byRs: { all: { ...euAll } } } } } };
+  const cw = codexOf(cache, ALL, ALL), ce = codexOf(cache, 'eu', ALL);
+  assert.deepEqual([cw.region, cw.rs, cw.population.total, cw.detail.sample, cw.levels], [ALL, ALL, world.total, 9, null]);
+  assert.deepEqual([ce.population.total, ce.detail.sample], [euAll.total, 7]);
+  const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(src, /url\.searchParams\.get\('r'\) === 'all' \? 'all' : regionOf\(url\), rsq === '0' \? 0 : rsq === 'all' \? 'all' : rsParam\(url\)/);
+  assert.match(sw, /by\[ALL\] = \{ \.\.\.computeStats\(world, ALL\)/); assert.match(sw, /codex\[ALL\] = \{ pop:/);
 });

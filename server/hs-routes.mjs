@@ -60,7 +60,9 @@ return async function crawlRoute(req, res, url) {
     else if (p === '/hs/codex') {
       // Codex : stats, niveaux 1 à 60, connus par type, mur, semaine, centiles, face-à-face ; une seule réponse, depuis le cache
       // 01/12 : rs=0 (type « inconnu » : guilde pas encore sondée) servi tel quel, pour le Codex seulement
-      const c = await crawl.call('codex', regionOf(url), url.searchParams.get('rs') === '0' ? 0 : rsParam(url));
+      // 01/12 (Codex « Monde ») : r=all (toutes les régions) et rs=all (tous les types), sommes du même cache
+      const rsq = url.searchParams.get('rs');
+      const c = await crawl.call('codex', url.searchParams.get('r') === 'all' ? 'all' : regionOf(url), rsq === '0' ? 0 : rsq === 'all' ? 'all' : rsParam(url));
       c ? sendPublic(req, res, c, BROWSER_TTL.codex, null, BROWSER_TTL.codex) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
     }
     else if (p === '/hs/search') sendPublic(req, res, { results: await crawl.call('search', String(url.searchParams.get('q') || '').slice(0, 40), 20, rsParam(url)) }, 60);
