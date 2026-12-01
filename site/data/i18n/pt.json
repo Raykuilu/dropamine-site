@@ -413,6 +413,7 @@
   "rkKfRead": "última leitura",
   "rkKfPaused": "(em pausa)",
   "rkGapTip": "Diferença para o 1.º",
+  "cxLede0": "Personagens cujo tipo de reino ainda não é conhecido (a guilda não foi sondada): {n} personagens, contados pelas listas de guilda. Nenhum é lido em detalhe: só o censo é mostrado.",
   "cxRs0": "Tipo desconhecido",
   "cxLvNote2": "Nível a nível, {n} personagens recenseados. Os níveis 1 a 9 não são contados.",
   "cxPartCg": "Cada membro das listas de {g} guildas deste tipo de reino, contado em {d}. Personagens sem guilda não são contados.",

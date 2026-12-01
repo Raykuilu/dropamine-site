@@ -10,11 +10,12 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const app = readFileSync(join(dir, 'app.js'), 'utf8');
 
 test('deux couches : seulement pour un admin, et seulement si population et detail sont servis', () => {
-  assert.match(app, /const cx2 = j => preview\(\) && j\?\.population && j\?\.detail \? j : null;/);
-  // chaque nouvelle carte passe par cx2 (visiteur, ou ancienne réponse : Codex d'avant)
+  assert.match(app, /const cxP = j => preview\(\) && j\?\.population \? j : null;/);
+  assert.match(app, /const cx2 = j => cxP\(j\) && j\.detail \? j : null;/);
+  // chaque nouvelle carte passe par cxP (recensement) ou cx2 (les deux) : visiteur, ou ancienne réponse, Codex d'avant
   for (const f of ['cxPart', 'cxHistory', 'cxClassLevel', 'cxSurnames', 'cxRepr', 'cxWeapons', 'cxTimeTo60', 'cxActive', 'cxProfLevels']) {
     const body = app.slice(app.indexOf(`function ${f}(`), app.indexOf('\n}', app.indexOf(`function ${f}(`)));
-    assert.match(body, /cx2\(j\)/, `${f} n'est pas réservé aux admins`);
+    assert.match(body, /cx(2|P)\(j\)/, `${f} n'est pas réservé aux admins`);
   }
 });
 
@@ -40,5 +41,7 @@ test('deux couches : « connectés dans la semaine » n\'est pas affiché (93 à
 
 test('type inconnu (rs=0) : seulement pour un admin, jamais dans l\'adresse', () => {
   assert.match(app, /rs = CX_RS0 && preview\(\) \? 0 :/);
-  assert.match(app, /const chip0 = preview\(\) \?/);
+  // pastille seulement si une réponse rs=0 est vraiment du type 0 et compte des personnages ; puis recensement seul (chapitres I et II)
+  assert.match(app, /const chip0 = preview\(\) && j0\?\.rs === 0 && j0\.population\?\.total > 0 \?/);
+  assert.match(app, /built = only \? 2 : CX_BUILT\.length/);
 });

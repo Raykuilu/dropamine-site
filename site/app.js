@@ -1398,7 +1398,7 @@ function cxHead(i, sentence, icons) {
 }
 // carte : titre, « ? » de méthode, base des données (k : tous les connus, r : fiches lues), précision
 // deux couches (admins) : k = recensement (listes de guilde), r = échantillon (N fiches lues)
-const cxBaseL = b => b ? `<span class="cx-base">${CX2N ? (b === 'k' ? t('cxBaseC') : t('cxBaseS', { n: fmt(CX2N) })) : t(b === 'k' ? 'cxBaseK' : 'cxBaseR')}</span>` : '';
+const cxBaseL = b => b ? `<span class="cx-base">${CX2ON ? (b === 'k' ? t('cxBaseC') : t('cxBaseS', { n: fmt(CX2N) })) : t(b === 'k' ? 'cxBaseK' : 'cxBaseR')}</span>` : '';
 const cxCard = (title, body, { q = '', small = '', cls = '', base = '' } = {}) => `<div class="cx-card${cls ? ' ' + cls : ''}"><h3>${title}${q ? ' ' + qtip(q) : ''}${cxBaseL(base)}${small ? ` <small>${small}</small>` : ''}</h3>${body}</div>`;
 const cxRaceName = r => `<span class="cx-nm">${esc(capF(L2(RACE[r]) || '?'))}</span>`;
 const cxRace = r => cxGi(raceIcon(r));
@@ -1413,10 +1413,10 @@ const cxRow = (ic, name, w, val, { col = 'var(--rim)', tip = '', sm = '', mid = 
 function cxBase(j) {
   const s = j.stats || {}, P = j.knownAgg || j.pop || null, k = j.known?.byRs?.[j.rs], L = j.levels || [];
   // deux couches (admins) : population = listes de guilde comptées chaque jour ; les guildes restent celles de knownAgg
-  const X = cx2(j)?.population;
+  const X = cxP(j)?.population;
   if (X) {
     const cr = {}; for (const [r, cs] of Object.entries(X.raceClass || {})) for (const [c, n] of Object.entries(cs)) (cr[c] ??= {})[r] = n;
-    return { n: X.total || 0, read: j.detail.sample || 0, known: true, full: true, pop: X, lvl60: X.l60 || 0, factions: X.factions || {},
+    return { n: X.total || 0, read: j.detail?.sample || 0, known: true, full: true, pop: X, lvl60: X.l60 || 0, factions: X.factions || {},
       guilds: X.guilds?.n ?? P?.guilds ?? s.guilds?.n ?? 0, inGuild: null, classes: X.classes || {}, races: X.races || {}, classRace: cr };
   }
   let classRace = s.depth?.classRace ?? {};
@@ -1580,8 +1580,8 @@ function cxPopulation(j) {
     <div class="cx-fact"><b class="num">${cxPct(B.lvl60, B.n)} %</b><span>${t('cxB60', { n: fmt(B.lvl60) })}</span></div>
     ${B.pop ? `<div class="cx-fact"><b class="num">${fmt(B.guilds)}</b><span>${t('cxBGuilds')}</span></div>`
     : `<div class="cx-fact"><b class="num">${cxPct(gIn, gOf)} %</b><span>${t('cxBGuild', { g: fmt(B.guilds) })}</span></div>`}
-    <div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div></div>
-    <p class="cx-note">${t(B.pop || B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>`);
+    ${s.n ? `<div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div>` : ''}</div>
+    ${s.n ? `<p class="cx-note">${t(B.pop || B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>` : ''}`);   // rs=0 : aucune fiche lue
   // v3 : Alliance/Horde par classe (barre divergente), plus grandes guildes (membres connus)
   let fc = '';
   const FC = B.pop?.factionClass || K?.factionClass;
@@ -1836,7 +1836,7 @@ function cxFacts(j) {
 
 // VIII. Modes de jeu : les quatre types de royaume, même fiche (fiches lues) ; jamais additionnés
 function cxModes(j) {
-  const ty = j.compare?.types || {}, kBy = j.known?.byRs || {}, FR = cx2(j)?.population.factionsByRs || {};
+  const ty = j.compare?.types || {}, kBy = j.known?.byRs || {}, FR = cxP(j)?.population.factionsByRs || {};
   const cards = [1, 2, 3, 15].filter(id => ty[id]?.n).map(id => { const c = ty[id], F = (c.factions?.ALLIANCE || 0) + (c.factions?.HORDE || 0) || 1;
     const fr = FR[id], FA = fr?.ALLIANCE || 0, FT = FA + (fr?.HORDE || 0);
     const topC = Object.entries(c.classes || {}).sort((a, b) => b[1] - a[1])[0];
@@ -1858,6 +1858,7 @@ function cxModes(j) {
 // (échantillon : sample sur of). Sans ces champs, ou pour un visiteur, le Codex reste tel qu'avant.
 Object.assign(I18N, {
   cxRs0: ['Unknown type', 'Type inconnu'],
+  cxLede0: ['Characters whose realm type is not known yet (their guild has not been probed): {n} characters, counted from the guild rosters. None of them is read in detail, so only the census is shown.', 'Les personnages dont le type de royaume n’est pas encore connu (leur guilde n’a pas été sondée) : {n} personnages, comptés d’après les listes de guilde. Aucun n’est lu en détail : seul le recensement est montré.'],
   cxBaseC: ['census', 'recensement'], cxBaseS: ['sample · {n} read', 'échantillon · {n} fiches lues'],
   cxPartCT: ['Census', 'Recensement'], cxPartST: ['Sample', 'Échantillon'],
   cxPartCg: ['Every member of the rosters of {g} guilds of this realm type, counted on {d}. Characters without a guild are not counted.',
@@ -1902,12 +1903,14 @@ Object.assign(I18N, {
   cxPlQ: ['Characters read in detail who have the profession ({n} read in all).', 'Personnages lus en détail qui ont le métier ({n} lus en tout).'],
 });
 let CX2N = 0;   // taille de l'échantillon pendant le dessin (0 : Codex d'avant)
-const cx2 = j => preview() && j?.population && j?.detail ? j : null;
+const cxP = j => preview() && j?.population ? j : null;              // recensement servi (rs=0 : seulement lui, detail vaut null)
+const cx2 = j => cxP(j) && j.detail ? j : null;                      // recensement et échantillon
+let CX2ON = false;   // pastilles « recensement » / « échantillon » pendant le dessin
 const cxDay = d => new Date(d * 864e5).toLocaleDateString(locale(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const cxPopQ = j => t('cxPopQ', { d: cxDay(j.population.day), n: fmt(j.population.total || 0) });
 // ligne d'ouverture d'une partie : c = recensement (chapitre I), s = échantillon (chapitre III)
 function cxPart(j, k) {
-  const X = cx2(j); if (!X) return '';
+  const X = k === 'c' ? cxP(j) : cx2(j); if (!X) return '';
   const D = X.detail, P = X.population, cv = P.coverage || {};
   // recensement : nombre de guildes relues, et « effectifs partiels » si moins de 95 % des listes ont été relues en 24 h
   const txt = k === 'c' ? (cv.guilds ? t('cxPartCg', { g: fmt(cv.guilds), d: cxDay(P.day) }) : t('cxPartC', { d: cxDay(P.day) }))
@@ -1917,7 +1920,7 @@ function cxPart(j, k) {
 }
 // I : effectifs et niveaux 60 jour par jour (history, 90 jours au plus)
 function cxHistory(j) {
-  const X = cx2(j); if (!X) return '';
+  const X = cxP(j); if (!X) return '';
   const H = (X.history || []).filter(h => h && h.total), last = H[H.length - 1] || { day: X.population.day, total: X.population.total, l60: X.population.l60 }, prev = H[H.length - 2];
   const W = 600, Hh = 120, line = k => { const vs = H.map(h => h[k] || 0), lo = Math.min(...vs), hi = Math.max(...vs), sp = hi - lo || 1;
     return H.length < 2 ? '' : H.map((h, i) => `${i ? 'L' : 'M'}${(W * i / (H.length - 1)).toFixed(1)} ${(6 + (Hh - 12) * (1 - ((h[k] || 0) - lo) / sp)).toFixed(1)}`).join(' '); };
@@ -1930,7 +1933,7 @@ function cxHistory(j) {
 }
 // II : niveau médian de chaque classe (population.classLevel)
 function cxClassLevel(j) {
-  const X = cx2(j)?.population; if (!X?.classLevel) return '';
+  const X = cxP(j)?.population; if (!X?.classLevel) return '';
   const rows = Object.entries(X.classLevel).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.n && x.median != null).sort((a, b) => b.median - a.median);
   if (!rows.length) return '';
   return cxCard(t('cxClT'), `<div class="cx-rows">${rows.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.median / 60, t('cxClV', { m: x.median }),
@@ -1939,7 +1942,7 @@ function cxClassLevel(j) {
 }
 // II : noms de famille les plus portés, et la classe en nom de famille (population.surnames)
 function cxSurnames(j) {
-  const S = cx2(j)?.population.surnames; if (!S) return '';
+  const S = cxP(j)?.population.surnames; if (!S) return '';
   const top = (S.top || []).slice(0, 10), tm = top[0]?.n || 1;
   const cw = Object.entries(S.classWords || {}).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.n).sort((a, b) => b.n - a.n), cm = cw[0]?.n || 1;
   if (!top.length && !cw.length) return '';
@@ -2027,22 +2030,24 @@ function renderCodex() {
   const byRs = j.compare?.types || {}, kBy = j.known?.byRs || {};
   const chips = [1, 2, 3, 15].filter(id => byRs[id]?.n || kBy[id]?.n)
     .map(id => `<button type="button" class="cx-chip${id === j.rs ? ' on' : ''}" data-cxrs="${id}" aria-pressed="${id === j.rs}">${esc(rsLabel(id))}<span class="num">${fmt(kBy[id]?.n ?? byRs[id].n)}</span></button>`).join('');
-  // admins : la pastille du type inconnu (0), sans effectif tant qu'il n'est pas ouvert
-  const chip0 = preview() ? `<button type="button" class="cx-chip${j.rs === 0 ? ' on' : ''}" data-cxrs="0" aria-pressed="${j.rs === 0}">${esc(t('cxRs0'))}${j.rs === 0 && j.population ? `<span class="num">${fmt(j.population.total || 0)}</span>` : ''}</button>` : '';
+  // admins : la pastille du type inconnu (0), si une réponse rs=0 (demandée en fond) est bien du type 0 et en compte
+  const p0 = `/hs/codex?r=${r}&rs=0`, j0 = j.rs === 0 ? j : preview() ? Hs.peek(p0) : null;
+  if (preview() && !j0) Hs.get(p0, 10 * 60e3).then(x => { if (x?.rs === 0 && x.population?.total > 0 && state.view === 'stats') renderStats(); }).catch(() => {});
+  const chip0 = preview() && j0?.rs === 0 && j0.population?.total > 0 ? `<button type="button" class="cx-chip${j.rs === 0 ? ' on' : ''}" data-cxrs="0" aria-pressed="${j.rs === 0}">${esc(t('cxRs0'))}<span class="num">${fmt(j0.population.total)}</span></button>` : '';
   const cnt = (n, l) => `<div class="cx-cnt"><b class="num" data-n="${n}">${fmt(n)}</b><span>${l}</span></div>`;
-  const built = CX_BUILT.length, two = !!cx2(j);
-  CX2N = two ? j.detail.sample || 0 : 0;
-  const tg = i => !two ? '' : i === 0 ? `<b class="cx-tg">${t('cxPartCT')}</b>` : i === 2 ? `<b class="cx-tg">${t('cxPartST')}</b>` : '';
+  const only = j.rs === 0 && !!cxP(j) && !j.detail, built = only ? 2 : CX_BUILT.length, two = !!cx2(j);
+  CX2N = two ? j.detail.sample || 0 : 0; CX2ON = two || only;
+  const tg = i => !(two || only) ? '' : i === 0 ? `<b class="cx-tg">${t('cxPartCT')}</b>` : i === 2 ? `<b class="cx-tg">${t('cxPartST')}</b>` : '';
   box.innerHTML = `<div class="codex">
     <section class="cx-cover" style="--img:url('img/codex/couverture.jpg')"><div class="cx-cv-in">
       <span class="cx-eye">${t('cxEyebrow', { r: r.toUpperCase(), m: esc(m) })}</span><h1>${t('stTitle')}</h1>
-      <p class="cx-lede">${B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
+      <p class="cx-lede">${only ? t('cxLede0', { n: fmt(B.n) }) : B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
       <div class="cx-meta"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
-      <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${cnt(s.pvp?.hk || 0, t('stHk'))}</div>
+      <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${s.n ? cnt(s.pvp?.hk || 0, t('stHk')) : ''}</div>
       <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}${chip0}</div></div></section>
     <div class="cx-lay"><nav class="cx-toc" aria-label="${esc(t('cxToc'))}"><b>${t('cxToc')}</b>${CX_CH.slice(0, built).map(([id, k], i) =>
       `${tg(i)}<button type="button" data-cxgo="${id}"><i>${ROMAN[i]}</i>${t(k)}</button>`).join('')}</nav>
-      <main class="cx-main">${cxRank(j)}${CX_BUILT.map(f => { try { return f(j); } catch (e) { console.error(e); return ''; } }).join('')}</main></div></div>`;
+      <main class="cx-main">${only ? '' : cxRank(j)}${CX_BUILT.slice(0, built).map(f => { try { return f(j); } catch (e) { console.error(e); return ''; } }).join('')}</main></div></div>`;
   // sommaire : le chapitre visible est allumé (sous la barre du site, collante)
   document.documentElement.style.setProperty('--navh', ($('.nav')?.offsetHeight || 0) + 'px');
   cxIO?.disconnect();

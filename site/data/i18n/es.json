@@ -413,6 +413,7 @@
   "rkKfRead": "última lectura",
   "rkKfPaused": "(en pausa)",
   "rkGapTip": "Diferencia con el 1.º",
+  "cxLede0": "Personajes cuyo tipo de reino aún no se conoce (su hermandad no se ha sondeado): {n} personajes, contados según las listas de hermandad. Ninguno se lee en detalle: solo se muestra el censo.",
   "cxRs0": "Tipo desconocido",
   "cxLvNote2": "Nivel a nivel, {n} personajes censados. Los niveles 1 a 9 no se cuentan.",
   "cxPartCg": "Cada miembro de las listas de {g} hermandades de este tipo de reino, contado el {d}. Los personajes sin hermandad no se cuentan.",

@@ -413,6 +413,7 @@
   "rkKfRead": "zuletzt gelesen",
   "rkKfPaused": "(pausiert)",
   "rkGapTip": "Abstand zum 1.",
+  "cxLede0": "Charaktere, deren Realmtyp noch unbekannt ist (ihre Gilde wurde noch nicht geprüft): {n} Charaktere, gezählt nach den Gildenlisten. Keiner wird im Detail gelesen, daher nur der Zensus.",
   "cxRs0": "Unbekannter Typ",
   "cxLvNote2": "Stufe für Stufe, {n} gezählte Charaktere. Stufen 1 bis 9 werden nicht gezählt.",
   "cxPartCg": "Jedes Mitglied der Listen von {g} Gilden dieses Realmtyps, gezählt am {d}. Charaktere ohne Gilde werden nicht gezählt.",

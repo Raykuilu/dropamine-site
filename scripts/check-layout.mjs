@@ -93,6 +93,8 @@ const api = admin => createServer(async (req, res) => {
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     // --fakecodex : Codex en deux couches simulé (format de docs/codex-deux-couches.md § 7) ajouté à /hs/codex, chiffres inventés
     if ((arg('fakecodex') || process.argv.includes('--fakecodex')) && r.st === 200 && url.pathname === '/hs/codex') { try { const j = JSON.parse(r.b); if (j?.stats) Object.assign(j, fakeCodex(j));
+      // rs=0 (type inconnu) : recensement seul, comme le servira le serveur (detail null, stats vide)
+      if (url.searchParams.get('rs') === '0') Object.assign(j, { rs: 0, detail: null, stats: { empty: true } });
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }
