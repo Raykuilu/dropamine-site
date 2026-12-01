@@ -2362,3 +2362,15 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 @media (max-width:339px){ .nav-brand span{display:none} }
 /* Score global : ligne Défense notée sans vraie valeur (Défense estimée) */
 .qlist li .sc-est,.sc-est{font-size:var(--fs-12);font-weight:400;color:var(--faint);letter-spacing:.04em}
+/* Codex en deux couches (admins) : intertitres du sommaire, ligne d'ouverture d'une partie, jour par jour, barres empilées */
+.cx-toc b.cx-tg{display:none}
+@media (min-width:861px){.cx-toc b.cx-tg{display:block;font:700 12px var(--display);letter-spacing:.16em;color:var(--rim);margin:14px 0 4px;padding-left:12px}.cx-toc b.cx-tg:first-of-type{margin-top:0}}
+.cx-part{margin:0 0 16px;padding:10px 14px;border:1px solid var(--c-line2);border-left:3px solid var(--rim);border-radius:6px;background:var(--c-panel);font-size:15px;color:var(--muted)}
+.cx-part b{font:700 13px var(--display);letter-spacing:.14em;color:var(--gold);margin-right:6px}
+.cx-part.s{border-left-color:var(--prf-hi)}
+.cx-his{display:grid;gap:14px}.cx-hi{min-width:0}
+.cx-hk{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.cx-hk b{font-size:30px;color:var(--cream)}.cx-hk span{color:var(--muted);font-size:14px}
+.cx-hk .cx-hd{color:var(--up);font-size:13px}.cx-hk .cx-hd.dn{color:var(--down)}
+.cx-spark{display:block;width:100%;height:64px;margin-top:6px}
+.cx-stk{display:flex;height:10px;border-radius:2px;overflow:hidden;background:var(--c-line)}.cx-stk i{display:block;height:100%;background:var(--prf-hi)}
+.cx-partial{display:block;margin-top:4px;font-style:italic;color:var(--down)}

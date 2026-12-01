@@ -7,7 +7,7 @@
 // Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
-// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --scrollbars (barres de défilement visibles, comme sur un PC)
+// Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --fakecodex (Codex en deux couches simulé)  --scrollbars (barres de défilement visibles, comme sur un PC)
 //           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -89,9 +89,40 @@ const api = admin => createServer(async (req, res) => {
     if (arg('fakeat') && r.st === 200 && (url.pathname.startsWith('/hs/rank') || url.pathname.startsWith('/hs/char'))) { try { const j = JSON.parse(r.b); const at = i => i < 2 ? { at: null, pre: true } : i < 4 ? { at: '2026-11-27', pre: true } : { at: '2026-11-' + String(28 + (i % 3)).padStart(2, '0'), pre: false };
       (j.rows || []).forEach((x, i) => Object.assign(x, at(i))); if (j.me) Object.assign(j.me, at(5)); if (j.ranks) Object.values(j.ranks).forEach((x, i) => x && Object.assign(x, at(i + 4)));
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
+    // --fakecodex : Codex en deux couches simulé (format de docs/codex-deux-couches.md § 7) ajouté à /hs/codex, chiffres inventés
+    if ((arg('fakecodex') || process.argv.includes('--fakecodex')) && r.st === 200 && url.pathname === '/hs/codex') { try { const j = JSON.parse(r.b); if (j?.stats) Object.assign(j, fakeCodex(j));
+      res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }
 });
+
+// Codex en deux couches simulé : population (×9 des fiches lues), 30 jours d'historique, bloc detail ; rien de réel
+function fakeCodex(j) {
+  const s = j.stats, K = 9, day = Math.floor(Date.now() / 864e5) - 1, cls = s.classes || [];
+  const classes = Object.fromEntries(cls.map(c => [c.id, c.n * K])), total = Object.values(classes).reduce((a, b) => a + b, 0) || 1000;
+  const levels = Array.from({ length: 61 }, (_, l) => l < 10 ? 0 : l === 60 ? Math.round(total * 0.122) : Math.round(total * 0.878 / 50 * (l < 20 ? 1.4 : l > 50 ? 1.2 : 0.9)));
+  const l60 = levels[60], raceClass = {}, races = {};
+  for (const [c, rs] of Object.entries(s.depth?.classRace || {})) for (const [r, n] of Object.entries(rs)) { (raceClass[r] ??= {})[c] = n * K; races[r] = (races[r] || 0) + n * K; }
+  const factionClass = Object.fromEntries(cls.map(c => [c.id, { ALLIANCE: (c.factions?.ALLIANCE || 0) * K, HORDE: (c.factions?.HORDE || 0) * K }]));
+  const factions = { ALLIANCE: (s.factions?.ALLIANCE || 0) * K, HORDE: (s.factions?.HORDE || 0) * K };
+  const classLevel = Object.fromEntries(cls.map(c => [c.id, { n: c.n * K, mean: 36 + (c.id % 5) * 1.7, median: 40 + (c.id % 7) * 2 }]));
+  const history = Array.from({ length: 30 }, (_, i) => ({ day: day - 29 + i, total: Math.round(total * (0.82 + 0.006 * i)), l60: Math.round(l60 * (0.85 + 0.005 * i)), classLevel: {} }));
+  const SN = ['Stark', 'Ombrelune', 'Ironfist', 'Lightbringer', 'Moonwhisper', 'Darkblade', 'Stormrage', 'Brightwood', 'Ashford', 'Kael'];
+  const surnames = { top: SN.map((x, i) => ({ surname: x, n: 90 - i * 7 })), classWords: { 1: { n: 41, same: 33, sameShare: 0.805 }, 8: { n: 28, same: 12, sameShare: 0.429 }, 3: { n: 19, same: 15, sameShare: 0.789 }, 11: { n: 9, same: 9, sameShare: 1 } } };
+  const sample = s.n || 0, profLevels = {};
+  for (const [id, b] of Object.entries(s.depth?.profSkill || {})) profLevels[id] = Array.isArray(b) ? b : Object.values(b);
+  const W = ['swords', 'axes', 'maces', 'daggers', 'staves', 'bows', 'polearms', 'swords2h'], weapons = Object.fromEntries(W.map((w, i) => [w, { n: 900 - i * 80, mean: 262 - i * 6, median: 270 - i * 7, maxShare: 0.62 - i * 0.05 }]));
+  return {
+    population: { day, total, l60, share60: Math.round(l60 / total * 1000) / 1000, levels, classes, races, factions, raceClass, factionClass, classLevel,
+      factionsByRs: { 1: factions, 2: { ALLIANCE: factions.ALLIANCE * 0.7, HORDE: factions.HORDE * 0.6 }, 3: { ALLIANCE: 3100, HORDE: 2200 }, 15: { ALLIANCE: 2400, HORDE: 2900 } }, surnames,
+      guilds: { n: 8399, top: (j.knownAgg?.topGuilds || []).slice(0, 10).map(g => ({ ...g, n60: Math.round(g.n * 0.4) })) }, coverage: { guilds: 16355, guildsRead24h: 0.82 } },
+    history,
+    detail: { source: 'read-profiles', sample, lvl60: s.lvl60 || 0, of: total, of60: l60,
+      activeWeek: [[10, 19], [20, 29], [30, 39], [40, 49], [50, 59], [60, 60]].map(([a, b], i) => { const known = 400 + i * 900, week = Math.round(known * (0.18 + i * 0.07)); return { a, b, n: known + 50, known, week, share: Math.round(week / known * 1000) / 1000 }; }),
+      profLevels, profBuckets: ['1-74', '75-149', '150-224', '225-299', '300'], weapons,
+      timeTo60: { n: 1840, median: 9, p25: 4, p75: 21, hist: [{ a: 0, b: 0, n: 60 }, { a: 1, b: 2, n: 180 }, { a: 3, b: 6, n: 390 }, { a: 7, b: 13, n: 520 }, { a: 14, b: 29, n: 450 }, { a: 30, b: null, n: 240 }], note: '' } },
+  };
+}
 
 // ---------- navigateur sans fenêtre (protocole DevTools, sans dépendance) ----------
 function findBrowser() {

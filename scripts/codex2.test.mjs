@@ -1,0 +1,35 @@
+// Codex en deux couches (01/12) : recensement (population, listes de guilde) et échantillon (detail, fiches lues).
+// Réservé aux admins jusqu'à la validation du user ; chaque texte existe dans les 7 langues.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
+const app = readFileSync(join(dir, 'app.js'), 'utf8');
+
+test('deux couches : seulement pour un admin, et seulement si population et detail sont servis', () => {
+  assert.match(app, /const cx2 = j => preview\(\) && j\?\.population && j\?\.detail \? j : null;/);
+  // chaque nouvelle carte passe par cx2 (visiteur, ou ancienne réponse : Codex d'avant)
+  for (const f of ['cxPart', 'cxHistory', 'cxClassLevel', 'cxSurnames', 'cxRepr', 'cxWeapons', 'cxTimeTo60', 'cxActive', 'cxProfLevels']) {
+    const body = app.slice(app.indexOf(`function ${f}(`), app.indexOf('\n}', app.indexOf(`function ${f}(`)));
+    assert.match(body, /cx2\(j\)/, `${f} n'est pas réservé aux admins`);
+  }
+});
+
+test('deux couches : chaque texte en anglais, français, allemand, espagnol, italien, portugais et russe', () => {
+  const a = app.indexOf('// ---------- Codex en deux couches'), b = app.indexOf('});', a);
+  const keys = [...app.slice(a, b).matchAll(/^\s+(cx[A-Za-z0-9]+): \[/gm), ...app.slice(a, b).matchAll(/[,{] (cx[A-Za-z0-9]+): \[/g)].map(m => m[1]);
+  assert.ok(keys.length >= 40, 'clés trouvées : ' + keys.length);
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
+    const j = JSON.parse(readFileSync(join(dir, 'data', 'i18n', l + '.json'), 'utf8')), ui = j.ui || j;
+    for (const k of new Set(keys)) assert.ok(typeof ui[k] === 'string' && ui[k], `${l} : ${k} manque`);
+  }
+});
+
+test('deux couches : la taille de l\'échantillon est dite sur les cartes des fiches lues', () => {
+  assert.match(app, /cxBaseS: \['sample · \{n\} read', 'échantillon · \{n\} fiches lues'\]/);
+  assert.match(app, /CX2N = two \? j\.detail\.sample \|\| 0 : 0;/);
+  assert.match(app, /cxPartC: \[[^\]]*Characters without a guild are not counted/);
+});
