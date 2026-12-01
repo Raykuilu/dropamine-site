@@ -136,3 +136,16 @@ test('saveChar : une seule transaction ; une erreur au milieu annule tout (ni hi
   db.exec('BEGIN'); saveChar(db, P({ total: 1600 }), today + 1); db.exec('COMMIT');   // dans une transaction déjà ouverte : SAVEPOINT
   assert.equal(snap().total, 1600);
 });
+
+test('export /hs/all.gz (01/12, plantage de 13:22) : compressé par blocs (membres gzip), même texte, jamais une seule chaîne géante', async () => {
+  const { saveChar, EXPORT_CHUNK } = await import('./crawl.mjs');
+  assert.equal(EXPORT_CHUNK, 8 * 2 ** 20);
+  const db = openCrawlDb(':memory:');
+  const big = 'x'.repeat(200000);   // fiches lourdes : plusieurs blocs de 8 Mo
+  for (let i = 0; i < 90; i++) saveChar(db, { key: `eu/b-${i}`, region: 'eu', slug: `b-${i}`, name: 'b', surname: 's', level: 40, total: 900, rulesetId: 1, classId: 1, defense: 200, professions: [], stats: {}, pad: big }, 20800);
+  const gz = buildExportGz(db, { k: 1 }, 0);
+  let members = 0; for (let i = 0; i < gz.length - 2; i++) if (gz[i] === 0x1f && gz[i + 1] === 0x8b && gz[i + 2] === 8) members++;
+  assert.ok(members >= 2, 'plusieurs membres gzip');
+  const j = JSON.parse(gunzipSync(gz).toString('utf8'));
+  assert.equal(j.players.length, 90); assert.deepEqual(j.status, { k: 1 }); assert.equal(j.players[89].pad.length, 200000);
+});

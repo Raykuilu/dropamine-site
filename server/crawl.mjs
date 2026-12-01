@@ -213,7 +213,7 @@ function saveCharTx(db, player, today, now, full = true) {
 }
 // export /hs/all.gz (30/11) : { at, status, players } compressé ; construit par le fil des statistiques (stats-worker.mjs),
 // gardé EXPORT_TTL. Même contenu qu'avant (l'ancien chemin du fil du relevé, crawl-worker allGz, reste en repli).
-export const EXPORT_TTL = 10 * 60e3;
+export const EXPORT_TTL = 10 * 60e3, EXPORT_CHUNK = 8 * 2 ** 20;   // 01/12 : blocs de 8 Mo de texte avant compression
 // 30/11 (soir, mémoire) : construit fiche par fiche (historique lu par personnage), sans garder tous les objets en mémoire ;
 // même texte JSON qu'avant (mêmes clés, même ordre)
 // Score global de chaque personnage classé : { v (sur 100), r (rang), of (classés) } dans sa région et son type de royaume (30/11)
@@ -227,7 +227,12 @@ export function scoreRanks(db) {
 }
 export function buildExportGz(db, status, now = Date.now()) {
   const sc = scoreRanks(db);   // 30/11 : rang officiel = Score global (aperçus de liens du site)
-  const parts = ['{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":['];
+  // 01/12 (plantage de 13:22 UTC, vidage mémoire de tout le processus) : le texte entier (≈ 144 000 fiches et leur historique)
+  // dépassait la taille maximale d'une chaîne V8, erreur fatale même dans un fil. Compressé par blocs de EXPORT_CHUNK octets :
+  // membres gzip mis bout à bout (format gzip valide, lu tel quel par gunzipSync et par curl), jamais de chaîne géante.
+  const out = [], header = '{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":[';
+  let buf = [header], size = header.length;
+  const flush = () => { if (buf.length) { out.push(gzipSync(buf.join(''), { level: 6 })); buf = []; size = 0; } };
   const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
@@ -235,10 +240,12 @@ export function buildExportGz(db, status, now = Date.now()) {
     p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
     if (sc.has(r.key)) p.score = sc.get(r.key);
-    parts.push((first ? '' : ',') + JSON.stringify(p)); first = false;
+    const txt = (first ? '' : ',') + JSON.stringify(p); first = false;
+    buf.push(txt); size += txt.length;
+    if (size >= EXPORT_CHUNK) flush();
   }
-  parts.push(']}');
-  return gzipSync(parts.join(''), { level: 6 });
+  buf.push(']}'); flush();
+  return Buffer.concat(out);
 }
 // histogramme perf_hooks (nanosecondes) → millisecondes arrondies au dixième
 export const loopSnapshot = h => { const ms = v => (Number.isFinite(v) ? Math.round(v / 1e5) / 10 : null); return { p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max), mean: ms(h.mean) }; };
