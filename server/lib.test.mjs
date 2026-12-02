@@ -301,3 +301,31 @@ test('registre (01/12, /me bloqué par une lecture GitHub lente) : lecture parta
   assert.match(src, /signal: AbortSignal\.timeout\(20e3\), \.\.\.init,/);
   assert.match(src, /const REG = makeStaleCache\(/);
 });
+
+test('raids (02/12, addon 3.16.1) : rk / rl lus dans la ligne HS2 (≈ 5 Ko), validés, additionnés d’une synchro à l’autre', async () => {
+  const { parseHiscoresLine, hsChecksum, mergeRaid, RAID_MAX, extras } = await import('./lib.mjs');
+  const t0 = Date.parse('2026-11-30T20:00:00Z') / 1000;   // heures passées (le futur est écarté)
+  const rk = Array.from({ length: 60 }, (_, i) => `${600 + (i % 10)}~0~${t0 + i * 600}~${20 + (i % 20)}~${i === 3 ? 'Autre Guilde' : ''}`).join(',');
+  const rl = Array.from({ length: 100 }, (_, i) => `${17000 + i}~${600 + (i % 10)}~${t0 + i * 60}`).join(',');
+  const body = `n=Ray;r=eu;l=60;g=Everybody Knows;d=300;w=;p=;v=3.16.1;rk=${rk};rl=${rl}`;
+  const line = `DROP:HS2:${body};c=${hsChecksum(body)}`;
+  assert.ok(line.length > 3000, `${line.length} caractères`);
+  const p = parseHiscoresLine(line);
+  assert.equal(p.error, undefined);
+  assert.equal(p.raid.kills.length, 60); assert.equal(p.raid.loot.length, 100);
+  assert.deepEqual(p.raid.kills[0], { e: 600, d: 0, t: t0, n: 20 });
+  assert.equal(p.raid.kills[3].g, 'Autre Guilde', 'guilde du kill quand elle diffère');
+  assert.deepEqual(p.raid.loot[0], { i: 17000, e: 600, t: t0 });
+  // heures absurdes et champs cassés : écartés
+  assert.equal(extras({ rk: '600~0~12~20~,abc,601~0~99999999999~20~' }).raid, undefined);
+  // union : deux PC, rien de retiré, premier kill de chaque boss gardé au-delà du plafond
+  const a = { kills: [{ e: 1, t: 100, n: 20 }], loot: [{ i: 5, e: 1, t: 100 }] }, b = { kills: [{ e: 1, t: 100, n: 20 }, { e: 2, t: 200, n: 20 }], loot: [] };
+  assert.deepEqual(mergeRaid(b, a), { kills: [{ e: 1, t: 100, n: 20 }, { e: 2, t: 200, n: 20 }], loot: [{ i: 5, e: 1, t: 100 }] });
+  const many = { kills: Array.from({ length: RAID_MAX + 50 }, (_, i) => ({ e: 900, t: 1000 + i })), loot: [] };
+  const m = mergeRaid({ kills: [{ e: 7, t: 1 }], loot: [] }, many);
+  assert.equal(m.kills.length, RAID_MAX); assert.ok(m.kills.some(k => k.e === 7) && m.kills.some(k => k.e === 900 && k.t === 1000), 'premiers kills gardés');
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /'collection', 'achievements', 'records', 'hunt', 'pvp', 'raid'/);
+  assert.match(src, /raid = mergeRaid\(e\.raid, u\[c\.key\]\?\.raid\)/);
+});

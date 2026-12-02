@@ -248,6 +248,25 @@ export function extras(f) {
     }).filter(h => h.id && h.tries != null && h.drops != null);
     if (hunt.length) o.hunt = hunt;
   }
+  // raids (Dropamine 3.16.1, 02/12) : kills et butin déclarés par l'addon (à recouper avec l'armurerie : « déclaré » sinon)
+  //   rk = encounterID~difficulté~heure~taille~guilde (heure : secondes Unix UTC ; guilde vide = celle de g=)
+  //   rl = itemID~encounterID~heure (butin rare ou mieux reçu en raid ; encounterID 0 = inconnu)
+  const minT = Date.parse('2026-01-01T00:00:00Z') / 1000, maxT = () => Math.floor(Date.now() / 1000) + 86400;   // heures plausibles seulement
+  if (f.rk) {
+    const kills = String(f.rk).split(',').slice(0, RAID_MAX).map(p => {
+      const [e, d, t, n, g] = tilde(p);
+      return { e: num(e, 1e6), d: num(d, 1000) ?? 0, t: num(t, 4e9), n: num(n, 80), ...(txt(g) ? { g: txt(g) } : {}) };
+    }).filter(k => k.e && k.t && k.t >= minT && k.t <= maxT());
+    const loot = String(f.rl ?? '').split(',').filter(Boolean).slice(0, RAID_MAX).map(p => {
+      const [i, e, t] = tilde(p);
+      return { i: num(i, 1e7), e: num(e, 1e6) ?? 0, t: num(t, 4e9) };
+    }).filter(x => x.i && x.t && x.t >= minT && x.t <= maxT());
+    if (kills.length || loot.length) o.raid = { kills, loot };
+  } else if (f.rl) {
+    const loot = String(f.rl).split(',').slice(0, RAID_MAX).map(p => { const [i, e, t] = tilde(p); return { i: num(i, 1e7), e: num(e, 1e6) ?? 0, t: num(t, 4e9) }; })
+      .filter(x => x.i && x.t && x.t >= minT && x.t <= maxT());
+    if (loot.length) o.raid = { kills: [], loot };
+  }
   if (f.pv) {                                   // JcJ : ce que l'armurerie n'a pas
     const v = tilde(f.pv).map(x => num(x));
     if (v.length >= 5 && v.slice(0, 5).every(x => x != null)) {
@@ -615,6 +634,22 @@ export const cfStale = (raw, now = Date.now(), maxAge = CF_FRESH_MS) => !raw?.at
 // Objets : union de l'envoi et de ce que le site a déjà ; total et chaque donjon : le plus haut des deux (jamais au-delà de y).
 // La chasse, elle, reste remplacée par l'envoi (keepSiteHunt).
 export const COLLECTION_MAX_ITEMS = 10000;
+// raids (02/12) : comme la collection, une synchro ne retire rien (deux PC) : union par (boss, heure) et (objet, heure), ordre
+// chronologique, RAID_MAX au plus (le premier kill de chaque boss toujours gardé)
+export const RAID_MAX = 300;
+export function mergeRaid(next, prev) {
+  if (!next) return prev ?? null;
+  if (!prev) return next;
+  const byKey = (list, key) => { const m = new Map(); for (const x of list ?? []) m.set(key(x), x); return [...m.values()].sort((a, b) => a.t - b.t); };
+  let kills = byKey([...(prev.kills ?? []), ...(next.kills ?? [])], k => k.e + '~' + k.t);
+  if (kills.length > RAID_MAX) {
+    const first = new Map(); for (const k of kills) if (!first.has(k.e)) first.set(k.e, k);
+    const keep = new Set(first.values()), rest = kills.filter(k => !keep.has(k)).slice(-(RAID_MAX - keep.size));
+    kills = [...keep, ...rest].sort((a, b) => a.t - b.t);
+  }
+  const loot = byKey([...(prev.loot ?? []), ...(next.loot ?? [])], x => x.i + '~' + x.t).slice(-RAID_MAX);
+  return { kills, loot };
+}
 export function mergeCollection(next, prev) {
   if (!next) return prev ?? null;
   if (!prev) return next;
