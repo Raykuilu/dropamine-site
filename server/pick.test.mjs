@@ -155,3 +155,25 @@ test('graines (01/12) : le relevé ne télécharge plus data/hiscores.json (172,
   assert.ok(!/fetch\('https:\/\/dropamine\.app\/data\/hiscores\.json'\)/.test(src));
   for (const f of ['data/registry.json', 'data/scouted.json', 'data/guilds.json', 'data/queue.json']) assert.ok(src.includes(`readRaw('${f}'`), f);
 });
+
+test('If-Modified-Since (02/12) : sortie directe seulement, 304 = recopie légère (1 appel), Last-Modified hors des données publiées', async () => {
+  const { NOT_MODIFIED, saveChar, dueGuild, addGuild, addChars } = await import('./crawl.mjs');
+  assert.deepEqual(NOT_MODIFIED, { notModified: true }); assert.ok(Object.isFrozen(NOT_MODIFIED));
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const cond = opts\?\.since && bnet\.via === 'direct' \? \{ 'If-Modified-Since': opts\.since \} : \{\};/, 'jamais par le relais (304 non vérifié)');
+  assert.match(src, /if \(res\.status === 304 && cond\['If-Modified-Since'\]\) \{ brk\.ok\(\); onBreakerClosed\(\); calls24\.add\('notModified'\);/);
+  assert.match(src, /const known = manual \? null : db\.prepare\('SELECT data, plm FROM chars/, 'un visiteur a toujours la réponse entière');
+  assert.match(src, /reads24\.add\('rosterNotModified'\)/);
+  // colonnes à part : la fiche publiée (data) et l'export ne changent pas
+  const db = openCrawlDb(':memory:');
+  saveChar(db, { key: 'eu/lm-1', region: 'eu', slug: 'lm-1', name: 'x', surname: 'y', level: 40, total: 900, rulesetId: 1, classId: 1, defense: 200, professions: [], stats: {} }, 20800);
+  db.prepare("UPDATE chars SET plm = 'Tue, 01 Dec 2026 12:40:03 GMT' WHERE key = 'eu/lm-1'").run();
+  const j = JSON.parse(gunzipSync(buildExportGz(db, {}, 0)).toString());
+  assert.ok(!('plm' in j.players[0]) && !JSON.stringify(j).includes('12:40:03'), 'Last-Modified jamais exporté');
+  // liste de guilde : rlm servi par dueGuild ; un 304 marque les membres « vus aujourd'hui » (même requête que le relevé)
+  addGuild(db, 'eu', 'gx', 'GX', 'roster'); addChars(db, [{ key: 'eu/m-1', level: 30, gkey: 'eu/gx' }], 'guild', 20790);
+  db.prepare("UPDATE guilds SET rlm = 'Mon, 30 Nov 2026 10:00:00 GMT', roster_at = 20790 WHERE key = 'eu/gx'").run();
+  assert.equal(dueGuild(db, 20800).rlm, 'Mon, 30 Nov 2026 10:00:00 GMT');
+  db.prepare('UPDATE chars SET seen_at = ? WHERE guild = ? AND gone = 0 AND (seen_at IS NULL OR seen_at < ?)').run(20800, 'eu/gx', 20800);
+  assert.equal(db.prepare("SELECT seen_at FROM chars WHERE key = 'eu/m-1'").get().seen_at, 20800);
+});

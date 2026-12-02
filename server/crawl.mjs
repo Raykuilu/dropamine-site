@@ -75,6 +75,9 @@ export function openCrawlDb(file) {
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
   openPop(db);     // 01/12 : Codex, couche population (pop_day, seen_at, guilds.n60)
+  // 02/12 : If-Modified-Since (validé par le user) : Last-Modified du profil (chars.plm) et de la liste de guilde (guilds.rlm),
+  // gardés à part, jamais dans la fiche publiée
+  for (const sql of ['ALTER TABLE chars ADD COLUMN plm TEXT', 'ALTER TABLE guilds ADD COLUMN rlm TEXT']) { try { db.exec(sql); } catch { /* déjà là */ } }
   return db;
 }
 
@@ -440,8 +443,9 @@ export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest =
     info: () => ({ queued: queue.length, done, cursor, idleUntil: idleUntil > now() ? new Date(idleUntil).toISOString() : null }),
   };
 }
+export const NOT_MODIFIED = Object.freeze({ notModified: true });   // 02/12 : réponse 304 de Blizzard (If-Modified-Since)
 export function dueGuild(db, today = dayOf(), regions = null) {
-  return db.prepare(`SELECT key, region, slug, src FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
+  return db.prepare(`SELECT key, region, slug, src, rlm FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
 }
 
 // lectures pour le site
@@ -859,7 +863,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // un appel Blizzard : jamais de réessai. Arrêt net de tout le relevé au premier 403 ou 429 (disjoncteur ouvert, et retour
   // en pause si la reprise automatique était en cours) ; 401 : jeton oublié, le prochain appel en redemande un (une fois par heure au plus).
-  async function get(region, path, manual = false, lane = 'main') {
+  // 02/12 : opts.since → If-Modified-Since (sortie directe seulement : le relais n'est pas vérifié pour les 304) ; 304 → NOT_MODIFIED ;
+  // opts.lastModified ← Last-Modified de la réponse. Un 304 reste compté comme un appel (plafonds inchangés)
+  async function get(region, path, manual = false, lane = 'main', opts = null) {
     if (bnet.via === 'relay' && !egress.ok) throw tokenPause('sortie du relais non vérifiée ou inattendue');
     if (!brk.allow()) throw tokenPause('Blizzard en pause (disjoncteur)');
     // essai après une panne réseau, par le relais : son /health d'abord (aucun appel Blizzard) ; muet ou sortie inattendue → on rattend
@@ -873,11 +879,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (Date.now() < brk.until || !regionOpen(region)) throw tokenPause("Blizzard en pause (refus arrivé pendant l’attente)");   // refus arrivé entre-temps : rien n’est envoyé
       let res, verdict;
       // relais plein (503 « plafond du relais ») : rien n'est parti chez Blizzard, nouvel essai après 1 à 3 s (2 fois au plus), sans disjoncteur
-      try { const url = bnet.url(region, rpath); ({ res, verdict } = await relayRetry(async () => fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA }), signal: AbortSignal.timeout(20e3) }), bnet, { onBusy: () => tally('relayBusy') })); }
+      const cond = opts?.since && bnet.via === 'direct' ? { 'If-Modified-Since': opts.since } : {};
+      try { const url = bnet.url(region, rpath); ({ res, verdict } = await relayRetry(async () => fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA, ...cond }), signal: AbortSignal.timeout(20e3) }), bnet, { onBusy: () => tally('relayBusy') })); }
       catch (err) { if (!err.tokenPause) { brk.fail(err.relayMissing ? 429 : 0); tally('fails'); if (bnet.via === 'direct' || err.relayMissing) refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // réseau : attente progressive ; relais absent : arrêt net, sans repli
       if (verdict?.kind === 'busy') { tally('relayBusy'); log.warn(`relais plein sur ${region}${path} après 3 essais : appel remis à plus tard, relevé non arrêté`); throw tokenPause(`relais plein (${region}${path})`); }
       const rr = verdict ? verdict.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res);   // refus du relais : arrêt net (pause après 429 : jusqu'à until) ; 502 / 504 du relais : panne réseau
       if (res.status === 404 && !rr) { brk.ok(); onBreakerClosed(); return null; }
+      if (res.status === 304 && cond['If-Modified-Since']) { brk.ok(); onBreakerClosed(); calls24.add('notModified'); if (opts) opts.lastModified = res.headers.get('last-modified') || opts.since; return NOT_MODIFIED; }
       if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
@@ -897,12 +905,26 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       }
       if (!res.ok) throw new Error(`${region}${path} → ${res.status}`);
       brk.ok(); onBreakerClosed();
+      if (opts) opts.lastModified = res.headers.get('last-modified') || null;
       return res.json();
     });
   }
   async function readChar(w, manual = false, lane = 'main') {
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
-    const profile = await get(w.region, base, manual, lane);
+    // 02/12 : relecture d'un personnage déjà lu → If-Modified-Since (dernier Last-Modified du profil) ; un visiteur a toujours la réponse entière
+    const known = manual ? null : db.prepare('SELECT data, plm FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
+    const opts = { since: known?.plm ?? null };
+    const profile = await get(w.region, base, manual, lane, opts);
+    if (profile === NOT_MODIFIED) {   // 304 : profil inchangé (pas connecté, même niveau) : la fiche gardée, recopiée (r = 0), 1 appel
+      const same = JSON.parse(known.data);
+      reads24.add('notModified'); readsR24.add(`${w.region}/notModified`);
+      sync('saveChar', () => saveChar(db, same, dayOf(), Date.now(), { full: false })); light++; lastReadAt = new Date().toISOString(); count(0, false, lane, 1);
+      if (opts.lastModified && opts.lastModified !== known.plm) db.prepare('UPDATE chars SET plm = ? WHERE key = ?').run(opts.lastModified, w.key);
+      note({ type: 'char', key: same.key, name: same.name, surname: same.surname, cls: same.classId, level: same.level, total: same.total,
+        guild: same.guild?.name ?? null, faction: same.faction ?? null, rs: same.rulesetId ?? null, active: false, manual, first: false, light: true });
+      return;
+    }
+    if (profile && opts.lastModified) db.prepare('UPDATE chars SET plm = ? WHERE key = ?').run(opts.lastModified, w.key);
     reads24.add(manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due'))); readsR24.add(`${w.region}/${manual ? 'visitor' : (w.why ?? (lane === 'disc' ? 'fresh' : 'due'))}`);
     if (!profile) { reads24.add('gone'); sync('goneChar', () => goneChar(db, w.key)); note({ type: 'gone', key: w.key, manual }); return; }
     for (const a of hcWatch.observe(profileSignals(profile), RULESETS, w.key)) { log.warn(`Hardcore (veille) : ${a.kind === 'ruleset' ? `style de jeu inconnu ${a.id} (${a.name ?? '?'})` : `nouveau champ du profil « ${a.field} »`} sur ${a.key}`); note({ type: 'hc-watch', ...a }); }
@@ -929,7 +951,15 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (manual && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`, true).catch(() => null));
   }
   async function readGuild(g) {
-    const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`);
+    const opts = { since: g.rlm ?? null };
+    const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`, false, 'main', opts);
+    if (roster === NOT_MODIFIED) {   // 02/12 : 304 : mêmes membres, mêmes niveaux → seulement « vus aujourd'hui » (population du jour)
+      const d = dayOf();
+      sync('liste inchangée', () => { db.prepare('UPDATE chars SET seen_at = ? WHERE guild = ? AND gone = 0 AND (seen_at IS NULL OR seen_at < ?)').run(d, g.key, d); db.prepare('UPDATE guilds SET roster_at = ? WHERE key = ?').run(d, g.key); });
+      reads24.add('rosterNotModified');
+      return;
+    }
+    if (roster && opts.lastModified) db.prepare('UPDATE guilds SET rlm = ? WHERE key = ?').run(opts.lastModified, g.key);
     const members = rosterMembers(g.region, roster);
     // 30/11 : par lots de ROSTER_BATCH (une liste peut compter 1 000 membres : jusqu'à 2,3 s d'un bloc), le fil rend la main entre deux lots
     const all = members.map(m => ({ ...m, gkey: g.key })), src = g.src === 'follow' ? 'follow' : 'guild';
