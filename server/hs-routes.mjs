@@ -2,8 +2,13 @@
 // Partagées par le service (server.mjs) et l'API locale de développement (dev-api.mjs).
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { within } from './session-store.mjs';
 
-export function hsRoutes({ getCrawl, send, cors, validKey, regions }) {
+// 02/12 (/hs/status muet pendant les calculs d'un bloc du relevé, 14:59 et 15:35) : statusWaitMs au plus, sinon le dernier état connu
+// (stale: true, staleAt), sinon 503 ; le relevé occupé ne fait plus attendre la page d'état.
+export const STATUS_WAIT_MS = 5e3;
+export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS }) {
+  let lastStatus = null;
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
 // 01/12 (site plus léger, go du user) : swr = stale-while-revalidate (le navigateur sert sa copie et revalide en fond, avec l'ETag)
@@ -65,7 +70,13 @@ return async function crawlRoute(req, res, url) {
   if (!crawl) { send(res, 503, { error: 'relevé indisponible' }, cors); return true; }
   const p = url.pathname;
   try {
-    if (p === '/hs/status') sendPublic(req, res, publicStatus(await crawl.call('status')), 30);
+    if (p === '/hs/status') {
+      const fresh = crawl.call('status').then(st => { if (st) lastStatus = { st, at: Date.now() }; return st; });
+      const st = await within(fresh, statusWaitMs, null);
+      if (st) sendPublic(req, res, publicStatus(st), 30);
+      else if (lastStatus) sendPublic(req, res, { ...publicStatus(lastStatus.st), stale: true, staleAt: new Date(lastStatus.at).toISOString() }, 5);
+      else send(res, 503, { error: 'relevé occupé, réessayer dans un instant' }, { ...cors, 'Cache-Control': 'no-store' });
+    }
     else if (p === '/hs/feed') { const f = await crawl.call('feed', Math.max(0, Math.floor(+url.searchParams.get('since') || 0))); sendPublic(req, res, { ...f, status: publicStatus(f?.status) }, 0); }
     else if (p === '/hs/all.gz') {
       // le fichier compressé tel quel (le proxy d'Infomaniak retire la compression HTTP « Content-Encoding »)

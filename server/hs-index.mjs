@@ -234,6 +234,53 @@ export function guildsCompute(db) {
   const names = db.prepare('SELECT name FROM guilds WHERE key = ?');
   return [...by.values()].map(g => { const name = names.get(g.key)?.name ?? g.key.split('/')[1]; return [g.key, g.region, g.rs, g.key.split('/')[1], name, top(g.facN), g.n, g.l60, g.total, g.hk, g.prof, g.g7, fold(name)]; });
 }
+// 02/12 : même résultat que guildsCompute, par tranches (repli dans le fil du relevé) : les personnages sont lus par plages de
+// guildes (index chars_guild), `page` lignes à la fois ; une guilde n'est jamais coupée entre deux plages (borne incluse).
+export async function guildsComputeSliced(db, { page = 2000, slicer } = {}) {
+  const bound = db.prepare('SELECT guild FROM chars WHERE guild > ? ORDER BY guild LIMIT 1 OFFSET ?');
+  const cols = `SELECT c.guild AS key, c.region, c.rs, c.faction, COUNT(*) AS n, SUM(c.level >= 60) AS l60, SUM(c.total) AS total,
+      SUM(c.hk) AS hk, SUM(c.prof) AS prof, SUM(c.g7) AS g7 FROM chars c WHERE c.data IS NOT NULL AND c.guild IS NOT NULL AND c.rs > 0`;
+  const inRange = db.prepare(`${cols} AND c.guild > ? AND c.guild <= ? GROUP BY c.guild, c.rs, c.faction`);
+  const tail = db.prepare(`${cols} AND c.guild > ? GROUP BY c.guild, c.rs, c.faction`);
+  const by = new Map();
+  const add = r => {
+    const id = r.key + '#' + r.rs;
+    const g = by.get(id) ?? by.set(id, { key: r.key, region: r.region, rs: r.rs, n: 0, l60: 0, total: 0, hk: 0, prof: 0, g7: 0, facN: {} }).get(id);
+    for (const k of ['n', 'l60', 'total', 'hk', 'prof', 'g7']) g[k] += r[k] ?? 0;
+    if (r.faction) g.facN[r.faction] = (g.facN[r.faction] ?? 0) + r.n;
+  };
+  for (let lo = '';;) {
+    const hi = bound.get(lo, page - 1)?.guild;
+    for (const r of (hi == null ? tail.all(lo) : inRange.all(lo, hi))) add(r);
+    await slicer.tick();
+    if (hi == null) break;
+    lo = hi;
+  }
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const names = db.prepare('SELECT name FROM guilds WHERE key = ?');
+  const out = [];
+  for (const g of by.values()) {
+    const name = names.get(g.key)?.name ?? g.key.split('/')[1];
+    out.push([g.key, g.region, g.rs, g.key.split('/')[1], name, top(g.facN), g.n, g.l60, g.total, g.hk, g.prof, g.g7, fold(name)]);
+    if (out.length % 2000 === 0) await slicer.tick();
+  }
+  return out;
+}
+// 02/12 : écriture par tranches, pour le repli du fil du relevé : la nouvelle liste est préparée dans gagg_new (lots courts),
+// puis échangée avec gagg en une seule transaction très brève (les visiteurs ne voient jamais une liste vide ou à moitié faite)
+export async function guildsApplySliced(db, list, { batch = 2000, slicer } = {}) {
+  db.exec('DROP TABLE IF EXISTS gagg_new');
+  db.exec(`CREATE TABLE gagg_new (key TEXT NOT NULL, region TEXT NOT NULL, rs INTEGER NOT NULL, slug TEXT, name TEXT, faction TEXT,
+      n INTEGER, l60 INTEGER, total INTEGER, hk INTEGER, prof INTEGER, g7 INTEGER, nf TEXT, PRIMARY KEY (key, rs))`);
+  const ins = db.prepare('INSERT INTO gagg_new (key, region, rs, slug, name, faction, n, l60, total, hk, prof, g7, nf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (let i = 0; i < list.length; i += batch) {
+    db.exec('BEGIN'); try { for (const r of list.slice(i, i + batch)) ins.run(...r); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+    await slicer.tick();
+  }
+  db.exec('BEGIN');
+  try { db.exec('DELETE FROM gagg; INSERT INTO gagg SELECT * FROM gagg_new; DROP TABLE gagg_new'); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+  return list.length;
+}
 export function guildsApply(db, list) {
   db.exec('BEGIN');
   try {

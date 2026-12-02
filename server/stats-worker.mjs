@@ -10,7 +10,7 @@ import { heapInfo } from './mem-watch.mjs';
 import { allPlayers, knownCounts, buildExportGz, EXPORT_TTL, crawlCounts } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
-import { computeStats } from './stats-lib.mjs';
+import { computeStats, worldSlim } from './stats-lib.mjs';
 import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf } from './crawl-lib.mjs';
@@ -34,7 +34,8 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const by = {}, codex = {}, world = [];   // 01/12 : Codex « Monde » (toutes les régions) : fiches allégées des deux régions, gardées pour un calcul de plus
+  const by = {}, codex = {}, world = [];   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
+  // 02/12 : copies réduites (worldSlim) : 90 Mo au lieu de 248 Mo pour 100 000 fiches, le fil débordait son tas (600 Mo) à 15:36
   // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
   // Chaque calcul ne regarde que sa région : résultat identique. Sans historique (≈ 1 Go de moins).
   for (const x of REGIONS) {
@@ -50,8 +51,8 @@ export function buildStats(d) {
       // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
       if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } };
     }
-    for (const p of all) world.push(p);
-    all = null;   // libéré avant la région suivante (gardé dans world pour le Monde)
+    for (const p of all) world.push(worldSlim(p));
+    all = null;   // libéré avant la région suivante (seules les copies réduites restent dans world)
   }
   // 01/12 : Monde (toutes les régions) : mêmes calculs sur les deux régions ensemble, population par sommes de pop_day
   by[ALL] = { ...computeStats(world, ALL), rs: ALL, known: null, detail: { ...detailExtras(world), weapons: weaponSkills(d, ALL, ALL), timeTo60: timeTo60(d, ALL, ALL) } };

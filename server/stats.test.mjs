@@ -41,3 +41,26 @@ test('stats en profondeur : croisements, profil d’un 60, armes, totaux, top pa
   assert.equal(d.topByClass[1][0].name, 'A'); assert.equal(d.profSkill[164][4], 2, 'forge à 300');
   assert.equal(d.inGuild, 2); assert.equal(d.n60, 1);
 });
+
+// 02/12 : le Monde garde des copies réduites (mémoire du fil des statistiques) : mêmes statistiques, Codex et détail qu'avec les fiches complètes
+import { worldSlim } from './stats-lib.mjs';
+import { detailExtras } from './detail-lib.mjs';
+test('Monde : fiches réduites (worldSlim), résultats identiques aux fiches complètes', () => {
+  const NOW = Date.UTC(2026, 11, 2);
+  const ps = Array.from({ length: 120 }, (_, i) => ({
+    key: `${i % 3 ? 'eu' : 'us'}/p${i}-x`, region: i % 3 ? 'eu' : 'us', slug: `p${i}-x`, name: `P${i}`, surname: 'X', classId: 1 + i % 9, raceId: 1 + i % 8,
+    gender: i % 2 ? 'MALE' : 'FEMALE', faction: i % 2 ? 'ALLIANCE' : 'HORDE', level: 10 + i % 51, rulesetId: i % 4 ? 1 : 3, total: 37 * i % 2400,
+    ...(i % 5 ? { guild: { name: `G${i % 4}`, slug: `g${i % 4}`, id: i % 4, realm: 'forever' } } : {}), avatar: i % 7 ? `a${i}.jpg` : null,
+    stats: { hk: 3 * i, pvpDeaths: i % 11, quests: 5 * i, duelsWon: i % 6, duelsLost: i % 4, kills: 9 * i, deaths: i % 13 },
+    professions: i % 6 ? [{ id: 356, name: 'Pêche', skill: 5 * (i % 60), max: 300, recipes: i % 9 }, { id: 185, name: 'Cuisine', skill: 3 * (i % 100), max: 300, recipes: i % 4 }] : [],
+    equipped: i % 3 ? ['swords', 'mail'] : [], ...(i % 8 === 0 ? { defenseEst: true } : {}), defense: 5 * (i % 61), lastLogin: NOW - (i % 20) * 864e5,
+    parts: { professions: 50 }, score: 12.5, history: [{ d: '2026-12-01', t: 10 }], max: 2460, complete: true,
+  }));
+  const strip = r => JSON.parse(JSON.stringify(r, (k, v) => (k === 'at' ? undefined : v)));
+  const run = list => strip({ s: computeStats(list, 'all'), d: detailExtras(list, NOW) });
+  const slim = ps.map(worldSlim);
+  assert.deepEqual(run(slim), run(ps));
+  assert.equal(slim[1].professions[0].name, undefined, 'métiers sans nom');
+  assert.equal(slim[1].parts, undefined, 'sans parts ni historique');
+  assert.ok(run(ps).s.codex.topRecipes.length > 0, 'le top des recettes est bien comparé');
+});

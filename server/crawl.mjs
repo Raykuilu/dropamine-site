@@ -14,12 +14,13 @@ import { heapInfo } from './mem-watch.mjs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply } from './hs-stats.mjs';
+import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply, scoreComputeSliced, pendingComputeSliced, skTypes, skSkills } from './hs-stats.mjs';
+import { makeSlicer, txSliced } from './slices.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { makeScheduler } from './scheduler.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , AT_NONE } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
 import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
@@ -291,6 +292,25 @@ export function refreshKeen(db, top = CRAWL.TOP, today = dayOf()) {
     for (const k of keys) { ins.run(k); if (!before.has(k)) due.run(today + CRAWL.REFRESH_KEEN, k); }
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
+  return keys.size;
+}
+// 02/12 : même résultat que refreshKeen, par tranches (repli du fil du relevé) : classements trouvés par sauts dans l'index,
+// un classement lu à la fois, la main rendue entre deux ; l'écriture (une transaction) reste courte (quelques milliers de clés)
+export async function refreshKeenSliced(db, { top = CRAWL.TOP, today = dayOf(), slicer } = {}) {
+  const keys = new Set(), q = db.prepare('SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC LIMIT ?');
+  for (const { region, rs } of skTypes(db)) {
+    for (const skill of skSkills(db, region, rs)) {
+      if (skill.startsWith('~') || skill === 'score') continue;
+      for (const r of q.all(region, rs, skill, top)) keys.add(r.key);
+      await slicer.tick('top : ' + skill);
+    }
+  }
+  // écriture par différence (seules les clés qui entrent ou sortent), par lots courts : le résultat final est celui de refreshKeen
+  const before = new Set(db.prepare('SELECT key FROM keen').all().map(r => r.key));
+  const ins = db.prepare('INSERT OR IGNORE INTO keen (key) VALUES (?)'), del = db.prepare('DELETE FROM keen WHERE key = ?');
+  const due = db.prepare('UPDATE chars SET next_at = MIN(next_at, ?) WHERE key = ? AND fetched IS NOT NULL');
+  await txSliced(db, [...before].filter(k => !keys.has(k)), k => del.run(k), { slicer, label: 'top : sortants' });
+  await txSliced(db, [...keys].filter(k => !before.has(k)), k => { ins.run(k); due.run(today + CRAWL.REFRESH_KEEN, k); }, { slicer, label: 'top : entrants' });
   return keys.size;
 }
 // état Hardcore après une lecture : colonnes hc*, et une ligne hc_deaths à la première détection d'une mort
@@ -1144,10 +1164,23 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   }
   // Score global : refait pour tout le monde toutes les 30 min (quelques secondes ; seul le relevé attend, jamais le site)
   let pendingFull = true;   // premier passage complet, puis seulement les nouveaux
+  // 02/12 (chien de garde à 14:59 et 15:35) : repli par tranches, le fil rend la main toutes les SLICE_MS ; une seule passe à la fois
+  // (score et guildes ne se chevauchent pas) ; status.tasks garde la plus longue tranche de chaque étape, le journal la durée totale.
+  let fallbackChain = Promise.resolve(); const fallbackQueued = new Set();
+  const sliced = async (name, fn) => {
+    const slicer = makeSlicer(), a = performance.now();
+    // temps des tâches : la plus longue tranche (ce qui bloque le fil), pas la durée totale
+    try { return await fn(slicer); } finally { const s = slicer.done(); tasks.add(name, s.max); log.info?.(`${name} : ${Math.round(performance.now() - a)} ms en ${s.slices} tranches (max ${s.max} ms)`); }
+  };
+  // l'une après l'autre ; une étape déjà en attente n'est pas remise une seconde fois dans la file
+  const exclusive = (name, fn) => { if (fallbackQueued.has(name)) return null; fallbackQueued.add(name); return (fallbackChain = fallbackChain.then(fn).finally(() => fallbackQueued.delete(name))); };
   function scores() { if (Date.now() - jobsAt.scores < 45 * 60e3) return;   // 30/11 : calculé par le fil des statistiques ; ici en repli seulement
-    try { const n = sync('scores:attente', () => refreshPending(db, pendingFull)); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
-    try { const t = Date.now(), n = sync('scores:global', () => computeScores(db)); log.info?.(`score global : ${n} personnages, ${Date.now() - t} ms`); } catch (err) { log.warn('score global :', err.message); }
-    try { const t = Date.now(); keenN = sync('scores:top', () => refreshKeen(db)); log.info?.(`top des classements : ${keenN} personnages relus chaque jour, ${Date.now() - t} ms`); } catch (err) { log.warn('top des classements :', err.message); } }
+    return exclusive('scores', async () => {
+      try { const n = await sliced('scores:attente', async slicer => pendingApply(db, await pendingComputeSliced(db, pendingFull, { slicer }), { slicer })); if (pendingFull) log.info?.(`en attente d'armurerie : ${n} rangés par type`); pendingFull = false; } catch (err) { log.warn('en attente :', err.message); }
+      try { const n = await sliced('scores:global', async slicer => scoreApply(db, await scoreComputeSliced(db, { slicer }), { slicer })); log.info?.(`score global : ${n} personnages`); } catch (err) { log.warn('score global :', err.message); }
+      try { keenN = await sliced('scores:top', slicer => refreshKeenSliced(db, { slicer })); log.info?.(`top des classements : ${keenN} personnages relus chaque jour`); } catch (err) { log.warn('top des classements :', err.message); }
+    });
+  }
   let keenN = null; const mediaBusy = new Set();
   // 30/11 : dates d'arrivée (classements à la façon d'Old School RuneScape) remplies au fil des lectures ; les fiches pas encore relues
   // sont rattrapées ici, 100 toutes les 10 s (≈ 2,7 h pour 96 000), jamais toutes d'un coup
@@ -1317,15 +1350,16 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     }
     if (changed) { savePause(); applyTarget(); }
   }
-  function guildsAgg() { if (Date.now() - jobsAt.guilds < 25 * 60e3) return;   // idem
-    try { sync('guildes', () => refreshGuilds(db)); } catch (err) { log.warn('guildes agrégées :', err.message); } }
+  function guildsAgg() { if (Date.now() - jobsAt.guilds < 25 * 60e3) return null;   // idem (02/12 : par tranches)
+    return exclusive('guildes', async () => { try { await sliced('guildes', async slicer => guildsApplySliced(db, await guildsComputeSliced(db, { slicer }), { slicer })); } catch (err) { log.warn('guildes agrégées :', err.message); } });
+  }
   (async () => {
     await timed('settings', settings); await timed('seed', seed); await timed('purge', () => purgeOld(db));
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
     if (indexStale(db)) await timed('reindex', async () => { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } });
     await timed('caps', () => { try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); } });
     probeLoop(); watchForum();
-    await timed('overlay', overlay); await timed('guilds', guildsAgg);
+    await timed('overlay', overlay); await timed('guilds', () => { guildsAgg(); });   // 02/12 : lancé, pas attendu (par tranches, le relevé est prêt tout de suite)
     boot.readyAt = new Date().toISOString();
     log.info?.(`relevé prêt : ${JSON.stringify(boot.ms)}`);
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
@@ -1346,11 +1380,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     setStatsJobs(on) { const t = on ? Date.now() : 0; jobsAt.scores = t; jobsAt.guilds = t; return !!on; },   // 30/11 (soir) : les comptes viennent toujours du fil des statistiques (à 0 : 5 à 15 s dans le relevé, statut lent)
     applyCounts(v) { if (v && typeof v === 'object') { countsCache = { at: Date.now(), v }; jobsAt.counts = Date.now(); } return true; },
     async applyScores(r) {
-      r = jobData(r); const a = performance.now(); const n = await scoreApply(db, r); tasks.add('scores:global (lots)', performance.now() - a); jobsAt.scores = Date.now();
-      try { keenN = sync('scores:top', () => refreshKeen(db)); } catch (err) { log.warn('top des classements :', err.message); }
+      r = jobData(r); const n = await sliced('scores:global (écriture)', slicer => scoreApply(db, r, { slicer })); jobsAt.scores = Date.now();
+      try { keenN = await sliced('scores:top', slicer => refreshKeenSliced(db, { slicer })); } catch (err) { log.warn('top des classements :', err.message); }   // 02/12 : par tranches
       return n;
     },
-    async applyPending(changes) { changes = jobData(changes); const a = performance.now(); const n = await pendingApply(db, changes ?? []); tasks.add('scores:attente (lots)', performance.now() - a); return n; },
+    async applyPending(changes) { changes = jobData(changes); const n = await sliced('scores:attente (écriture)', slicer => pendingApply(db, changes ?? [], { slicer })); return n; },
     applyPop(v) { if (!v || !Number.isInteger(v.day)) return 0; const n = sync('population (écriture)', () => popApply(db, v.day, v.rows ?? [])); return n; },   // 01/12 : Codex, couche population
     applyGuilds(list) { list = jobData(list); const n = sync('guildes (écriture)', () => guildsApply(db, list ?? [])); jobsAt.guilds = Date.now(); return n; },
     // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours

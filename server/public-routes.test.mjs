@@ -190,3 +190,24 @@ test('/admin/queue (02/12, admin 4.2) : session admin sinon 404, Origin pour le 
   assert.match(block, /AUDIT\.log\('queue', s\.battletag/);
   assert.match(block, /return r\?\.ok \? send\(res, 200, r, nc\) : send\(res, 400, \{ error: r\?\.error \?\? 'action'/);
 });
+
+test('/hs/status borné (02/12) : relevé occupé → dernier état connu (marqué stale), sans état connu → 503, jamais d’adresse', async () => {
+  let slow = false, n = 0;
+  const st = () => ({ known: 20 + n, read: 20, blizzard: { blocked: false, relay: { host: 'x' } }, autopilot: { mode: 'running', egress: { ok: true, seen: '1.2.3.4' } } });
+  const crawl = { call: async fn => { assert.equal(fn, 'status'); n++; return slow ? new Promise(r => setTimeout(() => r(st()), 200)) : st(); } };
+  const send = (res, code, body, h) => { res.code = code; res.body = body; res.h = h; };
+  const mk = () => hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: () => true, regions: ['eu'], statusWaitMs: 30 });
+  const get = async route => { const res = { writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } }; await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app/hs/status')); return { code: res.code, body: res.body ?? (res.raw != null ? JSON.parse(res.raw.toString()) : null), raw: res.raw }; };
+  const route = mk();
+  const a = await get(route);
+  assert.equal(a.code, 200); assert.equal(a.body.known, 21); assert.equal(a.body.stale, undefined);
+  slow = true;
+  const t = Date.now(), b = await get(route);
+  assert.ok(Date.now() - t < 150, 'réponse sans attendre le relevé');
+  assert.deepEqual([b.code, b.body.known, b.body.stale], [200, 21, true], 'dernier état connu');
+  assert.ok(!String(b.raw).includes('1.2.3.4'), 'aucune adresse dans le statut public');
+  const c = await get(mk());
+  assert.equal(c.code, 503, 'aucun état connu : 503');
+  await new Promise(r => setTimeout(r, 250));
+  slow = false; assert.equal((await get(route)).body.stale, undefined, 'relevé de retour : état frais');
+});

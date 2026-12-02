@@ -3,6 +3,7 @@
 // Les passages de cap (niveau 60, total maximal, métier à 300) sont notés dans `ms` au moment où le relevé les voit ;
 // comme tout le relevé, ils sont effacés après 30 jours (conditions Blizzard).
 import { pickRs, rowOut , gainPoints } from './hs-index.mjs';
+import { txSliced } from './slices.mjs';
 
 const DAY = 864e5;
 const iso = d => new Date(d * DAY).toISOString().slice(0, 10);
@@ -277,6 +278,93 @@ export function scoreCompute(db) {
   }
   return { rows, parts };
 }
+// 02/12 : même calcul que scoreCompute, par tranches (repli dans le fil du relevé quand statsCompute = 0). Lecture page par page
+// sur la clé primaire de sk (région, type, compétence, v DESC, clé), jamais de curseur ouvert pendant que le fil rend la main ;
+// les types et les compétences sont trouvés par sauts dans l'index (pas de DISTINCT qui parcourt toute la table).
+// Résultat identique à scoreCompute (test), valeurs triées dans des Float64Array (tri rapide, moitié moins de mémoire).
+export const skTypes = (db, { skill = null } = {}) => {
+  // deux requêtes sans OR : un OR entre colonnes de l'index empêche SQLite de sauter (chaque saut parcourait toute la table, ~1 s)
+  const sameRegion = st(db, 'SELECT rs FROM sk WHERE region = ? AND rs > ? ORDER BY rs LIMIT 1');
+  const nextRegion = st(db, 'SELECT region, rs FROM sk WHERE region > ? ORDER BY region, rs LIMIT 1');
+  const has = st(db, 'SELECT 1 AS x FROM sk WHERE region = ? AND rs = ? AND skill = ? LIMIT 1');
+  const out = [], next = r => { const s = sameRegion.get(r.region, r.rs); return s ? { region: r.region, rs: s.rs } : nextRegion.get(r.region); };
+  for (let r = nextRegion.get(''); r; r = next(r)) if (!skill || has.get(r.region, r.rs, skill)) out.push({ region: r.region, rs: r.rs });
+  return out;
+};
+export const skSkills = (db, region, rs) => {
+  const out = [], next = st(db, 'SELECT skill FROM sk WHERE region = ? AND rs = ? AND skill > ? ORDER BY skill LIMIT 1');
+  for (let r = next.get(region, rs, ''); r; r = next.get(region, rs, r.skill)) out.push(r.skill);
+  return out;
+};
+// toutes les lignes (v, key, cls, fac) d'un classement, par pages de `page`, en rendant la main entre deux pages
+export async function skPages(db, region, rs, skill, fn, { page = 2000, slicer, label = 'lecture ' + skill }) {
+  const first = st(db, 'SELECT v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC, key LIMIT ?');
+  // suite d'une page : les ex æquo restants de la dernière valeur, puis les valeurs plus basses (deux sauts dans l'index ; la forme
+  // « v < ? OR (v = ? AND key > ?) » relisait le classement depuis le haut à chaque page)
+  const ties = st(db, 'SELECT v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v = ? AND key > ? ORDER BY key LIMIT ?');
+  const below = st(db, 'SELECT v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v < ? ORDER BY v DESC, key LIMIT ?');
+  let rows = first.all(region, rs, skill, page);
+  while (rows.length) {
+    for (const r of rows) fn(r);
+    const last = rows.at(-1);
+    await slicer.tick(label);
+    if (rows.length < page) break;
+    rows = ties.all(region, rs, skill, last.v, last.key, page);
+    if (rows.length < page) rows = rows.concat(below.all(region, rs, skill, last.v, page - rows.length));
+  }
+}
+export async function scoreComputeSliced(db, { page = 2000, slicer } = {}) {
+  const rows = [], parts = [];
+  for (const { region, rs } of skTypes(db, { skill: 'total' })) {
+    const raw = new Map(), people = new Map();
+    for (const skill of skSkills(db, region, rs)) {
+      if (skill === 'score' || (skill.startsWith('~') && skill !== '~defense')) continue;
+      const list = skill === '~defense' ? null : (raw.get(skill) ?? raw.set(skill, []).get(skill));
+      await skPages(db, region, rs, skill, r => {
+        const p = people.get(r.key) ?? people.set(r.key, { cls: r.cls, fac: r.fac, v: {} }).get(r.key);
+        if (!list) { p.defEst = true; return; }   // Défense estimée : notée comme absente (comme scoreCompute)
+        list.push(r.v); p.v[skill] = r.v;
+      }, { page, slicer, label: 'score : lecture ' + skill });
+    }
+    for (const [k, p] of people) if (p.v.total == null) people.delete(k);
+    const by = new Map();
+    for (const [sk, vs] of raw) { by.set(sk, Float64Array.from(vs).sort()); raw.set(sk, null); await slicer.tick('score : tri ' + sk); }
+    const n = people.size;
+    const caps = { ...SCORE_CAPS, total: capOf(db, region, rs) ?? Infinity };
+    const note = (sk, vs, v, absent, of) => (v >= (caps[sk] ?? (/^p\d+$/.test(sk) ? PROF_CAP : Infinity)) ? 100 : pctOf(vs, v, absent, of));
+    const none = new Float64Array(0);
+    let i = 0;
+    for (const [key, p] of people) {
+      const c = {};
+      for (const sk of SCORE_ALL) { const vs = by.get(sk) ?? none; c[sk] = p.v[sk] != null ? note(sk, vs, p.v[sk], n - vs.length, n) : 100 * (n - vs.length) / 2 / n; }
+      for (const sk of SCORE_OPT) if (p.v[sk] != null) { const vs = by.get(sk); c[sk] = pctOf(vs, p.v[sk], 0, vs.length); }
+      const pr = Object.keys(p.v).filter(k => /^p\d+$/.test(k)).map(k => note(k, by.get(k), p.v[k], n - by.get(k).length, n)).sort((a, b) => b - a);
+      c.prof = ((pr[0] ?? 0) + (pr[1] ?? 0)) / 2;
+      const vals = Object.values(c), score = vals.reduce((a, b) => a + b, 0) / vals.length;
+      rows.push([region, rs, score, key, p.cls, p.fac]);
+      parts.push([key, JSON.stringify({ ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v)])), ...(p.defEst ? { defenseEst: true } : {}) })]);
+      if (++i % 500 === 0) await slicer.tick('score : notes');
+    }
+  }
+  return { rows, parts };
+}
+// « en attente d'armurerie », par tranches : les mêmes changements que pendingCompute, lus par plages de clés
+export async function pendingComputeSliced(db, all = false, { page = 2000, slicer } = {}) {
+  const typeOf = '(SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)';
+  const cond = `data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`;
+  const bound = st(db, 'SELECT key FROM chars WHERE key > ? ORDER BY key LIMIT 1 OFFSET ?');
+  const inRange = st(db, `SELECT key, ${typeOf} AS t FROM chars WHERE key > ? AND key <= ? AND ${cond}`);
+  const tail = st(db, `SELECT key, ${typeOf} AS t FROM chars WHERE key > ? AND ${cond}`);
+  const out = [];
+  for (let lo = '';;) {
+    const hi = bound.get(lo, page - 1)?.key;
+    for (const r of (hi == null ? tail.all(lo) : inRange.all(lo, hi))) out.push([r.key, r.t]);
+    await slicer.tick();
+    if (hi == null) break;
+    lo = hi;
+  }
+  return out;
+}
 export function computeScores(db) {
   db.exec('CREATE TABLE IF NOT EXISTS scp (key TEXT PRIMARY KEY, c TEXT NOT NULL)');
   const { rows, parts } = scoreCompute(db);
@@ -294,19 +382,26 @@ export function computeScores(db) {
 // écriture du Score global par lots (30/11) : chaque personnage est remplacé dans la même transaction que son lot (ancienne ligne
 // retirée, nouvelle écrite) : jamais absent, jamais en double, le classement n'est jamais vide ni à moitié rempli. Les
 // personnages qui n'ont plus de score sont retirés à la fin, eux aussi par lots. yieldFn rend la main au fil entre deux lots.
-export async function scoreApply(db, { rows, parts }, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
+// 02/12 : avec slicer, chaque transaction s'arrête quand la tranche est pleine (txSliced) et la recherche des retirés se fait par pages
+export async function scoreApply(db, { rows, parts }, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)), slicer = null } = {}) {
   db.exec('CREATE TABLE IF NOT EXISTS scp (key TEXT PRIMARY KEY, c TEXT NOT NULL)');
   const del = st(db, "DELETE FROM sk WHERE key = ? AND skill = 'score'");
   const ins = st(db, "INSERT OR REPLACE INTO sk (region, rs, skill, v, key, cls, fac, g1, g7) VALUES (?, ?, 'score', ?, ?, ?, ?, 0, 0)");
   const ip = st(db, 'INSERT OR REPLACE INTO scp (key, c) VALUES (?, ?)');
-  const tx = async (list, fn) => { for (let i = 0; i < list.length; i += batch) { db.exec('BEGIN'); try { for (const x of list.slice(i, i + batch)) fn(x); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } await yieldFn(); } };
+  const tx = slicer ? (list, fn) => txSliced(db, list, fn, { batch, slicer, label: 'score : écriture' }) : async (list, fn) => { for (let i = 0; i < list.length; i += batch) { db.exec('BEGIN'); try { for (const x of list.slice(i, i + batch)) fn(x); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } await yieldFn(); } };
   const partOf = new Map(parts);
   await tx(rows, r => { del.run(r[3]); ins.run(...r); const c = partOf.get(r[3]); if (c) ip.run(r[3], c); });
   const keep = new Set(rows.map(r => r[3]));
-  const types = st(db, "SELECT DISTINCT region, rs FROM sk WHERE skill = 'total'").all();
+  const types = slicer ? skTypes(db, { skill: 'total' }) : st(db, "SELECT DISTINCT region, rs FROM sk WHERE skill = 'total'").all();
   const stale = new Set();
-  for (const { region, rs } of types) for (const r of st(db, "SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = 'score'").iterate(region, rs)) if (!keep.has(r.key)) stale.add(r.key);
-  for (const r of st(db, 'SELECT key FROM scp').iterate()) if (!keep.has(r.key)) stale.add(r.key);
+  if (slicer) {   // par pages : jamais de curseur ouvert quand le fil rend la main
+    for (const { region, rs } of types) await skPages(db, region, rs, 'score', r => { if (!keep.has(r.key)) stale.add(r.key); }, { slicer });
+    const scpPage = st(db, 'SELECT key FROM scp WHERE key > ? ORDER BY key LIMIT 2000');
+    for (let page = scpPage.all(''); page.length; page = page.length < 2000 ? [] : scpPage.all(page.at(-1).key)) { for (const r of page) if (!keep.has(r.key)) stale.add(r.key); await slicer.tick('score : retirés'); }
+  } else {
+    for (const { region, rs } of types) for (const r of st(db, "SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = 'score'").iterate(region, rs)) if (!keep.has(r.key)) stale.add(r.key);
+    for (const r of st(db, 'SELECT key FROM scp').iterate()) if (!keep.has(r.key)) stale.add(r.key);
+  }
   await tx([...stale], k => { del.run(k); st(db, 'DELETE FROM scp WHERE key = ?').run(k); });
   return rows.length;
 }
@@ -332,8 +427,9 @@ export function pendingCompute(db, all = false) {
   return db.prepare(`SELECT key, ${typeOf} AS t FROM chars
     WHERE data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`).all().map(r => [r.key, r.t]);
 }
-export async function pendingApply(db, changes, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)) } = {}) {
+export async function pendingApply(db, changes, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)), slicer = null } = {}) {
   const up = st(db, 'UPDATE chars SET prs = ? WHERE key = ? AND data IS NULL');
+  if (slicer) { await txSliced(db, changes, ([k, t]) => up.run(t, k), { batch, slicer, label: 'en attente : écriture' }); return changes.length; }
   for (let i = 0; i < changes.length; i += batch) {
     db.exec('BEGIN'); try { for (const [k, t] of changes.slice(i, i + batch)) up.run(t, k); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
     await yieldFn();

@@ -127,3 +127,14 @@ export function computeStats(players, region) {
   out.guilds = { n: guilds.size, top: [...guilds.values()].sort((a, b) => b.n - a.n).slice(0, TOP).map(g => ({ ...g, avgTotal: mean(g.total, g.n) })) };
   return out;
 }
+
+// 02/12 (fil des statistiques arrêté, mémoire pleine) : le Monde garde les fiches des deux régions ensemble ; seule une copie réduite
+// y entre, avec les champs que lisent computeStats, detailExtras et le Codex (guilde : nom et slug ; métiers : id, niveau, recettes).
+// Littéral de forme fixe (objet compact) ; résultats identiques aux fiches complètes (mesuré sur un export complet).
+const slimProf = pr => ({ id: pr.id, skill: pr.skill, recipes: pr.recipes });
+export const worldSlim = p => ({
+  key: p.key, region: p.region, name: p.name, surname: p.surname, classId: p.classId, raceId: p.raceId, gender: p.gender, faction: p.faction,
+  level: p.level, rulesetId: p.rulesetId, total: p.total, guild: p.guild ? { name: p.guild.name, slug: p.guild.slug } : p.guild, avatar: p.avatar,
+  stats: p.stats, professions: Array.isArray(p.professions) ? p.professions.map(slimProf) : p.professions, equipped: p.equipped,
+  defenseEst: p.defenseEst, defense: p.defense, lastLogin: p.lastLogin,
+});

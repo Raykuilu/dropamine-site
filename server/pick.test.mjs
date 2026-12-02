@@ -99,7 +99,7 @@ test('temps des tâches : fenêtres de 10 min, les plus longues d’abord, branc
   t += TASK_WINDOW; tt.add('pickWork', 1); s = tt.snapshot();
   assert.deepEqual(Object.keys(s.now), ['pickWork']); assert.ok(s.prev['scores:global'], 'fenêtre précédente gardée');
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), w = readFileSync(new URL('./crawl-worker.mjs', import.meta.url), 'utf8');
-  for (const k of ['saveChar', 'addChars(guilde)', 'pickWork', 'pickFresh', 'scores:attente', 'scores:global', 'scores:top', 'guildes', 'comptes']) assert.ok(src.includes(`sync('${k}'`), k);
+  for (const k of ['saveChar', 'addChars(guilde)', 'pickWork', 'pickFresh', 'scores:attente', 'scores:global', 'scores:top', 'guildes', 'comptes']) assert.ok(src.includes(`sync('${k}'`) || src.includes(`sliced('${k}'`), k);   // 02/12 : calculs par tranches (sliced)
   assert.match(src, /tasks: tasks\.snapshot\(\)/);
   assert.match(w, /crawl\.taskTime\('api:' \+ m\.fn, performance\.now\(\) - a\)/, 'statut, flux, export de repli, fiches : partie synchrone mesurée');
   assert.equal(CRAWL.DISC_WORKERS, 4); assert.equal(GUARD.INFLIGHT, 4);
