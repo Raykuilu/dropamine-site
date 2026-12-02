@@ -5,12 +5,12 @@ import { makeBreaker, BREAKER_NET_MAX, RECOVERY, recoveryStart, recoveryTick, eg
 import { applySettings } from './lib.mjs';
 import { publicStatus } from './hs-routes.mjs';
 
-test('panne réseau ou relais : attente progressive plafonnée à 30 min ; vrai refus : jusqu’à 6 h', () => {
+test('panne réseau ou relais : nouvel essai rapide (30 s, 1, 2, 5 min au plus) ; vrai refus : jusqu’à 6 h', () => {
   const t0 = 1e12, b = makeBreaker({ rnd: () => 0.5 });
   for (let k = 0; k < 3; k++) b.fail(502, t0);
-  assert.equal(b.kind, 'net'); assert.equal(b.until - t0, 5 * 60e3, 'première attente : 5 min');
+  assert.equal(b.kind, 'net'); assert.equal(b.until - t0, 30e3, 'première attente : 30 s (02/12 soir)');
   let t = t0;
-  for (let k = 0; k < 20; k++) { t = b.until; b.allow(t); b.fail(0, t); assert.ok(b.until - t <= BREAKER_NET_MAX, `jamais plus de 30 min (${(b.until - t) / 60e3} min)`); }
+  for (let k = 0; k < 20; k++) { t = b.until; b.allow(t); b.fail(0, t); assert.ok(b.until - t <= BREAKER_NET_MAX, `jamais plus de 5 min (${(b.until - t) / 60e3} min)`); }
   assert.equal(b.until - t, BREAKER_NET_MAX);
   assert.equal(b.blocked, false, 'pas un blocage');
   const r = makeBreaker({ rnd: () => 0.5 });

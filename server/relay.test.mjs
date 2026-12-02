@@ -126,7 +126,7 @@ test('502 du relais = panne réseau : un 502 isolé n’ouvre pas le disjoncteur
   brk.ok(); assert.equal(brk.fails, 0, 'le succès suivant remet à zéro');
   brk.fail(502, t); brk.fail(502, t + 1);
   assert.equal(brk.fail(502, t + 2), true, '3 de suite : disjoncteur');
-  assert.ok(!brk.allow(t + 3)); assert.ok(brk.until - (t + 2) >= 4.5 * 60e3 && brk.until - (t + 2) <= 5.5 * 60e3, 'attente progressive : 5 min la première fois');
+  assert.ok(!brk.allow(t + 3)); assert.equal(brk.until - (t + 2), 30e3, 'panne réseau : nouvel essai dans 30 s la première fois (02/12 soir : 5 min au plus)');
   assert.equal(brk.blocked, false, 'pas compté comme un blocage');
   // à comparer : le 503 du relais est un refus (arrêt net au premier)
   const own503 = { status: 503, ok: false, headers: new Headers({ 'x-relay': '1' }) };

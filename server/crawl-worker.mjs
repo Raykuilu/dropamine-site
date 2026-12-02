@@ -18,12 +18,19 @@ const readRaw = (path, fallback) => new Promise(res => {
   parentPort.postMessage({ type: 'readRaw', id, path, fallback });
   setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); res(fallback); } }, 60e3);
 });
+// 02/12 (soir) : contrôle indépendant du réseau, fait par le fil principal (jamais figé par les calculs de ce fil) : une sonde
+// légère de la passerelle, par le relais ou en direct ; { status, ms } ou null si le fil principal ne répond pas en 20 s
+const netCheck = via => new Promise(res => {
+  const id = ++n; waiting.set(id, res);
+  parentPort.postMessage({ type: 'netCheck', id, via });
+  setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); res(null); } }, 20e3);
+});
 // journal : chaque avertissement ou erreur du fil part aussi au journal des erreurs du fil principal (errors.mjs)
 for (const level of ['warn', 'error']) {
   const orig = console[level].bind(console);
   console[level] = (...a) => { orig(...a); try { parentPort.postMessage({ type: 'log', level, msg: a.map(x => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 500) }); } catch { /* fil fermé */ } };
 }
-const crawl = startCrawl({ ...workerData, readRaw });
+const crawl = startCrawl({ ...workerData, readRaw, netCheck });
 
 let allCache = null, statsCache = null;
 const API = {
@@ -63,6 +70,7 @@ const API = {
   queueStatus: () => crawl.queueStatus(),
   queueControl: o => crawl.queueControl(o),
   manualCall: n => crawl.manualCall(n),
+  retryNow: who => crawl.retryNow(who),   // 02/12 (soir) : bouton « réessayer maintenant » de l'admin
   // tout ce qui est lu, déjà compressé (mise à jour du site) : refait au plus toutes les 10 min
   allGz() {
     if (!allCache || Date.now() - allCache.at > 10 * 60e3) {
@@ -92,8 +100,8 @@ const API = {
 };
 
 parentPort.on('message', async m => {
-  if (m.type === 'readRaw:res') { const res = waiting.get(m.id); waiting.delete(m.id); res?.(m.data); return; }
+  if (m.type === 'readRaw:res' || m.type === 'netCheck:res') { const res = waiting.get(m.id); waiting.delete(m.id); res?.(m.data); return; }
   if (m.type !== 'call') return;
-  try { const a = performance.now(), p = API[m.fn](...(m.args ?? [])); crawl.taskTime('api:' + m.fn, performance.now() - a); parentPort.postMessage({ type: 'res', id: m.id, r: await p }); }
+  try { crawl.mark?.('api:' + m.fn); const a = performance.now(), p = API[m.fn](...(m.args ?? [])); crawl.taskTime('api:' + m.fn, performance.now() - a); parentPort.postMessage({ type: 'res', id: m.id, r: await p }); }
   catch (err) { parentPort.postMessage({ type: 'res', id: m.id, err: err.message }); }
 });

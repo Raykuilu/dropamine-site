@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks';
 export const SLICE_MS = 40;
 export const nextTurn = () => new Promise(r => setImmediate(r));
 
-export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () => performance.now() } = {}) {
+export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () => performance.now(), onTick = null } = {}) {
   let start = now();
   const stats = { slices: 0, max: 0, total: 0, maxAt: null, by: {} };   // by : par étape (journal : où passe le temps)
   const close = label => {
@@ -24,7 +24,7 @@ export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () =
     // label : l'étape qui vient de finir (status et mesures : où se trouve la plus longue tranche)
     // taille de page adaptative, par nom (gardée d'une lecture à l'autre) : voir makePager
     pager: (name, max = 2000) => pagers.get(name) ?? pagers.set(name, makePager({ max, targetMs: budgetMs, now })).get(name),
-    async tick(label) { if (now() - start < budgetMs) return; close(label); await yieldFn(); start = now(); },
+    async tick(label) { onTick?.(label); if (now() - start < budgetMs) return; close(label); await yieldFn(); start = now(); },
     done() {
       close('fin'); stats.max = Math.round(stats.max * 10) / 10; stats.total = Math.round(stats.total);
       for (const b of Object.values(stats.by)) { b.max = Math.round(b.max); b.total = Math.round(b.total); }

@@ -21,7 +21,7 @@ import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { makeScheduler } from './scheduler.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
-import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
+import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -564,7 +564,7 @@ export function crawlCounts(db, today = dayOf()) {
 
 // ---------------------------------------------------------------------------------------------- moteur
 // expectedEgress : sortie attendue du relais (variable EXPECTED_EGRESS de server/.env, jamais dans le dépôt public) ; à défaut, apprise
-export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = console, relay = null, expectedEgress = null }) {
+export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck = null, log = console, relay = null, expectedEgress = null }) {
   // adresses Blizzard : en direct ou par le relais (réglage admin relay), voir lib.makeBnet ; aucun repli vers le direct
   const bnet = makeBnet(relay), relayInfo = { egress: null, checkedAt: null, error: null };
   mkdirSync(stateDir, { recursive: true });
@@ -703,6 +703,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // chaque 15 s : ouverture et fermeture du disjoncteur, reprise douce, plafonds
   function autoTick() {
     const now = Date.now(), open = now < brk.until;
+    if (open && brk.kind === 'net' && brk.trips !== confirmedTrip) { confirmedTrip = brk.trips; confirmNet(); }   // chaque nouvelle pause réseau
     if (open && !apWasOpen) {
       const refus = brk.kind === 'refus';
       decide(refus ? 'pause refus' : 'pause réseau', refus ? `Blizzard ou le relais refuse (arrêt net)${brk.blocked ? ', adresse bloquée' : ''}` : 'panne réseau ou relais injoignable : attente progressive (30 min au plus), relais vérifié avant de reprendre', { next: brk.until, alert: true });
@@ -715,6 +716,45 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     if (cap && cap !== apCap) decide('plafond', cap === 'jour' ? 'plafond du jour atteint : reprise à minuit UTC' : "plafond de l'heure atteint : reprise quand la fenêtre glissante le permet");
     if (!cap && apCap) decide('reprise plafond', 'sous le plafond : le relevé repart');
     apCap = cap;
+  }
+  // 02/12 (soir, demande du user : « être sûr avant de bloquer tout le site ») : à l'ouverture d'une pause réseau, la passerelle est
+  // testée hors de ce fil (fil principal, jamais figé par nos calculs). Si elle répond (404/401), les échecs viennent de chez nous
+  // (fil figé, délais dépassés) : nouvel essai dans 30 s au lieu d'attendre. Sinon la pause est gardée (5 min au plus).
+  let confirming = false, confirmedTrip = 0;
+  async function confirmNet() {
+    if (confirming || !netCheck) return;
+    confirming = true;
+    try {
+      const r = await indepCheck(bnet.via === 'relay' ? 'relay' : 'direct');
+      if (r && gatewayUp(r.status) && brk.kind === 'net' && Date.now() < brk.until) {
+        localFails.confirmed++;
+        brk.until = Math.min(brk.until, Date.now() + 30e3);
+        decide('échec local', `passerelle joignable hors du fil (${r.status} en ${r.ms} ms) : nos appels ont expiré chez nous, nouvel essai dans 30 s`, { next: brk.until, alert: true });
+      }
+    } finally { confirming = false; }
+  }
+  // 02/12 (soir) : ce qui arrête le relevé, en clair pour l'alerte admin
+  function blockInfo(now = Date.now()) {
+    const iso = t => new Date(t).toISOString();
+    if (brk.kind === 'refus' && (now < brk.until || brk.fails >= 3)) return { what: 'relevé', why: brk.blocked ? 'Blizzard refuse (403) : adresse bloquée' : 'Blizzard refuse (403 / 429)', until: brk.until > now ? iso(brk.until) : null, local: false, retry: false };
+    if (brk.kind === 'net' && (now < brk.until || brk.fails >= 3)) return { what: 'relevé', why: localFails.confirmed && lastCheck && gatewayUp(lastCheck.status) ? 'appels expirés chez nous (passerelle joignable)' : 'panne réseau ou relais injoignable', until: brk.until > now ? iso(brk.until) : null, local: true, retry: true };
+    if (tokWait > now) return { what: 'jeton', why: tokLocal ? 'demande du jeton expirée chez nous' : 'jeton refusé par Blizzard', until: iso(tokWait), local: tokLocal, retry: tokLocal };
+    return null;
+  }
+  // bouton « réessayer maintenant » de l'admin : lève les attentes nées d'échecs locaux (jeton, sonde, disjoncteur réseau) ;
+  // jamais celles d'un refus explicite de Blizzard (403 / 429 / Retry-After), qui sont gardées
+  function retryNow(who = 'admin') {
+    const now = Date.now();
+    if (brk.kind === 'refus' && (now < brk.until || brk.fails >= 3)) return { ok: false, error: 'refus de Blizzard : attente gardée', until: brk.state(now).until };
+    if (tokWait > now && !tokLocal) return { ok: false, error: 'jeton refusé par Blizzard : attente gardée', until: new Date(tokWait).toISOString() };
+    if (isRefusal(probeB.lastStatus) && probeB.until > now) return { ok: false, error: 'sonde refusée par Blizzard : attente gardée', until: new Date(probeB.until).toISOString() };
+    const was = { breaker: brk.kind, token: tokWait > now, probe: probeB.fails };
+    if (tokLocal) { tokWait = 0; tokFails = 0; tokLocal = false; }
+    probeB.ok();
+    if (brk.kind === 'net') { brk.ok(); onBreakerClosed(); }
+    scheduleProbe(0);
+    decide('réessai', `demandé par ${who === 'admin' ? "l'admin" : who}${was.breaker ? ' (pause réseau levée)' : ''}${was.token ? ' (jeton redemandé)' : ''}`, { alert: true });
+    return { ok: true, was };
   }
   // une sonde légère (token/index, sans jeton) par le relais ou en direct : { status, refused } ; comptée comme une sonde
   async function probeVia(via) {
@@ -745,7 +785,17 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (t.level !== tier.level || t.at !== tier.at) { tier = { level: t.level, at: t.at }; saveTier(); }
       if (t.changed === 'up') decide('palier', tier.level + ' / s : 24 h sans 429', { next: tierNextAt(tier), alert: true });
       if (t.changed === 'down') decide('palier', '429 : retour à ' + tier.level + ' / s', { next: tierNextAt(tier), alert: true });
-      if (!relayWanted || !bnet.configured) return;
+      if (!relayWanted || !bnet.configured) {
+        // 02/12 (soir) : en sortie directe, rien ne vérifiait la panne réseau (attente jusqu'au bout) : contrôle hors du fil, reprise si la passerelle répond
+        const o = now < brk.until || brk.fails >= 3;
+        if (!o || brk.kind !== 'net') return;
+        const r = await indepCheck('direct');
+        if (r && gatewayUp(r.status) && brk.kind === 'net') {
+          localFails.confirmed++; apWasOpen = true; brk.ok(); onBreakerClosed();
+          decide('reprise rapide', `passerelle joignable en direct hors du fil (${r.status} en ${r.ms} ms) : reprise douce sans attendre la fin de la pause`, { alert: true });
+        }
+        return;
+      }
       const open = now < brk.until || brk.fails >= 3;
       if (!fallback.active && !(open && brk.kind === 'net')) return;
       const h = await bnet.health();
@@ -806,6 +856,17 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const tokenPause = msg => Object.assign(new Error(msg), { tokenPause: true });
   // disjoncteur des appels Blizzard (crawl-lib.makeBreaker) et sonde de déblocage (toutes les 15 min)
   const brk = makeBreaker();
+  // 02/12 (soir) : échecs locaux (délai dépassé, réseau, 5xx) comptés à part des refus de Blizzard ; tokLocal : l'attente du jeton
+  // vient d'un échec local (le bouton « réessayer » de l'admin peut la lever ; jamais celle d'un refus)
+  const localFails = { token: 0, calls: 0, confirmed: 0 }; let tokLocal = false;
+  // contrôle indépendant (fil principal, voir crawl-worker) : { status, ms } ou null ; dernier résultat gardé pour le statut
+  let lastCheck = null;
+  async function indepCheck(via) {
+    if (!netCheck) return null;
+    const r = await netCheck(via).catch(() => null);
+    lastCheck = r ? { ...r, at: new Date().toISOString() } : { status: null, at: new Date().toISOString(), via };
+    return r;
+  }
   // début du blocage gardé d'un redémarrage à l'autre (bandeau « relevé en pause » du site, alerte admin)
   const BLOCK_FILE = join(stateDir, 'blizzard.json');
   try { const b = JSON.parse(readFileSync(BLOCK_FILE, 'utf8')); if (b?.since) { brk.blocked = true; brk.blockedSince = b.since; } } catch { /* pas de blocage noté */ }
@@ -873,14 +934,23 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     const d = tokenDecision({ tok, exp: tokExp, lastReq: tokLastReq });
     if (d === 'reuse') return tok;
     if (tokReq) return tokReq;   // une seule demande à la fois, partagée par tous les appels
-    if (d === 'wait' || Date.now() < tokWait) throw tokenPause('jeton Blizzard : une demande par heure au plus');
+    if (Date.now() < tokWait) throw tokenPause(`jeton Blizzard : nouvel essai à ${new Date(tokWait).toISOString()}`);
+    if (d === 'wait') throw tokenPause('jeton Blizzard : une demande par heure au plus');
     if (bnet.via === 'relay' && !egress.ok) throw tokenPause('sortie du relais non vérifiée');
     tokReq = (async () => {
       const prevReq = tokLastReq;
       const res = await tokenFetch();
       if (res.relayVerdict?.kind === 'busy') { tokLastReq = prevReq; saveToken(); tokWait = Date.now() + 30e3; throw tokenPause('jeton Blizzard : relais plein, nouvel essai dans 30 s'); }   // pas parti chez Blizzard : ne compte pas comme la demande de l'heure
+      if (!res.ok && !isRefusal(res.status) && !res.relayVerdict) {
+        // 02/12 (soir) : délai dépassé ou réseau (statut 0, 5xx) : pas un refus de Blizzard, la demande de l'heure n'est pas consommée ;
+        // nouvel essai dans 30 s, 1 min, 2 min, puis 5 min au plus (avant : 1 h au moins après un seul échec)
+        tokFails++; tally('fails'); tokLastReq = prevReq; saveToken(); localFails.token++; tokLocal = true;
+        tokWait = Date.now() + localRetryDelay(tokFails); brk.fail(0);
+        log.warn(`jeton Blizzard : échec local (${res.status || 'délai dépassé'}), nouvel essai à ${new Date(tokWait).toISOString()}`);
+        throw tokenPause(`jeton Blizzard : échec local (${res.status || 'délai dépassé'})`);
+      }
       if (!res.ok) {
-        tokFails++; tally('fails'); tok = null; saveToken();
+        tokFails++; tally('fails'); tok = null; saveToken(); tokLocal = false;
         const ra = retryAfterMs(res.headers?.get?.('retry-after'));
         tokWait = Date.now() + Math.max(GUARD.TOKEN_GAP, backoffDelay(tokFails), ra);
         const rv = res.relayVerdict, rr = rv ? rv.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res); brk.fail(rr ? 429 : res.status, Date.now(), Math.max(ra || 0, rv?.kind === 'pause' ? rv.until - Date.now() : 0, res.status === 429 ? pauseAfter429(bnet.via) : 0)); if (!net) refusal('all', `jeton ${res.status}${rr ? ` (relais : ${rr})` : ''}`);
@@ -1173,7 +1243,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // (score et guildes ne se chevauchent pas) ; status.tasks garde la plus longue tranche de chaque étape, le journal la durée totale.
   let fallbackChain = Promise.resolve(); const fallbackQueued = new Set();
   const sliced = async (name, fn) => {
-    const slicer = makeSlicer(), a = performance.now();
+    mark(name); const slicer = makeSlicer({ onTick: l => { if (activity.label !== name + ' · ' + l) mark(name + ' · ' + l); } }), a = performance.now();   // 02/12 (soir) : étape en cours (détecteur de gel)
     // temps des tâches : la plus longue tranche (ce qui bloque le fil), pas la durée totale
     try { return await fn(slicer); } finally { const s = slicer.done(); tasks.add(name, s.max); log.info?.(`${name} : ${Math.round(performance.now() - a)} ms en ${s.slices} tranches (max ${s.max} ms) · étapes : ${slicer.top()} · pages ${JSON.stringify(s.pages)}`); }
   };
@@ -1201,11 +1271,23 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const ROSTER_BATCH = 200;
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
-  const sync = (name, fn) => { const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); } };
+  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); } };
   // 30/11 : retard de la boucle du fil du relevé (ms), sur la dernière minute complète : p50, p99, max, moyenne
   const loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable();
   let loopStat = null;
   const loopTick = () => { loopStat = loopSnapshot(loopH); loopH.reset(); };
+  // 02/12 (soir) : détecteur de gel. Un battement par seconde ; s'il arrive plus de 2 s en retard, le fil a été figé : journal avec
+  // la dernière étape marquée (mark : tâches mesurées, tranches, appels du fil principal) et les 10 derniers gels dans le statut.
+  let activity = { label: 'démarrage', at: Date.now() };
+  const mark = label => { activity = { label, at: Date.now() }; };
+  const stalls = []; let beatAt = Date.now();
+  const beat = () => {
+    const now = Date.now(), gap = now - beatAt - 1000; beatAt = now;
+    if (gap <= 2000) return;
+    const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap };
+    stalls.push(e); if (stalls.length > 10) stalls.shift();
+    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label})`);
+  };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
   // réseau »). Calculés au plus une fois toutes les COUNTS_TTL, jamais à chaque appel.
@@ -1370,6 +1452,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
+    timers.push(setInterval(beat, 1000));
     timers.push(setInterval(autoTick, 15e3), setInterval(() => { try { atBackfill(); } catch (err) { log.warn("dates d'arrivée :", err.message); } }, 10e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
@@ -1425,6 +1508,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         totalLastHour: calls, manualLastHour: manualLastHour(), reserve: brake.reserve, brake: { level: brake.level, reason: brake.reason, hard: brake.hard, budget: brake.budget },
         interest: { keen: keenN, discovering, roster: { ...rosterSignal } },
         last24h: { calls: calls24.total(), reads: reads24.total(), byRegion: { calls: callsR24.total(), reads: readsR24.total() }, disc: { shares: regionShares(countsNow().waitingBy), picked: regionPick.counts(), probe: Object.fromEntries(Object.entries(probes).map(([r, p]) => [r, p.info()])) } },   // 30/11 : où va chaque appel
+        block: blockInfo(),   // 02/12 (soir) : quoi, pourquoi, jusqu'à quand, local ou refus ; null si rien n'arrête le relevé
+        stalls: [...stalls], localFails: { ...localFails }, netCheck: lastCheck,
         loop: loopStat ?? loopSnapshot(loopH),   // 30/11 : retard de la boucle du fil (ms)
         tasks: tasks.snapshot(),   // 30/11 : temps des tâches synchrones du fil (ms), les plus longues d'abord
         heap: heapInfo(),   // 30/11 : tas de ce fil (Mo) ; le fil principal ajoute rss et les autres fils (status.mem)   // 30/11 : top relu chaque jour ; partage 60 % découverte tant qu'il reste des inconnus
@@ -1563,6 +1648,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       return found;
     },
     manualCall: n => manualCall(n),
+    retryNow: who => retryNow(who),
+    mark,
     stop() { stopped = true; timers.forEach(clearInterval); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
   };
 }

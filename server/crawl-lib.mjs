@@ -278,12 +278,19 @@ export function retryAfterMs(h, now = Date.now()) {
   const n = Number(h); if (Number.isFinite(n)) return Math.max(0, n * 1000);
   const t = Date.parse(h); return Number.isFinite(t) ? Math.max(0, t - now) : 0;
 }
+// 02/12 (soir, relevé arrêté 2 h sur nos propres délais dépassés) : une erreur locale (statut 0, délai dépassé, réseau, fil
+// saturé) n'est jamais un refus de Blizzard : nouvel essai rapide (30 s, 1 min, 2 min, puis 5 min au plus). Le recul long reste
+// réservé aux refus explicites (401, 403, 429) et respecte Retry-After.
+export const LOCAL_RETRY = [30e3, 60e3, 120e3, 300e3];
+export const localRetryDelay = n => LOCAL_RETRY[Math.max(0, Math.min(n, LOCAL_RETRY.length) - 1)];
+export const isLocalFail = st => st == null || st === 0 || st === 'réseau' || st === 'jeton' || (typeof st === 'number' && st >= 500);
+export const isRefusal = st => st === 401 || st === 403 || st === 429;
 export function makeBackoff(opts = {}) {
   const b = { fails: 0, until: 0, lastStatus: null, lastAt: null };
   b.allow = (now = Date.now()) => now >= b.until;
   b.fail = (status, now = Date.now(), retryAfter = 0) => {
     b.fails++; b.lastStatus = status; b.lastAt = now;
-    b.until = now + Math.max(backoffDelay(b.fails, opts), retryAfter || 0);
+    b.until = now + Math.max(isRefusal(status) ? backoffDelay(b.fails, opts) : localRetryDelay(b.fails), retryAfter || 0);
     return b.until;
   };
   b.ok = () => { b.fails = 0; b.until = 0; b.lastStatus = null; };
@@ -337,7 +344,7 @@ export function pauseRefused(st, { now, status }) {
 // un seul essai à la fois ensuite (demi-ouvert). Un Retry-After ouvre la pause tout de suite, pour sa durée au moins.
 // 30/11 (pilote automatique) : une panne réseau ou du relais (5xx, 502/504, délai, relais injoignable) n'attend jamais plus de
 // NET_MAX ; un vrai refus (403/429 de Blizzard, refus du relais) garde l'attente longue (jusqu'à 6 h). kind = 'net' | 'refus'.
-export const BREAKER_NET_MAX = 30 * 60e3;
+export const BREAKER_NET_MAX = 5 * 60e3;   // 02/12 (soir) : 30 → 5 min ; panne locale : 30 s, 1, 2, 5 min (LOCAL_RETRY)
 export function makeBreaker({ threshold = 3, ...opts } = {}) {
   const b = { fails: 0, trips: 0, until: 0, blocked: false, blockedSince: null, probing: false, kind: null, tripTimes: [] };
   b.allow = (now = Date.now()) => {
@@ -355,7 +362,7 @@ export function makeBreaker({ threshold = 3, ...opts } = {}) {
     if (status === 403 && !b.blocked) { b.blocked = true; b.blockedSince = now; }
     if ((status === 403 || status === 429) && b.fails < threshold) b.fails = threshold;   // 29/11 : arrêt net au premier 403 ou 429
     if (now < b.until && b.fails > threshold) { if (retryAfter > 0) b.until = Math.max(b.until, now + retryAfter); return true; }   // déjà ouvert : les réponses encore en route ne doublent pas l'attente
-    if (b.fails >= threshold) { b.trips++; b.tripTimes = [...b.tripTimes.filter(t => now - t < 3600e3), now]; b.until = now + Math.max(backoffDelay(b.trips, dopts), retryAfter || 0); return true; }   // disjoncte
+    if (b.fails >= threshold) { b.trips++; b.tripTimes = [...b.tripTimes.filter(t => now - t < 3600e3), now]; b.until = now + Math.max(b.kind === 'net' ? localRetryDelay(b.trips) : backoffDelay(b.trips, dopts), retryAfter || 0); return true; }   // disjoncte
     if (retryAfter > 0) { b.until = Math.max(b.until, now + retryAfter); return true; }
     return false;
   };

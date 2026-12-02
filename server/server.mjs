@@ -615,6 +615,12 @@ function startCrawlWorker() {
   w.on('message', async m => {
     if (m.type === 'res') { const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); }
     else if (m.type === 'log') logFromWorker(m, 'crawl');
+    else if (m.type === 'netCheck') {   // 02/12 (soir) : sonde légère de la passerelle, hors du fil du relevé (qui peut être figé)
+      const a = Date.now(); let status;
+      try { const { url, headers } = bnet.probeReq('eu', '/data/wow/token/index', m.via === 'relay' ? 'relay' : 'direct'); status = (await fetch(url, { headers: { ...headers, 'User-Agent': BNET_UA }, signal: AbortSignal.timeout(10e3) })).status; }
+      catch { status = 'réseau'; }
+      w.postMessage({ type: 'netCheck:res', id: m.id, data: { status, ms: Date.now() - a, via: m.via } });
+    }
     else if (m.type === 'readRaw') { const data = await readRaw(m.path, m.fallback).catch(() => (m.path === SETTINGS_PATH ? null : m.fallback)); w.postMessage({ type: 'readRaw:res', id: m.id, data }); }   // réglages illisibles : null, le relevé garde les siens
   });
   w.on('error', err => { console.warn('relevé serveur (fil) :', err.message); EXITS.record('erreur du fil', { thread: 'relevé', message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); });
@@ -824,6 +830,18 @@ const server = createServer(async (req, res) => {
       const r = await crawl.call('queueControl', { action, cls, key });
       AUDIT.log('queue', s.battletag, `${action} ${cls ?? key ?? ''}`.trim());
       return r?.ok ? send(res, 200, r, nc) : send(res, 400, { error: r?.error ?? 'action', ...(r?.state ? { state: r.state } : {}) }, nc);
+    }
+    // 02/12 (soir) : POST /admin/crawl/retry → le relevé réessaie tout de suite (jeton, sonde, disjoncteur réseau) ; jamais sur un
+    // refus explicite de Blizzard (403 / 429 : l'attente est gardée). Session admin, Origin de l'admin, audit.
+    if (url.pathname === '/admin/crawl/retry') {
+      const s = session(req), nc = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      if (!canManagePasskeys(s, CFG.admins)) return send(res, 404, { error: 'introuvable' }, nc);
+      if (!crawl) return send(res, 503, { error: 'relevé indisponible' }, nc);
+      if (req.method !== 'POST') return send(res, 405, { error: 'méthode' }, nc);
+      if (req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, nc);
+      const r = await crawl.call('retryNow', 'admin');
+      AUDIT.log('crawl-retry', s.battletag, r?.ok ? 'réessai' : String(r?.error ?? 'refusé'));
+      return r?.ok ? send(res, 200, r, nc) : send(res, 409, r ?? { error: 'refusé' }, nc);
     }
     // notifications de l'appli admin (30/11) : abonnement distinct (scope /admin), préférences, test, appareils.
     // Session admin obligatoire (404 sinon, comme les clés d'accès) ; écritures seulement depuis l'admin (Origin api.dropamine.app).
