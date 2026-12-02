@@ -810,6 +810,21 @@ const server = createServer(async (req, res) => {
       if (ok) AUDIT.log('passkey-retrait', s.battletag, kid.slice(0, 12));
       return send(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'introuvable' }, nc);
     }
+    // 02/12 (file unique, admin 4.2) : GET /admin/queue → état de la file ; POST /admin/queue { action, cls | key } → pause, reprise,
+    // vidage, forcer. Session admin obligatoire (404 sinon), écritures seulement depuis l'admin (Origin), jamais en cache, audit.
+    if (url.pathname === '/admin/queue') {
+      const s = session(req), nc = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      if (!canManagePasskeys(s, CFG.admins)) return send(res, 404, { error: 'introuvable' }, nc);
+      if (!crawl) return send(res, 503, { error: 'relevé indisponible' }, nc);
+      if (req.method === 'GET') return send(res, 200, await crawl.call('queueStatus'), nc);
+      if (req.method !== 'POST') return send(res, 405, { error: 'méthode' }, nc);
+      if (req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, nc);
+      const body = await readBody(req).catch(() => null);
+      const action = String(body?.action ?? ''), cls = body?.cls == null ? null : String(body.cls), key = body?.key == null ? null : String(body.key).toLowerCase().slice(0, 80);
+      const r = await crawl.call('queueControl', { action, cls, key });
+      AUDIT.log('queue', s.battletag, `${action} ${cls ?? key ?? ''}`.trim());
+      return r?.ok ? send(res, 200, r, nc) : send(res, 400, { error: r?.error ?? 'action', ...(r?.state ? { state: r.state } : {}) }, nc);
+    }
     // notifications de l'appli admin (30/11) : abonnement distinct (scope /admin), préférences, test, appareils.
     // Session admin obligatoire (404 sinon, comme les clés d'accès) ; écritures seulement depuis l'admin (Origin api.dropamine.app).
     if (url.pathname.startsWith('/admin/push/')) {

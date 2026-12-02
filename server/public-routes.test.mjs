@@ -177,3 +177,16 @@ test('file unique (02/12) : réglages de l’admin (liste blanche), adresses des
   const st = publicStatus({ known: 1, queue: { on: true, sizes: { p1: 2 }, top: [{ ip: '1.2.3.x', n: 2 }], topToday: [{ ip: '1.2.3.x', n: 5 }] } });
   assert.deepEqual(st.queue, { on: true, sizes: { p1: 2 } });
 });
+
+test('/admin/queue (02/12, admin 4.2) : session admin sinon 404, Origin pour le POST, no-store, audit, ok:false → 400 { error }', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  const i = src.indexOf("if (url.pathname === '/admin/queue') {"), block = src.slice(i, i + 1600);
+  assert.ok(i > 0);
+  assert.ok(i < src.indexOf("if (url.pathname.startsWith('/admin/push/')) {"), 'avant les autres routes admin');
+  assert.match(block, /if \(!canManagePasskeys\(s, CFG\.admins\)\) return send\(res, 404/);
+  assert.match(block, /if \(req\.method === 'GET'\) return send\(res, 200, await crawl\.call\('queueStatus'\), nc\);/);
+  assert.match(block, /if \(req\.headers\.origin !== CFG\.publicUrl\) return send\(res, 403/);
+  assert.match(block, /'Cache-Control': 'no-store'/);
+  assert.match(block, /AUDIT\.log\('queue', s\.battletag/);
+  assert.match(block, /return r\?\.ok \? send\(res, 200, r, nc\) : send\(res, 400, \{ error: r\?\.error \?\? 'action'/);
+});
