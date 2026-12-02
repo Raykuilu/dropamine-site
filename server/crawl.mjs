@@ -19,7 +19,7 @@ import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } fro
 import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , AT_NONE } from './hs-index.mjs';
-import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
+import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -76,6 +76,7 @@ export function openCrawlDb(file) {
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
   openPop(db);     // 01/12 : Codex, couche population (pop_day, seen_at, guilds.n60)
+  db.exec('CREATE TABLE IF NOT EXISTS refresh_log (key TEXT PRIMARY KEY, at INTEGER NOT NULL, found INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID');   // 02/12 : bouton « Rafraîchir »
   // 02/12 : If-Modified-Since (validé par le user) : Last-Modified du profil (chars.plm) et de la liste de guilde (guilds.rlm),
   // gardés à part, jamais dans la fiche publiée
   for (const sql of ['ALTER TABLE chars ADD COLUMN plm TEXT', 'ALTER TABLE guilds ADD COLUMN rlm TEXT']) { try { db.exec(sql); } catch { /* déjà là */ } }
@@ -568,6 +569,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const inflight = new Set();
   // lectures demandées par les visiteurs (recherche d'un nom inconnu, fiche à jour) : limitées (GUARD.LOOKUP_*), noms introuvables gardés 24 h
   const lookTimes = [], misses = new Map(); let lookupRefused = 0;
+  const refreshTimes = []; let refreshCount = 0;   // 02/12 : bouton « Rafraîchir » (plafond global à part, REFRESH)
   const visitorRead = () => {
     const now = Date.now(); while (lookTimes.length && now - lookTimes[0] >= 3600e3) lookTimes.shift();
     if (lookupAllowed(lookTimes, now)) { lookupRefused++; return false; }
@@ -1311,7 +1313,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
           perMin: lastFullMinute(laneMin[l]), readsPerMin: lastFullMinute(readMin[l]), lastHour: sumLast(laneMin[l], 60), readsLastHour: sumLast(readMin[l], 60) }])),
         guard: { perSec: GUARD.PER_SEC, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,
           day: GUARD.DAY, dayCap: dayCapOf(dayCap), dayLeft: Math.max(0, dayCapOf(dayCap) - daily.calls), inflight: GUARD.INFLIGHT, running,
-          lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused,
+          lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused, refreshLastHour: refreshTimes.filter(t => Date.now() - t < 3600e3).length, refreshDone: refreshCount,
           tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
         // Hardcore (préparation) : admin seulement, retiré de /hs/status (publicStatus)
         hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...hcSums, deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
@@ -1357,6 +1359,33 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     known: region => knownCounts(db, region),
     guild: gkey => guildMembers(db, gkey),
     feed: since => feed.filter(x => x.id > (since || 0)),
+    // 02/12 (bouton « Rafraîchir ») : relit ce personnage tout de suite sur l'armurerie (lecture complète, comme un visiteur), ou le
+    // cherche s'il est inconnu. 1 fois par personnage sur 24 h glissantes (introuvable compris), plafond global refreshAllowed.
+    // États : done (fiche à jour, char), limited (déjà fait, refreshedAt / nextAt), queued (lecture déjà en cours), notfound,
+    // busy (plafond global, retryAfter s), unavailable (relevé coupé, en pause ou région fermée).
+    async refresh(key) {
+      const now = Date.now(), iso = t => new Date(t).toISOString();
+      if (!validCharKey(key)) return { state: 'notfound' };
+      const [region, slug] = key.split('/');
+      const last = db.prepare('SELECT at, found FROM refresh_log WHERE key = ?').get(key);
+      if (last && now - last.at < REFRESH.PER_CHAR_MS) return { state: last.found ? 'limited' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + REFRESH.PER_CHAR_MS), ...(last.found ? { char: charByKey(db, key) } : {}) };
+      if (inflight.has(key)) return { state: 'queued' };
+      if (rate <= 0 || !regionOpen(region) || Date.now() < brk.until) return { state: 'unavailable' };
+      const why = refreshAllowed(refreshTimes, now);
+      if (why) return { state: 'busy', retryAfter: why === 'minute' ? 60 : 3600 };
+      refreshTimes.push(now); while (refreshTimes.length && now - refreshTimes[0] >= 3600e3) refreshTimes.shift();
+      const row = db.prepare('SELECT region, slug, gone FROM chars WHERE key = ?').get(key);
+      if (!row) addChars(db, [{ key }], 'scout');
+      inflight.add(key);
+      try { await readChar({ key, region: row?.region ?? region, slug: row?.slug ?? slug }, true); }
+      catch (err) { if (err.tokenPause) return { state: 'unavailable' }; throw err; }
+      finally { inflight.delete(key); }
+      const found = charByKey(db, key), at = Date.now();
+      db.prepare('INSERT INTO refresh_log (key, at, found) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at, found = excluded.found').run(key, at, found ? 1 : 0);
+      if (!found) return { state: 'notfound', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS) };
+      refreshCount++;
+      return { state: 'done', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS), char: found };
+    },
     // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).
     // Garde-fous : base locale d'abord (cache), nom introuvable pas redemandé avant 24 h, LOOKUP_MIN / LOOKUP_HOUR lectures au plus.
     async lookup(region, name) {

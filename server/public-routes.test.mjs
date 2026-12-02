@@ -137,3 +137,33 @@ test('/hs/marks (02/12, accueil 2.0) : valeur du 10e, 100e et 1 000e par compét
   assert.match(src, /p === '\/hs\/marks'\) await sendHs\(req, res, url, 600, \(\) => crawl\.call\('marks', \{ region: regionOf\(url\), rs: rsParam\(url\) \}\), BROWSER_TTL\.rank\)/);
   assert.match(srv, /'movers', 'marks', 'meDash'/, 'servi par le fil de lecture');
 });
+
+test('POST /hs/refresh (02/12, bouton « Rafraîchir ») : états, 20 par jour et par adresse, plafond global, 1 par personnage sur 24 h', async () => {
+  const { REFRESH, refreshAllowed } = await import('./crawl-lib.mjs');
+  assert.deepEqual(REFRESH, { PER_CHAR_MS: 864e5, MIN: 20, HOUR: 300, IP_DAY: 20 });
+  const t = 1e12;
+  assert.equal(refreshAllowed(Array(19).fill(t - 1000), t), null);
+  assert.equal(refreshAllowed(Array(20).fill(t - 1000), t), 'minute');
+  assert.equal(refreshAllowed(Array(300).fill(t - 120e3), t), 'heure');
+  // route, avec un relevé simulé
+  let n = 0, state = 'done';
+  const crawl = { call: async (fn, k) => { assert.equal(fn, 'refresh'); n++; return state === 'done' ? { state, refreshedAt: new Date().toISOString(), char: { key: k } } : { state }; } };
+  const send = (res, code, body, h) => { res.code = code; res.body = body; res.h = h; };
+  const route = hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'] });
+  const post = async (k, ip = '1.2.3.4') => { const res = {}; await route({ method: 'POST', headers: { 'x-forwarded-for': ip } }, res, new URL('https://api.dropamine.app/hs/refresh?k=' + k)); return res; };
+  const a = await post('eu/ray-kuilu');
+  assert.deepEqual([a.code, a.body.state, a.body.char.key, a.h['Cache-Control']], [200, 'done', 'eu/ray-kuilu', 'no-store']);
+  assert.equal((await post('pas une clé')).code, 400);
+  for (let i = 0; i < 19; i++) await post('eu/x-' + i);
+  const over = await post('eu/x-99');
+  assert.deepEqual([over.code, over.body.state], [429, 'busy'], '21e de la même adresse : refusé sans appel au relevé');
+  assert.equal(n, 20);
+  assert.equal((await post('eu/x-99', '5.6.7.8')).code, 200, 'autre adresse : servie');
+  state = 'limited'; const lim = await post('eu/y-1', '9.9.9.9'); assert.deepEqual([lim.code, lim.body.state], [200, 'limited']);
+  state = 'busy'; assert.equal((await post('eu/y-2', '9.9.9.9')).code, 429);
+  state = 'unavailable'; assert.equal((await post('eu/y-3', '9.9.9.9')).code, 503);
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /CREATE TABLE IF NOT EXISTS refresh_log/);
+  assert.match(src, /if \(last && now - last\.at < REFRESH\.PER_CHAR_MS\) return \{ state: last\.found \? 'limited' : 'notfound'/, 'introuvable compté aussi');
+  assert.match(src, /await readChar\(\{ key, region: row\?\.region \?\? region, slug: row\?\.slug \?\? slug \}, true\)/);
+});

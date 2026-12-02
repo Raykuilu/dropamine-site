@@ -229,6 +229,13 @@ export function brakeStep(st, { manualHour, manual15, total, nominal }) {
   return { factor, hard, reserve, budget, level, reason, factorRaw: hard ? f : factor };
 }
 // recherches de visiteurs : fenêtre glissante de dates (ms) ; renvoie la raison du refus ou null
+// 02/12 (bouton « Rafraîchir », validé par le user) : 1 rafraîchissement par personnage sur 24 h glissantes (introuvables compris) ;
+// plafond global REFRESH_MIN / REFRESH_HOUR (≈ 5 appels chacun : 300 / h ≈ 1 500 appels, moins de 5 % du budget horaire)
+export const REFRESH = { PER_CHAR_MS: 24 * 3600e3, MIN: 20, HOUR: 300, IP_DAY: 20 };
+export function refreshAllowed(times, now = Date.now()) {
+  const m = times.filter(t => now - t < 60e3).length, h = times.filter(t => now - t < 3600e3).length;
+  return m >= REFRESH.MIN ? 'minute' : h >= REFRESH.HOUR ? 'heure' : null;
+}
 export function lookupAllowed(times, now = Date.now()) {
   const m = times.filter(t => now - t < 60e3).length, h = times.filter(t => now - t < 3600e3).length;
   return m >= GUARD.LOOKUP_MIN ? 'minute' : h >= GUARD.LOOKUP_HOUR ? 'heure' : null;
