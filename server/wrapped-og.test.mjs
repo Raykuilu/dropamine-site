@@ -64,3 +64,24 @@ test('og : citation du titre au sens bas (« Moins de morts ») avec sa chute ; 
   const n = plain(ogSvg({ ...w, stats: { hk: { v: 5, pctClass: 80 } }, highlights: [{ stat: 'hk', v: 5, pctClass: 80 }] }, { lang: 'en' }));
   assert.ok(n.includes('“More honorable kills than 80% of Warriors.”'));
 });
+
+test('og : page de partage /w/<région>/<slug> (balises Open Graph, image 1200 × 630, renvoi vers la carte du site ; inconnu → 404 sans image)', async () => {
+  const { sharePage } = await import('./wrapped-og.mjs');
+  const h = sharePage(w, { key: 'eu/everlook-gue-rrier', lang: 'fr', siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' });
+  assert.ok(h.includes('<meta property="og:image" content="https://api.dropamine.app/wrapped/eu/everlook-gue-rrier.png">'));
+  assert.ok(h.includes('content="Gue Rrier, Fléau des Lapins · Forever Wrapped 2026"'));
+  assert.ok(h.includes('<meta name="twitter:card" content="summary_large_image">'));
+  assert.ok(h.includes('url=https://dropamine.app/?p=char&amp;c=eu%2Feverlook-gue-rrier&amp;w=1'));
+  const en = sharePage(w, { key: 'eu/everlook-gue-rrier', lang: 'en', siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' });
+  assert.ok(en.includes('everlook-gue-rrier.png?l=en') && en.includes('Bane of Bunnies'));
+  const x = sharePage({ ...w, name: '"><script>' }, { key: 'eu/everlook-gue-rrier', siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' });
+  assert.ok(!x.includes('<script>'), 'nom échappé');
+  assert.ok(!sharePage(null, { key: 'eu/x-y', siteUrl: 's', publicUrl: 'p' }).includes('og:image'));
+  const dir = fs.mkdtempSync(join(tmpdir(), 'og-'));
+  const route = makeOgRoute({ getCrawl: () => ({ call: async (fn, k) => (k === 'eu/everlook-gue-rrier' ? w : null) }), send: () => {}, cors: {}, validKey: k => /^(eu|us|tw)\/[a-z-]+$/.test(k),
+    renderer: { png: async () => Buffer.from('x') }, cacheDir: dir, fs });
+  const res = () => { const r = { head: null, body: '', writeHead(s) { r.head = s; }, end(b) { r.body = String(b); } }; return r; };
+  const a = res(); await route({ method: 'GET' }, a, new URL('http://x/w/eu/everlook-gue-rrier')); assert.equal(a.head, 200); assert.ok(a.body.includes('og:image'));
+  const b = res(); await route({ method: 'GET' }, b, new URL('http://x/w/eu/inconnu-perso')); assert.equal(b.head, 404);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

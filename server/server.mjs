@@ -737,7 +737,7 @@ if (process.env.CRAWL !== 'off') {
 // 02/12 (Forever Wrapped) : image d'aperçu de lien /wrapped/<région>/<slug>.png ; moteur chargé au premier rendu, cache .state/og
 const OG_DIR = fileURLToPath(new URL('./.state/og', import.meta.url));
 try { mkdirSync(OG_DIR, { recursive: true }); } catch { /* disque */ }
-const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: makeOgRenderer(), cacheDir: OG_DIR, fs: nodeFs,
+const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: makeOgRenderer(), cacheDir: OG_DIR, fs: nodeFs, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
   logo: (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })() });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS });
 

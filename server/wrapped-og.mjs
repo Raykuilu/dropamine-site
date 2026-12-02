@@ -126,7 +126,24 @@ export function makeOgRenderer({ vendor = new URL('./vendor/', import.meta.url) 
 // Portrait : rendu 3D de la fiche (render), lu seulement chez Blizzard (https, *.worldofwarcraft.com / *.blizzard.com), 5 s, 3 Mo, PNG.
 export const OG_TTL_MS = 6 * 3600e3, OG_HOUR_MAX = 120;
 export const portraitAllowed = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(worldofwarcraft\.com|blizzard\.com)$/.test(x.hostname); } catch { return false; } };
-export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs }) {
+// /w/<région>/<slug>[?l=en] : page de partage. Les robots (X, Discord, WhatsApp…) lisent les balises Open Graph (image ci-dessus) ;
+// une personne est renvoyée tout de suite vers la carte du site (?p=char&c=<clé>&w=1).
+const attr = s => esc(s).replace(/'/g, '&#39;');
+export function sharePage(w, { key, lang = 'fr', siteUrl, publicUrl }) {
+  const en = lang === 'en', slug = key.slice(key.indexOf('/') + 1), region = key.slice(0, key.indexOf('/'));
+  const to = `${siteUrl}/?p=char&c=${encodeURIComponent(key)}&w=1`, img = `${publicUrl}/wrapped/${region}/${encodeURIComponent(slug)}.png${en ? '?l=en' : ''}`;
+  const name = w ? `${[w.name, w.surname].filter(Boolean).join(' ')}, ${wrappedTitle(w, lang).title}` : 'Forever Wrapped 2026';
+  const desc = en ? 'Forever Wrapped 2026: the year of a World of Warcraft Classic Forever character, on Dropamine.' : 'Forever Wrapped 2026 : l’année d’un personnage de World of Warcraft Classic Forever, sur Dropamine.';
+  return `<!doctype html><html lang="${en ? 'en' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(name)} · Forever Wrapped 2026</title><meta name="description" content="${attr(desc)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Dropamine"><meta property="og:url" content="${attr(`${publicUrl}/w/${region}/${encodeURIComponent(slug)}${en ? '?l=en' : ''}`)}">
+<meta property="og:title" content="${attr(name + ' · Forever Wrapped 2026')}"><meta property="og:description" content="${attr(desc)}">
+${w ? `<meta property="og:image" content="${attr(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="${attr(name)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${attr(img)}">` : '<meta name="twitter:card" content="summary">'}
+<meta http-equiv="refresh" content="0;url=${attr(to)}"><link rel="canonical" href="${attr(to)}"></head>
+<body style="background:#110d09;color:#efe2c6;font-family:Georgia,serif"><p><a href="${attr(to)}" style="color:#e8c88a">${esc(name)}</a></p></body></html>`;
+}
+export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs, siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app' }) {
   let chain = Promise.resolve(), hour = 0, n = 0;
   const fileOf = (k, lang) => `${cacheDir}/${k.replace(/[^a-z0-9-]/g, '_')}.${lang}.png`;
   const portraitOf = async url => {
@@ -140,6 +157,14 @@ export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir
   };
   const sendPng = (res, buf) => { res.writeHead(200, { ...cors, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=21600', 'Content-Length': buf.length }); res.end(buf); };
   return async function ogRoute(req, res, url) {
+    const wp = /^\/w\/(eu|us|tw)\/([^/]{3,70})\/?$/.exec(url.pathname);
+    if (wp && (req.method === 'GET' || req.method === 'HEAD')) {
+      const key = `${wp[1]}/${decodeURIComponent(wp[2]).toLowerCase()}`, lang = url.searchParams.get('l') === 'en' ? 'en' : 'fr';
+      const crawl = getCrawl(), w = validKey(key) && crawl ? await crawl.call('wrapped', key).catch(() => null) : null;
+      res.writeHead(w ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      res.end(sharePage(w, { key, lang, siteUrl, publicUrl }));
+      return true;
+    }
     const m = /^\/wrapped\/(eu|us|tw)\/([^/]{3,70})\.png$/.exec(url.pathname);
     if (!m || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
     const key = `${m[1]}/${decodeURIComponent(m[2]).toLowerCase()}`, lang = url.searchParams.get('l') === 'en' ? 'en' : 'fr';
