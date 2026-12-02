@@ -60,6 +60,8 @@ const API = {
   lookup: (r, name) => crawl.lookup(r, name),
   refresh: (k, owner) => crawl.refresh(k, owner),
   refreshStatus: k => crawl.refreshStatus(k),
+  queueStatus: () => crawl.queueStatus(),
+  queueControl: o => crawl.queueControl(o),
   manualCall: n => crawl.manualCall(n),
   // tout ce qui est lu, déjà compressé (mise à jour du site) : refait au plus toutes les 10 min
   allGz() {

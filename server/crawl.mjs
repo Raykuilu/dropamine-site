@@ -572,6 +572,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const lookTimes = [], misses = new Map(); let lookupRefused = 0;
   const refreshTimes = []; let refreshCount = 0;   // 02/12 : bouton « Rafraîchir » (plafond global à part, REFRESH)
   let SCHED_ON = false;   // 02/12 : file unique (réglage scheduler)
+  let refreshIpDay = REFRESH.IP_DAY, refreshPerCharMs = REFRESH.PER_CHAR_MS;   // 02/12 : réglables dans l'admin
+  const refreshByIp = { day: 0, by: new Map() };   // rafraîchissements mis en file ou faits, par adresse et par jour UTC
   const visitorRead = () => {
     const now = Date.now(); while (lookTimes.length && now - lookTimes[0] >= 3600e3) lookTimes.shift();
     if (lookupAllowed(lookTimes, now)) { lookupRefused++; return false; }
@@ -1085,9 +1087,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     await readChar({ key, region: row?.region ?? region, slug: row?.slug ?? slug }, true);
     const found = charByKey(db, key), at = Date.now();
     db.prepare('INSERT INTO refresh_log (key, at, found) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at, found = excluded.found').run(key, at, found ? 1 : 0);
-    if (!found) return { state: 'notfound', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS) };
+    if (!found) return { state: 'notfound', refreshedAt: iso(at), nextAt: iso(at + refreshPerCharMs) };
     refreshCount++;
-    return { state: 'done', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS), char: found };
+    return { state: 'done', refreshedAt: iso(at), nextAt: iso(at + refreshPerCharMs), char: found };
   }
   // graines : ce que le site connaît déjà (inscrits, Scout, guildes suivies, file d'attente, joueurs publiés)
   async function seed() {
@@ -1123,7 +1125,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       SCHED_ON = s.scheduler === 1;   // 02/12 : file unique (0 = ancien chemin)
-      if (s.queue && typeof s.queue === 'object') sched.configure(s.queue);   // parts et tailles maximales réglées dans l'admin
+      sched.configure({ shares: { p1: s.queueP1 / 100, p2: s.queueP2 / 100, p3: s.queueP3 / 100 }, max: { p1: s.queueMaxP1, p2: s.queueMaxP2, p3: s.queueMaxP3 } });   // réglages de l'admin (absents : valeurs par défaut)
+      refreshIpDay = Number.isInteger(s.refreshIpDay) && s.refreshIpDay > 0 ? s.refreshIpDay : REFRESH.IP_DAY;
+      refreshPerCharMs = Number.isInteger(s.refreshHours) && s.refreshHours > 0 ? s.refreshHours * 3600e3 : REFRESH.PER_CHAR_MS;
       autoResume = s.autoResume !== 0; fallbackEnabled = s.directFallback !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
@@ -1363,6 +1367,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     status() {
       const { hcSums, ...c } = countsNow(), calls = callsLastHour();   // hcSums : Hardcore, admin seulement
       c.countsAt = countsCache ? new Date(countsCache.at).toISOString() : null;   // 02/12 : âge des comptes (servis même en retard)
+      c.queue = { on: SCHED_ON, sizes: sched.sizes(), paused: sched.paused(), tasksPerSec: Math.round(schedRate() * 100) / 100 };   // 02/12 : file unique (détail : queueStatus)
       const manual = manualLastMin();
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,
@@ -1443,13 +1448,18 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       if (!validCharKey(key)) return { state: 'notfound' };
       const [region, slug] = key.split('/');
       const last = db.prepare('SELECT at, found FROM refresh_log WHERE key = ?').get(key);
-      if (last && now - last.at < REFRESH.PER_CHAR_MS) return { state: last.found ? 'limited' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + REFRESH.PER_CHAR_MS), ...(last.found ? { char: charByKey(db, key) } : {}) };
+      if (last && now - last.at < refreshPerCharMs) return { state: last.found ? 'limited' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + refreshPerCharMs), ...(last.found ? { char: charByKey(db, key) } : {}) };
+      // par adresse et par jour (réglable) : seules les demandes réellement mises en file ou faites comptent
+      const day = Math.floor(now / 864e5); if (refreshByIp.day !== day) { refreshByIp.day = day; refreshByIp.by.clear(); }
+      const ipUsed = refreshByIp.by.get(owner) || 0, ipBump = () => refreshByIp.by.set(owner, ipUsed + 1);
+      if (owner !== '-' && ipUsed >= refreshIpDay && !sched.has(key) && !sched.running(key)) return { state: 'busy', retryAfter: (day + 1) * 86400 - Math.floor(now / 1000), why: 'adresse' };
       if (SCHED_ON) {   // 02/12 : file unique → p1, tourniquet par adresse ; réponse immédiate (position, attente estimée)
         if (sched.running(key) || inflight.has(key)) return { state: 'running' };
         if (!regionOpen(region)) return { state: 'unavailable' };
         const a = sched.add(key, 'p1', { kind: 'refresh', owner, data: { key, region, slug } });
         if (a.state === 'full') return { state: 'full' };
         if (a.state === 'paused') return { state: 'unavailable' };
+        if (a.state === 'added') ipBump();
         return { state: 'queued', pos: a.pos, eta: sched.eta(key, schedRate() || 0.5), ...(a.state === 'added' ? { added: true } : {}) };
       }
       if (inflight.has(key)) return { state: 'queued' };
@@ -1457,17 +1467,44 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       const why = refreshAllowed(refreshTimes, now);
       if (why) return { state: 'busy', retryAfter: why === 'minute' ? 60 : 3600 };
       refreshTimes.push(now); while (refreshTimes.length && now - refreshTimes[0] >= 3600e3) refreshTimes.shift();
+      ipBump();
       inflight.add(key);
       try { return await refreshRun(key, region, slug); }
       catch (err) { if (err.tokenPause) return { state: 'unavailable' }; throw err; }
       finally { inflight.delete(key); }
+    },
+    // 02/12 (admin, file unique) : état de la file et contrôle. Adresses tronquées (dernier octet masqué), jamais dans le statut public.
+    queueStatus() {
+      const now = Date.now(), mask = ip => String(ip).replace(/(\d+\.\d+\.\d+)\.\d+$/, '$1.x').replace(/^([0-9a-f]+:[0-9a-f]+:[0-9a-f]+):.*$/i, '$1:…');
+      const r = schedRate(), sizes = sched.sizes(), cfg = sched.config();
+      const tot = Object.keys(sizes).filter(c => sizes[c] > 0 && !sched.paused().includes(c)).reduce((a, c) => a + cfg.shares[c], 0) || 1;
+      return { on: SCHED_ON, sizes, paused: sched.paused(), config: { ...cfg, refreshIpDay, refreshHours: refreshPerCharMs / 3600e3 },
+        tasksPerSec: Math.round(r * 100) / 100, callsLastMin: sumLast(minutes, 1), rate: Math.round(rate * 100) / 100,
+        eta: Object.fromEntries(Object.entries(sizes).map(([c, n]) => [c, n && r > 0 ? Math.round(n / (r * cfg.shares[c] / tot)) : 0])),   // s pour vider chaque classe
+        last429: last429 ? new Date(last429).toISOString() : null, refused, refreshDone: refreshCount,
+        top: sched.topOwners(10).map(x => ({ ip: mask(x.owner), n: x.n })), topToday: [...refreshByIp.by].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([ip, n]) => ({ ip: mask(ip), n })), at: new Date(now).toISOString() };
+    },
+    // action : pause | resume (cls p1 / p2 / p3) | purge (cls) | force (key : fiche relue en tête, sans limite par jour)
+    queueControl({ action, cls = null, key = null } = {}) {
+      if (['pause', 'resume', 'purge'].includes(action) && !['p1', 'p2', 'p3'].includes(cls)) return { ok: false, error: 'classe' };
+      if (action === 'pause') { sched.pause(cls); return { ok: true }; }
+      if (action === 'resume') { sched.resume(cls); return { ok: true }; }
+      if (action === 'purge') return { ok: true, purged: sched.purge(cls) };
+      if (action === 'force') {
+        const k = String(key ?? '').toLowerCase(); if (!validCharKey(k)) return { ok: false, error: 'clé' };
+        const [region, slug] = k.split('/');
+        db.prepare('DELETE FROM refresh_log WHERE key = ?').run(k);   // forcer : la limite par jour ne s'applique pas
+        const a = sched.add(k, 'p1', { kind: 'refresh', owner: 'admin', data: { key: k, region, slug } });
+        return { ok: a.state !== 'full', state: a.state, pos: a.pos ?? null };
+      }
+      return { ok: false, error: 'action' };
     },
     // 02/12 : état d'un rafraîchissement (le site suit la file) : queued (pos, eta) | running | done / notfound (récent) | idle
     refreshStatus(key) {
       if (sched.running(key)) return { state: 'running' };
       if (sched.has(key)) return { state: 'queued', pos: sched.pos(key), eta: sched.eta(key, schedRate() || 0.5) };
       const last = db.prepare('SELECT at, found FROM refresh_log WHERE key = ?').get(key), iso = t => new Date(t).toISOString();
-      if (last && Date.now() - last.at < REFRESH.PER_CHAR_MS) return { state: last.found ? 'done' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + REFRESH.PER_CHAR_MS), ...(last.found ? { char: charByKey(db, key) } : {}) };
+      if (last && Date.now() - last.at < refreshPerCharMs) return { state: last.found ? 'done' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + refreshPerCharMs), ...(last.found ? { char: charByKey(db, key) } : {}) };
       return { state: 'idle' };
     },
     // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).

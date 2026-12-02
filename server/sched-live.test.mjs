@@ -50,6 +50,18 @@ test('relevé en file unique : rafraîchissement mis en file puis fait ; doublon
     assert.ok(await until(async () => (await api.refreshStatus('eu/absent-x')).state === 'notfound'), 'introuvable');
     // inscrit : lu par la file (p2)
     assert.ok(await until(async () => api.db.prepare("SELECT fetched FROM chars WHERE key = 'eu/inscrit-un'").get()?.fetched != null), 'inscrit lu');
+    // admin : statut de la file (adresses masquées), pause / reprise, forcer une fiche, limite par adresse réglable
+    const qs = await api.queueStatus();
+    assert.equal(qs.on, true); assert.ok('p1' in qs.sizes && 'p3' in qs.sizes); assert.ok(qs.topToday.every(x => /.x$/.test(x.ip)), 'adresses masquées');
+    assert.deepEqual(await api.queueControl({ action: 'pause', cls: 'p1' }), { ok: true });
+    assert.equal((await api.refresh('eu/pause-test', '7.7.7.7')).state, 'unavailable', 'p1 en pause');
+    assert.deepEqual(await api.queueControl({ action: 'resume', cls: 'p1' }), { ok: true });
+    assert.equal((await api.queueControl({ action: 'force', key: 'eu/nouveau-venu' })).ok, true, 'forcer : malgré la limite par jour');
+    assert.equal((await api.queueControl({ action: 'purge', cls: 'p9' })).ok, false);
+    settings.refreshIpDay = 1; await api.reloadSettings();
+    assert.equal((await api.refresh('eu/limite-ip', '8.8.8.8')).state, 'queued');
+    assert.equal((await api.refresh('eu/limite-ipdeux', '8.8.8.8')).state, 'busy', '2e de la même adresse avec refreshIpDay = 1');
+    delete settings.refreshIpDay; await api.reloadSettings();
     // ancien chemin : scheduler = 0 → la file ne prend plus rien
     settings.scheduler = 0; await api.reloadSettings();
     assert.equal((await api.refresh('eu/autre-perso', '9.9.9.9')).state, 'done', 'sans file : lecture directe comme avant');
