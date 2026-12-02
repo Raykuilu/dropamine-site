@@ -96,6 +96,11 @@ function session(req) {
 const LIMITER = createLimiter();
 // 02/12 : lignes « me-401 » du journal, 30 par heure au plus
 const me401 = { h: 0, n: 0, ok() { const h = Math.floor(Date.now() / 36e5); if (h !== this.h) { this.h = h; this.n = 0; } return ++this.n <= 30; } };
+// 02/12 (connexion sur téléphone) : famille d'appareil (jamais l'adresse ni le navigateur exact) et dernier retour Battle.net réussi
+// par famille, pour noter « cookie absent après connexion » dans les 5 min qui suivent
+const deviceOf = ua => (/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : 'ordinateur') + (/; wv\)/.test(ua) ? ' (webview)' : '');
+const deviceFamily = ua => (/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : 'ordinateur');
+const LOGIN_OK_AT = new Map(), ME401_AFTER_MS = 5 * 60e3;
 setInterval(() => LIMITER.clear(), 10 * 60e3).unref();
 
 // ---------------------------------------------------------------- Battle.net
@@ -873,6 +878,7 @@ const server = createServer(async (req, res) => {
       sessions.set(id, { exp: now + (admin ? SESSION_HOURS * 3600e3 : SESSION_DAYS * 864e5), long: !admin, loginAt: now, bnetId, battletag: user?.battletag ?? '',
         characters: new Map(characters.map(c => [c.key, c])), charsBlocked: !characters.length && (!!charInfo.blocked || fresh === null), ...(charsStale ? { charsStale: true, charsAt: known.at } : {}) });
       AUDIT.log('login', user?.battletag ?? '', `${characters.length} personnage(s)`);
+      LOGIN_OK_AT.set(deviceFamily(req.headers['user-agent'] || ''), Date.now());   // 02/12 : pour « cookie absent après connexion »
       rememberAdmin(sessions.get(id));
       // le jeton Battle.net n'est pas gardé : seule la liste des personnages l'est, pour la durée de la session
       // depuis /admin avec un compte non admin : retour sur /admin avec « accès refusé »
@@ -890,10 +896,15 @@ const server = createServer(async (req, res) => {
       if (!s) {
         // 02/12 : /me refusé alors qu'un cookie de session est présent (session inconnue, expirée ou cookie illisible) : noté au journal,
         // sans BattleTag ni adresse ; 30 lignes par heure au plus (un visiteur sans cookie n'est jamais noté)
-        const dsid = parseCookies(req.headers.cookie).dsid;
-        if (url.pathname === '/me' && dsid && me401.ok()) {
-          const id = unseal(dsid), known = id && sessions.get(id), ua = req.headers['user-agent'] || '';
-          AUDIT.log('me-401', '', `${!id ? 'cookie illisible' : !known ? 'session inconnue' : 'session expirée'} · ${/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : 'ordinateur'}${/; wv\)/.test(ua) ? ' (webview)' : ''}`);
+        // 02/12 : cookie absent : noté seulement dans les 5 min qui suivent un retour Battle.net réussi depuis la même famille
+        // d'appareil (« absent après connexion » : le navigateur n'envoie pas le cookie posé au retour) ; Sec-Fetch-Site dit d'où vient l'appel
+        const dsid = parseCookies(req.headers.cookie).dsid, ua = req.headers['user-agent'] || '';
+        const okAt = LOGIN_OK_AT.get(deviceFamily(ua)), recent = okAt && Date.now() - okAt < ME401_AFTER_MS;
+        if (url.pathname === '/me' && (dsid || recent) && me401.ok()) {
+          const id = dsid ? unseal(dsid) : null, known = id ? sessions.get(id) : null;
+          const why = !dsid ? 'cookie absent après connexion' : !id ? 'cookie présent mais illisible' : !known ? 'session inconnue' : 'session expirée';
+          const sfs = String(req.headers['sec-fetch-site'] || '-').replace(/[^a-z-]/g, '').slice(0, 12);
+          AUDIT.log('me-401', '', `${why} · ${deviceOf(ua)} · sec-fetch-site ${sfs}${recent ? ` · connexion il y a ${Math.round((Date.now() - okAt) / 1000)} s` : ''}`);
         }
         return send(res, 401, { error: 'non connecté' }, cors);
       }

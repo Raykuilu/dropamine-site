@@ -89,7 +89,7 @@ test('/me : 401 sans session ; /auth/login : vers Battle.net, origine dans le st
   assert.match(src, /if \(!s\) return send\(res, 401, \{ error: 'non connecté' \}, cors\);/);
   // 02/12 : le contrôle de session note aussi les 401 de /me avec cookie (journal « me-401 ») ; toujours juste avant /me
   const me = src.indexOf("url.pathname === '/me' && req.method === 'GET'"), guard = src.lastIndexOf("      if (!s) {", me);
-  assert.ok(guard > 0 && me - guard < 1400 && src.slice(guard, me).includes("return send(res, 401, { error: 'non connecté' }, cors);"), '/me est derrière le contrôle de session');
+  assert.ok(guard > 0 && me - guard < 2600 && src.slice(guard, me).includes("return send(res, 401, { error: 'non connecté' }, cors);"), '/me est derrière le contrôle de session');
   assert.match(src, /Location: `https:\/\/oauth\.battle\.net\/authorize\?\$\{q\}`/);
   assert.match(src, /const state = loginState\(nonce, to, seal\);/);
 });

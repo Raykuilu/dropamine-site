@@ -114,6 +114,15 @@ test('retour de connexion refusé (02/12) : raison notée au journal, sans Battl
 test('02/12 : journal et sessions écrits avant de quitter sur signal ; /me refusé avec cookie noté au journal (sans BattleTag)', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /EXITS\.record\('signal ' \+ sig, \{ mem: memNow\(\) \}\); try \{ AUDIT\.save\(\); \} catch \{[^}]*\} try \{ sessions\.save\(\); \}/);
-  assert.match(src, /if \(url\.pathname === '\/me' && dsid && me401\.ok\(\)\)/);
+  assert.ok(src.includes("(dsid || recent) && me401.ok()"));
   assert.match(src, /AUDIT\.log\('me-401', '', /);
+});
+
+test('02/12 : me-401 distingue cookie absent après connexion / illisible / session inconnue ou expirée, avec appareil et Sec-Fetch-Site', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  for (const w of ['cookie absent après connexion', 'cookie présent mais illisible', 'session inconnue', 'session expirée']) assert.ok(src.includes(w), w);
+  assert.ok(src.includes("if (url.pathname === '/me' && (dsid || recent) && me401.ok())"));
+  assert.ok(src.includes("LOGIN_OK_AT.set(deviceFamily(req.headers['user-agent'] || ''), Date.now());"));
+  assert.ok(src.includes('sec-fetch-site'));
+  const i = src.indexOf("AUDIT.log('me-401'"); assert.ok(i > 0 && !src.slice(i, i + 300).includes('battletag'), 'ni BattleTag');
 });
