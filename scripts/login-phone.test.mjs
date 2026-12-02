@@ -37,7 +37,7 @@ test('connexion : « Sign in » dans le même onglet, un seul départ', () => {
 });
 
 test('service worker : nouvelle version, skipWaiting et clients.claim, jamais relu du cache HTTP, rechargement doux', () => {
-  assert.match(sw, /const VERSION = 'v5';/);
+  assert.match(sw, /const VERSION = 'v6';/);
   assert.ok(sw.includes('self.skipWaiting()') && sw.includes('self.clients.claim()'));
   assert.ok(app.includes("register('sw.js', { updateViaCache: 'none' })"));
   assert.ok(app.includes("navigator.serviceWorker.addEventListener('controllerchange'"));
