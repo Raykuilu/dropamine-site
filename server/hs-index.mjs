@@ -268,7 +268,7 @@ export async function guildsComputeSliced(db, { page = 2000, slicer } = {}) {
   for (const g of by.values()) {
     const name = names.get(g.key)?.name ?? g.key.split('/')[1];
     out.push([g.key, g.region, g.rs, g.key.split('/')[1], name, top(g.facN), g.n, g.l60, g.total, g.hk, g.prof, g.g7, fold(name)]);
-    if (out.length % 2000 === 0) await slicer.tick('guildes : noms');
+    if (out.length % 25 === 0) await slicer.tick('guildes : noms');   // 02/12 (soir) : 2000 lectures de guilds au hasard d'affilée = gels de 2 à 3 s en prod
   }
   return out;
 }

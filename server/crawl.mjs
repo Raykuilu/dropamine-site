@@ -1284,8 +1284,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     const keys = db.prepare('SELECT key FROM chars WHERE data IS NOT NULL AND key > ? ORDER BY key LIMIT 100').all(atCursor).map(r => r.key);
     if (!keys.length) { atCursor = null; log.info?.("dates d'arrivée : rattrapage terminé"); return; }
     const done = db.prepare(`SELECT 1 FROM sk WHERE key = ? AND at != ${AT_NONE} LIMIT 1`);
-    sync("dates d'arrivée (rattrapage)", () => { db.exec('BEGIN'); try { for (const k of keys) if (!done.get(k)) indexChar(db, k); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } });
-    atCursor = keys.at(-1);
+    // 02/12 (soir) : 40 ms au plus par passage (un lot de 100 a figé le fil 2,5 s quand le disque était chargé) ; le curseur suit le dernier fait
+    let last = atCursor;
+    sync("dates d'arrivée (rattrapage)", () => { const a = performance.now(); db.exec('BEGIN'); try { for (const k of keys) { if (!done.get(k)) indexChar(db, k); last = k; if (performance.now() - a > 40) break; } db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } });
+    atCursor = last;
   }
   const ROSTER_BATCH = 200;
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
@@ -1302,9 +1304,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const stalls = []; let beatAt = Date.now();
   const beat = () => {
     const now = Date.now(), gap = now - beatAt - 1000; beatAt = now;
-    if (gap <= 2000) return;
+    if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
     const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap };
-    stalls.push(e); if (stalls.length > 10) stalls.shift();
+    stalls.push(e); if (stalls.length > 20) stalls.shift();
     log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label})`);
   };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
