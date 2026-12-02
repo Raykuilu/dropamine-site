@@ -381,6 +381,22 @@ export function guildFull(db, gkey) {
 }
 
 // meilleurs gains : du jour (lus hier ou aujourd'hui), de la semaine, et guildes qui montent
+// 02/12 (accueil 2.0, validé par le user) : par compétence, la valeur du 10e, du 100e et du 1 000e du classement (même ordre que
+// les rangs : valeur, puis arrivée), et le nombre de classés (of). Région et type de royaume comme le classement ; jamais les estimées (~).
+export const RANK_MARKS = [10, 100, 1000];
+export function rankMarks(db, { region, rs }) {
+  rs = pickRs(db, region, rs);
+  const skills = st(db, 'SELECT DISTINCT skill FROM sk WHERE region = ? AND rs = ?').all(region, rs).map(r => r.skill).filter(s => !s.startsWith('~'));
+  const at = st(db, 'SELECT v FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC, at, key LIMIT 1 OFFSET ?');
+  const count = st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ?');
+  const out = {};
+  for (const sk of skills.sort()) {
+    const m = { of: count.get(region, rs, sk).n };
+    for (const n of RANK_MARKS) m[n] = n <= m.of ? at.get(region, rs, sk, n - 1)?.v ?? null : null;
+    out[sk] = m;
+  }
+  return { region, rs, marks: RANK_MARKS, skills: out };
+}
 export function movers(db, { region, rs, n = 10, today }) {
   rs = pickRs(db, region, rs);
   const q = (col, since) => db.prepare(`SELECT key, data, fetched, g1, g7 FROM chars WHERE region = ? AND rs = ? AND ${col} > 0 AND data IS NOT NULL${since ? ' AND fetched >= ' + since : ''} ORDER BY ${col} DESC, key LIMIT ?`).all(region, rs, n);

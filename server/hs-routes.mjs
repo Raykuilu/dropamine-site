@@ -102,6 +102,8 @@ return async function crawlRoute(req, res, url) {
     else if (p === '/hs/pending') await sendHs(req, res, url, 300, () => crawl.call('pending', { region: regionOf(url), rs: rsParam(url), cls: intParam(url, 'cls', null, 1, 20), fac: facParam(url),
       q: String(url.searchParams.get('q') || '').slice(0, 40), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100) }), BROWSER_TTL.pending);
     else if (p === '/hs/compare') await sendHs(req, res, url, 600, () => crawl.call('compare', { region: regionOf(url) }));
+    // 02/12 (accueil 2.0) : valeur du 10e, du 100e et du 1 000e par compétence ; 10 min en cache interne, 3 h dans le navigateur
+    else if (p === '/hs/marks') await sendHs(req, res, url, 600, () => crawl.call('marks', { region: regionOf(url), rs: rsParam(url) }), BROWSER_TTL.rank);
     else if (p === '/hs/movers') await sendHs(req, res, url, 300, () => crawl.call('movers', { region: regionOf(url), rs: rsParam(url), n: intParam(url, 'n', 10, 1, 30) }));
     else if (p === '/hs/me-dash') {
       const keys = [...new Set(String(url.searchParams.get('k') || '').toLowerCase().split(',').map(s => s.trim()).filter(validKey))].slice(0, 10);

@@ -120,3 +120,19 @@ test('cache navigateur (01/12, site plus léger) : classements, guildes, en atte
   const ch = await get('/hs/char?k=eu/p-1');
   assert.ok(!/stale-while-revalidate/.test(cc(ch) ?? ''), 'fiche : inchangé');
 });
+
+test('/hs/marks (02/12, accueil 2.0) : valeur du 10e, 100e et 1 000e par compétence, même ordre que les rangs, jamais les estimées', async () => {
+  const { rankMarks, RANK_MARKS } = await import('./hs-index.mjs');
+  const db = world();
+  assert.deepEqual(RANK_MARKS, [10, 100, 1000]);
+  const m = rankMarks(db, { region: 'eu', rs: 1 });
+  assert.equal(m.rs, 1); assert.deepEqual(m.marks, [10, 100, 1000]);
+  const tot = rankList(db, { region: 'eu', rs: 1, skill: 'total', page: 1, per: 50 }).rows;
+  assert.equal(m.skills.total.of, 20);
+  assert.equal(m.skills.total[10], tot[9].v, 'le 10e du classement');
+  assert.equal(m.skills.total[100], null, 'moins de 100 classés'); assert.equal(m.skills.total[1000], null);
+  assert.ok(!Object.keys(m.skills).some(k => k.startsWith('~')), 'estimées exclues');
+  const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /p === '\/hs\/marks'\) await sendHs\(req, res, url, 600, \(\) => crawl\.call\('marks', \{ region: regionOf\(url\), rs: rsParam\(url\) \}\), BROWSER_TTL\.rank\)/);
+  assert.match(srv, /'movers', 'marks', 'meDash'/, 'servi par le fil de lecture');
+});

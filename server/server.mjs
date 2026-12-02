@@ -640,7 +640,7 @@ function startCrawlWorker() {
   };
 }
 // fil de lecture : connexion SQLite en lecture seule, jamais bloquée par les écritures du relevé
-const READ_FNS = new Set(['search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
+const READ_FNS = new Set(['search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'marks', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
 let reader = null, statsW = null, STATS = null;
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {

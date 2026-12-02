@@ -49,6 +49,7 @@ const API = {
   scoreParts: k => crawl.scoreParts(k),
   pending: o => crawl.pending(o),
   movers: o => crawl.movers(o),
+  marks: o => crawl.marks(o),
   meDash: keys => crawl.meDash(keys),
   ranks: k => crawl.ranksOf(k),
   guildFull: k => crawl.guildFull(k),
