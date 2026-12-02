@@ -27,6 +27,7 @@ import { createLimiter } from './ratelimit.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
+import { raidsView, myRaids } from './raids.mjs';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
@@ -194,6 +195,8 @@ const REG = makeStaleCache(() => readFile('data/registry.json').then(({ data, sh
   initial: (() => { try { return { registry: JSON.parse(readFileSync(REG_FILE, 'utf8')), sha: null }; } catch { return null; } })(),
   onLoad: v => { try { writeFileSync(REG_FILE + '.tmp', JSON.stringify(v.registry), { mode: 0o600 }); renameSync(REG_FILE + '.tmp', REG_FILE); } catch { /* disque */ } } });
 const readRegistry = () => REG.get();
+// 02/12 (page Raids) : uploads.json (kills et butin déclarés) gardé 60 s ; GitHub lent → la dernière version lue
+const UPL = makeStaleCache(() => readFile('data/uploads.json', {}).then(({ data }) => data), { ttl: 60e3, wait: 3000 });
 async function writeFile(path, data, sha, message) {
   const res = await gh(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({
     message, sha, branch: 'main',
@@ -751,6 +754,13 @@ const server = createServer(async (req, res) => {
     // 02/12 : /admin → /admin/ (scope de l'app admin : « /admin/ » ; avant « / », l'app installée captait /auth/callback du site)
     if (url.pathname === '/admin' && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 301, '', { Location: '/admin/' + url.search, 'Cache-Control': 'no-store' });
     if (internal && await internal(req, res, url)) return;
+    // 02/12 (page Raids, contrat avec DEV SITE) : premiers kills, guildes, flux et butin d'une région ; aucun appel Blizzard
+    if (url.pathname === '/hs/raids' && req.method === 'GET') {
+      const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu';
+      const uploads = await within(UPL.get(), 4e3, null);
+      if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
+      return send(res, 200, raidsView(uploads, { region }), { ...cors, 'Cache-Control': 'public, max-age=60' });
+    }
     if (await crawlRoute(req, res, url)) return;
     if (url.pathname === '/health') return send(res, 200, 'ok', cors);
     if (url.pathname === '/runs' && req.method === 'GET') { await runsLoad(); return sendRuns(req, res); }
@@ -932,7 +942,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -955,6 +965,12 @@ const server = createServer(async (req, res) => {
         return send(res, 401, { error: 'non connecté' }, cors);
       }
 
+      // 02/12 (page Raids) : « ma progression », personnages du compte connecté
+      if (url.pathname === '/me/raids' && req.method === 'GET') {
+        const uploads = await within(UPL.get(), 4e3, null);
+        if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
+        return send(res, 200, myRaids(uploads, [...s.characters.keys()]), { ...cors, 'Cache-Control': 'no-store' });
+      }
       if (url.pathname === '/me' && req.method === 'GET') {
         // 01/12 : registre 3 s au plus (sinon le dernier lu, ou vide avec registryStale) ; session longue prolongée à chaque visite
         const renew = sessions.touch(s) ? { 'Set-Cookie': cookie('dsid', parseCookies(req.headers.cookie).dsid, Math.round((s.exp - Date.now()) / 1000)) } : {};
