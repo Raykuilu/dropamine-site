@@ -9,7 +9,7 @@ const bnet = app.slice(app.indexOf('const Bnet = (() => {'), app.indexOf('const 
 
 test('compte : deux nouveaux essais (3 puis 5 s) pour /health et /me, au clic « Se connecter » aussi', () => {
   assert.match(bnet, /const RETRY = \[3e3, 5e3\];/);
-  assert.match(bnet, /async function fetchMe\(\) \{\n    for \(let i = 0; ; i\+\+\)/);
+  assert.match(bnet, /async function fetchMe\(\) \{\n(    let waits = 0;\n)?    for \(let i = 0; ; i\+\+\)/);
   assert.match(bnet, /if \(alive \|\| i >= RETRY\.length\) return alive;/);
   assert.match(app, /for \(const w of \[0, 3e3, 5e3\]\)/);
 });
@@ -22,4 +22,12 @@ test('compte : « serveur muet » affiché une seule fois dans le panneau non co
 test('compte : liste d\'avant ou registre en relecture, une mention discrète', () => {
   assert.match(bnet, /me\.stale \?/); assert.match(bnet, /me\.registryStale \? t\('bnRegStale'\)/);
   assert.match(bnet, /<p class="note bn-stale">/);
+});
+
+test('compte : un 429 (limite par adresse) veut dire « en vie » ; seuls réseau coupé ou délai dépassé = serveur mort', () => {
+  const bnet = app.slice(app.indexOf('const Bnet = (() => {'));
+  assert.ok(bnet.includes("try { await fetch(API + '/health', { cache: 'no-store', ...tmo(6e3) }); alive = true; } catch { alive = false; }"), 'probe');
+  assert.ok(!/\/health'[^\n]*\.then\(r => r\.ok\)/.test(app), 'plus aucun /health jugé sur r.ok');
+  assert.equal((app.match(/fetch\(API \+ '\/health'[^\n]*\.then\(\(\) => true\)\.catch\(\(\) => false\)/g) || []).length, 2, 'réessai et bouton Sign in');
+  assert.ok(bnet.includes("if (r.status === 429 && waits < 3) { waits++; i--; await pause(Math.min(20, Math.max(1, +r.headers.get('Retry-After') || 3)) * 1e3); continue; }"), '/me : Retry-After');
 });

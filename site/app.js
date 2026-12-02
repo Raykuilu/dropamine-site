@@ -4509,7 +4509,8 @@ const Bnet = (() => {
   async function probe() {
     if (alive !== null) return alive;
     for (let i = 0; ; i++) {
-      try { alive = (await fetch(API + '/health', { cache: 'no-store', ...tmo(6e3) })).ok; } catch { alive = false; }
+      // toute réponse HTTP (même 429 : limite par adresse) = serveur en vie ; seuls une erreur réseau ou un délai dépassé = mort
+      try { await fetch(API + '/health', { cache: 'no-store', ...tmo(6e3) }); alive = true; } catch { alive = false; }
       if (alive || i >= RETRY.length) return alive;
       await pause(RETRY[i]);
     }
@@ -4519,9 +4520,16 @@ const Bnet = (() => {
   const saveMe = m => { try { if (!m) localStorage.removeItem('dropMe'); else if (m.characters?.length && !m.charsBlocked) localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c: m.characters })); } catch (e) { /* rien */ } };
   const lastMe = () => { try { const k = JSON.parse(localStorage.getItem('dropMe') || 'null'); return k?.c?.length && Date.now() - k.at < 30 * 864e5 ? { battletag: k.bt, characters: k.c, offline: true } : null; } catch (e) { return null; } };
   // compte : 10 s au plus ; serveur lent ou en erreur (pas un simple « non connecté ») → on le dit, sans bloquer le site
+  // 429 (trop de demandes depuis cette adresse) : ce n'est ni « non connecté » ni « serveur muet » ; on attend le Retry-After
+  // indiqué (1 à 20 s), jusqu'à 3 fois, avant de dire que le serveur est lent
   async function fetchMe() {
+    let waits = 0;
     for (let i = 0; ; i++) {
-      try { const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) }); if (r.status >= 500) throw new Error(r.status); return r; }
+      try {
+        const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) });
+        if (r.status === 429 && waits < 3) { waits++; i--; await pause(Math.min(20, Math.max(1, +r.headers.get('Retry-After') || 3)) * 1e3); continue; }
+        if (r.status >= 500 || r.status === 429) throw new Error(r.status); return r;
+      }
       catch (err) { if (i >= RETRY.length) throw err; await pause(RETRY[i]); }
     }
   }
@@ -4641,7 +4649,7 @@ const Bnet = (() => {
   function retry() {
     const it = setInterval(async () => {
       if (!me?.offline) return clearInterval(it);
-      const ok = await fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(r => r.ok).catch(() => false);
+      const ok = await fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(() => true).catch(() => false);   // 429 compris : en vie
       if (!ok) return;
       alive = true; await load();
       if (!me?.offline) { clearInterval(it); msg = ''; render(false); }
@@ -4682,7 +4690,7 @@ document.addEventListener('click', e => {
   a.dataset.wait = '1'; a.setAttribute('aria-busy', 'true');
   const box = a.parentElement; box.parentElement?.querySelector('.bn-srv')?.remove();
   // deux nouveaux essais (3 puis 5 s) avant le message : un redémarrage du serveur passe souvent inaperçu
-  const ping = () => fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(r => r.ok).catch(() => false);
+  const ping = () => fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(() => true).catch(() => false);   // toute réponse (429 compris) : en vie
   const tries = async () => { for (const w of [0, 3e3, 5e3]) { if (w) await new Promise(r => setTimeout(r, w)); if (await ping()) return true; } return false; };
   tries().then(ok => {
     delete a.dataset.wait; a.removeAttribute('aria-busy');
