@@ -22,3 +22,18 @@ test('limite : 120 pour l’admin, un seul signalement par minute, remise à zé
   assert.equal(L.hit('9.9.9.9', '/auth/x').limited, true, 'le reste reste à 40');
   t += 61e3; assert.equal(L.hit('1.2.3.4', '/me').limited, false, 'nouvelle minute');
 });
+
+test('02/12 : /health, pré-vols OPTIONS et code statique de l’admin 4.2 jamais comptés ; chemins de la minute au premier refus', () => {
+  assert.equal(bucketOf('/health'), null);
+  assert.equal(bucketOf('/me', 'OPTIONS'), null);
+  for (const p of ['/admin/bundle.js', '/admin/sw.js', '/admin/app.webmanifest']) assert.equal(bucketOf(p), null, p);
+  assert.equal(bucketOf('/me', 'GET').bucket, 'a');
+  let t = 0; const L = createLimiter({ now: () => t });
+  for (let i = 0; i < 300; i++) assert.equal(L.hit('ip', '/health').limited, false);
+  for (let i = 0; i < 30; i++) L.hit('ip', '/auth/login');
+  for (let i = 0; i < 10; i++) L.hit('ip', '/hs/marks');
+  const r = L.hit('ip', '/push/key');
+  assert.equal(r.limited, true); assert.equal(r.first, true);
+  assert.equal(r.top, '/auth/login ×30, /hs/marks ×10, /push/key ×1');
+  assert.equal(L.hit('ip', '/push/key').top, undefined, 'une fois par minute');
+});

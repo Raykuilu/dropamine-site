@@ -708,10 +708,10 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
   res.on('finish', () => { if (res.statusCode >= 500) ERRORS.record(res.statusCode === 503 ? 'warn' : 'error', 'http', `${req.method} ${url.pathname} → ${res.statusCode}`, { route: url.pathname, status: res.statusCode }); });
   try {
-    const lim = LIMITER.hit(req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?', url.pathname);
+    const lim = LIMITER.hit(req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?', url.pathname, req.method);
     if (lim.limited) {
       // journal : une ligne au plus par adresse, compteur et minute (l'adresse elle-même n'est pas écrite)
-      if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429 });
+      if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, top: lim.top });   // top : chemins de la minute (02/12)
       return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
     }
     if (req.method === 'OPTIONS') return send(res, 204, '', { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });
