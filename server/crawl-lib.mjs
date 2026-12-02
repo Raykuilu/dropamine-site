@@ -63,6 +63,22 @@ export function rosterMembers(region, roster) {
 export const hcFlags = p => ({ ...(typeof p?.is_ghost === 'boolean' ? { isGhost: p.is_ghost } : {}), ...(typeof p?.is_self_found === 'boolean' ? { isSelfFound: p.is_self_found } : {}) });
 // sans /statistics (découverte, 30/11) : Défense estimée à 5 × niveau, marquée defenseEst, comptée dans le total comme les armes
 // estimées, mais hors du classement Défense et hors des gains (voir skillSnapshot, skillValues)
+// 02/12 (raids, règle validée par le user) : statistiques de boss de l'armurerie (catégorie « Boss » des statistiques de hauts faits) :
+// { id, name, q (victoires), at (ms, last_updated_timestamp = dernier kill) }. Vérifier un kill déclaré : compteur ≥ 1 et un horodatage
+// vu (maintenant ou à une lecture précédente, table boss_log) à RAID_MATCH_MS de l'heure déclarée.
+export const RAID_OPEN = '2026-12-09', RAID_MATCH_MS = 10 * 60e3, RAID_WATCH = { MIN_N60: 5, DAY: 40000 };
+export function bossStats(achStats) {
+  const out = [];
+  const walk = (cats, boss) => (cats ?? []).forEach(c => {
+    const inBoss = boss || /^boss/i.test(c.name ?? '');
+    if (inBoss) for (const s of c.statistics ?? []) if (Number.isInteger(s.id) && s.quantity > 0) out.push({ id: s.id, name: String(s.name ?? '').slice(0, 120), q: Math.round(s.quantity), at: Number(s.last_updated_timestamp) || null });
+    walk(c.sub_categories, inBoss);
+  });
+  walk(achStats?.categories);
+  return out;
+}
+// un kill déclaré (secondes Unix) est-il vérifié par un horodatage vu (ms) ?
+export const killVerified = (declaredSec, seenAtMs) => Array.isArray(seenAtMs) && seenAtMs.some(a => Number.isFinite(a) && Math.abs(a - declaredSec * 1000) <= RAID_MATCH_MS);
 export function crawlPlayer(region, slug, c) {
   const s = score(c, null);
   if (c.statistics == null) { const d = 5 * (s.level ?? 0); Object.assign(s, { defense: d, defenseEst: true, total: s.total + d, parts: { ...s.parts, combat: s.parts.combat + d } }); }

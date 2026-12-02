@@ -177,3 +177,25 @@ test('If-Modified-Since (02/12) : sortie directe seulement, 304 = recopie légè
   db.prepare('UPDATE chars SET seen_at = ? WHERE guild = ? AND gone = 0 AND (seen_at IS NULL OR seen_at < ?)').run(20800, 'eu/gx', 20800);
   assert.equal(db.prepare("SELECT seen_at FROM chars WHERE key = 'eu/m-1'").get().seen_at, 20800);
 });
+
+test('raids (02/12) : statistiques de boss lues (id, nom, victoires, dernier kill), historisées, kill déclaré vérifié à 10 min près', async () => {
+  const { bossStats, killVerified, RAID_OPEN, RAID_MATCH_MS, RAID_WATCH } = await import('./crawl-lib.mjs');
+  const { saveBossLog } = await import('./crawl.mjs');
+  assert.equal(RAID_OPEN, '2026-12-09'); assert.equal(RAID_MATCH_MS, 600e3); assert.deepEqual(RAID_WATCH, { MIN_N60: 5, DAY: 40000 });
+  const ach = { categories: [{ name: 'Donjons et raids', statistics: [{ id: 1, name: 'x', quantity: 9 }], sub_categories: [{ name: 'Boss', statistics: [
+    { id: 1093, name: 'Morts du commandant écarlate Mograine (Monastère écarlate)', quantity: 3, last_updated_timestamp: 1762787325000 },
+    { id: 9999, name: 'Morts de Ragnaros (Cœur du Magma)', quantity: 0, last_updated_timestamp: 0 }] }] }, { name: 'Combat', statistics: [{ id: 2, quantity: 5 }] }] };
+  assert.deepEqual(bossStats(ach), [{ id: 1093, name: 'Morts du commandant écarlate Mograine (Monastère écarlate)', q: 3, at: 1762787325000 }], 'compteurs à 0 ignorés');
+  const db = openCrawlDb(':memory:');
+  assert.equal(saveBossLog(db, 'eu/a-b', bossStats(ach), 1), 1);
+  assert.equal(saveBossLog(db, 'eu/a-b', bossStats(ach), 2), 0, 'même horodatage : rien de neuf');
+  const later = { categories: [{ name: 'Boss', statistics: [{ id: 1093, name: 'Mograine', quantity: 4, last_updated_timestamp: 1762900000000 }] }] };
+  assert.equal(saveBossLog(db, 'eu/a-b', bossStats(later), 3), 1, 'nouveau kill : nouvelle ligne, l’ancien horodatage reste');
+  const seen = db.prepare("SELECT at FROM boss_log WHERE key = 'eu/a-b' AND id = 1093 ORDER BY at").all().map(r => r.at);
+  assert.deepEqual(seen, [1762787325000, 1762900000000]);
+  assert.equal(killVerified(1762787325 + 300, seen), true, 'ancien kill déclaré : vérifié par l’horodatage gardé');
+  assert.equal(killVerified(1762787325 + 900, seen), false, 'à 15 min : « déclaré »');
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(achStats\) sync\('boss \(historique\)', \(\) => saveBossLog\(db, w\.key, bossStats\(achStats\)\)\)/);
+  assert.match(src, /if \(isoDay\(d\) >= RAID_OPEN && raidWatch\.n < raidWatchDay && sched\.needsFill\('p2'\)\)/, 'raideurs en p2 à partir du 9/12, plafond par jour');
+});

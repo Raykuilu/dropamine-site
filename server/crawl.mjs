@@ -21,7 +21,7 @@ import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { makeScheduler } from './scheduler.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
-import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
+import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
@@ -79,6 +79,11 @@ export function openCrawlDb(file) {
   openPending(db); // catégorie « en attente d'armurerie »
   openPop(db);     // 01/12 : Codex, couche population (pop_day, seen_at, guilds.n60)
   db.exec('CREATE TABLE IF NOT EXISTS refresh_log (key TEXT PRIMARY KEY, at INTEGER NOT NULL, found INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID');   // 02/12 : bouton « Rafraîchir »
+  // 02/12 (raids) : chaque horodatage de boss vu à une lecture complète (dernier kill selon l'armurerie), gardé pour vérifier les kills
+  // déclarés plus anciens ; une ligne par (personnage, boss, horodatage)
+  db.exec(`CREATE TABLE IF NOT EXISTS boss_log (key TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL, q INTEGER NOT NULL, name TEXT, seen INTEGER NOT NULL,
+      PRIMARY KEY (key, id, at)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS boss_log_first ON boss_log (id, at);`);
   // 02/12 : If-Modified-Since (validé par le user) : Last-Modified du profil (chars.plm) et de la liste de guilde (guilds.rlm),
   // gardés à part, jamais dans la fiche publiée
   for (const sql of ['ALTER TABLE chars ADD COLUMN plm TEXT', 'ALTER TABLE guilds ADD COLUMN rlm TEXT']) { try { db.exec(sql); } catch { /* déjà là */ } }
@@ -465,6 +470,14 @@ export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest =
     },
     info: () => ({ queued: queue.length, done, cursor, idleUntil: idleUntil > now() ? new Date(idleUntil).toISOString() : null }),
   };
+}
+// 02/12 (raids) : horodatages de boss d'une lecture complète ; seules les nouvelles valeurs sont écrites
+export function saveBossLog(db, key, list, now = Date.now()) {
+  if (!list?.length) return 0;
+  const ins = db.prepare('INSERT OR IGNORE INTO boss_log (key, id, at, q, name, seen) VALUES (?, ?, ?, ?, ?, ?)');
+  let n = 0;
+  for (const b of list) if (b.at) n += ins.run(key, b.id, b.at, b.q, b.name, now).changes;
+  return n;
 }
 export const NOT_MODIFIED = Object.freeze({ notModified: true });   // 02/12 : réponse 304 de Blizzard (If-Modified-Since)
 export function dueGuild(db, today = dayOf(), regions = null) {
@@ -1049,6 +1062,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     const [professions, equipment, statistics, achStats] = await Promise.all([
       get(w.region, `${base}/professions`, manual, lane), get(w.region, `${base}/equipment`, manual, lane), estDef ? null : get(w.region, `${base}/statistics`, manual, lane), get(w.region, `${base}/achievements/statistics`, manual, lane)]);
     const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
+    if (achStats) sync('boss (historique)', () => saveBossLog(db, w.key, bossStats(achStats)));   // 02/12 : raids, horodatages de boss historisés
     if (prev?.mediaAt) Object.assign(player, { avatar: prev.avatar, inset: prev.inset, render: prev.render, mediaAt: prev.mediaAt });
     const { active } = sync('saveChar', () => saveChar(db, player)); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
     note({ type: 'char', key: player.key, name: player.name, surname: player.surname, cls: player.classId, level: player.level, total: player.total,
@@ -1131,6 +1145,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const schedRate = () => { const now = Date.now(); while (doneTimes.length && now - doneTimes[0] > 300e3) doneTimes.shift(); return doneTimes.length / 300; };   // tâches / s (5 min)
   const schedSkip = { has: k => inflight.has(k) || sched.has(k) || sched.running(k), get size() { return Math.min(500, inflight.size + sched.sizes().p2 + sched.sizes().p3); } };
   let fillTurn = 0;
+  const raidWatch = { day: 0, n: 0 }; let raidWatchDay = RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (réglage raidWatchDay)
   function schedFill() {
     const open = openRegions(); if (!open.length) return;
     const d = dayOf();
@@ -1148,6 +1163,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         if (w && sched.add(w.key, 'p3', { kind: 'char', data: { ...w, lane: 'disc' } }).state === 'added') added++;
       }
       if (!added && round > 6) break;
+    }
+    // 02/12 (raids, validé par le user) : à partir du 9/12, les 60 des guildes d'au moins RAID_WATCH.MIN_N60 niveaux 60 sont relus
+    // chaque jour en p2 (le profil seul s'ils ne se sont pas connectés) pour voir les compteurs de boss à 1 ; RAID_WATCH.DAY par jour au plus
+    if (raidWatch.day !== d) { raidWatch.day = d; raidWatch.n = 0; }
+    if (isoDay(d) >= RAID_OPEN && raidWatch.n < raidWatchDay && sched.needsFill('p2')) {
+      const rows = db.prepare(`SELECT c.key, c.region, c.slug FROM chars c JOIN guilds g ON g.key = c.guild WHERE g.n60 >= ? AND c.level >= 60 AND c.gone = 0
+          AND c.fetched IS NOT NULL AND c.fetched < ? ${regionSql(open).replace(/region/g, 'c.region')} ORDER BY c.fetched LIMIT 20`).all(RAID_WATCH.MIN_N60, d);
+      for (const r of rows) if (raidWatch.n < raidWatchDay && !schedSkip.has(r.key) && sched.add(r.key, 'p2', { kind: 'char', data: { ...r, why: 'raid' } }).state === 'added') raidWatch.n++;
     }
   }
   async function schedWorker() {
@@ -1239,6 +1262,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       SCHED_ON = s.scheduler === 1;   // 02/12 : file unique (0 = ancien chemin)
+      raidWatchDay = Number.isInteger(s.raidWatchDay) ? s.raidWatchDay : RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (0 = coupé)
       sched.configure({ shares: { p1: s.queueP1 / 100, p2: s.queueP2 / 100, p3: s.queueP3 / 100 }, max: { p1: s.queueMaxP1, p2: s.queueMaxP2, p3: s.queueMaxP3 } });   // réglages de l'admin (absents : valeurs par défaut)
       refreshIpDay = Number.isInteger(s.refreshIpDay) && s.refreshIpDay > 0 ? s.refreshIpDay : REFRESH.IP_DAY;
       refreshPerCharMs = Number.isInteger(s.refreshHours) && s.refreshHours > 0 ? s.refreshHours * 3600e3 : REFRESH.PER_CHAR_MS;
