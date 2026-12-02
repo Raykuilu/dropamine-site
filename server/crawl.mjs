@@ -18,6 +18,7 @@ import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quanti
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
+import { makeScheduler } from './scheduler.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , AT_NONE } from './hs-index.mjs';
 import { makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
@@ -570,6 +571,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // lectures demandées par les visiteurs (recherche d'un nom inconnu, fiche à jour) : limitées (GUARD.LOOKUP_*), noms introuvables gardés 24 h
   const lookTimes = [], misses = new Map(); let lookupRefused = 0;
   const refreshTimes = []; let refreshCount = 0;   // 02/12 : bouton « Rafraîchir » (plafond global à part, REFRESH)
+  let SCHED_ON = false;   // 02/12 : file unique (réglage scheduler)
   const visitorRead = () => {
     const now = Date.now(); while (lookTimes.length && now - lookTimes[0] >= 3600e3) lookTimes.shift();
     if (lookupAllowed(lookTimes, now)) { lookupRefused++; return false; }
@@ -607,11 +609,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         }
         if (!manual && manualWaiting > 0) { await sleep(100); continue; }
         if (rate <= 0) { if (manual) throw tokenPause('relevé en pause'); await sleep(5000); continue; }
-        const eff = laneEff(), r = manual ? Math.max(eff.main, nominalRates().main) : eff[lane];
+        const eff = laneEff(), r = SCHED_ON ? (manual ? Math.max(eff.main + eff.disc, nominalRates().main) : eff.main + eff.disc) : manual ? Math.max(eff.main, nominalRates().main) : eff[lane];
         if (!(r > 0)) { await sleep(5000); continue; }
-        const now = Date.now(), slot = manual ? 'main' : lane;
+        const now = Date.now(), slot = SCHED_ON || manual ? 'main' : lane;   // 02/12 : file unique → un seul créneau, au débit total
         if (now < nextSlot[slot]) { await sleep(Math.min(nextSlot[slot] - now, 5000)); continue; }
-        nextSlot[slot] = now + paceGap(r, Math.random, slot === 'disc' ? GUARD.DISC_BOOST_MAX : GUARD.MAIN_TIER_MAX) * n;   // 30/11 : plafonds des voies au partage 60 % et aux paliers
+        nextSlot[slot] = now + paceGap(r, Math.random, SCHED_ON ? GUARD.PER_SEC : slot === 'disc' ? GUARD.DISC_BOOST_MAX : GUARD.MAIN_TIER_MAX) * n;   // 30/11 : plafonds des voies au partage 60 % et aux paliers
         count(n, manual, lane); return;
       }
     } finally { if (manual) manualWaiting--; }
@@ -975,6 +977,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   let turn = 0;
   async function worker() {
     while (!stopped) {
+      if (SCHED_ON) { await sleep(5e3); continue; }   // 02/12 : file unique active → les ouvriers de la file prennent le relais
       const open = openRegions();
       if (rate <= 0 || !open.length) { await sleep(10e3); continue; }
       try {
@@ -1001,6 +1004,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const regionPick = makeRegionPicker(), probes = Object.fromEntries(REGIONS.map(r => [r, makeGuildProbe(db, r)]));
   async function discWorker() {
     while (!stopped) {
+      if (SCHED_ON) { await sleep(5e3); continue; }
       const open = openRegions();
       if (!(laneEff().disc > 0) || !open.length) { await sleep(10e3); continue; }
       let w = null;
@@ -1016,6 +1020,74 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
         db.prepare('UPDATE chars SET fails = fails + 1, next_at = ? WHERE key = ?').run(dayOf() + 1, w.key);
       } finally { inflight.delete(w.key); busy--; }
     }
+  }
+  // ---------------------------------------------------------------- file unique (02/12, plan validé par le user)
+  // Réglage scheduler (data/settings.json) : 0 = ancien chemin (deux voies), 1 = file unique (server/scheduler.mjs). Sans redémarrage.
+  // p1 rafraîchissements manuels (tourniquet par adresse), p2 inscrits et keen, p3 fond (listes de guilde, relectures, découverte à
+  // tour de rôle) ; p0 (joueur présent : connexions, visiteurs) reste servi avant tout au niveau des jetons (take, manualCall).
+  const sched = makeScheduler();
+  const SCHED_WORKERS = 6, doneTimes = [];
+  const schedRate = () => { const now = Date.now(); while (doneTimes.length && now - doneTimes[0] > 300e3) doneTimes.shift(); return doneTimes.length / 300; };   // tâches / s (5 min)
+  const schedSkip = { has: k => inflight.has(k) || sched.has(k) || sched.running(k), get size() { return Math.min(500, inflight.size + sched.sizes().p2 + sched.sizes().p3); } };
+  let fillTurn = 0;
+  function schedFill() {
+    const open = openRegions(); if (!open.length) return;
+    const d = dayOf();
+    for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')); round++) {
+      let added = 0;
+      const src = fillTurn++ % 3;
+      if (src === 0) {   // listes de guilde dues (une à la fois, la plus ancienne d'abord)
+        for (const g of db.prepare(`SELECT key, region, slug, src, rlm FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(open)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 20`).all(d - CRAWL.ROSTER_DAYS))
+          if (!schedSkip.has('g:' + g.key)) { if (sched.add('g:' + g.key, 'p3', { kind: 'roster', data: g }).state === 'added') { added++; break; } }
+      } else if (src === 1) {   // relectures (reg / hot → p2 ; le reste → p3)
+        for (const w of sync('pickWork', () => pickWork(db, 5, schedSkip, d, open))) if (sched.add(w.key, w.why === 'reg' || w.why === 'hot' ? 'p2' : 'p3', { kind: 'char', data: w }).state === 'added') added++;
+      } else {   // découverte : région la plus en retard sur sa part, sonde de guilde, 60 jamais lus
+        const w = sync('pickFresh', () => { for (const r of regionPick.order(regionShares(countsNow().waitingBy), open)) { const x = pickFresh(db, schedSkip, [r], s => probes[r]?.next(s)); if (x) { regionPick.took(r); return x; } } return null; });
+        discovering = !!w || discovering;
+        if (w && sched.add(w.key, 'p3', { kind: 'char', data: { ...w, lane: 'disc' } }).state === 'added') added++;
+      }
+      if (!added && round > 6) break;
+    }
+  }
+  async function schedWorker() {
+    while (!stopped) {
+      if (!SCHED_ON || rate <= 0 || !openRegions().length) { await sleep(SCHED_ON ? 10e3 : 5e3); continue; }
+      let j = null;
+      try {
+        if (sched.needsFill('p3') || sched.needsFill('p2')) sync('file : remplissage', schedFill);
+        j = sched.next();
+        if (!j) { await sleep(5e3); continue; }
+        const key = j.kind === 'roster' ? j.data.key : j.key;
+        if (inflight.has(key)) { sched.done(j.key, { state: 'queued' }); continue; }   // déjà lu par un autre chemin (visiteur)
+        inflight.add(key); busy++;
+        let result = null;
+        try {
+          if (j.kind === 'roster') await readGuild(j.data);
+          else if (j.kind === 'refresh') result = await refreshRun(j.data.key, j.data.region, j.data.slug);
+          else await readChar(j.data, false, j.data.lane === 'disc' ? 'disc' : 'main');
+        } finally { inflight.delete(key); busy--; }
+        doneTimes.push(Date.now());
+        sched.done(j.key, result ?? { state: 'done' });
+      } catch (err) {
+        if (j) sched.done(j.key, err.tokenPause ? { state: 'unavailable' } : { state: 'error' });
+        if (stopped) return;
+        if (err.tokenPause) { lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(Math.max(5e3, Math.min(15 * 60e3, pauseUntil() - Date.now()))); continue; }
+        errors++; lastErr = `${new Date().toISOString()} ${err.message}`; log.warn('relevé (file) : tâche en échec :', err.message);
+        if (j?.kind === 'char') db.prepare('UPDATE chars SET fails = fails + 1, next_at = ? WHERE key = ?').run(dayOf() + 1, j.key);
+      }
+    }
+  }
+  // lecture d'un rafraîchissement manuel (file p1, ou direct sans file) : lecture complète, résultat noté pour 24 h
+  async function refreshRun(key, region, slug) {
+    const iso = t => new Date(t).toISOString();
+    const row = db.prepare('SELECT region, slug FROM chars WHERE key = ?').get(key);
+    if (!row) addChars(db, [{ key }], 'scout');
+    await readChar({ key, region: row?.region ?? region, slug: row?.slug ?? slug }, true);
+    const found = charByKey(db, key), at = Date.now();
+    db.prepare('INSERT INTO refresh_log (key, at, found) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at, found = excluded.found').run(key, at, found ? 1 : 0);
+    if (!found) return { state: 'notfound', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS) };
+    refreshCount++;
+    return { state: 'done', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS), char: found };
   }
   // graines : ce que le site connaît déjà (inscrits, Scout, guildes suivies, file d'attente, joueurs publiés)
   async function seed() {
@@ -1050,6 +1122,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
       forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
+      SCHED_ON = s.scheduler === 1;   // 02/12 : file unique (0 = ancien chemin)
+      if (s.queue && typeof s.queue === 'object') sched.configure(s.queue);   // parts et tailles maximales réglées dans l'admin
       autoResume = s.autoResume !== 0; fallbackEnabled = s.directFallback !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
@@ -1257,6 +1331,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
     for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
+    for (let i = 0; i < SCHED_WORKERS; i++) schedWorker();   // 02/12 : file unique (au repos tant que scheduler = 0)
   })();
   return {
     db,
@@ -1363,28 +1438,37 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     // cherche s'il est inconnu. 1 fois par personnage sur 24 h glissantes (introuvable compris), plafond global refreshAllowed.
     // États : done (fiche à jour, char), limited (déjà fait, refreshedAt / nextAt), queued (lecture déjà en cours), notfound,
     // busy (plafond global, retryAfter s), unavailable (relevé coupé, en pause ou région fermée).
-    async refresh(key) {
+    async refresh(key, owner = '-') {
       const now = Date.now(), iso = t => new Date(t).toISOString();
       if (!validCharKey(key)) return { state: 'notfound' };
       const [region, slug] = key.split('/');
       const last = db.prepare('SELECT at, found FROM refresh_log WHERE key = ?').get(key);
       if (last && now - last.at < REFRESH.PER_CHAR_MS) return { state: last.found ? 'limited' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + REFRESH.PER_CHAR_MS), ...(last.found ? { char: charByKey(db, key) } : {}) };
+      if (SCHED_ON) {   // 02/12 : file unique → p1, tourniquet par adresse ; réponse immédiate (position, attente estimée)
+        if (sched.running(key) || inflight.has(key)) return { state: 'running' };
+        if (!regionOpen(region)) return { state: 'unavailable' };
+        const a = sched.add(key, 'p1', { kind: 'refresh', owner, data: { key, region, slug } });
+        if (a.state === 'full') return { state: 'full' };
+        if (a.state === 'paused') return { state: 'unavailable' };
+        return { state: 'queued', pos: a.pos, eta: sched.eta(key, schedRate() || 0.5), ...(a.state === 'added' ? { added: true } : {}) };
+      }
       if (inflight.has(key)) return { state: 'queued' };
       if (rate <= 0 || !regionOpen(region) || Date.now() < brk.until) return { state: 'unavailable' };
       const why = refreshAllowed(refreshTimes, now);
       if (why) return { state: 'busy', retryAfter: why === 'minute' ? 60 : 3600 };
       refreshTimes.push(now); while (refreshTimes.length && now - refreshTimes[0] >= 3600e3) refreshTimes.shift();
-      const row = db.prepare('SELECT region, slug, gone FROM chars WHERE key = ?').get(key);
-      if (!row) addChars(db, [{ key }], 'scout');
       inflight.add(key);
-      try { await readChar({ key, region: row?.region ?? region, slug: row?.slug ?? slug }, true); }
+      try { return await refreshRun(key, region, slug); }
       catch (err) { if (err.tokenPause) return { state: 'unavailable' }; throw err; }
       finally { inflight.delete(key); }
-      const found = charByKey(db, key), at = Date.now();
-      db.prepare('INSERT INTO refresh_log (key, at, found) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at, found = excluded.found').run(key, at, found ? 1 : 0);
-      if (!found) return { state: 'notfound', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS) };
-      refreshCount++;
-      return { state: 'done', refreshedAt: iso(at), nextAt: iso(at + REFRESH.PER_CHAR_MS), char: found };
+    },
+    // 02/12 : état d'un rafraîchissement (le site suit la file) : queued (pos, eta) | running | done / notfound (récent) | idle
+    refreshStatus(key) {
+      if (sched.running(key)) return { state: 'running' };
+      if (sched.has(key)) return { state: 'queued', pos: sched.pos(key), eta: sched.eta(key, schedRate() || 0.5) };
+      const last = db.prepare('SELECT at, found FROM refresh_log WHERE key = ?').get(key), iso = t => new Date(t).toISOString();
+      if (last && Date.now() - last.at < REFRESH.PER_CHAR_MS) return { state: last.found ? 'done' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + REFRESH.PER_CHAR_MS), ...(last.found ? { char: charByKey(db, key) } : {}) };
+      return { state: 'idle' };
     },
     // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).
     // Garde-fous : base locale d'abord (cache), nom introuvable pas redemandé avant 24 h, LOOKUP_MIN / LOOKUP_HOUR lectures au plus.

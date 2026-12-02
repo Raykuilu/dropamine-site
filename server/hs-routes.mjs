@@ -51,9 +51,19 @@ return async function crawlRoute(req, res, url) {
     const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket?.remoteAddress || '?', day = Math.floor(Date.now() / 864e5);
     if (refreshIp.day !== day) { refreshIp.day = day; refreshIp.by.clear(); }
     if ((refreshIp.by.get(ip) || 0) >= REFRESH_IP_DAY) { send(res, 429, { state: 'busy', error: 'trop de rafraîchissements aujourd’hui', retryAfter: (day + 1) * 86400 - Math.floor(Date.now() / 1000) }, cors); return true; }
-    const r = await crawl.call('refresh', k).catch(() => ({ state: 'unavailable' }));
-    if (['done', 'notfound'].includes(r?.state) && r.refreshedAt && Date.now() - Date.parse(r.refreshedAt) < 60e3) refreshIp.by.set(ip, (refreshIp.by.get(ip) || 0) + 1);   // seuls les appels réellement faits comptent
-    send(res, r?.state === 'busy' ? 429 : r?.state === 'unavailable' ? 503 : 200, r ?? { state: 'unavailable' }, { ...cors, 'Cache-Control': 'no-store' });
+    const r = await crawl.call('refresh', k, ip).catch(() => ({ state: 'unavailable' }));
+    // seuls les appels réellement faits ou mis en file comptent pour l'adresse
+    if (r?.added || (['done', 'notfound'].includes(r?.state) && r.refreshedAt && Date.now() - Date.parse(r.refreshedAt) < 60e3)) refreshIp.by.set(ip, (refreshIp.by.get(ip) || 0) + 1);
+    if (r) delete r.added;
+    send(res, r?.state === 'busy' || r?.state === 'full' ? 429 : r?.state === 'unavailable' ? 503 : 200, r ?? { state: 'unavailable' }, { ...cors, 'Cache-Control': 'no-store' });
+    return true;
+  }
+  // 02/12 : GET /hs/refresh?k= : état d'un rafraîchissement (queued pos eta | running | done | notfound | idle), jamais en cache
+  if (url.pathname === '/hs/refresh' && req.method === 'GET') {
+    const crawl = getCrawl(), k = String(url.searchParams.get('k') || '').toLowerCase();
+    if (!crawl) { send(res, 503, { state: 'unavailable' }, cors); return true; }
+    if (!validKey(k)) { send(res, 400, { state: 'notfound', error: 'clé' }, cors); return true; }
+    send(res, 200, await crawl.call('refreshStatus', k).catch(() => ({ state: 'unavailable' })), { ...cors, 'Cache-Control': 'no-store' });
     return true;
   }
   if (!url.pathname.startsWith('/hs/') || req.method !== 'GET') return false;

@@ -84,7 +84,7 @@ test('pilote : branché chaque minute, statut (route, secours, palier), 403 en d
   assert.match(src, /laneRates\(rate, discNominal\(\), discovering, fallback\.active \? null : tier\.level\)/);
   assert.match(src, /FALLBACK\.RATE \/ \(n\.main \+ n\.disc\)/, 'secours : 3 / s au plus');
   assert.match(src, /if \(fallback\.active && v\) return;/, 'le réglage relais = 1 reste la règle, le pilote revient seul');
-  assert.match(src, /paceGap\(r, Math\.random, slot === 'disc' \? GUARD\.DISC_BOOST_MAX : GUARD\.MAIN_TIER_MAX\)/, 'plafonds des voies alignés');
+  assert.match(src, /paceGap\(r, Math\.random, SCHED_ON \? GUARD\.PER_SEC : slot === 'disc' \? GUARD\.DISC_BOOST_MAX : GUARD\.MAIN_TIER_MAX\)/, 'plafonds des voies alignés (02/12 : file unique → un seul créneau)');
 });
 
 test('statut : comptes (1,1 M de lignes) en cache 5 min, jamais recalculés à chaque appel (incident de 15:24)', async () => {
