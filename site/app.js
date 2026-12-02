@@ -481,6 +481,8 @@ const SKEL = {
     <div class="pk-grid">${skB(260, '100%', 10)}${skB(260, '100%', 10)}${skB(200, '100%', 10)}${skB(200, '100%', 10)}</div>`),
   // Codex : la couverture, le sommaire et les premières cartes
   stats: () => skWrap('pk-codex', `${skB(330, '100%', 8)}<div class="pk-lay"><div class="pk-toc">${skLines(8, [80, 70, 75, 60, 72, 66, 78, 62])}</div><div class="pk-main">${skB(150, '100%', 8)}${skB(220, '100%', 8)}${skB(220, '100%', 8)}</div></div>`),
+  // Raids : titre et filtres, bandeau, 4 chiffres, puis la course (tableau) et la colonne de droite
+  raids: () => skWrap('pk-raids', `<div class="pk-rdh">${skB(14, '22%')}${skB(44, '30%')}</div>${skB(72, '100%', 10)}<div class="pk-rdk">${skB(76, '100%', 10)}${skB(76, '100%', 10)}${skB(76, '100%', 10)}${skB(76, '100%', 10)}</div><div class="pk-rdl"><div>${skB(420, '100%', 10)}${skB(320, '100%', 10)}</div><div>${skB(260, '100%', 10)}${skB(360, '100%', 10)}</div></div>`),
   // Groupes : les cartes de sorties
   runs: () => skWrap('pk-runs', `${skB(52, '100%', 8)}${Array.from({ length: 4 }, () => skB(112, '100%', 8)).join('')}`),
   // Guildes : la liste, ou l'en-tête d'une guilde puis ses membres
@@ -625,7 +627,7 @@ function tieDigits(vals, fmtD, base) {
 }
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
-const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about'];
+const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'raids'];   // raids : admins (02/12)
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
 let DATA = { players: [], loading: true }, NEWS = null;
@@ -1215,7 +1217,8 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
       <ul class="a2-rl"><li><b>Barrow Deeps</b><span>${t('a2RaidN', { n: 10 })}</span></li><li><b>${t('a2Hyjal')}</b><span>${t('a2RaidN', { n: 20 })}</span></li><li><b>${t('a2Ony')}</b><span>${t('a2RaidAtt')}</span></li></ul>`
     : `<h2>${t('a2RaidMine')}</h2><ul class="a2-rl">${raidDun.map(dd => { const all = dunItems(dd), have = [...all].filter(id => got.has(id)).length;
         return `<li><b>${esc(dd.name)}</b><span>${t('a2RaidGot', { a: have, b: all.size })}</span></li>`; }).join('') || `<li><b>${t('raidOpenSub')}</b></li>`}</ul>`}
-    <p class="a2-ok">${a2i('up')} ${p.level >= 60 ? t('d2RaidReady') : t('d2RaidLvl', { n: 60 - p.level })}${rHunt ? ' ' + t('d2RaidHunt', { n: rHunt }) : ''}</p></div></section>`;
+    <p class="a2-ok">${a2i('up')} ${p.level >= 60 ? t('d2RaidReady') : t('d2RaidLvl', { n: 60 - p.level })}${rHunt ? ' ' + t('d2RaidHunt', { n: rHunt }) : ''}</p>
+    <a class="a2-lk" href="?p=raids" data-view-link="raids">${t('rdTitle')} →</a></div></section>`;
   // 3) Groupes à mon niveau : quand, où, rôles pris et manquants, Rejoindre ; vide : un vrai état vide avec « Propose un groupe »
   const roleRow = r => { const cap = capOf(r.dungeon), has = { tank: 0, heal: 0, dps: 0 }; (r.members || []).forEach(m => { has[m.role] = (has[m.role] || 0) + 1; });
     const cells = ['tank', 'heal', 'dps'].flatMap(k => Array.from({ length: cap[k] || 0 }, (_, i) => `<span class="a2-role ${i < (has[k] || 0) ? 'in' : 'want'}" title="${esc(t('role.' + k))}">${a2i(k)}</span>`));
@@ -5058,8 +5061,239 @@ function writeUrl(push) {
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
 }
-const RENDER = { rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
+/* ---------- Page Raids (02/12, maquette hybride validée par le user ; admins d'abord) ----------
+   Données : GET /hs/raids?r=eu|us (public, 60 s) et GET /me/raids (compte connecté), contrat de DEV SERVEUR.
+   Avant l'ouverture (open: false) : page d'attente avec compte à rebours. Ensuite : bandeau « En direct », 4 chiffres,
+   course aux premiers kills (EU et US, heure de Paris), progression des guildes, ma progression, butin de raid.
+   Boss inconnus en « ? » jusqu'au premier kill (name null). Statuts : vérifié armurerie / déclaré ; butin : vérifié porté / déclaré. */
+Object.assign(I18N, {
+  rdTitle: ['Raids', 'Raids'], rdSince: ['Open since {d}', 'Ouverts depuis le {d}'], rdAll: ['All', 'Tous'],
+  rdLive: ['Live', 'En direct'], rdSeeAll: ['See all', 'Tout voir'], rdFirst: ['First kill', 'Premier kill'], rdKill: ['Kill', 'Kill'],
+  rdKBoss: ['bosses killed at least once', 'boss tombés au moins une fois'], rdKGuilds: ['guilds have killed a boss', 'guildes ont tué un boss'],
+  rdKItems: ['raid items seen', 'objets de raid vus'], rdKVer: ['verified on the Armory', 'vérifiés armurerie'], rdKKills: ['boss kills', 'boss tués'],
+  rdRace: ['Race to world first', 'Course aux premiers kills'], rdRaceSub: ['First guild per boss · Paris time', 'Première guilde par boss · heure de Paris'],
+  rdBoss: ['Boss', 'Boss'], rdEU: ['Europe', 'Europe'], rdUS: ['Americas', 'Amérique'], rdNobody: ['Nobody yet', 'Personne encore'],
+  rdUnk: ['Unknown boss', 'Boss inconnu'], rdMoreUnk: ['+ {n} more unknown bosses · their name shows at the first kill', '+ {n} autres boss inconnus · leur nom s’affiche au premier kill'],
+  rdVer: ['Armory verified', 'Vérifié armurerie'], rdDec: ['Declared', 'Déclaré'], rdWorn: ['Verified · worn', 'Vérifié · porté'],
+  rdVerTip: ['The Armory shows this boss killed, within 10 minutes of the time sent by the addon.', 'L’armurerie montre ce boss tué, à 10 minutes près de l’heure envoyée par l’addon.'],
+  rdDecTip: ['Sent by the Dropamine addon, not matched with the Armory yet.', 'Envoyé par l’addon Dropamine, pas encore recoupé avec l’armurerie.'],
+  rdWornTip: ['Seen worn on the character’s Armory page.', 'Vu porté sur la fiche armurerie du personnage.'],
+  rdVerS: ['verified', 'vérifié'], rdDecS: ['declared', 'déclaré'],
+  rdProg: ['Guild progress', 'Progression des guildes'], rdProgSub: ['One square per boss · gold = killed · “?” = still unknown', 'Une case par boss · or = tué · « ? » = encore inconnu'],
+  rdGuild: ['Guild', 'Guilde'], rdMore: ['Show more', 'Voir plus'], rdNoGuild: ['No guild has killed a boss yet.', 'Aucune guilde n’a encore tué de boss.'],
+  rdMine: ['My progress', 'Ma progression'], rdHunt: ['My raid hunt', 'Ma chasse en raid'], rdNotYet: ['Not yet', 'Pas encore'], rdGot: ['Obtained', 'Obtenue'],
+  rdKills: ['{n} kill{s}', '{n} kill{s}'], rdNoKill: ['No kill sent yet: they come from the addon (version 3.16.1 or later).', 'Aucun kill envoyé pour l’instant : ils viennent de l’addon (version 3.16.1 ou plus).'],
+  rdLoot: ['Raid loot', 'Butin de raid'], rdLootSub: ['Worn = seen on the Armory', 'Porté = vu dans l’armurerie'], rdNoLoot: ['No raid item seen yet.', 'Aucun objet de raid vu pour l’instant.'],
+  rdOther: ['Other bosses', 'Autres boss'], rdNoBoss: ['The bosses of this raid will show here as soon as the addon reports them.', 'Les boss de ce raid s’afficheront ici dès que l’addon les signalera.'],
+  rdErr: ['The raids could not be loaded. Try again in a moment.', 'Les raids n’ont pas pu être chargés. Réessaie dans un instant.'], rdRetry: ['Try again', 'Réessayer'],
+  // page d'attente
+  rdWaitK: ['{d} · raids open', '{d} · ouverture des raids'], rdNights: ['{n} more nights.', 'Plus que {n} nuits.'], rdNight1: ['One last night.', 'Plus qu’une nuit.'], rdToday: ['It’s tonight.', 'C’est ce soir.'],
+  rdDays: ['days', 'jours'], rdHours: ['hours', 'heures'], rdMin: ['min', 'min'], rdSec: ['s', 's'],
+  rdAddon: ['Install addon 3.16', 'Installer l’addon 3.16'], rdPlayers: ['{n} players · level 60', '{n} joueurs · niveau 60'],
+  rdUnkWait: ['Unknown bosses: we’ll discover them together', 'Boss inconnus : on les découvrira ensemble'],
+  rdOnyWait: ['1 boss · Onyxia · {n} items (provisional list)', '1 boss · Onyxia · {n} objets (liste provisoire)'],
+  rdPrep: ['Your preparation', 'Ta préparation'], rdLvl60: ['Level 60', 'Niveau 60'], rdReady: ['ready', 'prêt'], rdLvlLeft: ['{n} levels to go', 'encore {n} niveaux'],
+  rdAddonL: ['Dropamine addon 3.16', 'Addon Dropamine 3.16'], rdAddonOk: ['installed', 'installé'], rdAddonTodo: ['install before {d}', 'à installer avant le {d}'],
+  rdNoGuildMine: ['no guild', 'sans guilde'], rdDday: ['Day one on Dropamine', 'Le jour J sur Dropamine'],
+  rdDdaySub: ['From the opening: race to first kills per boss, guild progress and loot, live.', 'Dès l’ouverture : course aux premiers kills par boss, progression des guildes et butin en direct.'],
+  rdFollowP: ['Characters followed', 'Personnages suivis'], rdFollowG: ['Guilds followed', 'Guildes suivies'],
+  rdWaitIn: ['Sign in to see your preparation and your raid hunt.', 'Connecte-toi pour voir ta préparation et ta chasse en raid.'],
+});
+const Raids = (() => {
+  let qx = '', raid = 'all', more = false, lootMore = false, tick = 0;
+  const get = r => Hs.get(`/hs/raids?r=${r}${qx}`, 60e3);
+  const mine = () => Bnet.logged?.() ? Hs.get('/me/raids' + (qx ? '?' + qx.slice(1) : ''), 60e3).catch(() => null) : Promise.resolve(null);
+  const paris = (s, o) => new Date(s * 1e3).toLocaleString(locale(), { timeZone: 'Europe/Paris', ...o });
+  const day = s => paris(s, { day: 'numeric', month: 'short' }), hm = s => paris(s, { hour: '2-digit', minute: '2-digit' });
+  const ago = s => { const d = (s * 1e3 - Date.now()) / 1e3, rt = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' });
+    const a = Math.abs(d); return a < 60 ? rt.format(0, 'minute') : a < 3600 ? rt.format(Math.round(d / 60), 'minute') : a < 86400 ? rt.format(Math.round(d / 3600), 'hour') : rt.format(Math.round(d / 86400), 'day'); };
+  // taille du raid : donnée par le serveur si elle y est, sinon site/data/raids.json (par nom)
+  // noms en deux langues ({ en, fr }) ; boss pas encore tué : null ; raid « other » (boss hors table) : null → « Autres boss »
+  const loc = o => o == null ? null : typeof o === 'string' ? o : (LANG === 'fr' ? o.fr : o.en) || o.en || o.fr || null;
+  const norm = j => j && { ...j, raids: (j.raids || []).map(r => ({ ...r, en: typeof r.name === 'object' ? r.name?.en : r.name, name: loc(r.name) || t('rdOther'),
+    bosses: (r.bosses || []).map(b => ({ ...b, en: typeof b.name === 'object' ? b.name?.en : b.name, name: loc(b.name) })) })) };
+  const size = r => r.size || Object.values(RAIDS).find(x => (x.names || []).includes(r.en) || (x.names || []).includes(r.name) || x.key?.toLowerCase().startsWith(String(r.id).toLowerCase()))?.size || '';
+  // index des boss : e → { b, r, n (numéro dans le raid), known }
+  function index(j) {
+    const m = new Map();
+    for (const r of j.raids || []) (r.bosses || []).slice().sort((a, b) => a.order - b.order).forEach((b, i) => m.set(b.e, { b, r, n: i + 1, known: !!b.name }));
+    return m;
+  }
+  const isOny = b => /onyxia/i.test(b?.en || b?.name || '');
+  const ONY = icon('inv_misc_head_dragon_01');
+  // médaillon : doré et numéroté (tué au moins une fois), « ? » en pointillés (inconnu), la tête d'Onyxia pour Onyxia
+  const medal = (x, cls = '') => !x ? `<span class="rd-md u${cls}" aria-hidden="true">?</span>`
+    : isOny(x.b) ? `<span class="rd-md o${cls}" aria-hidden="true"><img src="${ONY}" alt="" width="40" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`
+    : x.known ? `<span class="rd-md k${cls}" aria-hidden="true">${x.n}</span>` : `<span class="rd-md u${cls}" aria-hidden="true">?</span>`;
+  const bname = x => x?.known ? esc(x.b.name) : t('rdUnk');
+  const shield = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg>';
+  const doc = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5M10 16h5"/></svg>';
+  const badge = (st, loot) => st === 'verified' || st === 'worn'
+    ? `<span class="rd-b ok" data-tip="${esc(t(st === 'worn' ? 'rdWornTip' : 'rdVerTip'))}" tabindex="0">${shield}${t(loot ? 'rdWorn' : 'rdVer')}</span>`
+    : `<span class="rd-b" data-tip="${esc(t('rdDecTip'))}" tabindex="0">${doc}${t('rdDec')}</span>`;
+  const stS = st => st === 'verified' || st === 'worn' ? t('rdVerS') : t('rdDecS');
+  const inRaid = (bx, e) => raid === 'all' || bx.get(e)?.r.id === raid;
+  const itemCol = id => `style="color:${a2QT(id)}"`;
+  const itemImg = (id, s = 40) => `<img class="rd-ii" style="border-color:${a2Q(id)}" src="${itemIcon(id)}" alt="" width="${s}" height="${s}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+
+  // ---------- page d'attente (avant le 9/12) ----------
+  function cd(at) {
+    const ms = Math.max(0, at * 1e3 - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60;
+    return [[d, 'rdDays'], [h, 'rdHours'], [m, 'rdMin'], [s, 'rdSec']].map(([v, k]) => `<span><b class="num">${String(v).padStart(2, '0')}</b><small>${t(k)}</small></span>`).join('');
+  }
+  function nights(at) {
+    // nuits restantes, à l'heure de Paris : jours civils entre aujourd'hui et le jour d'ouverture
+    const k = s => Date.parse(new Date(s * 1e3).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }));   // AAAA-MM-JJ à Paris
+    // ouverture à minuit : la nuit qui y mène est celle du jour J moins un (8/12 au soir → « c'est ce soir »)
+    const n = Math.round((k(at - 1) - k(Date.now() / 1e3)) / 864e5);
+    return n <= 0 ? t('rdToday') : n === 1 ? t('rdNight1') : t('rdNights', { n: LANG === 'fr' ? ['', 'une', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept'][n] || n : ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][n] || n });
+  }
+  function waitPage(j, me, p) {
+    const date = paris(j.opensAt, { weekday: 'long', day: 'numeric', month: 'long' }), dShort = paris(j.opensAt, { day: 'numeric', month: 'long' });
+    const ony = LOOT?.dungeons?.find(d => d.key === 'Onyxia'), onyN = ony ? dunItems(ony).size : 0;
+    const cards = (j.raids || []).filter(r => r.id !== 'other' || (r.bosses || []).length).slice().sort((a, b) => a.order - b.order).map(r => {
+      const o = /onyxia|^ony$/i.test((r.en || r.name) + ' ' + (r.id || ''));
+      return `<section class="rd-c rd-wr"><p class="rd-k">${t('rdPlayers', { n: size(r) || '?' })}</p><h3>${esc(r.name)}</h3>
+        <p class="rd-sub">${o ? t('rdOnyWait', { n: onyN || '?' }) : t('rdUnkWait')}</p>
+        <div class="rd-wm">${o ? medal({ b: { name: 'Onyxia' }, known: true, n: 1 }, ' big') : (r.bosses || []).map(() => medal(null)).join('') || medal(null)}</div></section>`;
+    }).join('');
+    const hunt = huntList(p, me, j);
+    const addonV = p?.dropamine?.version, addonOk = addonV && newerVersion(addonV, '3.16.0') === addonV;
+    const prep = p ? `<section class="rd-c rd-prep"><p class="rd-k">${t('rdPrep')} · ${esc(p.name)}</p>
+      <dl class="rd-dl"><div><dt>${t('rdLvl60')}</dt><dd class="${p.level >= 60 ? 'ok' : ''}">${p.level >= 60 ? t('rdReady') : t('rdLvlLeft', { n: 60 - p.level })}</dd></div>
+      <div><dt>${t('rdGuild')}</dt><dd>${p.guild ? esc(p.guild.name) : t('rdNoGuildMine')}</dd></div>
+      <div><dt>${t('rdAddonL')}</dt><dd class="${addonOk ? 'ok' : ''}">${addonOk ? t('rdAddonOk') : t('rdAddonTodo', { d: dShort })}</dd></div></dl>
+      ${hunt.length ? `<p class="rd-k">${t('rdHunt')}</p><ul class="rd-wh">${hunt.slice(0, 4).map(h => `<li>${itemImg(h.id, 36)}<b ${itemCol(h.id)}>${esc(itemName(h.id))}</b></li>`).join('')}</ul>` : ''}</section>`
+      : `<section class="rd-c rd-prep"><p class="rd-k">${t('rdPrep')}</p><p class="rd-sub">${t('rdWaitIn')}</p><a class="btn" href="?p=join" data-view-link="join">${t('acct.in')}</a></section>`;
+    const cn = { players: DATA.counts?.players ?? DATA.players.length, guilds: siteGuilds() };
+    const dday = `<section class="rd-c rd-dd"><p class="rd-k">${t('rdDday')}</p><p class="rd-sub">${t('rdDdaySub')}</p>
+      ${cn.players ? `<dl class="rd-dl"><div><dt>${t('rdFollowP')}</dt><dd class="num">${fmt(cn.players)}</dd></div>${cn.guilds ? `<div><dt>${t('rdFollowG')}</dt><dd class="num">${fmt(cn.guilds)}</dd></div>` : ''}</dl>` : ''}</section>`;
+    return `<div class="rd rd-wait"><section class="rd-hero"><p class="rd-k">${t('rdWaitK', { d: esc(date) })}</p><h1>${nights(j.opensAt)}</h1>
+      <p class="rd-sub">${(j.raids || []).slice().sort((a, b) => a.order - b.order).map(r => esc(r.name)).join(' · ')}</p>
+      <div class="rd-cd" data-rdcd="${j.opensAt}" role="timer">${cd(j.opensAt)}</div>
+      <div class="rd-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('rdAddon')}</a></div></section>
+      <div class="rd-w3">${cards}</div><div class="rd-w2">${prep}${dday}</div></div>`;
+  }
+
+  // ---------- ma chasse en raid : objets chassés qui tombent en raid (table de butin), avec mes kills du boss ----------
+  function huntList(p, me, j) {
+    const LT = LOOT?.dungeons && LOOT.idx ? LOOT : null; if (!p || !LT) return [];
+    const got = new Set((me?.chars || []).flatMap(c => (c.loot || []).map(l => l.item)));
+    const kills = new Map(); for (const c of me?.chars || []) for (const k of c.killed || []) kills.set(k.e, (kills.get(k.e) || 0) + k.n);
+    const bx = j ? index(j) : new Map();
+    return (p.dropamine?.hunt || []).map(x => ({ x, src: (LT.idx.get(x.id) || []).find(y => isRaid(y.d)) })).filter(o => o.src).map(({ x, src }) => {
+      const bn = L2(src.b?.n) || src.b?.n?.[0] || src.d.name, hit = [...bx.values()].find(v => v.known && (v.b.name === bn || v.b.en === bn || isOny(v.b) && /onyxia/i.test(bn)));
+      return { id: x.id, where: src.d.name === bn ? bn : `${src.d.name}`, kills: hit ? kills.get(hit.b.e) || 0 : 0, got: x.drops > 0 || got.has(x.id) };
+    });
+  }
+
+  // ---------- page ouverte ----------
+  function cells(r, have) {
+    return (r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => `<i class="rd-q ${have.has(b.e) ? 'g' : b.name ? 'd' : 'u'}"></i>`).join('');
+  }
+  function openPage(j, jo, me, p) {
+    const bx = index(j), raids = (j.raids || []).filter(r => r.id !== 'other' || (r.bosses || []).length).sort((a, b) => a.order - b.order);
+    const shown = raids.filter(r => (raid === 'all' || r.id === raid) && (r.bosses || []).length);   // raid sans boss connus de la table : rien à montrer
+    const k = j.keys || {};
+    // filtres : par raid (ordinateur), EU / US (téléphone : la région de la page)
+    const chips = `<div class="rd-f rd-fr" role="group">${[['all', t('rdAll')], ...raids.map(r => [r.id, `${esc(r.name)}${size(r) ? ` <small>${size(r)}</small>` : ''}`])].map(([id, l]) =>
+      `<button type="button" class="chip${raid === id ? ' on' : ''}" data-rdraid="${esc(id)}" aria-pressed="${raid === id}">${l}</button>`).join('')}</div>
+      <div class="rd-f rd-fg" role="group">${['eu', 'us'].map(r => `<button type="button" class="chip${state.region === r ? ' on' : ''}" data-rdreg="${r}" aria-pressed="${state.region === r}">${r.toUpperCase()}</button>`).join('')}</div>`;
+    const head = `<header class="rd-h"><div><p class="rd-k">${t('rdSince', { d: esc(paris(j.opensAt, { day: 'numeric', month: 'long' })) })}</p><h1>${t('rdTitle')}</h1></div><div class="rd-fs">${chips}</div></header>`;
+    // bandeau « En direct »
+    const live = (j.live || []).filter(e => inRaid(bx, e.e)).slice(0, 5).map(e => {
+      const x = bx.get(e.e), first = e.type === 'first';
+      const ic = e.type === 'item' && e.item ? itemImg(e.item) : first ? (isOny(x?.b) ? medal(x) : `<span class="rd-md cr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17h16l-1.5-9-4.5 4-2-6-2 6-4.5-4z"/></svg></span>`) : medal(x);
+      const what = e.type === 'item' && e.item ? `<b ${itemCol(e.item)}>${esc(itemName(e.item))}</b><span>${esc(e.char || '')} · ${stS(e.status)}</span>`
+        : `<b>${t(first ? 'rdFirst' : 'rdKill')} · ${x ? (x.known ? esc(x.b.name) : esc(x.r.name)) : ''}</b><span>${esc(e.guild || e.char || '')}${first ? '' : ` · ${stS(e.status)}`}</span>`;
+      return `<li class="${first ? 'f' : ''}">${ic}<div><time class="num">${hm(e.t)}</time>${what}</div></li>`;
+    }).join('');
+    const band = live ? `<section class="rd-live" aria-label="${t('rdLive')}"><div class="rd-lh"><b><span class="rd-dot"></span>${t('rdLive')}</b><a href="#rd-loot" data-rdjump="rd-loot">${t('rdSeeAll')} →</a></div><ol>${live}</ol></section>` : '';
+    // 4 chiffres
+    const ver = k.verified != null && k.kills ? Math.round(100 * k.verified / k.kills) : null;
+    const keys = `<div class="rd-keys">${[[`${fmt(k.bossesFound || 0)} <small>/ ${fmt(k.bossesTotal || bx.size)}</small>`, t('rdKBoss')], [fmt(k.guilds || 0), t('rdKGuilds')], [fmt(k.items || 0), t('rdKItems')],
+      ver != null ? [`${ver} %`, t('rdKVer')] : [fmt(k.kills || 0), t('rdKKills')]].map(([v, l]) => `<div class="rd-key"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>`;
+    // course aux premiers kills : boss connus d'abord (ordre du raid), puis 2 inconnus et le reste résumé
+    const fEU = new Map(((state.region === 'eu' ? j : jo)?.firsts || []).map(f => [f.e, f])), fUS = new Map(((state.region === 'us' ? j : jo)?.firsts || []).map(f => [f.e, f]));
+    const all = shown.flatMap(r => (r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => bx.get(b.e)));
+    const known = all.filter(x => x.known || fEU.has(x.b.e) || fUS.has(x.b.e)), unk = all.filter(x => !known.includes(x));
+    const cell = (f, lab) => f ? `<div class="rd-fk"><span class="rd-rg">${lab}</span><b>${esc(f.guild)}</b> <time class="num">${day(f.t)} · ${hm(f.t)}</time><small>${esc(f.realmName || f.realm || '')}</small>${badge(f.status)}</div>`
+      : `<div class="rd-fk none"><span class="rd-rg">${lab}</span>${t('rdNobody')}</div>`;
+    const raceRow = x => `<li class="${x.known ? '' : 'unk'}"><div class="rd-bo">${medal(x)}<div><b>${bname(x)}</b><small>${esc(x.r.name)}</small></div></div>${cell(fEU.get(x.b.e), 'EU')}${cell(fUS.get(x.b.e), 'US')}</li>`;
+    const race = `<section class="rd-c rd-race"><p class="rd-k">${t('rdRace')}</p><p class="rd-sub">${t('rdRaceSub')}</p>
+      <div class="rd-th" aria-hidden="true"><span>${t('rdBoss')}</span><span>${t('rdEU')}</span><span>${t('rdUS')}</span></div>
+      ${known.length || unk.length ? `<ol class="rd-rl">${[...known, ...unk.slice(0, 2)].map(raceRow).join('')}</ol>` : `<p class="rd-none">${t('rdNoBoss')}</p>`}${unk.length > 2 ? `<p class="rd-more">${t('rdMoreUnk', { n: unk.length - 2 })}</p>` : ''}</section>`;
+    // progression des guildes
+    const myG = p?.guild?.name, list = j.guilds || [], top = more ? list : list.slice(0, 10), mi = myG ? list.findIndex(g => g.guild === myG) : -1;
+    const rows = [...top.map((g, i) => [g, i]), ...(mi >= top.length ? [[list[mi], mi]] : [])];
+    const tot = shown.reduce((n, r) => n + (r.bosses || []).length, 0);
+    const grow = ([g, i]) => { const have = new Set(g.killed || []), n = shown.reduce((s, r) => s + (r.bosses || []).filter(b => have.has(b.e)).length, 0);
+      return `<li class="${i === mi ? 'me' : ''}"><span class="rd-n num">${i + 1}</span><span class="rd-gn"><b>${esc(g.guild)}</b><small>${esc(g.realmName || g.realm || '')}</small><em class="num">${n}/${tot}</em></span>
+        <span class="rd-gc">${shown.map(r => { const c = (r.bosses || []).filter(b => have.has(b.e)).length; return `<span class="rd-gr"><span class="rd-qs">${cells(r, have)}</span><em class="num">${c}/${(r.bosses || []).length}</em></span>`; }).join('')}</span></li>`; };
+    const prog = `<section class="rd-c rd-prog"><p class="rd-k">${t('rdProg')}</p><p class="rd-sub">${t('rdProgSub')}</p>
+      ${list.length && shown.length ? `<div class="rd-ph"><span>#</span><span>${t('rdGuild')}</span><span class="rd-gc">${shown.map(r => `<span class="rd-gr"><small>${esc(r.name)}${size(r) ? ' ' + size(r) : ''}</small><span class="rd-mds">${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => medal(bx.get(b.e), ' sm')).join('')}</span></span>`).join('')}</span></div>
+      <ol class="rd-gl">${rows.map(grow).join('')}</ol>${!more && list.length > 10 ? `<button type="button" class="rd-mb" data-rdmore="g">${t('rdMore')}</button>` : ''}` : `<p class="rd-none">${t('rdNoGuild')}</p>`}</section>`;
+    // ma progression et ma chasse (connecté)
+    let side = '';
+    if (me?.chars?.length) {
+      const c = me.chars.slice().sort((a, b) => (b.killed || []).length - (a.killed || []).length)[0], have = new Set((c.killed || []).map(x => x.e));
+      const hunt = huntList(p, me, j);
+      side += `<section class="rd-c rd-me"><p class="rd-k">${t('rdMine')} · ${esc(c.name)}</p>
+        <ul class="rd-ml">${raids.filter(r => (r.bosses || []).length).map(r => `<li><b>${esc(r.name)}</b><span class="rd-qs">${cells(r, have)}</span><em class="num">${(r.bosses || []).filter(b => have.has(b.e)).length}/${(r.bosses || []).length}</em></li>`).join('')}</ul>
+        ${(c.killed || []).length ? '' : `<p class="rd-sub">${t('rdNoKill')}</p>`}
+        ${hunt.length ? `<p class="rd-k">${t('rdHunt')}</p><ul class="rd-il">${hunt.slice(0, 5).map(h => `<li>${itemImg(h.id)}<div><b ${itemCol(h.id)}>${esc(itemName(h.id))}</b><span>${esc(h.where)} · ${t('rdKills', { n: h.kills })}</span></div><span class="rd-b${h.got ? ' ok' : ''}">${t(h.got ? 'rdGot' : 'rdNotYet')}</span></li>`).join('')}</ul>` : ''}</section>`;
+    }
+    const loot = (j.loot || []).filter(l => inRaid(bx, l.e) || !l.e), lshow = lootMore ? loot : loot.slice(0, 8);
+    side += `<section class="rd-c rd-loot" id="rd-loot"><p class="rd-k">${t('rdLoot')}</p><p class="rd-sub">${t('rdLootSub')}</p>
+      ${loot.length ? `<ul class="rd-il">${lshow.map(l => `<li>${itemImg(l.item)}<div><b ${itemCol(l.item)}>${esc(itemName(l.item))}</b><span>${esc(l.char)} · ${ago(l.t)}</span></div>${badge(l.status, true)}</li>`).join('')}</ul>
+      ${!lootMore && loot.length > 8 ? `<button type="button" class="rd-mb" data-rdmore="l">${t('rdMore')}</button>` : ''}` : `<p class="rd-none">${t('rdNoLoot')}</p>`}</section>`;
+    return `<div class="rd rd-open">${head}${band}${keys}<div class="rd-lay"><div class="rd-main">${race}${prog}</div><aside class="rd-side">${side}</aside></div></div>`;
+  }
+
+  let n = 0;
+  async function render() {
+    const box = $('#raids-panel'); if (!box) return;
+    // page réservée aux admins : le compte n'est pas encore lu → squelette ; visiteur → accueil
+    if (!Bnet.ready?.()) { if (!box.querySelector('.rd')) box.innerHTML = pageSkel('raids'); return; }
+    if (!preview()) { go({ view: 'home' }); return; }
+    const k = ++n, other = state.region === 'eu' ? 'us' : 'eu';
+    const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
+    if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
+    try {
+      let [j, jo, me] = await Promise.all([get(state.region), get(other).catch(() => null), mine(), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? loadMeDash() : null]);
+      if (k !== n || state.view !== 'raids') return;
+      j = norm(j); jo = norm(jo);
+      const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
+      box.innerHTML = j.open ? openPage(j, jo, me, p) : waitPage(j, me, p);
+      clearInterval(tick);
+      tick = setInterval(() => {
+        if (state.view !== 'raids') return clearInterval(tick);
+        const el = $('#raids-panel [data-rdcd]');
+        if (el) { const at = +el.dataset.rdcd; el.innerHTML = cd(at); if (Date.now() >= at * 1e3) { clearInterval(tick); Raids.render(); } }
+      }, 1e3);
+    } catch (e) {
+      if (k !== n) return;
+      box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button></div>`;
+    }
+  }
+  // en direct : relu toutes les 60 s tant que la page est ouverte et visible (raids ouverts)
+  setInterval(() => { if (state.view === 'raids' && !document.hidden && $('#raids-panel .rd-open')) render(); }, 61e3);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump]'); if (!b) return;
+    if (b.dataset.rdraid) { raid = b.dataset.rdraid; render(); }
+    else if (b.dataset.rdreg) { if (b.dataset.rdreg !== state.region) { state.region = b.dataset.rdreg; render(); writeUrl(false); } }
+    else if (b.dataset.rdmore) { if (b.dataset.rdmore === 'g') more = true; else lootMore = true; render(); }
+    else if ('rdretry' in b.dataset) render();
+    else if (b.dataset.rdjump) { e.preventDefault(); $('#' + b.dataset.rdjump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
+  // check-layout : variante des fausses données (« &wait=1 » : page d'attente)
+  const q = x => { qx = x; render(); };
+  return { render, q };
+})();
+function renderRaids() { Raids.render(); }
+
+const RENDER = { raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
+const TITLES = { raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
@@ -5067,6 +5301,7 @@ function markNav() {
   const meView = (state.view === 'char' && Bnet.isMine(state.c)) || state.view === 'join';
   $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'me' ? meView : b.dataset.go === nv && !(state.view === 'char')));
   $$('.view').forEach(v => v.classList.toggle('on', v.id === state.view));
+  const rt = $('.tabs [data-view="raids"]'); if (rt) rt.hidden = !preview();   // page Raids : admins d'abord
   hsSubTabs();
 }
 // Hiscores : sous-onglets « Personnages | Guildes », pour tout le monde. Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).
@@ -5150,7 +5385,7 @@ const Pause = (() => {
   }
   return { check, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
-const PANEL = { rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
+const PANEL = { raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
   QPop.hide();

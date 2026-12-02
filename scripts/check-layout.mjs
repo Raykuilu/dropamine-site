@@ -8,7 +8,7 @@
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
 // Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --fakecodex (Codex en deux couches simulé)  --home=<fichier> (home.json donné)  --scrollbars (barres de défilement visibles, comme sur un PC)
-//           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus)
+//           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus ; --full : toute la page)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -25,6 +25,9 @@ const OUT = join(tmpdir(), 'dropamine-check-layout');
 // fichier Dropamine.lua de test (personnage du faux compte connecté) pour les pages sync-file et sync-drop
 const SYNC_LUA = ['DropamineDB = {', '["export"] = {', '["Gue-Forever"] = {', '["line"] = "DROP:HS2:n=Gue;l=60;r=eu;g=Guilde Exemple;d=300;ws=300;w=136=300;p=393=223;v=3.14.0;t=1795600000;lc=;c=4210b96e",',
   '["at"] = 1795600000,', '["name"] = "Gue",', '["region"] = "eu",', '},', '},', '}', ''].join('\n');
+// page Raids : attendre la page (ouverte ou d'attente), sinon window.__rdFail
+const rdWait = (sel = '#raids-panel .rd') => "js:new Promise(r => { const t0 = Date.now(); (function w() { if (document.querySelector('" + sel + "') || (Bnet.ready() && document.querySelector('.view.on')?.id !== 'raids') || Date.now() - t0 > 15e3) { window.__rdFail = !document.querySelector('#raids-panel .rd') && document.querySelector('.view.on')?.id === 'raids'; setTimeout(r, 400); } else setTimeout(w, 250); })(); })";
+const RD_WAIT = rdWait();
 const PAGES = {
   home: '/', rank: '/?p=rank', 'rank-total': '/?p=rank&s=total', 'rank-kd': '/?p=rank&s=kd',
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
@@ -55,6 +58,9 @@ const PAGES = {
   'home-live': ['/', "js:(() => { const g = document.querySelector('.lv-grid'); if (!g) return; const s = g.querySelector('.lv-side'), f = g.querySelector('.lv-feed ul'); if (f && f.children[0]) while (f.children.length < 8) f.append(f.children[0].cloneNode(true)); if (s && !s.querySelector('.lv-guilds')) s.insertAdjacentHTML('beforeend', '<section class=\"panel\"><div class=\"cathead\"><h3 class=\"sub\">Rising guilds</h3></div><ul class=\"dlist lv-guilds\">' + '<li><a><b>Clear Skies</b><small>228 active</small><span class=\"up\">+11,694</span></a></li>'.repeat(3) + '</ul></section>'); })()", '.lv-grid'],
   'home-week': ['/', "js:(() => { const o = WEEK.board; WEEK.board = (...a) => { const b = o(...a), ps = DATA.players.filter(p => p.level >= 30).slice(0, 9), row = (i, v) => ({ p: ps[i], v }); b.fighter = [row(0, 2470), row(1, 1310), row(2, 655)]; const long = { ...ps[4], key: 'eu/long-test', slug: 'long-test', name: 'Phrimoxanthellus', surname: 'Shatterpulsevanguardian' }; b.skiller = b.skiller.map(() => [row(3, 46), { p: long, v: 31 }, row(5, 12)]); b.skillTop = [row(6, 15), row(7, 9)]; return b; }; renderWeekNow(document.querySelector('#week')); })()", '.wk-skiller'],
   'guild-score': ['/?p=guild&g=everybody-knows', "js:(s => s && (s.value = 'score', s.dispatchEvent(new Event('change', { bubbles: true }))))(document.querySelector('[data-gs]'))"],
+  // page Raids (admins) : fausses données au format de DEV SERVEUR (raids ouverts ; « &wait=1 » : avant l'ouverture), région US, tout le butin
+  raids: ['/?p=raids', RD_WAIT], 'raids-wait': ['/?p=raids', "js:(Raids.q('&wait=1'), " + rdWait('#raids-panel .rd-wait').slice(3) + ')'],
+  'raids-more': ['/?p=raids&r=us', "js:" + RD_WAIT.slice(3) + ".then(() => { document.querySelectorAll('[data-rdmore]').forEach(b => b.click()); return new Promise(r => setTimeout(r, 600)); })"],
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
 };
@@ -94,6 +100,10 @@ const api = admin => createServer(async (req, res) => {
   if (url.pathname === '/hs/refresh') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify(req.method === 'POST' || process.argv.includes('--fakerefresh') ? { state: 'queued', pos: 3, eta: 70 } : { state: 'idle' })); }
   if (req.method !== 'GET') { res.writeHead(204, cors); return res.end(); }
+  // page Raids : routes pas encore en ligne, fausses données (format de DEV SERVEUR, 02/12)
+  if (url.pathname === '/hs/raids') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeRaids(url.searchParams.get('r') || 'eu', url.searchParams.get('wait') === '1'))); }
+  if (url.pathname === '/me/raids') { if (!admin) { res.writeHead(401, { ...cors, 'Content-Type': 'application/json' }); return res.end('{}'); }
+    res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeMeRaids(url.searchParams.get('wait') === '1'))); }
   try {
     const k = url.pathname + url.search;
     if (!cache.has(k)) cache.set(k, fetch(PROD + k, { signal: AbortSignal.timeout(20e3) }).then(async r => ({ st: r.status, ct: r.headers.get('content-type') || 'application/json', b: Buffer.from(await r.arrayBuffer()) })));
@@ -117,6 +127,43 @@ const api = admin => createServer(async (req, res) => {
 });
 
 // Codex en deux couches simulé : population (×9 des fiches lues), 30 jours d'historique, bloc detail ; rien de réel
+// ---------- page Raids : fausses données (cohérentes : 4 boss tués sur 10, aucune guilde au-delà des boss découverts) ----------
+const RD_OPEN = 1796770800;   // 9/12/2026 00:00 heure de Paris (8/12 23:00 UTC)
+function fakeRaidsBase(wait) {
+  const B = (e, o, n) => ({ e, order: o, name: wait || !n ? null : { en: n, fr: n } }), N = (en, fr) => ({ en, fr: fr || en });
+  // avant l'ouverture : comme le serveur aujourd'hui (seul Onyxia est connu de la table, Barrow Deeps et Hyjal sans boss)
+  if (wait) return [{ id: 'ony', name: N("Onyxia's Lair", 'Repaire d’Onyxia'), order: 1, bosses: [{ e: 1084, order: 1, name: null }] }, { id: 'barrow', name: N('Barrow Deeps'), order: 2, bosses: [] }, { id: 'hyjal', name: N('Hyjal Summit', 'Sommet d’Hyjal'), order: 3, bosses: [] }];
+  return [{ id: 'barrow', name: N('Barrow Deeps'), order: 1, bosses: [B(9001, 1, 'Boss 1'), B(9002, 2, 'Boss 2'), B(9003, 3, null), B(9004, 4, null)] },
+    { id: 'hyjal', name: N('Hyjal Summit', 'Sommet d’Hyjal'), order: 2, bosses: [B(9101, 1, 'Boss 1'), B(9102, 2, null), B(9103, 3, null), B(9104, 4, null), B(9105, 5, null)] },
+    { id: 'ony', name: N("Onyxia's Lair", 'Repaire d’Onyxia'), order: 3, bosses: [B(1084, 1, 'Onyxia')] }, { id: 'other', name: null, order: 99, bosses: [] }];
+}
+function fakeRaids(r, wait) {
+  const raids = fakeRaidsBase(wait), at = RD_OPEN + 3600 * 30, T = h => RD_OPEN + Math.round(h * 3600);
+  if (wait) return { v: 1, region: r, at, opensAt: RD_OPEN, open: false, raids, keys: { bossesFound: 0, bossesTotal: 10, guilds: 0, kills: 0, items: 0 }, firsts: [], guilds: [], live: [], loot: [] };
+  const G = (guild, realm, killed, h) => ({ guild, realm: realm.toLowerCase().replace(/ /g, '-'), realmName: realm, killed, last: T(h) });
+  const eu = r === 'eu';
+  const guilds = eu ? [G('Bunch of Dogs', 'Soulseeker', [9001, 9002, 9101, 1084], 21.8), G('jet life', 'Soulseeker', [9001, 9002, 1084], 22), G('EL Forever', 'Thunderstrike', [9001, 9101, 1084], 22.1),
+    G('Blood Pressure', 'Spineshatter', [9001, 9002], 23), G('HESOYAM', 'Soulseeker', [9001, 1084], 23.5), G('Les Chevaliers de la Table Ronde d’Azeroth', 'Thunderstrike', [9001], 24), G('Karma', 'Spineshatter', [9001], 25),
+    ...Array.from({ length: 33 }, (_, i) => G('Guilde ' + (i + 8), 'Soulseeker', [9001], 26 + i)), G('Everybody Knows', 'Soulseeker', [9001, 1084], 70)]
+    : [G('Hoagie Haven Heroes', 'Nightslayer', [9001, 1084], 23.9), G('bipolar', 'Dreamscythe', [9001, 9002], 24.6), G('BLOCKBUSTER', 'Nightslayer', [1084], 26.2)];
+  const F = (e, guild, realm, h, st) => ({ e, guild, realm: realm.toLowerCase(), realmName: realm, t: T(h), status: st });
+  const firsts = eu ? [F(9001, 'jet life', 'Soulseeker', 19.5, 'declared'), F(9002, 'Bunch of Dogs', 'Soulseeker', 20.6, 'verified'), F(9101, 'EL Forever', 'Thunderstrike', 22.1, 'verified'), F(1084, 'Bunch of Dogs', 'Soulseeker', 21.8, 'verified')]
+    : [F(9001, 'Hoagie Haven Heroes', 'Nightslayer', 23.97, 'verified'), F(9002, 'bipolar', 'Dreamscythe', 24.6, 'declared'), F(1084, 'BLOCKBUSTER', 'Nightslayer', 26.2, 'verified')];
+  const live = [{ type: 'first', t: T(21.8), e: 1084, guild: 'Bunch of Dogs', realm: 'soulseeker', char: null, item: null, status: 'verified' },
+    { type: 'item', t: T(21.7), e: 1084, guild: 'Bunch of Dogs', realm: 'soulseeker', char: 'Sassy Bee', item: 18205, status: 'verified' },
+    { type: 'item', t: T(21.6), e: 1084, guild: 'jet life', realm: 'soulseeker', char: 'Drazz Teck', item: 17078, status: 'declared' },
+    { type: 'first', t: T(20.6), e: 9002, guild: 'Bunch of Dogs', realm: 'soulseeker', char: null, item: null, status: 'verified' },
+    { type: 'kill', t: T(20.2), e: 9001, guild: 'Les Chevaliers de la Table Ronde d’Azeroth', realm: 'thunderstrike', char: null, item: null, status: 'declared' }];
+  const now = Math.floor(Date.now() / 1e3), L = (item, e, char, mins, st) => ({ item, e, char, realm: 'soulseeker', t: now - mins * 60, status: st });   // butin : il y a quelques minutes
+  const loot = [L(18205, 1084, 'Sassy Bee', 4, 'worn'), L(17078, 1084, 'Drazz Teck', 9, 'declared'), L(18813, 1084, 'Patience Discipline', 16, 'worn'), L(17064, 1084, 'Kavou Skyrim', 22, 'declared'),
+    L(16921, 1084, 'Nagazach Heal', 31, 'worn'), L(17067, 0, 'Ancienrenom Trèslongpourvoir', 45, 'declared'), L(16914, 1084, 'Gue', 60, 'worn'), L(18705, 1084, 'Sassy Bee', 75, 'declared'), L(16929, 1084, 'Drazz Teck', 90, 'worn'), L(16908, 1084, 'Patience', 120, 'declared')];
+  return { v: 1, region: r, at, opensAt: RD_OPEN, open: true, raids, keys: { bossesFound: 4, bossesTotal: 10, guilds: eu ? 214 : 96, kills: eu ? 1846 : 702, items: eu ? 1846 : 640, verified: eu ? 1126 : 400 }, firsts, guilds, live, loot };
+}
+function fakeMeRaids(wait) {
+  if (wait) return { v: 1, opensAt: RD_OPEN, open: false, chars: [] };
+  return { v: 1, opensAt: RD_OPEN, open: true, chars: [{ name: 'Gue', realm: 'soulseeker', region: 'eu', killed: [{ e: 9001, n: 1, first: RD_OPEN + 80000, status: 'verified' }, { e: 1084, n: 3, first: RD_OPEN + 90000, status: 'declared' }],
+    loot: [{ item: 16914, e: 1084, t: RD_OPEN + 95000, status: 'worn' }] }] };
+}
 function fakeCodex(j) {
   const s = j.stats, K = 9, day = Math.floor(Date.now() / 864e5) - 1, cls = s.classes || [];
   const classes = Object.fromEntries(cls.map(c => [c.id, c.n * K])), total = Object.values(classes).reduce((a, b) => a + b, 0) || 1000;
@@ -223,6 +270,7 @@ const CHECK = `(() => {
   }
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)
   for (const nav of document.querySelectorAll('.view.on .secnav')) { const on = nav.querySelectorAll('.on'); const r = nav.getBoundingClientRect(); if (on.length !== 1 || on[0].getAttribute('aria-current') !== 'true') out.push({ kind: 'onglet actif', el: path(nav), detail: on.length + ' onglet(s) actif(s)', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
+  if (window.__rdFail) out.push({ kind: 'Raids pas affichés', el: '#raids-panel', detail: 'ni page ouverte ni page d’attente', rect: null });
   if (window.__tabsFail?.length) out.push({ kind: 'onglet cliqué pas actif', el: 'secnav', detail: window.__tabsFail.join(', '), rect: null });
   // barres du Score global (fiche) : au moins 40 % de la largeur de leur carte (une barre collée à la note laisse un grand vide)
   if (W >= 1000) for (const q of document.querySelectorAll('ul.chv-sc .qbar')) {
@@ -299,7 +347,9 @@ for (const mode of MODES) {
       if (!Array.isArray(result?.value)) { console.error('\nCONTRÔLE EN ERREUR :', JSON.stringify(result).slice(0, 300)); process.exitCode = 2; }
       if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
       checks++;
-      if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); const im = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }).catch(() => null); if (im) await writeFile(join(arg('shots'), `${pg}-${mode}-${w}.jpg`), Buffer.from(im.data, 'base64')); }
+      if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); // --full : toute la hauteur de la page (comptes rendus de pages longues)
+        const H = process.argv.includes('--full') ? (await c.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value : 0;
+        const im = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80, ...(H ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: Math.min(H, 16000), scale: 1 } } : {}) }).catch(() => null); if (im) await writeFile(join(arg('shots'), `${pg}-${mode}-${w}.jpg`), Buffer.from(im.data, 'base64')); }
       for (const f of result.value || []) {
         let shot = '';
         if (f.rect && shots < 200) {
