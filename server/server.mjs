@@ -29,6 +29,8 @@ import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids } from './raids.mjs';
+import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
+import * as nodeFs from 'node:fs';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
@@ -732,6 +734,11 @@ if (process.env.CRAWL !== 'off') {
   try { startHelper('./hs-reader.mjs', 'lecture du relevé', x => { reader = x; }); } catch (err) { console.warn('lecture du relevé indisponible :', err.message); }
   try { startStats(); } catch (err) { console.warn('statistiques indisponibles :', err.message); }
 }
+// 02/12 (Forever Wrapped) : image d'aperçu de lien /wrapped/<région>/<slug>.png ; moteur chargé au premier rendu, cache .state/og
+const OG_DIR = fileURLToPath(new URL('./.state/og', import.meta.url));
+try { mkdirSync(OG_DIR, { recursive: true }); } catch { /* disque */ }
+const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: makeOgRenderer(), cacheDir: OG_DIR, fs: nodeFs,
+  logo: (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })() });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS });
 
 const server = createServer(async (req, res) => {
@@ -769,6 +776,7 @@ const server = createServer(async (req, res) => {
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
       return send(res, 200, raidsView(uploads, { region }), { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
+    if (await ogRoute(req, res, url)) return;
     if (await crawlRoute(req, res, url)) return;
     if (url.pathname === '/health') return send(res, 200, 'ok', cors);
     if (url.pathname === '/runs' && req.method === 'GET') { await runsLoad(); return sendRuns(req, res); }
