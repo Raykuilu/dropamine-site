@@ -12,7 +12,7 @@ export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
 // 01/12 (site plus léger, go du user) : swr = stale-while-revalidate (le navigateur sert sa copie et revalide en fond, avec l'ETag)
-const BROWSER_TTL = { rank: 3 * 3600, guilds: 3 * 3600, pending: 3 * 3600, codex: 24 * 3600 };
+const BROWSER_TTL = { rank: 3 * 3600, guilds: 3 * 3600, pending: 3 * 3600, codex: 24 * 3600, wrapped: 6 * 3600 };
 function sendPublic(req, res, body, maxAge = 60, pre = null, swr = 0) {
   const text = pre?.text ?? JSON.stringify(body), etag = pre?.etag ?? etagOf(text);
   const h = { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge}${swr ? `, stale-while-revalidate=${swr}` : ''}`, ETag: etag };
@@ -147,6 +147,13 @@ return async function crawlRoute(req, res, url) {
       // full=1 : fiches complètes des membres lus (onglets Membres, Stats et Semaine de la page guilde) et rang de la guilde
       if (url.searchParams.get('full') === '1') await sendHs(req, res, url, 120, async () => ({ ...(await crawl.call('guild', k)), ...(await crawl.call('guildFull', k)) }));
       else sendPublic(req, res, await crawl.call('guild', k), 300);
+    }
+    // 02/12 (Forever Wrapped 2026) : carte de l'année d'un personnage ; 1 h en cache interne, 6 h dans le navigateur ; aucun appel Blizzard
+    else if (p === '/hs/wrapped') {
+      const k = String(url.searchParams.get('k') || '').toLowerCase();
+      if (!validKey(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
+      const w = await hsCached('wrapped:' + k, 3600, () => crawl.call('wrapped', k));
+      w.body ? sendPublic(req, res, w.body, BROWSER_TTL.wrapped, w, BROWSER_TTL.wrapped) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/char') {
       const k = String(url.searchParams.get('k') || '').toLowerCase();

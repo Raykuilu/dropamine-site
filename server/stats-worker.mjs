@@ -18,6 +18,7 @@ import { dayOf } from './crawl-lib.mjs';
 import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
 import { popRows, popView, popFactionsByRs, surnameStats, popGuilds, ALL } from './pop-lib.mjs';
 import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
+import { pctTables } from './wrapped-lib.mjs';
 
 const REGIONS = ['eu', 'us'];
 const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
@@ -35,7 +36,8 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const by = {}, codex = {}, world = [];   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
+  const by = {}, codex = {}, world = [], pct = {};   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
+  // pct (02/12, Forever Wrapped) : tables de centiles par type, à part (jamais dans /hs/stats ni /hs/codex), calculées sur les fiches complètes (avant worldSlim)
   // 02/12 : copies réduites (worldSlim) : 90 Mo au lieu de 248 Mo pour 100 000 fiches, le fil débordait son tas (600 Mo) à 15:36
   // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
   // Chaque calcul ne regarde que sa région : résultat identique. Sans historique (≈ 1 Go de moins).
@@ -50,7 +52,7 @@ export function buildStats(d) {
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
-      if (part.length) by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } };
+      if (part.length) { by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } }; pct[x + '/' + t] = pctTables(part); }
     }
     for (const p of all) world.push(worldSlim(p));
     all = null;   // libéré avant la région suivante (seules les copies réduites restent dans world)
@@ -63,7 +65,7 @@ export function buildStats(d) {
   }
   world.length = 0;
   codex[ALL] = { pop: { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, ALL, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, ALL), surnames: POPX?.surnames?.[ALL] ?? null, guilds: popGuilds(d, ALL) } };
-  return { at: Date.now(), by, codex };
+  return { at: Date.now(), by, codex, pct };
 }
 function rebuild() {
   if (busy) return; busy = true;

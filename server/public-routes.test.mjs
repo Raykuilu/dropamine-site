@@ -115,7 +115,7 @@ test('cache navigateur (01/12, site plus léger) : classements, guildes, en atte
   assert.equal(rank.code, 200); assert.equal(cc(rank), 'public, max-age=10800, stale-while-revalidate=10800'); assert.ok(rank.headers.ETag);
   assert.equal(cc(await get('/hs/guilds?m=total')), 'public, max-age=10800, stale-while-revalidate=10800');
   const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const BROWSER_TTL = \{ rank: 3 \* 3600, guilds: 3 \* 3600, pending: 3 \* 3600, codex: 24 \* 3600 \};/);
+  assert.match(src, /const BROWSER_TTL = \{ rank: 3 \* 3600, guilds: 3 \* 3600, pending: 3 \* 3600, codex: 24 \* 3600, wrapped: 6 \* 3600 \};/);
   assert.match(src, /sendPublic\(req, res, c, BROWSER_TTL\.codex, null, BROWSER_TTL\.codex\)/);
   assert.match(src, /per: intParam\(url, 'per', 50, 10, 100\) \}\), BROWSER_TTL\.pending\)/);
   const ch = await get('/hs/char?k=eu/p-1');

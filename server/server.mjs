@@ -23,6 +23,7 @@ import { createAnalytics } from './analytics.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { EXTRA_FNS, fromExtras } from './hs-stats.mjs';
 import { codexOf } from './codex-lib.mjs';
+import { wrappedOf } from './wrapped-lib.mjs';
 import { createLimiter } from './ratelimit.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
@@ -647,6 +648,13 @@ function startCrawlWorker() {
       // statistiques : toujours la dernière version calculée en tâche de fond (jamais de calcul pendant une requête)
       if (fn === 'stats') return statsW ? statsOf(...args) : null;   // 30/11 (soir) : jamais de repli dans le relevé (tout l'historique en mémoire)
       if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
+      // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
+      if (fn === 'wrapped') {
+        const k = args[0], c = await (reader ? reader.call('char', k) : call('char', k)).catch(() => null);
+        if (!c) return null;
+        const r = await (reader ? reader.call('ranks', k) : call('ranks', k)).catch(() => null);
+        return wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null);
+      }
       if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') { if (!statsW) throw new Error('export indisponible (fil des statistiques arrêté)'); return await exportGz(); }   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go)
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
