@@ -81,7 +81,7 @@ const api = admin => createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   if (url.pathname === '/me') { if (!admin) { res.writeHead(401, { ...cors, 'Content-Type': 'application/json' }); return res.end('{"error":"non connecté"}'); }
-    res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: true })); }
+    res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: true, ...(process.argv.includes('--mestale') ? { stale: true, staleAt: '2026-11-30T18:00:00Z', registryStale: true } : {}) })); }   // --mestale : liste d'avant, registre en relecture
   // envoi d'une ligne (Synchroniser, ligne collée) : réponse factice de réussite, rien n'est transmis
   if (url.pathname === '/upload' && req.method === 'POST') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, weapons: 0, count: 12, key: 'eu/gue-rrier' })); }
   if (req.method !== 'GET') { res.writeHead(204, cors); return res.end(); }

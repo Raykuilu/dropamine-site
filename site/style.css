@@ -2375,3 +2375,4 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .cx-stk{display:flex;height:10px;border-radius:2px;overflow:hidden;background:var(--c-line)}.cx-stk i{display:block;height:100%;background:var(--prf-hi)}
 .cx-partial{display:block;margin-top:4px;font-style:italic;color:var(--down)}
 .cx-chips .cx-chrow{display:flex;flex-wrap:wrap;gap:8px;width:100%}.cx-chips .cx-chrow+.cx-chrow{margin-top:2px}
+#bnet .bn-stale{margin:6px 0 10px;font-size:13px;line-height:1.4;color:var(--faint);font-style:italic}

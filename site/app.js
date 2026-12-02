@@ -56,6 +56,9 @@ const I18N = {
   tipEst: ['Estimated: equipped weapon counted at its maximum', 'Estimé : arme équipée comptée au maximum'],
   newVer: ['A new version of Dropamine is available.', 'Une nouvelle version de Dropamine est disponible.'], newVerGo: ['Reload', 'Recharger'],
   bnSrvDown: ['The server is briefly unavailable. Try again in a minute.', 'Le serveur est momentanément indisponible. Réessaie dans une minute.'],
+  bnStale: ['Character list from {d}: Battle.net is slow, it will refresh on its own.', 'Liste de personnages du {d} : Battle.net est lent, elle se mettra à jour toute seule.'],
+  bnStale0: ['Character list from your last visit: Battle.net is slow, it will refresh on its own.', 'Liste de personnages de ta dernière visite : Battle.net est lent, elle se mettra à jour toute seule.'],
+  bnRegStale: ['Registrations are being refreshed.', 'Les inscriptions se mettent à jour.'],
   tipEstDef: ['Estimated: Defense counted at its maximum until the armory is read again (when the character logs in)', 'Estimée : Défense comptée au maximum jusqu’à la prochaine lecture de l’armurerie (à la reconnexion du personnage)'],
   estSepDef: ['ESTIMATED · NOT RANKED UNTIL THE ARMORY IS READ AGAIN', 'ESTIMÉES · SANS RANG JUSQU’À LA PROCHAINE LECTURE DE L’ARMURERIE'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
   runsT: ['Find a group', 'Trouver un groupe'],
@@ -4499,20 +4502,32 @@ const Bnet = (() => {
   const shown = c => !!c.registered || previewed(c);
   const box = () => $('#bnet');
   const call = (path, body) => fetch(API + path, body ? { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'include' });
+  // réessai tout seul (02/12, validé par le user) : un serveur lent ou une erreur passagère ne s'affichent qu'après 2 nouveaux
+  // essais, à 3 puis 5 s ; la goutte de chargement reste affichée pendant ce temps
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const RETRY = [3e3, 5e3];
   async function probe() {
     if (alive !== null) return alive;
-    try { alive = (await fetch(API + '/health', { cache: 'no-store', ...tmo(6e3) })).ok; } catch { alive = false; }
-    return alive;
+    for (let i = 0; ; i++) {
+      try { alive = (await fetch(API + '/health', { cache: 'no-store', ...tmo(6e3) })).ok; } catch { alive = false; }
+      if (alive || i >= RETRY.length) return alive;
+      await pause(RETRY[i]);
+    }
   }
   // dernier compte connu (battletag et personnages, comme dropChars) : si le serveur ne répond pas, le site reste « connecté »
   // en lecture seule (accueil, ligne YOU, étapes, pas de bouton S'inscrire) ; un vrai « non connecté » (401) l'efface
   const saveMe = m => { try { if (!m) localStorage.removeItem('dropMe'); else if (m.characters?.length && !m.charsBlocked) localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c: m.characters })); } catch (e) { /* rien */ } };
   const lastMe = () => { try { const k = JSON.parse(localStorage.getItem('dropMe') || 'null'); return k?.c?.length && Date.now() - k.at < 30 * 864e5 ? { battletag: k.bt, characters: k.c, offline: true } : null; } catch (e) { return null; } };
   // compte : 10 s au plus ; serveur lent ou en erreur (pas un simple « non connecté ») → on le dit, sans bloquer le site
+  async function fetchMe() {
+    for (let i = 0; ; i++) {
+      try { const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) }); if (r.status >= 500) throw new Error(r.status); return r; }
+      catch (err) { if (i >= RETRY.length) throw err; await pause(RETRY[i]); }
+    }
+  }
   async function load() {
     try {
-      const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) });
-      if (r.status >= 500) throw new Error(r.status);
+      const r = await fetchMe();
       me = r.ok ? await r.json() : null;
       saveMe(me);
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
@@ -4530,11 +4545,13 @@ const Bnet = (() => {
     if (!alive) { b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div><p class="lead">${t('bnDown')}</p>`; return; }
     if (!me) {
       b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}<p class="lead">${t('bnPitch')}</p>
-        <a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><p class="bnsafe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${t('bnSafe')}</p>${msg ? `<p class="msg">${msg}</p>` : ''}`;
+        <a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><p class="bnsafe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${t('bnSafe')}</p>`;
       return;
     }
     const chars = me.charsBlocked ? [] : me.characters || [];
-    b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b><a data-bn="logout">${t('bnLogout')}</a></div>
+    const stD = me.stale && me.staleAt ? new Date(me.staleAt) : null;
+    const stale = [me.stale ? (stD && !isNaN(stD) ? t('bnStale', { d: stD.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : t('bnStale0')) : '', me.registryStale ? t('bnRegStale') : ''].filter(Boolean).join(' ');
+    b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b><a data-bn="logout">${t('bnLogout')}</a></div>${stale ? `<p class="note bn-stale">${stale}</p>` : ''}
       ${chars.length ? `<div class="list">${chars.map(c => `<label class="${c.level < 10 ? 'off' : ''}${shown(c) ? ' on' : ''}"><input type="checkbox" value="${esc(c.key)}" ${c.level < 10 ? 'disabled' : ''} ${shown(c) ? 'checked' : ''}>
         <span><b>${esc(c.name || c.slug)} ${esc(c.surname || '')}</b><small>${esc(c.region.toUpperCase())} · ${esc(L2(CLASS[c.classId]) || '')} ${c.level}${c.level < 10 ? ' · ' + t('bnLow') : ''}</small></span>
         ${c.registered ? `<span class="tagged">${t('bnListed')}</span>` : previewed(c) ? `<span class="tagged pv">${t('bnPreview')}</span>` : c.optout ? `<span class="tagged off">${t('bnHidden')}</span>` : ''}</label>`).join('')}</div>
@@ -4664,7 +4681,10 @@ document.addEventListener('click', e => {
   e.preventDefault(); if (a.dataset.wait) return;
   a.dataset.wait = '1'; a.setAttribute('aria-busy', 'true');
   const box = a.parentElement; box.parentElement?.querySelector('.bn-srv')?.remove();
-  fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(r => r.ok).catch(() => false).then(ok => {
+  // deux nouveaux essais (3 puis 5 s) avant le message : un redémarrage du serveur passe souvent inaperçu
+  const ping = () => fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(r => r.ok).catch(() => false);
+  const tries = async () => { for (const w of [0, 3e3, 5e3]) { if (w) await new Promise(r => setTimeout(r, w)); if (await ping()) return true; } return false; };
+  tries().then(ok => {
     delete a.dataset.wait; a.removeAttribute('aria-busy');
     if (!ok) { box.insertAdjacentHTML('afterend', `<p class="msg bn-srv" role="alert">${t('bnSrvDown')}</p>`); return; }
     try { localStorage.setItem('bnPend', JSON.stringify({ at: Date.now(), app: STANDALONE })); } catch (err) { /* stockage indisponible */ }
