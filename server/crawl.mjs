@@ -1206,6 +1206,21 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   }
   // réglages (page admin, data/settings.json) : crawlRate = appels par seconde, 0 = arrêté
   // relais : réglage admin relay (1 = par le relais) ; à l'activation puis à chaque lecture des réglages, adresse de sortie lue sur /health
+  // 02/12 (soir, relais trouvé coupé après le redémarrage de 16:15) : le réglage relay est journalisé bien en vue au premier
+  // chargement et à chaque changement, avec sa valeur brute (absent, 0, 1, illisible) ; un relais configuré mais non demandé
+  // (absent ou 0) laisse une alerte dans le journal du pilote : la sortie directe n'est jamais silencieuse
+  let relaySeen;   // undefined : pas encore lu
+  const relayRaw = v => (v === undefined ? 'absent' : v === 1 || v === 0 ? String(v) : `illisible (${JSON.stringify(v)})`);
+  function relaySetting(v) {
+    const raw = relayRaw(v), first = relaySeen === undefined;
+    if (first || raw !== relaySeen) {
+      const on = v === 1, msg = `réglage relay = ${raw} → appels Blizzard ${on ? 'par le relais' : 'en direct'}${!on && bnet.configured ? ' (relais configuré mais non demandé)' : ''}`;
+      log.warn((first ? 'démarrage : ' : 'changement : ') + msg);
+      if (!on && bnet.configured) decide(first ? 'sortie directe au démarrage' : 'sortie directe', msg + " ; à remettre sur 1 dans l'admin si ce n'est pas voulu", { alert: true });
+      relaySeen = raw;
+    }
+    setRelay(v === 1);
+  }
   function setRelay(v) {
     relayWanted = !!v;
     if (fallback.active && v) return;   // secours en cours : le pilote revient au relais lui-même dès qu'il répond
@@ -1223,7 +1238,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       sched.configure({ shares: { p1: s.queueP1 / 100, p2: s.queueP2 / 100, p3: s.queueP3 / 100 }, max: { p1: s.queueMaxP1, p2: s.queueMaxP2, p3: s.queueMaxP3 } });   // réglages de l'admin (absents : valeurs par défaut)
       refreshIpDay = Number.isInteger(s.refreshIpDay) && s.refreshIpDay > 0 ? s.refreshIpDay : REFRESH.IP_DAY;
       refreshPerCharMs = Number.isInteger(s.refreshHours) && s.refreshHours > 0 ? s.refreshHours * 3600e3 : REFRESH.PER_CHAR_MS;
-      autoResume = s.autoResume !== 0; fallbackEnabled = s.directFallback !== 0; setRelay(s.relay === 1); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
+      autoResume = s.autoResume !== 0; fallbackEnabled = s.directFallback !== 0; relaySetting(s.relay); discAdmin = Number.isInteger(s.discoveryRate) ? Math.max(0, Math.min(GUARD.DISC_MAX, s.discoveryRate)) : 2; dayCap = Number.isInteger(s.dayCap) ? s.dayCap : null; resumeRate = Number.isInteger(s.resumeRate) && s.resumeRate > 0 ? Math.min(CRAWL.RATE_MAX, s.resumeRate) : null;
       if (Number.isFinite(s.crawlRate)) { adminRate = Math.max(0, Math.min(CRAWL.RATE_MAX, s.crawlRate)); if (adminRate > 0) lastAdminRate = adminRate; syncPause(); applyTarget(); } }
     catch { /* on garde le réglage courant */ }
   }
@@ -1521,7 +1536,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
           tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
         // Hardcore (préparation) : admin seulement, retiré de /hs/status (publicStatus)
         hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...hcSums, deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
-        autopilot: { mode: apMode(), recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),
+        autopilot: { mode: apMode(), relaySetting: relaySeen ?? null, relayWanted, recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),
           egress: { seen: egress.seen, expected: egressExpected(), ok: egress.ok, stopped: egress.stopped, checkedAt: egress.checkedAt },
           route: fallback.active ? 'direct (secours)' : bnet.via,   // 30/11 : l'admin affiche « sortie directe (secours) »
           fallback: { enabled: fallbackEnabled, active: fallback.active, since: fallback.since, offUntil: fallback.offUntil > Date.now() ? new Date(fallback.offUntil).toISOString() : null, last: fallback.last },

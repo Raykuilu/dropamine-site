@@ -116,7 +116,7 @@ const RELAY = relayFromEnv();
 preferIPv4();   // 29/11 : appels au relais en IPv4 (l'IPv6 du conteneur est inconnue du relais : 404 « not found », arrêt net)
 const bnet = makeBnet(RELAY);
 async function syncRelay() {
-  try { const s = await readRaw('data/settings.json', {}); const was = bnet.via; bnet.setOn(s?.relay === 1); if (bnet.via !== was) console.warn(`Battle.net (connexion) : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
+  try { const s = await readRaw('data/settings.json', {}); const was = bnet.via; bnet.setOn(s?.relay === 1); if (s?.relay !== 1 && bnet.configured) console.warn(`Battle.net (connexion) : réglage relay = ${s?.relay === undefined ? 'absent' : JSON.stringify(s.relay)} → appels en direct alors que le relais est configuré`); if (bnet.via !== was) console.warn(`Battle.net (connexion) : appels ${bnet.via === 'relay' ? `par le relais (${bnet.host})` : bnet.via === 'missing' ? 'coupés : relais activé mais non configuré' : 'en direct'}`); }
   catch (err) { console.warn('réglage relais :', err.message); }
 }
 // 29/11 : connexions au plus LOGIN_INFLIGHT (2) appels en vol, tous comptes confondus ; relais plein : nouvel essai court
