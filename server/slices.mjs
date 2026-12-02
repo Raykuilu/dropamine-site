@@ -24,6 +24,8 @@ export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () =
     // label : l'étape qui vient de finir (status et mesures : où se trouve la plus longue tranche)
     // taille de page adaptative, par nom (gardée d'une lecture à l'autre) : voir makePager
     pager: (name, max = 2000) => pagers.get(name) ?? pagers.set(name, makePager({ max, targetMs: budgetMs, now })).get(name),
+    // 02/12 (soir) : marque l'étape en cours sans rendre la main (détecteur de gel : le commit d'un lot nommé à part)
+    note(label) { onTick?.(label); },
     async tick(label) { onTick?.(label); if (now() - start < budgetMs) return; close(label); await yieldFn(); start = now(); },
     done() {
       close('fin'); stats.max = Math.round(stats.max * 10) / 10; stats.total = Math.round(stats.total);
@@ -39,8 +41,9 @@ export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () =
 export async function txSliced(db, list, fn, { batch = 2000, slicer, label = 'écriture' }) {
   for (let i = 0; i < list.length;) {
     const end = Math.min(list.length, i + batch);
-    db.exec('BEGIN');
-    try { do fn(list[i++]); while (i < end && (i & 15 || slicer.left() > 0)); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+    // 02/12 (soir) : temps contrôlé toutes les 4 lignes (16 : jusqu'à 1,2 s de fil figé en prod, disque froid) ; le commit est marqué à part
+    slicer.note?.(label); db.exec('BEGIN');
+    try { do fn(list[i++]); while (i < end && (i & 3 || slicer.left() > 0)); slicer.note?.(label + ' (commit)'); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
     await slicer.tick(label);
   }
 }

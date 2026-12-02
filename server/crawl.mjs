@@ -364,6 +364,41 @@ export function purgeOld(db, today = dayOf()) {
   db.prepare('UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE data IS NULL AND rs IS NOT NULL').run();
 }
 
+// 02/12 (soir) : même ménage que purgeOld, par tranches (le fil rend la main toutes les SLICE_MS). purgeOld d'un bloc figeait le fil
+// 18 à 26 s au démarrage puis toutes les 6 h (DELETE FROM sk ... IN (SELECT key FROM chars WHERE data IS NULL) : toute la table).
+// Les lectures se font par pages sur une clé ou un index (jamais de curseur ouvert quand le fil rend la main) ; les écritures par
+// lots courts (txSliced). Les « + » empêchent SQLite de prendre un index qui relirait toute la table.
+export async function purgeOldSliced(db, today = dayOf(), { slicer, page = 500 } = {}) {
+  const cut = today - CRAWL.KEEP_DAYS, n = { hist: 0, ms: 0, expired: 0, retry: 0, orphans: 0 };
+  const tx = (list, fn, label) => txSliced(db, list, fn, { batch: 500, slicer, label });
+  // 1. historique de plus de 30 jours : parcours de hist par sa clé primaire (key, d)
+  { const pg = db.prepare('SELECT key, d FROM hist WHERE (key, d) > (?, ?) ORDER BY key, d LIMIT ?'), del = db.prepare('DELETE FROM hist WHERE key = ? AND d = ?');
+    for (let k = '', d = -1;;) { const rows = pg.all(k, d, page); const old = rows.filter(r => r.d < cut);
+      if (old.length) { await tx(old, r => del.run(r.key, r.d), 'purge : historique'); n.hist += old.length; }
+      await slicer.tick('purge : historique (lecture)'); if (rows.length < page) break; ({ key: k, d } = rows.at(-1)); } }
+  // 2. marques de la page Stats (ms) : même parcours par (key, what)
+  { const pg = db.prepare('SELECT key, what, d FROM ms WHERE (key, what) > (?, ?) ORDER BY key, what LIMIT ?'), del = db.prepare('DELETE FROM ms WHERE key = ? AND what = ?');
+    for (let k = '', w = '';;) { const rows = pg.all(k, w, page); const old = rows.filter(r => r.d < cut);
+      if (old.length) { await tx(old, r => del.run(r.key, r.what), 'purge : marques'); n.ms += old.length; }
+      await slicer.tick('purge : marques (lecture)'); if (rows.length < page) break; ({ key: k, what: w } = rows.at(-1)); } }
+  // 3. fiches de plus de 30 jours sans relecture : effacées (chars_new), leurs lignes de classement retirées
+  { const pg = db.prepare('SELECT key FROM chars WHERE fetched IS NOT NULL AND fetched < ? LIMIT ?');
+    const up = db.prepare('UPDATE chars SET data = NULL, total = NULL, fetched = NULL, nf = NULL, sf = NULL, name = NULL, surname = NULL, cls = NULL, race = NULL, faction = NULL, gname = NULL, next_at = ?, rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ?');
+    const delSk = db.prepare('DELETE FROM sk WHERE key = ?');
+    for (;;) { const keys = pg.all(cut, page).map(r => r.key); if (!keys.length) break;
+      await tx(keys, k => { up.run(today, k); delSk.run(k); }, 'purge : fiches'); n.expired += keys.length; await slicer.tick('purge : fiches (lecture)'); } }
+  // 4. introuvables : retentés après 30 jours (chars_due)
+  { const pg = db.prepare('SELECT key FROM chars WHERE gone > 0 AND next_at <= ? LIMIT ?'), up = db.prepare('UPDATE chars SET gone = 0 WHERE key = ?');
+    for (;;) { const keys = pg.all(today, page).map(r => r.key); if (!keys.length) break;
+      await tx(keys, k => up.run(k), 'purge : introuvables'); n.retry += keys.length; await slicer.tick('purge : introuvables (lecture)'); } }
+  // 5. filet : lignes de classement d'une fiche effacée ailleurs (parcours des clés de sk par sk_key, fiche lue par sa clé)
+  { const pg = db.prepare('SELECT DISTINCT key FROM sk WHERE key > ? ORDER BY key LIMIT ?'), gone = db.prepare('SELECT 1 FROM chars WHERE key = ? AND +data IS NOT NULL');
+    const delSk = db.prepare('DELETE FROM sk WHERE key = ?'), clr = db.prepare('UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ? AND +data IS NULL AND +rs IS NOT NULL');
+    for (let k = '';;) { const keys = pg.all(k, page).map(r => r.key); const orphan = keys.filter(x => !gone.get(x));
+      if (orphan.length) { await tx(orphan, x => { delSk.run(x); clr.run(x); }, 'purge : orphelins'); n.orphans += orphan.length; }
+      await slicer.tick('purge : orphelins (lecture)'); if (keys.length < page) break; k = keys.at(-1); } }
+  return n;
+}
 // prochains travaux : d'abord la découverte, puis les relectures dues
 // Ordre de lecture (28/11) : d'abord les relectures dues de ceux qui comptent (inscrits, Scout, guildes suivies, recherchés
 // sur le site : prio ≤ 3, ou actifs ces 14 jours) — ce sont elles qui font les gains ; puis, à tour de rôle, la découverte de
@@ -1340,9 +1375,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // la dernière étape marquée (mark : tâches mesurées, tranches, appels du fil principal) et les 10 derniers gels dans le statut.
   let activity = { label: 'démarrage', at: Date.now() };
   const mark = label => { activity = { label, at: Date.now() }; };
-  const stalls = []; let beatAt = Date.now();
+  const BEAT_MS = 250, stalls = []; let beatAt = Date.now();
   const beat = () => {
-    const now = Date.now(), gap = now - beatAt - 1000; beatAt = now;
+    const now = Date.now(), gap = now - beatAt - BEAT_MS; beatAt = now;   // 02/12 (soir) : battement à 250 ms (à 1 s, un gel de 1,3 s pouvait n'en montrer que 0,3)
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
     const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap };
     stalls.push(e); if (stalls.length > 20) stalls.shift();
@@ -1497,11 +1532,13 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     }
     if (changed) { savePause(); applyTarget(); }
   }
+  // ménage quotidien (plus de 30 jours) par tranches, dans la même file que les autres repli (jamais deux à la fois)
+  function purgeJob() { return exclusive('purge', async () => { try { const n = await sliced('purge', slicer => purgeOldSliced(db, dayOf(), { slicer })); log.info?.(`ménage : ${JSON.stringify(n)}`); } catch (err) { log.warn('ménage :', err.message); } }); }
   function guildsAgg() { if (Date.now() - jobsAt.guilds < 25 * 60e3) return null;   // idem (02/12 : par tranches)
     return exclusive('guildes', async () => { try { await sliced('guildes', async slicer => guildsApplySliced(db, await guildsComputeSliced(db, { slicer }), { slicer })); } catch (err) { log.warn('guildes agrégées :', err.message); } });
   }
   (async () => {
-    await timed('settings', settings); await timed('seed', seed); await timed('purge', () => purgeOld(db));
+    await timed('settings', settings); await timed('seed', seed); await timed('purge', () => { purgeJob(); });   // 02/12 (soir) : lancé par tranches, pas attendu (26 s de fil figé au démarrage avant)
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
     if (indexStale(db)) await timed('reindex', async () => { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } });
     await timed('caps', () => { try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); } });
@@ -1512,8 +1549,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // score global et « en attente » : 2 min après le démarrage, pas avant (le relevé et /hs/status répondent tout de suite)
     timers.push(setTimeout(scores, 120e3));
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3), setInterval(guildsAgg, 10 * 60e3), setInterval(scores, 30 * 60e3));
-    timers.push(setInterval(beat, 1000));
-    timers.push(setInterval(autoTick, 15e3), setInterval(() => { try { atBackfill(); } catch (err) { log.warn("dates d'arrivée :", err.message); } }, 10e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(() => purgeOld(db), 6 * 3600e3));
+    timers.push(setInterval(beat, BEAT_MS));
+    timers.push(setInterval(autoTick, 15e3), setInterval(() => { try { atBackfill(); } catch (err) { log.warn("dates d'arrivée :", err.message); } }, 10e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3), setInterval(purgeJob, 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
     for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
