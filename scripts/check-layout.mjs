@@ -65,7 +65,7 @@ const PAGES = {
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
 };
 const pages = arg('pages') ? arg('pages').split(',') : Object.keys(PAGES);
-const MODES = (arg('modes') || 'visitor-fr,visitor-en,admin-fr,admin-en').split(',');
+const MODES = (arg('modes') || 'visitor-fr,visitor-en,admin-fr,admin-en').split(',');   // aussi member-fr, member-en : connecté sans être admin
 
 // ---------- serveurs : site statique + API locale (admin / visiteur) ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
@@ -93,7 +93,7 @@ const api = admin => createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
   if (url.pathname === '/me') { if (!admin) { res.writeHead(401, { ...cors, 'Content-Type': 'application/json' }); return res.end('{"error":"non connecté"}'); }
-    res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: true, ...(process.argv.includes('--mestale') ? { stale: true, staleAt: '2026-11-30T18:00:00Z', registryStale: true } : {}) })); }   // --mestale : liste d'avant, registre en relecture
+    res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: admin === true, ...(process.argv.includes('--mestale') ? { stale: true, staleAt: '2026-11-30T18:00:00Z', registryStale: true } : {}) })); }   // --mestale : liste d'avant, registre en relecture
   // envoi d'une ligne (Synchroniser, ligne collée) : réponse factice de réussite, rien n'est transmis
   if (url.pathname === '/upload' && req.method === 'POST') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, weapons: 0, count: 12, key: 'eu/gue-rrier' })); }
   // « Rafraîchir » (fiche) : file simulée, toujours « en file, 3e, environ 1 min » (rien n'est relu ni envoyé)
@@ -314,7 +314,7 @@ const CHECK = `(() => {
 })()`;
 
 // ---------- boucle ----------
-const sitePort = await listen(site), adminPort = await listen(api(true)), visitorPort = await listen(api(false));
+const sitePort = await listen(site), adminPort = await listen(api(true)), visitorPort = await listen(api(false)), memberPort = await listen(api('member'));   // member : connecté, pas admin
 await mkdir(OUT, { recursive: true });
 const browserPath = findBrowser(), dbg = 9300 + Math.floor(Math.random() * 600);
 const prof = join(tmpdir(), 'dropamine-check-layout-profile-' + dbg);
@@ -329,7 +329,7 @@ if (process.argv.includes('--console')) { c.listen('Runtime.consoleAPICalled', p
 const faults = []; let shots = 0, checks = 0;
 const t0 = Date.now();
 for (const mode of MODES) {
-  const [who, lang] = mode.split('-'), apiPort = who === 'admin' ? adminPort : visitorPort;
+  const [who, lang] = mode.split('-'), apiPort = who === 'admin' ? adminPort : who === 'member' ? memberPort : visitorPort;
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('lang', '${lang}'); localStorage.setItem('dropApi', 'http://localhost:${apiPort}'); } catch (e) {}` });
   for (const pg of pages) {
     await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });

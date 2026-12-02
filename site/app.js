@@ -627,7 +627,7 @@ function tieDigits(vals, fmtD, base) {
 }
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
-const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'raids'];   // raids : admins (02/12)
+const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'raids'];   // raids : ouverte à tous (02/12)
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
 let DATA = { players: [], loading: true }, NEWS = null;
@@ -5065,7 +5065,7 @@ function writeUrl(push) {
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
 }
-/* ---------- Page Raids (02/12, maquette hybride validée par le user ; admins d'abord) ----------
+/* ---------- Page Raids (02/12, maquette hybride validée par le user ; ouverte à tous) ----------
    Données : GET /hs/raids?r=eu|us (public, 60 s) et GET /me/raids (compte connecté), contrat de DEV SERVEUR.
    Avant l'ouverture (open: false) : page d'attente avec compte à rebours. Ensuite : bandeau « En direct », 4 chiffres,
    course aux premiers kills (EU et US, heure de Paris), progression des guildes, ma progression, butin de raid.
@@ -5257,9 +5257,8 @@ const Raids = (() => {
   let n = 0;
   async function render() {
     const box = $('#raids-panel'); if (!box) return;
-    // page réservée aux admins : le compte n'est pas encore lu → squelette ; visiteur → accueil
+    // ouverte à tous (02/12) : le compte n'est pas encore lu → squelette (« Ta préparation » et /me/raids en dépendent)
     if (!Bnet.ready?.()) { if (!box.querySelector('.rd')) box.innerHTML = pageSkel('raids'); return; }
-    if (!preview()) { go({ view: 'home' }); return; }
     const k = ++n, other = state.region === 'eu' ? 'us' : 'eu';
     const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
     if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
@@ -5305,7 +5304,6 @@ function markNav() {
   const meView = (state.view === 'char' && Bnet.isMine(state.c)) || state.view === 'join';
   $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'me' ? meView : b.dataset.go === nv && !(state.view === 'char')));
   $$('.view').forEach(v => v.classList.toggle('on', v.id === state.view));
-  const rt = $('.tabs [data-view="raids"]'); if (rt) rt.hidden = !preview();   // page Raids : admins d'abord
   hsSubTabs();
 }
 // Hiscores : sous-onglets « Personnages | Guildes », pour tout le monde. Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).

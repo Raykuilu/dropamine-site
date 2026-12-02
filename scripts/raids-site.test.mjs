@@ -1,4 +1,4 @@
-// Page Raids, côté site (02/12, admins d'abord) : contrat de DEV SERVEUR (/hs/raids, /me/raids), boss inconnus, textes FR/EN.
+// Page Raids, côté site (02/12, ouverte à tous ; page d'attente jusqu'au 9/12) : contrat de DEV SERVEUR (/hs/raids, /me/raids), boss inconnus, textes FR/EN.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,11 +10,16 @@ const mod = app.slice(start, end);
 // textes de la page : l'objet passé à Object.assign(I18N, …) en tête du module
 const TX = new Function(`return ${mod.slice(mod.indexOf('Object.assign(I18N, ') + 'Object.assign(I18N, '.length, mod.indexOf('});\nconst Raids') + 1)}`)();
 
-test('raids : page réservée aux admins (onglet caché, visiteur renvoyé à l\'accueil)', () => {
+test('raids : page ouverte à tous (onglet visible, visiteur gardé ; lien de la tuile Raids seulement dans l\'accueil 2.0)', () => {
   assert.ok(start > 0 && end > start);
-  assert.ok(html.includes('<button role="tab" data-view="raids" aria-selected="false" hidden>'), 'onglet caché par défaut');
-  assert.ok(app.includes("const rt = $('.tabs [data-view=\"raids\"]'); if (rt) rt.hidden = !preview();"));
-  assert.ok(mod.includes("if (!preview()) { go({ view: 'home' }); return; }"));
+  assert.ok(html.includes('<button role="tab" data-view="raids" aria-selected="false">'), 'onglet visible');
+  assert.ok(!app.includes('rt.hidden = !preview()'), 'onglet jamais caché');
+  assert.ok(!mod.includes('preview()'), 'aucune restriction admin dans la page');
+  // le lien « Raids → » n'existe que dans dash2 (accueil 2.0), lui-même réservé aux admins tant qu'il n'est pas public
+  assert.equal(app.split('href="?p=raids"').length, 2);
+  const d2 = app.indexOf('function dash2(');
+  assert.ok(d2 > 0 && app.slice(d2, app.indexOf('\nfunction ', d2 + 10)).includes('href="?p=raids"'), 'lien dans dash2');
+  assert.ok(app.includes('if (preview()) { box.innerHTML = chooser + dash2('));
   assert.ok(app.includes("'about', 'raids'];") && app.includes("raids: renderRaids") && app.includes("raids: '#raids-panel'"));
 });
 
