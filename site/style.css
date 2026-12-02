@@ -2377,3 +2377,22 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .cx-chips .cx-chrow{display:flex;flex-wrap:wrap;gap:8px;width:100%}.cx-chips .cx-chrow+.cx-chrow{margin-top:2px}
 #bnet .bn-stale{margin:6px 0 10px;font-size:13px;line-height:1.4;color:var(--faint);font-style:italic}
 .bn-lost-a{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}.bn-lost-a .bn-relog{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
+/* Accueil 2.0 (admins, 02/12) : tableau de bord du joueur en 8 cartes, même charte que les cartes du tableau de bord */
+.dash2 .d2-top{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.dash2 .d2-two{grid-template-columns:repeat(2,minmax(0,1fr))}.dash2 .d2-one{grid-template-columns:minmax(0,1fr)}.dash2 .d2-sync{margin:0}
+.dash2 .d2-me svg{max-height:130px}
+.dash2 .dcard{display:flex;flex-direction:column}.dash2 .dcard>.lnk{margin-top:auto;padding-top:10px}
+.d2-id{display:flex;gap:14px;align-items:center;margin-bottom:12px}.d2-av{width:56px;height:56px;border-radius:50%;border:1px solid var(--line-2);object-fit:cover}
+.d2-name{font:700 20px/1.15 var(--display);letter-spacing:.03em}.d2-name a{color:var(--gold);text-decoration:none}.d2-id small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+.d2-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:10px}.d2-kpis>div{background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+.d2-kpis b{display:block;font:700 22px/1.1 var(--num);color:var(--cream)}.d2-kpis b.d2-up{color:var(--up)}.d2-kpis span{font-size:12.5px;color:var(--muted)}
+.d2-big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 6px}.d2-big b{font:700 34px/1 var(--num);color:var(--gold)}.d2-big span{color:var(--muted);font-size:14px}
+.d2-line{margin:6px 0;font-size:14.5px;color:var(--muted)}.d2-line b{color:var(--cream)}
+.d2-empty{margin:4px 0;font-style:italic;color:var(--faint)}
+.d2-dry{list-style:none;margin:0;padding:0;display:grid;gap:10px}.d2-dry li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center}
+.dash2 .d2-dry .ci{width:36px;height:36px}.d2-dry .ci img{width:100%;height:100%}.d2-dry b{display:block;color:var(--cream);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.d2-dry small{display:block;color:var(--muted);font-size:13px}
+.d2-dry .d2-luck{color:var(--down);font-style:italic}
+.dash2 .d2-cd{margin:8px 0;justify-content:flex-start}
+@media (max-width:1000px){.dash2 .d2-top{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){.dash2 .d2-two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.d2-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

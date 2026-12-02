@@ -31,3 +31,9 @@ test('compte : un 429 (limite par adresse) veut dire « en vie » ; seuls résea
   assert.equal((app.match(/fetch\(API \+ '\/health'[^\n]*\.then\(\(\) => true\)\.catch\(\(\) => false\)/g) || []).length, 2, 'réessai et bouton Sign in');
   assert.ok(bnet.includes("if (r.status === 429 && waits < 3) { waits++; i--; await pause(Math.min(20, Math.max(1, +r.headers.get('Retry-After') || 3)) * 1e3); continue; }"), '/me : Retry-After');
 });
+
+test('accueil 2.0 : réservé aux admins, huit cartes, une carte vide propre quand la donnée manque', () => {
+  assert.match(app, /if \(preview\(\)\) \{ box\.innerHTML = chooser \+ dash2\(p, /);
+  for (const c of ['d2Me', 'd2Week', 'd2Hunt', 'd2Groups', 'd2Raids', 'd2Fact', 'd2GuildNone', 'd2GroupsNone', 'd2HuntNone', 'd2FactNone']) assert.ok(app.includes(`'${c}'`), c);
+  assert.match(app, /if \(!cj && !D2_ASKED\.has\(cp\)\)/, 'Codex demandé une seule fois (pas de dessin en boucle)');
+});

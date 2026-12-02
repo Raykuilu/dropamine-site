@@ -226,6 +226,20 @@ const I18N = {
   xOwnPct: ['{p} % of Dropamine players have it', '{p} % des joueurs Dropamine l’ont'], xOwnN: ['{n} of {t} Dropamine players have it', '{n} joueur(s) Dropamine sur {t} l’ont'],
   xHunt: ['{n} player(s) hunting it', '{n} joueur(s) le chassent'], xItems: ['{n} item(s)', '{n} objet(s)'], xHunters: ['{n} hunting', '{n} en chasse'], pfAtLvl: ['{n} at your level', '{n} à ton niveau'], needT: ['needs {x}', 'cherche {x}'], needDps: ['{n} dps', '{n} dégât{s}'],
   runIn: ['Signed up', 'Inscrit'], runWaitBtn: ['Waitlist', 'Attente'], runSee: ['See', 'Voir'], runBy: ['by {n}', 'par {n}'],
+  d2Me: ['Me', 'Moi'], d2Week7: ['this week', 'cette semaine'], d2Left: ['to the maximum', 'avant le maximum'],
+  d2Week: ['My week', 'Ma semaine'], d2WeekNone: ['No verified gain this week yet.', 'Pas encore de gain vérifié cette semaine.'], d2MyPart: ['{n} from you', 'dont {n} de toi'],
+  d2Hunt: ['My hunt · dry streak', 'Ma chasse · série sèche'], d2Dry: ['{n} tries without it', '{n} essais sans lui'],
+  d2Luck: ['unluckier than {p} % of hunters', 'plus malchanceux que {p} % des chasseurs'],
+  d2HuntNone: ['No hunt list yet: pick items to hunt on your sheet.', 'Pas encore de liste de chasse : choisis des objets sur ta fiche.'],
+  d2HuntNoTry: ['No tries counted yet: the addon counts them on each boss kill.', 'Aucun essai compté pour l’instant : l’addon les compte à chaque boss tué.'],
+  d2HuntGo: ['My hunt list', 'Ma liste de chasse'],
+  d2Groups: ['Groups at my level', 'Groupes à mon niveau'], d2GroupsNone: ['No open group in your level range right now.', 'Aucun groupe ouvert dans ta tranche de niveau pour l’instant.'],
+  d2GroupsGo: ['Find or create a group', 'Trouver ou créer un groupe'],
+  d2Raids: ['Raids', 'Raids'], d2RaidReady: ['You are level 60: ready.', 'Tu es niveau 60 : prêt.'], d2RaidLvl: ['{n} levels to go to level 60.', 'Encore {n} niveaux avant le 60.'],
+  d2RaidHunt: ['{n} hunted item(s) drop in raids', '{n} objet(s) chassé(s) tombent en raid'],
+  d2Guild: ['My guild', 'Ma guilde'], d2GuildNone: ['No guild on this character.', 'Pas de guilde sur ce personnage.'],
+  d2Fact: ['Forever fact', 'Le saviez-vous ?'], d2FactSub: ['On the server, from {n} characters read in detail.', 'Sur le serveur, d’après {n} personnages lus en détail.'],
+  d2FactNone: ['The server book is opening…', 'Le livre du serveur s’ouvre…'], d2FactGo: ['Open the Codex', 'Ouvrir le Codex'],
   raidK: ['FOREVER · RAIDS', 'FOREVER · RAIDS'], raidT: ['Raids open soon', 'Les raids ouvrent bientôt'], raidSub: ['Barrow Deeps (10), Hyjal Summit (20) and Onyxia’s Lair (40, attunement) open on {d}, level 60. Time not announced yet.', 'Barrow Deeps (10), Hyjal Summit (20) et le Repaire d’Onyxia (40, harmonisation) ouvrent le {d}, niveau 60. Heure pas encore annoncée.'],
   raidOpenT: ['Raids are open!', 'Les raids sont ouverts !'], raidOpenSub: ['Barrow Deeps, Hyjal Summit and Onyxia’s Lair: get your group together.', 'Barrow Deeps, Hyjal Summit et le Repaire d’Onyxia : rassemble ton groupe.'],
   cdD: ['days', 'jours'], cdH: ['hours', 'heures'], cdM: ['min', 'min'], cdS: ['sec', 's'],
@@ -1073,6 +1087,64 @@ document.addEventListener('click', e => {
   if (b.dataset.retry.startsWith('char:')) { const k = b.dataset.retry.slice(5); SERVER_CHARS.delete(k); SERVER_FAIL.delete(k); }
   render(false);
 });
+// ---------- Accueil 2.0 (admins) : tableau de bord du joueur connecté, en 8 cartes ----------
+// Moi · La semaine · Ma chasse (série sèche) · Groupes (ma tranche de niveau) · Raids · Ma guilde · Forever Fact · Synchro.
+// Seulement des données déjà là (fiche, /hs/me-dash, home.json, sorties, Codex en cache) ; une donnée absente : carte vide propre.
+const D2_ASKED = new Set();
+const d2Card = (cls, title, body, more = '') => `<section class="dcard d2-${cls}"><h3>${title}</h3>${body}${more}</section>`;
+const d2Empty = k => `<p class="note d2-empty">${t(k)}</p>`;
+function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
+  const d = p.dropamine || {};
+  // 1) Moi : portrait, niveau total, Score global, gain de la semaine et courbe 30 jours
+  const left = Math.max(0, (p.max || 2460) - p.total);
+  const me = d2Card('me', t('d2Me'), `<div class="d2-id"><img class="d2-av" width="64" height="64" src="${esc(p.avatar || clsIcon(p))}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.src='${esc(clsIcon(p))}'">
+      <div><b class="d2-name"><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></b><small>${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</small></div></div>
+    <div class="d2-kpis"><div><b class="num">${fmt(p.total)}</b><span>${t('total')} / ${fmt(p.max || 2460)}</span></div>
+      ${sc ? `<div><b class="num">${SCORE_SK.show(sc.v)}</b><span>${t('scoreT')}${sc.r ? ' · ' + ord(sc.r) : ''}</span></div>` : ''}
+      <div><b class="num d2-up">${d7 > 0 ? '+' + fmt(d7) : '0'}</b><span>${t('d2Week7')}</span></div>
+      <div><b class="num">${fmt(left)}</b><span>${t('d2Left')}</span></div></div>
+    ${h30.length > 1 ? chartSvg(h30) + `<p class="d2-line">${g30 > 0 ? `<span class="up">+${fmt(g30)}</span> ${t('dash30Gain')}` : t('dash30None')}</p>` : ''}`);
+  // 2) La semaine : mon gain vérifié, ma place, le défi commun (agrégats de home.json si présents)
+  let week = d2Empty('d2WeekNone');
+  const wp = weekPlayers(), A = weekAgg(), m = A?.m || weekNow(wp);
+  if (m && p.history?.length) {
+    const g = WEEK.gain(p.history, m), hunt = WEEK.maxed(p), br = WEEK.bracketOf(p.level), pos = A?.pos?.[pkey(p)] ?? 0;
+    const common = A?.common ?? 0, goal = A?.goal ?? 0;
+    week = `<div class="d2-big"><b class="num">+${fmt(hunt ? g.hunt : g.total)}</b><span>${t(hunt ? 'wkHuntVerified' : 'wkVerified')}</span></div>
+      <p class="d2-line">${!pos ? t('wkYouNone') : hunt ? t('wkYouHunt', { r: ord(pos) }) : br >= 0 ? t('wkYouPos', { r: ord(pos), a: WEEK.BRACKETS[br][0], z: WEEK.BRACKETS[br][1] }) : ''}</p>
+      ${goal ? `<p class="wk-lbl">${t('wkCommonT')}</p><i class="lbar"><i style="width:${Math.min(100, 100 * common / goal).toFixed(1)}%"></i></i><p class="d2-line"><b>${fmt(common)}</b> / ${fmt(goal)}${g.prof ? ` · ${t('d2MyPart', { n: fmt(g.prof) })}` : ''}</p>` : ''}`;
+  }
+  const weekC = d2Card('week', t('d2Week'), week, `<a class="lnk" href="?p=rank&dw=1" data-wall>${t('wkAll')}</a>`);
+  // 3) Ma chasse : la série sèche (essais sans l'objet) et ce qu'elle représente au taux de butin connu
+  const dry = (d.hunt || []).filter(x => !x.drops && x.tries > 0).map(x => { const src = (LT?.idx.get(x.id) || []).sort((a, b) => (b.rate || 0) - (a.rate || 0))[0];
+    const r = src?.rate ? src.rate / 100 : null; return { x, src, luck: r ? 1 - Math.pow(1 - r, x.tries) : null }; }).sort((a, b) => b.x.tries - a.x.tries).slice(0, 3);
+  const huntC = d2Card('hunt', t('d2Hunt'), dry.length ? `<ul class="d2-dry">${dry.map(({ x, src, luck }) => `<li><span class="ci" data-item="${x.id}" style="--q:${QCOL[ITEMS?.[x.id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(x.id)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>
+      <span><b>${esc(x.name || itemName(x.id))}</b><small>${t('d2Dry', { n: fmt(x.tries) })}${src ? ' · ' + esc(src.d.name) : ''}</small>${luck != null ? `<small class="d2-luck">${t('d2Luck', { p: cxPct(luck, 1) })}</small>` : ''}</span></li>`).join('')}</ul>`
+      : d2Empty((d.hunt || []).length ? 'd2HuntNoTry' : 'd2HuntNone'), `<a class="lnk" href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${t('d2HuntGo')}</a>`);
+  // 4) Groupes : sorties à venir dans ma tranche de niveau, avec une place, où je ne suis pas encore
+  const runs = (RUNS || []).filter(r => Date.parse(r.at) > Date.now() && !(r.members || []).some(x => mineKeys.has(x.key))).filter(r => {
+    const dd = LT?.dungeons.find(x => x.key === r.dungeon); if (!dd || fitOf(p, dd) !== 'ok') return false;
+    const cap = capOf(r.dungeon); return (r.members || []).length < (cap.tank || 0) + (cap.heal || 0) + (cap.dps || 0); }).slice(0, 3);
+  const groupC = d2Card('groups', t('d2Groups'), runs.length ? `<ul class="dlist">${runs.map(runLine).join('')}</ul>` : d2Empty(RUNS === null ? 'runsApiDown' : 'd2GroupsNone'),
+    `<a class="lnk" href="?p=runs" data-view-link="runs">${t('d2GroupsGo')}</a>`);
+  // 5) Raids : ouverture, niveau requis, objets chassés dans les raids
+  const rl = RAID_OPEN - Date.now(), rHunt = (d.hunt || []).filter(x => !x.drops && (LT?.idx.get(x.id) || []).some(y => isRaid(y.d))).length;
+  const raidC = d2Card('raids', t('d2Raids'), `<p class="d2-line">${rl > 0 ? t('raidSub', { d: new Date(RAID_OPEN).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' }) }) : t('raidOpenSub')}</p>
+    ${rl > 0 ? `<div class="rb-c d2-cd" data-countdown="${RAID_OPEN}">${countdownHtml(rl)}</div>` : ''}
+    <p class="d2-line">${p.level >= 60 ? t('d2RaidReady') : t('d2RaidLvl', { n: 60 - p.level })}${rHunt ? ' · ' + t('d2RaidHunt', { n: rHunt }) : ''}</p>`);
+  // 6) Ma guilde : la carte actuelle, sinon une carte vide propre
+  const guildC = guildCard ? guildCard.replace('<section class="dcard">', '<section class="dcard d2-guild">') : d2Card('guild', t('d2Guild'), d2Empty('d2GuildNone'));
+  // 7) Forever Fact : un total du serveur tiré du Codex (déjà en cache, sinon demandé), un différent chaque jour
+  const cp = `/hs/codex?r=${p.region || 'eu'}&rs=${md?.rs || 1}`, cj = Hs.peek(cp);
+  // demandé une seule fois par adresse : une réponse vide (Codex en préparation) ne doit pas relancer le dessin en boucle
+  if (!cj && !D2_ASKED.has(cp)) { D2_ASKED.add(cp); Hs.get(cp, 10 * 60e3).then(x => { if (x && state.view === 'home') renderDash(); }).catch(() => {}); }
+  const T = cj?.stats?.depth?.totals || {}, FK = ['fish', 'drinks', 'food', 'deaths', 'fallDeaths', 'hearth', 'critters', 'flights', 'quests', 'kills'].filter(k => T[k] > 0);
+  const fk = FK.length ? FK[Math.floor(Date.now() / 864e5) % FK.length] : null;
+  const factC = d2Card('fact', t('d2Fact'), fk ? `<div class="d2-big"><b class="num">${fmt(T[fk])}</b><span>${esc(t('cxS_' + fk))}</span></div><p class="d2-line">${t('d2FactSub', { n: fmt(cj.stats.n || 0) })}</p>`
+    : d2Empty('d2FactNone'), `<a class="lnk" href="?p=stats" data-view-link="stats">${t('d2FactGo')}</a>`);
+  // 8) Synchro : la carte actuelle (envoyer sa ligne, copier pour le jeu)
+  return `<div class="dash2"><div class="dgrid d2-top">${me}${weekC}</div><div class="dgrid d3">${huntC}${groupC}${raidC}</div><div class="dgrid d2-two">${guildC}${factC}</div><div class="dgrid d2-one">${sync.replace('<section class="dcard dsync">', '<section class="dcard dsync d2-sync">')}</div></div>`;
+}
 function renderDashNow(box) {
   const me = Bnet.mine();
   $('#home').classList.toggle('logged', !!me.length);
@@ -1167,6 +1239,8 @@ function renderDashNow(box) {
     const plain = li.replace(/<[^>]+>/g, ''), first = (plain.match(/^.*?[.!?](\s|$)/)?.[0] || plain).trim();
     const short = first.length > 170 ? first.slice(0, 169).replace(/\s+\S*$/, '') + '…' : first;
     const verCard = v0 ? `<section class="dcard dpv-ver"><h3><span class="ver-pill">${esc(v0.version)}</span>${v0.title ? `<b class="rel-t">${v0.title}</b>` : ''} ${t('dashLastVer')}</h3><p>${esc(short)}</p><a class="btn ghost" href="?p=news" data-view-link="news">${t('tab.news')}</a></section>` : '';
+    // accueil 2.0 (02/12, maquette validée par le user) : réservé aux admins ; les autres gardent le tableau de bord actuel
+    if (preview()) { box.innerHTML = chooser + dash2(p, { md, d7, h30, g30, guildCard, sync: syncCard(p, myRuns), LT, mineKeys, R, sc }); return true; }
     box.innerHTML = `${chooser}${band}${raidBanner()}
       <div class="dgrid d3">${progCard}${guildCard}${runsCard}</div>
       ${verCard}

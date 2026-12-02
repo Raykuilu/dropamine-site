@@ -32,6 +32,8 @@ const PAGES = {
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
   // semaine avec de faux gains (combattants en VH, skillers en niveaux, un nom très long sur le podium) : les données locales n'ont souvent pas de semaine en cours
   'home-sync': ['/', '', '.dsync'],
+  // accueil 2.0 (admins) : une chasse avec des essais (série sèche) pour voir la carte remplie
+  'home-dash2': ['/', "js:(() => { const p = anyPlayer('eu/gue-rrier'); if (!p) return; p.dropamine = { ...(p.dropamine || {}), hunt: [{ id: 17076, tries: 41, drops: 0 }, { id: 17104, tries: 18, drops: 0 }, { id: 18803, tries: 7, drops: 0 }] }; renderDash(); })()", '.dash2'],
   // Codex, type de royaume inconnu (rs=0, admins) : pastille cliquée
   'codex-rs0': ['/?p=stats', "js:document.querySelector('[data-cxrs=\"0\"]')?.click()", ''],
   // en-tête téléphone : rangée cachée en descendant, revenue en remontant d'un cran ; menu du compte ouvert
@@ -151,7 +153,8 @@ async function cdp(wsUrl) {
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { const { r, j } = wait.get(d.id); wait.delete(d.id); d.error ? j(new Error(d.error.message)) : r(d.result); } else if (d.method) (on.get(d.method) || []).forEach(f => f(d.params)); };
   const send = (method, params = {}) => new Promise((r, j) => { const i = ++id; wait.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params })); });
   const once = method => new Promise(r => { const l = on.get(method) || []; const f = p => { on.set(method, (on.get(method) || []).filter(x => x !== f)); r(p); }; l.push(f); on.set(method, l); });
-  return { send, once, close: () => ws.close() };
+  const listen = (method, fn) => on.set(method, [...(on.get(method) || []), fn]);
+  return { send, once, listen, close: () => ws.close() };
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -268,6 +271,8 @@ if (!ver) { br.kill(); throw new Error('Le navigateur ne répond pas'); }
 const target = await fetch(`http://127.0.0.1:${dbg}/json/new?about:blank`, { method: 'PUT' }).then(r => r.json());
 const c = await cdp(target.webSocketDebuggerUrl);
 await c.send('Page.enable'); await c.send('Runtime.enable');
+// --console : erreurs JS de la page affichées (console.error et exceptions), pour comprendre un « souci d'affichage »
+if (process.argv.includes('--console')) { c.listen('Runtime.consoleAPICalled', p => { if (p.type === 'error') console.log('console.error :', p.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); }); c.listen('Runtime.exceptionThrown', p => console.log('exception :', (p.exceptionDetails.exception?.description || p.exceptionDetails.text).slice(0, 400))); }
 const faults = []; let shots = 0, checks = 0;
 const t0 = Date.now();
 for (const mode of MODES) {
