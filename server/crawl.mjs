@@ -479,6 +479,22 @@ export function saveBossLog(db, key, list, now = Date.now()) {
   for (const b of list) if (b.at) n += ins.run(key, b.id, b.at, b.q, b.name, now).changes;
   return n;
 }
+// 02/12 (soir) : raideurs à relire, guilde par guilde (curseur sur la clé de guilde, index chars_guild), 20 au plus par appel.
+// La requête d'origine (chars JOIN guilds ... ORDER BY fetched) prenait chars_due (gone=?) : toute la table relue à chaque remplissage,
+// le même gel que « en attente : lecture ». Les « + » interdisent ces index ; un tour fini, on repart du début.
+export function raidWatchPick(db, cursor, day, { regions = null, minN60 = RAID_WATCH.MIN_N60, limit = 20, maxGuilds = 8 } = {}) {
+  const guilds = db.prepare('SELECT key FROM guilds WHERE key > ? AND +n60 >= ? ORDER BY key LIMIT ?');
+  const members = db.prepare('SELECT key, region, slug FROM chars WHERE guild = ? AND +level >= 60 AND +gone = 0 AND +fetched IS NOT NULL AND +fetched < ?');
+  const rows = []; let cur = cursor ?? '';
+  for (const g of guilds.all(cur, minN60, maxGuilds)) {
+    for (const r of members.all(g.key, day)) if (!regions || regions.includes(r.region)) rows.push({ key: r.key, region: r.region, slug: r.slug });
+    cur = g.key;
+    if (rows.length >= limit) break;
+  }
+  if (cur === (cursor ?? '') && !rows.length) cur = '';   // tour fini (ou aucune guilde) : retour au début
+  else if (guilds.all(cur, minN60, 1).length === 0) cur = '';
+  return { rows, cursor: cur };
+}
 export const NOT_MODIFIED = Object.freeze({ notModified: true });   // 02/12 : réponse 304 de Blizzard (If-Modified-Since)
 export function dueGuild(db, today = dayOf(), regions = null) {
   return db.prepare(`SELECT key, region, slug, src, rlm FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
@@ -1168,8 +1184,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // chaque jour en p2 (le profil seul s'ils ne se sont pas connectés) pour voir les compteurs de boss à 1 ; RAID_WATCH.DAY par jour au plus
     if (raidWatch.day !== d) { raidWatch.day = d; raidWatch.n = 0; }
     if (isoDay(d) >= RAID_OPEN && raidWatch.n < raidWatchDay && sched.needsFill('p2')) {
-      const rows = db.prepare(`SELECT c.key, c.region, c.slug FROM chars c JOIN guilds g ON g.key = c.guild WHERE g.n60 >= ? AND c.level >= 60 AND c.gone = 0
-          AND c.fetched IS NOT NULL AND c.fetched < ? ${regionSql(open).replace(/region/g, 'c.region')} ORDER BY c.fetched LIMIT 20`).all(RAID_WATCH.MIN_N60, d);
+      const { rows, cursor } = raidWatchPick(db, raidWatch.cursor ?? '', d, { regions: open }); raidWatch.cursor = cursor;
       for (const r of rows) if (raidWatch.n < raidWatchDay && !schedSkip.has(r.key) && sched.add(r.key, 'p2', { kind: 'char', data: { ...r, why: 'raid' } }).state === 'added') raidWatch.n++;
     }
   }
