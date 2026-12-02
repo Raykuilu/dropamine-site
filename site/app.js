@@ -238,7 +238,8 @@ const I18N = {
   a2RunLvl: ['level {a}–{b}', 'niveau {a}–{b}'], a2RunBy: ['proposed by {n}', 'proposé par {n}'], a2Need: ['A {r} is missing', 'Manque un {r}'],
   a2All: ['All', 'Tous'], a2Propose: ['Propose a group', 'Propose un groupe'], a2Live: ['Live from the server', 'En direct du serveur'],
   a2HuntRaid: ['Raid on {d} · ready', 'Raid le {d} · prêt'], a2Luck: ['<b class="num">{n}</b> tries · unluckier than <b>{p} %</b>', '<b class="num">{n}</b> essais · plus malchanceux que <b>{p} %</b>'],
-  a2NoTry: ['no try counted yet', 'aucun essai compté'], a2LuckSub: ['bad luck, item by item', 'la malchance, objet par objet'], a2Last: ['Last obtained', 'Derniers obtenus'],
+  a2NoTry: ['no try counted yet', 'aucun essai compté'],
+  a2ColSync: ['Your collection log comes with the addon sync (3.15 or later): pick Dropamine.lua once, and every item you own shows up here.', 'Ton carnet de collection arrive avec la synchro de l’addon (3.15 ou plus) : choisis Dropamine.lua une fois, et chaque objet obtenu apparaît ici.'], a2SyncGo: ['Sync with the game', 'Synchroniser avec le jeu'], a2LuckSub: ['bad luck, item by item', 'la malchance, objet par objet'], a2Last: ['Last obtained', 'Derniers obtenus'],
   d2Me: ['Me', 'Moi'], d2Week7: ['this week', 'cette semaine'], d2Left: ['to the maximum', 'avant le maximum'],
   d2Week: ['My week', 'Ma semaine'], d2WeekNone: ['No verified gain this week yet.', 'Pas encore de gain vérifié cette semaine.'], d2MyPart: ['{n} from you', 'dont {n} de toi'],
   d2Hunt: ['My hunt · dry streak', 'Ma chasse · série sèche'], d2Dry: ['{n} tries without it', '{n} essais sans lui'],
@@ -1164,7 +1165,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
       <div class="a2-figs">${sc?.r ? `<div><span class="num a2-big">${fmt(sc.r)}<sup>${ord(sc.r).replace(/^[\d\s  .,]+/, '')}</sup></span><span class="a2-lb">${t('scoreT')} · ${SCORE_SK.show(sc.v)} / 100</span></div>` : ''}
         <div><span class="num">${fmt(p.total)}<small> / ${fmt(p.max || 2460)}</small></span><span class="a2-lb">${t('total')}</span></div>
         <div><span class="num a2-up">${d7 > 0 ? '+' + fmt(d7) : '0'}</span><span class="a2-lb">${t('d2Week7')}</span></div>
-        ${h30.length > 1 ? `<div class="a2-spark" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30)}</div>` : ''}</div></div>
+        ${h30.length > 1 ? `<div class="a2-spark" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div></div>
     ${goals.length ? `<div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
       ${goals.length > 1 ? `<div class="a2-dots" role="tablist">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div>` : ''}
   </div></section>`;
@@ -1191,7 +1192,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const groups = `<section class="a2-t a2-runs"><div class="a2-hd"><span class="a2-eb">${t('d2Groups')}</span><a class="a2-lk" href="?p=runs" data-view-link="runs">${t('a2All')} ›</a></div>
     ${runs.length ? runs.map(runCard).join('') : `<div class="a2-void"><p>${RUNS === null ? t('runsApiDown') : t('d2GroupsNone')}</p><a class="btn gold" href="?p=runs" data-view-link="runs">${t('a2Propose')}</a></div>`}</section>`;
   // 4) Fil du serveur : les dernières trouvailles, montées et nouveaux 60 (le fil de l'accueil), « aujourd'hui » ou « hier »
-  const feedL = liveFeed().slice(0, 8);
+  const feedL = liveFeed().slice(0, 6);
   const feed = `<section class="a2-t a2-feed"><div class="a2-hd"><span class="a2-eb"><i class="live"></i>${t('a2Live')}</span><span class="a2-fnt">${esc((p.region || 'eu').toUpperCase())}</span></div>
     ${feedL.length ? `<ul>${feedL.map(e => `<li${e.run ? ` data-runlink="${esc(e.run)}"` : ` data-c="${esc(pkey(e.p))}"`}>${e.item ? `<img class="a2-gi" style="border-color:${a2Q(e.item)}" src="${itemIcon(e.item)}" alt="" width="36" height="36" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : avatar(e.p)}
       <span>${e.html}<small>${dayAgo(e.at)}</small></span></li>`).join('')}</ul>` : `<p class="a2-void">${t('lvEmpty')}</p>`}</section>`;
@@ -1211,17 +1212,18 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const coll = `<section class="a2-t a2-col"><div class="a2-hd"><span class="a2-eb">${t('dbLog')}</span></div>
     ${col?.y ? `<p class="a2-gr"><span class="num">${fmt(col.x)}</span> / ${fmt(col.y)} <b class="num">${cxPct(col.x, col.y, 1)} %</b></p><span class="a2-bar big"><i style="width:${(100 * col.x / col.y).toFixed(2)}%"></i></span>
       ${lastIds.length ? `<span class="a2-lb">${t('a2Last')}</span><div class="a2-lastg">${lastIds.map(id => `<span class="ci" data-item="${id}" style="--q:${a2Q(id)}"><img src="${itemIcon(id)}" alt="" width="40" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('')}</div>` : ''}`
-    : `<div class="a2-void"><p>${t('dashNoLog')}</p></div>`}</section>`;
+    : `<div class="a2-void"><p>${t('a2ColSync')}</p><a class="btn gold" href="#a2-sync" data-a2sync>${t('a2SyncGo')}</a></div>`}</section>`;
   // 7) Ma guilde : la tuile actuelle remise en forme ; sans guilde, tuile vide propre
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
-  return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync">${sync}</div></div>`;
+  return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
 function a2Show(i) { const g = $$('.a2-goal'), dts = $$('.a2-dots button'); if (!g.length) return; D2_GOAL = (i + g.length) % g.length;
   g.forEach((x, k) => x.classList.toggle('on', k === D2_GOAL)); dts.forEach((x, k) => x.classList.toggle('on', k === D2_GOAL)); }
 setInterval(() => { if (!reduce && state.view === 'home' && !document.hidden && $$('.a2-goal').length > 1 && !$('.a2-next:hover')) a2Show(D2_GOAL + 1); }, 7000);
-document.addEventListener('click', e => { const b = e.target.closest('[data-a2dot]'); if (b) a2Show(+b.dataset.a2dot); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-a2dot]'); if (b) a2Show(+b.dataset.a2dot);
+  const sy = e.target.closest('[data-a2sync]'); if (sy) { e.preventDefault(); $('#a2-sync')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); } });
 function renderDashNow(box) {
   const me = Bnet.mine();
   $('#home').classList.toggle('logged', !!me.length);

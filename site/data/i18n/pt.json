@@ -416,6 +416,8 @@
   "bnLost": "A conexão deu certo, mas este navegador não recebeu a sua sessão. Feche as outras janelas do Dropamine e toque em Tentar de novo.",
   "bnRetry": "Tentar de novo",
   "bnRelog": "conectar de novo",
+  "a2ColSync": "Seu collection log chega com a sincronização do addon (3.15 ou mais recente): escolha Dropamine.lua uma vez e cada item obtido aparecerá aqui.",
+  "a2SyncGo": "Sincronizar com o jogo",
   "a2Back": "Bem-vindo de volta · Forever {r} · {m}",
   "a2Next": "Seu próximo passo",
   "a2GoLevel": "Faltam <b>{n} níveis</b> para o <b>nível 60</b>.",

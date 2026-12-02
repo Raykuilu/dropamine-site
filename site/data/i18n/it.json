@@ -416,6 +416,8 @@
   "bnLost": "L’accesso è riuscito, ma questo browser non ha ricevuto la tua sessione. Chiudi le altre finestre di Dropamine, poi tocca Riprova.",
   "bnRetry": "Riprova",
   "bnRelog": "accedi di nuovo",
+  "a2ColSync": "Il tuo collection log arriva con la sincronizzazione dell'addon (3.15 o successiva): scegli Dropamine.lua una volta e ogni oggetto ottenuto comparirà qui.",
+  "a2SyncGo": "Sincronizza con il gioco",
   "a2Back": "Bentornato · Forever {r} · {m}",
   "a2Next": "La tua prossima mossa",
   "a2GoLevel": "Ancora <b>{n} livelli</b> al <b>livello 60</b>.",

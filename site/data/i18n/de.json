@@ -416,6 +416,8 @@
   "bnLost": "Die Anmeldung hat geklappt, aber dieser Browser hat deine Sitzung nicht erhalten. Schließe die anderen Dropamine-Fenster und tippe dann auf „Erneut versuchen“.",
   "bnRetry": "Erneut versuchen",
   "bnRelog": "neu anmelden",
+  "a2ColSync": "Dein Collection Log kommt mit der Addon-Synchronisierung (3.15 oder neuer): wähle einmal Dropamine.lua, und jeder erhaltene Gegenstand erscheint hier.",
+  "a2SyncGo": "Mit dem Spiel synchronisieren",
   "a2Back": "Willkommen zurück · Forever {r} · {m}",
   "a2Next": "Dein nächster Schritt",
   "a2GoLevel": "Noch <b>{n} Stufen</b> bis <b>Stufe 60</b>.",
