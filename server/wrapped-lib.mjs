@@ -59,7 +59,7 @@ export function wrappedOf(char, ranks, tables, { year = 2026 } = {}) {
   const hist = Array.isArray(char.history) ? char.history.filter(h => h?.d) : [];
   const lvl = ranks?.level;
   return {
-    year, key: char.key, name: char.name ?? null, surname: char.surname ?? null, classId: cls, raceId: char.raceId ?? null, faction: char.faction ?? null,
+    year, key: char.key, name: char.name ?? null, surname: char.surname ?? null, classId: cls, raceId: char.raceId ?? null, faction: char.faction ?? null, gender: char.gender ?? null,   // gender (02/12) : accord des titres
     level: char.level ?? null, guild: char.guild?.name ?? null, rs: char.rulesetId ?? null, total: char.total ?? null,
     score: ranks?.score ? { v: Math.round(ranks.score.v * 100) / 100, r: ranks.score.r, of: ranks.score.of } : null,
     rankBest, stats, highlights,
