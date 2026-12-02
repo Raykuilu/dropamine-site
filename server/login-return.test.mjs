@@ -126,3 +126,13 @@ test('02/12 : me-401 distingue cookie absent après connexion / illisible / sess
   assert.ok(src.includes('sec-fetch-site'));
   const i = src.indexOf("AUDIT.log('me-401'"); assert.ok(i > 0 && !src.slice(i, i + 300).includes('battletag'), 'ni BattleTag');
 });
+
+test('02/12 : req-diag note /me et /health des téléphones (statut, durée, taille cookie, IPv4/IPv6), 30/h, sans adresse ni BattleTag', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes("AUDIT.log('req-diag'"));
+  assert.ok(src.includes('if (!reqDiag.ok()) return;'));
+  const i = src.indexOf("AUDIT.log('req-diag'"), line = src.slice(i, src.indexOf('\n', i));
+  assert.ok(line.includes('ipFamily(xff)') && !/\$\{xff\}|battletag/.test(line), 'ni adresse ni BattleTag');
+  const fam = new Function('return ' + src.match(/const ipFamily = (ip => [^\n]+);/)[1])();
+  assert.equal(fam('185.1.2.3'), 'IPv4'); assert.equal(fam('::ffff:10.0.0.1'), 'IPv4'); assert.equal(fam('2001:db8::1'), 'IPv6'); assert.equal(fam('?'), '?');
+});

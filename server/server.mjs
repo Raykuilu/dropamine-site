@@ -101,6 +101,10 @@ const me401 = { h: 0, n: 0, ok() { const h = Math.floor(Date.now() / 36e5); if (
 const deviceOf = ua => (/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : 'ordinateur') + (/; wv\)/.test(ua) ? ' (webview)' : '');
 const deviceFamily = ua => (/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : 'ordinateur');
 const LOGIN_OK_AT = new Map(), ME401_AFTER_MS = 5 * 60e3;
+// 02/12 (diagnostic téléphone) : /me et /health venant d'un téléphone : statut, durée, taille de l'en-tête Cookie et famille
+// d'adresse (IPv4 / IPv6, jamais l'adresse) ; 30 lignes par heure au plus, ni BattleTag ni adresse
+const reqDiag = { h: 0, n: 0, ok() { const h = Math.floor(Date.now() / 36e5); if (h !== this.h) { this.h = h; this.n = 0; } return ++this.n <= 30; } };
+const ipFamily = ip => (!ip || ip === '?' ? '?' : /^(::ffff:)?\d+\.\d+\.\d+\.\d+$/.test(ip) ? 'IPv4' : ip.includes(':') ? 'IPv6' : '?');
 setInterval(() => LIMITER.clear(), 10 * 60e3).unref();
 
 // ---------------------------------------------------------------- Battle.net
@@ -716,6 +720,15 @@ const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regio
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
   res.on('finish', () => { if (res.statusCode >= 500) ERRORS.record(res.statusCode === 503 ? 'warn' : 'error', 'http', `${req.method} ${url.pathname} → ${res.statusCode}`, { route: url.pathname, status: res.statusCode }); });
+  if ((url.pathname === '/me' || url.pathname === '/health') && deviceFamily(req.headers['user-agent'] || '') !== 'ordinateur') {
+    const t0 = Date.now();
+    res.on('close', () => {
+      if (!reqDiag.ok()) return;
+      const xff = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+      const end = res.writableFinished ? res.statusCode : `abandonné (${res.headersSent ? res.statusCode : 'avant réponse'})`;
+      AUDIT.log('req-diag', '', `${req.method} ${url.pathname} → ${end} · ${Date.now() - t0} ms · cookie ${String(req.headers.cookie || '').length} o · ${ipFamily(xff)} · ${deviceOf(req.headers['user-agent'] || '')}`);
+    });
+  }
   try {
     const lim = LIMITER.hit(req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?', url.pathname, req.method);
     if (lim.limited) {
