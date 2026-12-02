@@ -6,7 +6,7 @@
 //   rafraîchissement espacé (API_TTL) ; rien n'est redemandé avant l'échéance, puis la tranche est relue (304 si rien n'a changé
 //   grâce à l'ETag du serveur) ; sans réseau, la dernière tranche reste servie ;
 // - le reste de l'API (compte, tableau de bord, sorties, envois) et Battle.net : jamais en cache (toujours en direct).
-const VERSION = 'v4';   // v4 : tranches de l'API en cache (01/12, « un site rapide », rafraîchissement espacé)
+const VERSION = 'v5';   // v5 (02/12) : nouvelle version, aucun ancien app.js gardé ; v4 : tranches de l'API en cache (01/12)
 const SHELL = `shell-${VERSION}`, DATA = `data-${VERSION}`, IMG = `img-${VERSION}`, API = `api-${VERSION}`;
 // fréquence de rafraîchissement par type de données (validée par le user : classements toutes les 3 h, Codex une fois par jour,
 // fiches et guildes à l'heure) ; une route absente n'est jamais gardée

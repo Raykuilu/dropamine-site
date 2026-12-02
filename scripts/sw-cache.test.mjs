@@ -13,7 +13,7 @@ test('service worker : classements toutes les 3 h, Codex une fois par jour, fich
   assert.equal(T['/hs/rank'], 3 * H); assert.equal(T['/hs/guilds'], 3 * H);
   assert.equal(T['/hs/codex'], 24 * H);
   assert.equal(T['/hs/char'], H); assert.equal(T['/hs/guild'], H);
-  assert.equal(ctx.VERSION, 'v4');
+  assert.equal(ctx.VERSION, 'v5');   // v5 (02/12) : connexion sur téléphone, aucun ancien app.js gardé
 });
 
 test('service worker : rien de personnel ni d\'écriture en cache (compte, tableau de bord, sorties)', () => {

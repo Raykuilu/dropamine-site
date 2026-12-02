@@ -4438,7 +4438,9 @@ Object.assign(I18N, {
     'Connecte-toi chez Blizzard : tes personnages Forever s\'affichent, coche ceux à montrer. Nous ne voyons jamais ton mot de passe.'],
   bnSafe: ['The link between your account and your characters is encrypted on our server: nothing is stored in clear, and your Battle.net token is never kept.',
     'Le lien entre ton compte et tes personnages est chiffré sur notre serveur : rien n\'est stocké en clair, et ton jeton Battle.net n\'est jamais conservé.'],
-  bnLogin: ['Sign in with Battle.net', 'Se connecter avec Battle.net'], bnLogout: ['Sign out', 'Se déconnecter'],
+  bnLogin: ['Sign in with Battle.net', 'Se connecter avec Battle.net'],
+  bnLost: ['Sign-in worked, but this browser did not receive your session. Close the other Dropamine windows, then tap Try again.', 'La connexion a réussi, mais ce navigateur n\'a pas reçu ta session. Ferme les autres fenêtres Dropamine, puis touche Réessayer.'],
+  bnRetry: ['Try again', 'Réessayer'], bnRelog: ['sign in again', 'se reconnecter'], bnLogout: ['Sign out', 'Se déconnecter'],
   bnBlocked: ["Blizzard can’t be reached right now: your characters will show up as soon as it’s back.", "Blizzard est momentanément injoignable : tes personnages s’afficheront dès que ça revient."],
   bnNone: ['No Forever character on this account (level 10+, logged out at least once).', 'Aucun personnage Forever sur ce compte (niveau 10 minimum, déconnecté au moins une fois).'],
   bnListed: ['LISTED', 'INSCRIT'], bnPreview: ['GUILD PREVIEW', 'APERÇU'], bnHidden: ['HIDDEN', 'MASQUÉ'], bnLow: ['level 10 required', 'niveau 10 requis'],
@@ -4493,10 +4495,10 @@ Object.assign(I18N, {
 // lus avant que l'adresse soit réécrite : retour de Battle.net (?bnet=ok|error), app installée (écran d'accueil)
 const BNET_RET = new URLSearchParams(location.search).get('bnet');
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-// connexion lancée il y a moins de 15 min (sinon oubliée)
-const bnPend = () => { try { const p = JSON.parse(localStorage.getItem('bnPend') || 'null'); return p && Date.now() - p.at < 15 * 60e3 ? p : null; } catch (e) { return null; } };
+// connexion lancée il y a moins de 10 min (sinon oubliée) : clic « Sign in » retenu (loginPending)
+const bnPend = () => { try { const p = JSON.parse(localStorage.getItem('loginPending') || 'null'); return p && Date.now() - p.at < 10 * 60e3 ? p : null; } catch (e) { return null; } };
 const Bnet = (() => {
-  let alive = null, me = null, msg = '', upMsg = '', scMsg = '';
+  let alive = null, me = null, msg = '', upMsg = '', scMsg = '', retDone = false, lost = false;
   // affiché sur le site : inscrit, ou en aperçu de guilde (et pas masqué) ; coché = affiché
   const previewed = c => !c.registered && !c.optout && DATA.players.some(p => p.preview && pkey(p) === c.key);
   const shown = c => !!c.registered || previewed(c);
@@ -4526,7 +4528,7 @@ const Bnet = (() => {
     let waits = 0;
     for (let i = 0; ; i++) {
       try {
-        const r = await fetch(API + '/me', { credentials: 'include', ...tmo(10e3) });
+        const r = await fetch(API + '/me', { credentials: 'include', cache: 'no-store', ...tmo(10e3) });
         if (r.status === 429 && waits < 3) { waits++; i--; await pause(Math.min(20, Math.max(1, +r.headers.get('Retry-After') || 3)) * 1e3); continue; }
         if (r.status >= 500 || r.status === 429) throw new Error(r.status); return r;
       }
@@ -4535,8 +4537,12 @@ const Bnet = (() => {
   }
   async function load() {
     try {
-      const r = await fetchMe();
+      let r = await fetchMe();
+      // retour de Battle.net : la session vient d'être posée ; un 401 est relu 3 fois à 1 s avant de conclure (une seule fois par visite)
+      if (r.status === 401 && BNET_RET === 'ok' && !retDone) { for (let k = 0; k < 3 && r.status === 401; k++) { await pause(1e3); r = await fetchMe(); } lost = r.status === 401; }
+      retDone = true;
       me = r.ok ? await r.json() : null;
+      if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       saveMe(me);
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
@@ -4551,6 +4557,9 @@ const Bnet = (() => {
     // serveur muet, compte connu : lecture seule, le message à la place des actions
     if (me?.offline) { b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b></div><p class="msg" role="status">${t('apiSlow')}</p>`; return; }
     if (!alive) { b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div><p class="lead">${t('bnDown')}</p>`; return; }
+    // connexion réussie chez Battle.net, mais ce navigateur n'a pas la session (retour ouvert dans une autre fenêtre) : on le dit
+    if (!me && lost) { b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div><p class="msg bn-lost" role="alert">${t('bnLost')}</p>
+        <div class="bn-lost-a"><button type="button" class="btn gold" data-bn="retry">${t('bnRetry')}</button><a class="bn-relog" href="${API}/auth/login">${t('bnRelog')}</a></div>`; return; }
     if (!me) {
       b.innerHTML = `<div class="head"><h2>${t('bnTitle')}</h2></div>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}<p class="lead">${t('bnPitch')}</p>
         <a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><p class="bnsafe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${t('bnSafe')}</p>`;
@@ -4590,6 +4599,7 @@ const Bnet = (() => {
   document.addEventListener('click', async e => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
+    if (act === 'retry') { el.disabled = true; el.setAttribute('aria-busy', 'true'); await load(); render(false); if (me) Ribbon.swell(.8); return; }
     if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); localStorage.removeItem('dropMe'); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
@@ -4661,6 +4671,7 @@ const Bnet = (() => {
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
+  async function check() { const was = !!me && !me.offline, l0 = lost; await load(); if ((!!me && !me.offline) !== was || lost !== l0) render(false); }
   // la ligne du jeu → le site (page Inscription et guichet « Synchroniser avec le jeu ») ; renvoie { ok, msg }
   async function upload(line) {
     line = String(line || '').trim(); if (!line) return { ok: false, msg: '' };
@@ -4678,7 +4689,7 @@ const Bnet = (() => {
   // /me les rend depuis le registre, souvent avec level 0) ; jamais les masqués
   const keys = () => (me?.characters || []).filter(c => !c.optout && (c.level >= 10 || c.registered)).map(c => c.key);
   const registered = () => (me?.characters || []).some(c => c.registered && !c.optout);
-  return { show, keys, registered, init, header, mine, best, isMine, refresh, call, upload, chars, logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
@@ -4686,26 +4697,33 @@ const Bnet = (() => {
 // Serveur muet (redémarrage) : on ne part pas vers une page d'erreur ; message sur le site, sous le bouton, dans sa langue.
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href$="/auth/login"]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  e.preventDefault(); if (a.dataset.wait) return;
+  e.preventDefault(); if (a.dataset.wait || bnGoing) return;   // déjà en route vers Battle.net : un deuxième toucher ne relance rien
   a.dataset.wait = '1'; a.setAttribute('aria-busy', 'true');
   const box = a.parentElement; box.parentElement?.querySelector('.bn-srv')?.remove();
   // deux nouveaux essais (3 puis 5 s) avant le message : un redémarrage du serveur passe souvent inaperçu
   const ping = () => fetch(API + '/health', { cache: 'no-store', ...tmo(5e3) }).then(() => true).catch(() => false);   // toute réponse (429 compris) : en vie
   const tries = async () => { for (const w of [0, 3e3, 5e3]) { if (w) await new Promise(r => setTimeout(r, w)); if (await ping()) return true; } return false; };
   tries().then(ok => {
-    delete a.dataset.wait; a.removeAttribute('aria-busy');
-    if (!ok) { box.insertAdjacentHTML('afterend', `<p class="msg bn-srv" role="alert">${t('bnSrvDown')}</p>`); return; }
-    try { localStorage.setItem('bnPend', JSON.stringify({ at: Date.now(), app: STANDALONE })); } catch (err) { /* stockage indisponible */ }
-    location.href = a.href;
+    if (!ok) { delete a.dataset.wait; a.removeAttribute('aria-busy'); box.insertAdjacentHTML('afterend', `<p class="msg bn-srv" role="alert">${t('bnSrvDown')}</p>`); return; }
+    try { localStorage.setItem('loginPending', JSON.stringify({ at: Date.now(), app: STANDALONE })); } catch (err) { /* stockage indisponible */ }
+    bnGoing = true; location.assign(a.href);   // même onglet ; le bouton reste occupé jusqu'au départ de la page
   });
 }, true);
-let bnCheck = 0;
+let bnCheck = 0, bnGoing = false;
 function bnBack() {
-  const p = bnPend(); if (!p || document.hidden || Bnet.logged() || Date.now() - bnCheck < 3000) return;
+  const p = bnPend(), was = Bnet.logged();
+  if (document.hidden || !Bnet.ready() || (was && !p)) return;
+  if (Date.now() - bnCheck < (p ? 3e3 : 30e3)) return;   // connexion en cours : 3 s entre deux lectures ; sinon 30 s
   bnCheck = Date.now();
-  Bnet.refresh().then(() => { if (Bnet.logged()) { try { localStorage.removeItem('bnPend'); } catch (e) { /* rien */ } Ribbon.swell(.8); } });
+  Bnet.check().then(() => { if (Bnet.logged() && !was) Ribbon.swell(.8); });
 }
-if (STANDALONE) { document.addEventListener('visibilitychange', bnBack); addEventListener('focus', bnBack); }
+document.addEventListener('visibilitychange', bnBack); addEventListener('focus', bnBack);
+addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  // page revenue du cache de navigation (bouton Retour) : le bouton « Sign in » redevient utilisable, puis le compte est relu
+  bnGoing = false; $$('a[href$="/auth/login"][data-wait]').forEach(a => { delete a.dataset.wait; a.removeAttribute('aria-busy'); });
+  bnCheck = 0; bnBack();
+});
 
 /* ---------- Animations d'arrivée ---------- */
 // balises de la page (adresse de référence, description, Open Graph) mises à jour à chaque vue : sans elles, toutes les
@@ -5208,8 +5226,18 @@ Promise.all([
 
 /* ---------- Application installable (PWA) ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
+  // nouvelle version du service worker aux commandes (pas la toute première installation) : la page se recharge dès qu'elle
+  // passe en arrière-plan, sans couper ce que le visiteur fait ; s'il reste dessus, le bandeau « Nouvelle version » le propose
+  const hadSw = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadSw || swReload) return; swReload = true;
+    if (document.hidden) return location.reload();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) location.reload(); });
+    checkVersion(true);
+  });
 }
+var swReload = false;
 // Nouvelle version en ligne alors que l'onglet (ou l'appli installée) tourne avec l'ancienne : la page est relue sans cache
 // au retour sur l'onglet (et toutes les 10 min s'il reste ouvert) ; si son app.js?v=… ou style.css?v=… a changé, petit bandeau
 // « Nouvelle version · Recharger ». Rien en local (pas d'empreinte).

@@ -2376,3 +2376,4 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .cx-partial{display:block;margin-top:4px;font-style:italic;color:var(--down)}
 .cx-chips .cx-chrow{display:flex;flex-wrap:wrap;gap:8px;width:100%}.cx-chips .cx-chrow+.cx-chrow{margin-top:2px}
 #bnet .bn-stale{margin:6px 0 10px;font-size:13px;line-height:1.4;color:var(--faint);font-style:italic}
+.bn-lost-a{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}.bn-lost-a .bn-relog{color:var(--gold);text-decoration:underline;text-underline-offset:3px}

@@ -37,6 +37,8 @@ const PAGES = {
   // en-tête téléphone : rangée cachée en descendant, revenue en remontant d'un cran ; menu du compte ouvert
   'rank-down': ['/?p=rank', '', 'js:window.scrollTo(0, 900)'],
   'rank-up': ['/?p=rank', '', 'js:(window.scrollTo(0, 900), setTimeout(() => window.scrollTo(0, 820), 400))'],
+  // retour de Battle.net sans session dans ce navigateur (visiteur : /me répond 401 après 3 nouveaux essais) : message et « Réessayer »
+  'join-lost': ['/?p=join&bnet=ok', "js:new Promise(r => { const t0 = Date.now(); (function w() { document.querySelector('.bn-lost') || Date.now() - t0 > 15e3 ? setTimeout(r, 300) : setTimeout(w, 250); })(); })", ''],
   'acct-menu': ['/?p=rank', '', "js:document.querySelector('#acct-menu')?.hidden !== false && document.querySelector('#acct')?.click()"],
   // accueil, « En ce moment » : fil de 8 lignes | sorties + guildes qui montent (3 guildes), comme en production ; colonnes alignées
   // Synchroniser : Dropamine.lua choisi (bouton fichier) puis déposé sur la carte ; l'API locale répond « envoyé »
