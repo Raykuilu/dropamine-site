@@ -2,7 +2,7 @@
 // ogSvg : fonction pure (réponse de /hs/wrapped → SVG) ; makeOgRenderer : resvg-wasm (vendor), polices du dossier vendor/fonts,
 // jamais de polices système ni d'appel réseau (le portrait est passé déjà lu, en octets).
 import { readFileSync } from 'node:fs';
-import { wrappedTitle } from '../scripts/wrapped-titles.mjs';
+import { wrappedTitle, wrappedQuip } from '../scripts/wrapped-titles.mjs';
 
 export const OG_W = 1200, OG_H = 630;
 const C = { bg: '#110d09', glow: '#241a10', tip: '#100b07', l1: '#2e2418', l2: '#3c2f1e', gold: '#e8c88a', rim: '#c49a5c', cream: '#efe2c6', mu: '#a8946f', up: '#94d07a', ep: '#b464f0' };
@@ -43,7 +43,7 @@ export function wrap(text, max) {
 // w : réponse de /hs/wrapped ; opts : lang 'fr' | 'en', portrait (data URI PNG ou null), logo (data URI SVG ou null), demo (badge « Démo »)
 export function ogSvg(w, { lang = 'fr', portrait = null, logo = null, demo = false } = {}) {
   const en = lang === 'en', fem = w?.gender === 'FEMALE', region = String(w?.key ?? '').split('/')[0];
-  const title = wrappedTitle(w, lang).title, full = [w?.name, w?.surname].filter(Boolean).join(' ') || '?';
+  const tt = wrappedTitle(w, lang), title = tt.title, full = [w?.name, w?.surname].filter(Boolean).join(' ') || '?';
   const cls = CLASSES[w?.classId], race = RACES[w?.raceId];
   const clsName = cls ? (en ? cls[1][0] : cls[0][fem ? 1 : 0]) : '', raceName = race ? (en ? race[1] : race[0][fem ? 1 : 0]) : '';
   const tipX = 470, tipR = OG_W - 48, tipW = tipR - tipX, inX = tipX + 32, maxCh = Math.floor((tipW - 64) / 9.6);
@@ -69,10 +69,17 @@ export function ogSvg(w, { lang = 'fr', portrait = null, logo = null, demo = fal
   }
   const uses = USES.filter(([k]) => w?.stats?.[k]?.v > 0).slice(0, 2).map(([k, fr, enT]) => (en ? enT : fr).replace('{n}', fmt(w.stats[k].v, lang)));
   if (uses.length) green((en ? 'Use: ' : 'Utiliser : ') + uses.join(en ? ' and ' : ' et ') + '.');
-  const h = w?.highlights?.[0];
+  // citation : la stat du titre (sens bas : « Moins de … que 100 − pct % ») et sa chute ; sans titre : highlights[0], sans chute
+  const h = tt.stat ? { stat: tt.stat, dir: tt.dir, pct: Math.round(tt.dir === 'down' ? 100 - tt.pct : tt.pct) }
+    : w?.highlights?.[0] ? { stat: w.highlights[0].stat, dir: null, pct: w.highlights[0].pctClass } : null;
   if (h && NOUNS[h.stat] && cls) {
-    const q = en ? `“More ${NOUNS[h.stat][1]} than ${h.pctClass}% of ${cls[1][1]}.”` : `« Plus de ${NOUNS[h.stat][0]} que ${h.pctClass} % des ${cls[0][2]}. »`;
-    for (const [i, l] of wrap(q, maxCh).entries()) line(esc(l), { fill: C.gold, italic: true, gap: i ? 30 : 38 });
+    const quip = h.dir ? wrappedQuip(h.stat, h.dir, lang) : null, less = h.dir === 'down';
+    const q = en ? `“${less ? 'Fewer' : 'More'} ${NOUNS[h.stat][1]} than ${h.pct}% of ${cls[1][1]}.${quip ? ' ' + quip : ''}”`
+      : `« ${less ? 'Moins' : 'Plus'} de ${NOUNS[h.stat][0]} que ${h.pct} % des ${cls[0][2]}.${quip ? ' ' + quip : ''} »`;
+    // italique plus étroite (≈ 8 px par caractère) ; trop long : la chute passe seule sur la ligne suivante
+    const maxIt = Math.floor((tipW - 64) / 8), cut = q.indexOf('. ') + 1;
+    const lines = q.length <= maxIt || !quip ? wrap(q, maxIt) : [...wrap(q.slice(0, cut), maxIt), ...wrap(q.slice(cut + 1), maxIt)];
+    for (const [i, l] of lines.entries()) line(esc(l), { fill: C.gold, italic: true, gap: i ? 30 : 38 });
   }
   // hauteur de l'infobulle : somme des avancées + marges
   let y = 44 + 26 + 34; const parts = [];

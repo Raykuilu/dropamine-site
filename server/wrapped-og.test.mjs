@@ -5,17 +5,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ogSvg, makeOgRenderer, makeOgRoute, portraitAllowed, wrap, fmt } from './wrapped-og.mjs';
 
+// texte visible, lignes recollées (la citation est coupée en plusieurs lignes)
+const plain = svg => svg.replace(/<[^>]+>/g, ' ').replace(/[ \n]+/g, ' ');
 const w = { key: 'eu/everlook-gue-rrier', name: 'Gue Rrier', classId: 1, raceId: 4, gender: 'MALE', level: 60, guild: 'A & <B>', total: 2326,
   score: { v: 2326, r: 5407, of: 83860 }, stats: { critters: { v: 221, pctClass: 93 }, fish: { v: 836, pctClass: 88 }, quests: { v: 1094, pctClass: 61 } },
   highlights: [{ stat: 'critters', v: 221, pctClass: 93, classId: 1 }] };
 
 test('og : carte FR (titre, guilde échappée, rang, utiliser, citation) et EN', () => {
-  const fr = ogSvg(w, { lang: 'fr' });
+  const fr = plain(ogSvg(w, { lang: 'fr' }));
   for (const s of ['Gue Rrier,', 'Fléau des Lapins', 'Lié à A &amp; &lt;B&gt;', 'Guerrier', 'Elfe de la nuit', '+2 326 Niveau total', 'd’Europe au niveau total (top 7 %)',
-    'Utiliser : pêche 836 poissons et rend 1 094 quêtes.', '« Plus de bestioles que 93 % des Guerriers. »']) assert.ok(fr.includes(s), s);
+    'Utiliser : pêche 836 poissons et rend 1 094 quêtes.', '« Plus de bestioles que 93 % des Guerriers. Elles s’en souviennent. »']) assert.ok(fr.includes(s), s);
   assert.ok(!fr.includes('<B>'));
-  const en = ogSvg(w, { lang: 'en' });
-  for (const s of ['Bane of Bunnies', 'Soulbound to', 'Equip: 5,407th in Europe for total level (top 7%).', 'Use: caught 836 fish and completed 1,094 quests.', 'More critters than 93% of Warriors.']) assert.ok(en.includes(s), s);
+  const en = plain(ogSvg(w, { lang: 'en' }));
+  for (const s of ['Bane of Bunnies', 'Soulbound to', 'Equip: 5,407th in Europe for total level (top 7%).', 'Use: caught 836 fish and completed 1,094 quests.', '“More critters than 93% of Warriors. They remember.”']) assert.ok(en.includes(s), s);
 });
 
 test('og : sans portrait, sans guilde, sans fait marquant, au féminin', () => {
@@ -53,4 +55,12 @@ test('og : route /wrapped/<région>/<slug>.png (cache disque, inconnu → 404, u
   assert.deepEqual(sent, [404]);
   assert.equal(await route({ method: 'GET' }, res(), new URL('http://x/hs/wrapped')), false);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('og : citation du titre au sens bas (« Moins de morts ») avec sa chute ; fait marquant sans titre : sans chute', () => {
+  const s = plain(ogSvg({ ...w, stats: { deaths: { v: 3, pctClass: 4 } }, highlights: [] }, { lang: 'fr' }));
+  assert.ok(s.includes('l&#39;Immortel') || s.includes("l'Immortel"));
+  assert.ok(s.includes('Moins de morts que 96 % des Guerriers.'), 'moins'); assert.ok(s.includes('Le cimetière attend toujours. »'), 'chute');
+  const n = plain(ogSvg({ ...w, stats: { hk: { v: 5, pctClass: 80 } }, highlights: [{ stat: 'hk', v: 5, pctClass: 80 }] }, { lang: 'en' }));
+  assert.ok(n.includes('“More honorable kills than 80% of Warriors.”'));
 });

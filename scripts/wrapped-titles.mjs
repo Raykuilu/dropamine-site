@@ -32,6 +32,36 @@ export const WRAPPED_TITLES = [
   ['killingBlows', 'up', 90, 'Coup de grâce', 'Coup de grâce', 'the Finisher'],
 ];
 export const DEFAULT_TITLE = ["l'Aventurier", "l'Aventurière", 'the Adventurer'];
+// 02/12 (« garde la chute », validé par le user) : seconde phrase de la citation dorée (carte), par ligne du tableau (stat:sens),
+// FR (neutre, sans accord) puis EN ; « Plus de bestioles que 93 % des Guerriers. Elles s'en souviennent. »
+export const WRAPPED_QUIPS = {
+  'critters:up': ['Elles s’en souviennent.', 'They remember.'],
+  'cheers:up': ['Toute la taverne l’entend encore.', 'The whole tavern still hears it.'],
+  'fish:up': ['Les poissons ont porté plainte.', 'The fish have filed a complaint.'],
+  'deaths:down': ['Le cimetière attend toujours.', 'The graveyard is still waiting.'],
+  'fallDeaths:up': ['La gravité gagne toujours.', 'Gravity always wins.'],
+  'fatigueDeaths:up': ['Le fond de l’océan connaît ce nom.', 'The ocean floor knows the name.'],
+  'deaths:up': ['L’esprit soigneur garde une place au chaud.', 'The spirit healer keeps a seat warm.'],
+  'dungeonDeaths:up': ['Les boss disent merci.', 'The bosses say thanks.'],
+  'pvpDeaths:up': ['L’autre faction dit merci.', 'The other faction says thanks.'],
+  'hk:up': ['L’autre faction a pris note.', 'The other faction took notes.'],
+  'duelsWon:up': ['Plus personne n’ose dire oui.', 'Nobody dares say yes anymore.'],
+  'duelsLost:up': ['La revanche, c’est pour demain.', 'Rematch tomorrow.'],
+  'quests:up': ['Les donneurs de quêtes n’en reviennent pas.', 'Quest givers can’t keep up.'],
+  'questsAbandoned:up': ['On s’y remettra demain.', 'Tomorrow, for sure.'],
+  'dungeons:up': ['Les cryptes n’ont plus de secrets.', 'No crypt left unturned.'],
+  'bossKills:up': ['Les boss en parlent à voix basse.', 'Bosses whisper about it.'],
+  'flights:up': ['Les griffons connaissent le chemin.', 'The gryphons know the way.'],
+  'hearth:up': ['Rien ne vaut la maison.', 'There’s no place like home.'],
+  'food:up': ['Il reste du rab ?', 'Any seconds?'],
+  'drinks:up': ['C’est la tournée de qui ?', 'Whose round is it?'],
+  'healthPotions:up': ['Les alchimistes disent merci.', 'Alchemists say thanks.'],
+  'manaPotions:up': ['Encore une, pour la route.', 'One more for the road.'],
+  'mounts:up': ['L’écurie déborde.', 'The stable is overflowing.'],
+  'kills:up': ['La faune locale est en deuil.', 'Local wildlife is in mourning.'],
+  'killingBlows:up': ['Toujours là pour le dernier coup.', 'Always there for the last hit.'],
+};
+export const wrappedQuip = (stat, dir, lang = 'fr') => WRAPPED_QUIPS[`${stat}:${dir}`]?.[lang === 'en' ? 1 : 0] ?? null;
 // w : réponse de /hs/wrapped ; lang 'fr' | 'en' → { title, stat, dir, pct } (stat null pour le titre par défaut)
 export function wrappedTitle(w, lang = 'fr') {
   const fem = w?.gender === 'FEMALE', pick = row => (lang === 'en' ? row[5] : fem ? row[4] : row[3]);
