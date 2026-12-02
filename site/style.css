@@ -2164,7 +2164,7 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .chv-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .chv-act .seal,.chv-act .share{margin:0}
 .gpv-act{margin:var(--sp-2) 0 0}.gpv-act .share{margin:0}   /* guilde : lien vers l'armurerie officielle */
-.chv-tot{text-align:right;align-self:start}
+.chv-tot{text-align:right;align-self:stretch;display:flex;flex-direction:column;align-items:flex-end}   /* même hauteur que la colonne voisine (check-layout : colonnes équilibrées), le chiffre reste en haut */
 .chv-tot .n{display:block;font-family:var(--num);font-weight:700;font-size:clamp(var(--fs-40),5vw,var(--fs-60));line-height:1;color:var(--gold)}
 .chv-tot .n small{font-size:var(--fs-28);color:var(--muted);font-weight:600}
 .chv-tot span{font-family:var(--display);font-weight:600;font-size:var(--fs-12);letter-spacing:.1em;color:var(--muted)}
@@ -2188,7 +2188,7 @@ ul.chv-sc{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--sp-8)}
 .chv-n span{font-size:var(--fs-14);color:var(--muted)}
 .chv-h4{margin:var(--sp-2) 0;font-family:var(--display);font-weight:700;font-size:var(--fs-14);letter-spacing:.1em;color:var(--cream)}
 .chv-info{margin:0;padding:var(--sp-3) var(--sp-4);border:1px solid var(--rim-lo);border-radius:var(--r-card);font-size:var(--fs-14);color:var(--cream)}
-@media (max-width:900px){ .chv{grid-template-columns:auto minmax(0,1fr)} .chv-tot{grid-column:1/-1;text-align:left} .chv-2{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:900px){ .chv{grid-template-columns:auto minmax(0,1fr)} .chv-tot{grid-column:1/-1;text-align:left;align-items:flex-start} .chv-2{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:560px){
   .chv{grid-template-columns:minmax(0,1fr)}
   .chv-art.icons img{width:64px;height:64px}
