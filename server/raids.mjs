@@ -2,16 +2,16 @@
 // Fonctions pures : la table des raids, la vérification (armurerie) et l'heure sont passées en paramètres.
 // Heures en secondes Unix UTC partout. Statuts : verified | declared (kills), worn | declared (butin).
 
-export const RAIDS_OPEN_AT = Date.parse('2026-12-09T00:00:00Z') / 1000;
+export const RAIDS_OPEN_AT = Date.parse('2026-12-09T00:00:00+01:00') / 1000;   // comme site/data/raids.json (minuit, heure de Paris)
 export const RAID_DEDUP_S = 600;   // même guilde, même boss, à 10 min près : un seul kill (chaque membre envoie le sien)
 
 // Table fixe (DEV ADDON, 02/12) : ordre des raids et des boss ; e = encounterID que l'addon met dans rk.
 // Onyxia 1084 = ID Classic, à confirmer sur Forever ; Barrow Deeps et Hyjal : boss ajoutés quand leurs IDs seront relevés.
 // Un encounterID inconnu de la table n'est jamais rejeté : il apparaît dans le raid « other », dans l'ordre de découverte.
 export const RAIDS = [
-  { id: 'ony', order: 1, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' } }] },
-  { id: 'barrow', order: 2, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: [] },
-  { id: 'hyjal', order: 3, name: { en: 'Hyjal Summit', fr: 'Sommet d’Hyjal' }, bosses: [] },
+  { id: 'ony', order: 1, size: 40, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' } }] },
+  { id: 'barrow', order: 2, size: 10, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: [] },
+  { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: [] },
 ];
 
 const realmOf = key => { const rest = key.slice(key.indexOf('/') + 1); return rest.slice(0, rest.lastIndexOf('-')); };
@@ -47,8 +47,8 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   for (const k of kills) if (!firstBy.has(k.e)) firstBy.set(k.e, k);
   const known = new Set(table.flatMap(r => r.bosses.map(b => b.e)));
   const other = [...firstBy.keys()].filter(e => !known.has(e));
-  const raids = [...table, ...(other.length ? [{ id: 'other', order: 99, name: null, bosses: other.map((e, i) => ({ e, order: i + 1, name: null })) }] : [])]
-    .map(r => ({ id: r.id, order: r.order, name: r.name, bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: firstBy.has(b.e) ? b.name : null })) }));
+  const raids = [...table, ...(other.length ? [{ id: 'other', order: 99, size: null, name: null, bosses: other.map((e, i) => ({ e, order: i + 1, name: null })) }] : [])]
+    .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: firstBy.has(b.e) ? b.name : null })) }));
   const pub = k => ({ guild: k.guild, realm: k.realm, realmName: realmName(k.realm) });
   const firsts = [...firstBy.values()].map(k => ({ e: k.e, ...pub(k), t: k.t, status: status(k) }));
   const gmap = new Map();
@@ -72,7 +72,7 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   const bossesTotal = raids.reduce((n, r) => n + r.bosses.length, 0);
   return {
     v: 1, region, at: now, opensAt, open: now >= opensAt, raids,
-    keys: { bossesFound: firstBy.size, bossesTotal, guilds: gmap.size, kills: kills.length, items: loot.length },
+    keys: { bossesFound: firstBy.size, bossesTotal, guilds: gmap.size, kills: kills.length, verified: kills.filter(k => verify(k)).length, items: loot.length },
     firsts, guilds, live, loot: loot.slice(0, 50).map(({ key, ...x }) => x),
   };
 }
