@@ -2396,3 +2396,66 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 @media (max-width:1000px){.dash2 .d2-top{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:700px){.dash2 .d2-two{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:520px){.d2-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Accueil 2.0 (admins, 02/12) : mosaïque d'après la maquette du GRAPHIC DESIGNER ; charte du site (couleurs, polices) */
+.a2{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:dense;gap:16px;margin-top:16px}
+.a2-t{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:18px 20px;min-width:0;overflow:hidden}
+.a2-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.a2-eb{display:flex;align-items:center;gap:8px;font:600 12px var(--display);letter-spacing:.18em;color:var(--rim)}.a2-eb.a2-red{color:#e59a82}
+.a2-lk{font:600 13px var(--display);letter-spacing:.1em;color:var(--gold);text-decoration:none}.a2-fnt{color:var(--faint);font-style:italic;font-size:14px}
+.a2-ti{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.a2 .num{font-family:var(--num);font-weight:600;font-variant-numeric:lining-nums tabular-nums}
+.a2-lb{display:block;font:600 12px var(--display);letter-spacing:.12em;color:var(--muted);margin-top:4px}
+.a2-void{color:var(--faint);font-style:italic}.a2-void p{margin:0 0 12px}
+.a2-bar{position:relative;display:block;flex:1;height:8px;border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}.a2-bar i{position:absolute;inset:0 auto 0 0;background:var(--up);border-radius:2px}.a2-bar.big{height:10px;margin:8px 0 14px}
+.a2-hero{grid-column:span 8;grid-row:span 2;padding:0;background:var(--ink) url('img/codex/classes.jpg') center/cover;border-color:var(--line-2)}
+.a2-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,rgba(17,13,9,.97) 30%,rgba(17,13,9,.8) 70%,rgba(17,13,9,.62))}
+.a2-hero .a2-in{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 28px;padding:28px 30px;height:100%}
+.a2-ring{position:relative;width:172px;height:172px;flex:none;margin-bottom:12px}.a2-ring svg{position:absolute;inset:0}.a2-rt{fill:none;stroke:var(--line-2);stroke-width:8}.a2-rv{fill:none;stroke:var(--gold);stroke-width:8;stroke-linecap:round}
+.a2-por{position:absolute;left:36px;top:36px;width:100px;height:100px;border-radius:50%;border:2px solid var(--rim);object-fit:cover;background:var(--panel-2)}
+.a2-race{position:absolute;right:8px;bottom:10px;width:42px;height:42px;border-radius:50%;border:2px solid var(--bg);object-fit:cover}
+.a2-pc{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font-size:15px;color:var(--gold)}
+.a2-id h1{margin:4px 0 2px;font:700 46px/1 var(--display);letter-spacing:.03em}.a2-id h1 a{color:var(--gold);text-decoration:none}
+.a2-mt{margin:0 0 16px;font:italic 500 18px var(--num);color:var(--cream)}.a2-mt a{color:var(--cream)}
+.a2-figs{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-end}.a2-figs>div{display:flex;flex-direction:column}.a2-figs .num{font-size:30px;line-height:1;color:var(--cream)}.a2-figs .num small{font-size:17px;color:var(--muted)}
+.a2-figs .a2-big{font-size:52px;color:var(--gold)}.a2-figs sup{font-size:.45em}.a2-figs .a2-up{color:var(--up)}.a2-spark{width:170px;opacity:.9}.a2-spark svg{width:100%;height:auto;max-height:60px}
+.a2-next{grid-column:1/-1;align-self:end;margin-top:14px;padding:16px 18px;border-radius:8px;border:1px solid var(--rim);background:rgba(11,8,6,.72)}
+.a2-goals{display:grid}.a2-goal{grid-area:1/1;display:block;color:var(--cream);text-decoration:none;opacity:0;visibility:hidden;transition:opacity .5s}.a2-goal.on{opacity:1;visibility:visible}
+.a2-nx{margin:6px 0 8px;font:500 26px/1.2 var(--num)}.a2-nx b{color:var(--gold);font-weight:700}
+.a2-nxbar{display:flex;align-items:center;gap:10px}.a2-nxbar .num{color:var(--muted);font-size:15px}
+.a2-dots{display:flex;gap:8px;margin-top:10px}.a2-dots button{all:unset;cursor:pointer;width:22px;height:4px;border-radius:2px;background:var(--line-2)}.a2-dots button.on{background:var(--gold)}.a2-dots button:focus-visible{outline:2px solid var(--gold)}
+.a2-raid{grid-column:span 4;grid-row:span 2;background:var(--ink) url('img/codex/combat.jpg') center/cover;border-color:#5a2a20}
+.a2-raid:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,13,9,.72),rgba(17,13,9,.96) 60%)}
+.a2-raid .a2-in{position:relative;display:flex;flex-direction:column;gap:12px;height:100%}.a2-raid h2{margin:0;font:700 26px/1.15 var(--display);color:var(--cream)}
+.a2-cd{display:grid!important;grid-template-columns:repeat(4,1fr);gap:8px}
+.a2-rl{list-style:none;margin:0;padding:0}.a2-rl li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.a2-rl b{font-weight:500}.a2-rl span{color:var(--muted);font-size:14px;text-align:right}
+.a2-ok{margin:auto 0 0;display:flex;gap:8px;align-items:flex-start;color:var(--up);font-size:15px}.a2-ok .a2-ti{margin-top:3px}
+.a2-hunt{grid-column:span 7}.a2-hg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.a2-hi{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 12px;padding:12px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line);box-shadow:inset 3px 0 0 var(--q);color:var(--cream);text-decoration:none;min-width:0}
+.a2-hx{grid-row:1/5;width:52px;height:52px;border-radius:4px;border:2px solid var(--q);object-fit:cover}.a2-hi b{font-weight:500;font-size:15px;line-height:1.2;overflow-wrap:anywhere}.a2-w{font-size:13px;color:var(--faint)}
+.a2-luck{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#3f5a32,#8a6a3a 50%,#7a3b2e);margin-top:6px}.a2-luck i{position:absolute;top:-3px;bottom:-3px;left:var(--x);width:3px;margin-left:-1px;background:var(--cream);border-radius:2px}
+.a2-lt{font-size:12.5px;color:var(--muted)}.a2-lt b{color:var(--cream);font-weight:600}.a2-hi.wait{opacity:.85}.a2-lt.soon{color:var(--gold);font-style:italic}
+.a2-col{grid-column:span 5}.a2-gr{margin:0;font-size:16px;color:var(--muted)}.a2-gr .num{font-size:36px;color:var(--gold)}.a2-gr b{margin-left:8px;color:var(--cream)}
+.a2-lastg{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.a2-lastg .ci{width:40px;height:40px;border:2px solid var(--q);border-radius:4px;overflow:hidden}.a2-lastg img{width:100%;height:100%;display:block}
+.a2-runs{grid-column:span 7}.a2-run{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px;border:1px solid var(--line-2);border-radius:8px;background:rgba(11,8,6,.5)}.a2-run+.a2-run{margin-top:10px}
+.a2-when{display:flex;flex-direction:column;align-items:center;padding-right:14px;border-right:1px solid var(--line-2);text-align:center}.a2-when .num{font-size:26px;line-height:1;color:var(--gold)}.a2-when span:last-child{font:600 11px var(--display);letter-spacing:.1em;color:var(--up)}
+.a2-what{display:flex;flex-direction:column;gap:3px;min-width:0}.a2-what b{font:700 18px var(--display);letter-spacing:.03em}.a2-what>span{font-size:14px;color:var(--muted)}
+.a2-roles{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.a2-role{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;border:1px solid var(--line-2);color:var(--muted)}
+.a2-role.in{border-color:var(--gold);color:var(--gold);background:rgba(232,200,138,.12)}.a2-role.want{border:1px dashed #5f9a4a;color:var(--up)}.a2-fill{margin-left:6px;color:var(--muted);font-size:16px}
+.a2-need{font-size:14px;color:var(--up);font-style:italic}.a2-run.sm .a2-what b{font-size:16px}
+.a2-feed{grid-column:1/-1}.a2-feed ul{list-style:none;margin:0;padding:0;columns:2;column-gap:32px}.a2-feed li{break-inside:avoid}.a2-feed li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.a2-feed li:first-child{border-top:0;padding-top:0}
+.a2-feed li .ava,.a2-gi{width:36px;height:36px;border-radius:4px;border:1px solid var(--line-2);flex:none;object-fit:cover}.a2-gi{border-width:2px}.a2-feed li span{font-size:15px;line-height:1.35}.a2-feed small{display:block;font-size:12.5px;color:var(--faint);font-style:italic}
+.a2-guild{grid-column:span 5}.a2-guild>h3{font:600 12px var(--display);letter-spacing:.18em;color:var(--rim);margin:0 0 10px}.a2-guild h3{margin:0 0 6px}.a2-sync{grid-column:1/-1}.a2-sync .dsync{margin:0}
+.a2-old{margin:12px 0 0;padding:10px 14px;border:1px solid var(--rim);border-radius:8px;background:rgba(232,200,138,.07);color:var(--cream);font-size:15px}.a2-old a{color:var(--gold)}
+@media (max-width:1100px){.a2-hero{grid-column:1/-1;grid-row:auto}.a2-raid{grid-column:span 6;grid-row:auto}.a2-hunt,.a2-runs{grid-column:1/-1}.a2-col,.a2-guild{grid-column:span 6}}
+@media (max-width:760px){
+  .a2{grid-template-columns:1fr;gap:12px}.a2-feed ul{columns:1}.a2>.a2-t,.a2>.a2-sync{grid-column:1/-1;grid-row:auto}
+  .a2-hero .a2-in{grid-template-columns:1fr;justify-items:center;text-align:center;padding:22px 16px 16px}.a2-ring{width:150px;height:150px}.a2-por{left:30px;top:30px;width:90px;height:90px}.a2-race{width:36px;height:36px;right:6px;bottom:8px}
+  .a2-id h1{font-size:34px}.a2-mt{font-size:16px;margin-bottom:12px}.a2-figs{justify-content:center;gap:18px}.a2-figs .a2-big{font-size:40px}.a2-figs .num{font-size:24px}.a2-hero .a2-eb{justify-content:center}.a2-spark{width:100%}
+  .a2-next{text-align:left;margin-top:12px;width:100%}.a2-next .a2-eb{justify-content:flex-start}.a2-nx{font-size:21px}
+  .a2-hg{grid-template-columns:1fr 1fr}.a2-hi{grid-template-columns:1fr;justify-items:stretch}.a2-hx{grid-row:auto;width:44px;height:44px}
+  .a2-run{grid-template-columns:64px minmax(0,1fr)}.a2-run .btn{grid-column:1/-1;width:100%}.a2-when{padding-right:10px}
+  /* ordre validé : moi et prochaine action, chasse, collection log, groupes, raids, fil, guilde */
+  .a2-hero{order:1}.a2-hunt{order:2}.a2-col{order:3}.a2-runs{order:4}.a2-raid{order:5}.a2-feed{order:6}.a2-guild{order:7}.a2-sync{order:8}
+}
+@media (max-width:420px){.a2-hg{grid-template-columns:1fr}}
+.a2-guild h4{margin:12px 0 6px;font:600 12px var(--display);letter-spacing:.12em;color:var(--muted);text-transform:none}

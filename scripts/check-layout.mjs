@@ -33,7 +33,7 @@ const PAGES = {
   // semaine avec de faux gains (combattants en VH, skillers en niveaux, un nom très long sur le podium) : les données locales n'ont souvent pas de semaine en cours
   'home-sync': ['/', '', '.dsync'],
   // accueil 2.0 (admins) : une chasse avec des essais (série sèche) pour voir la carte remplie
-  'home-dash2': ['/', "js:(() => { const p = anyPlayer('eu/gue-rrier'); if (!p) return; p.dropamine = { ...(p.dropamine || {}), hunt: [{ id: 17076, tries: 41, drops: 0 }, { id: 17104, tries: 18, drops: 0 }, { id: 18803, tries: 7, drops: 0 }] }; renderDash(); })()", '.dash2'],
+  'home-dash2': ['/', "js:(() => { const p = anyPlayer('eu/gue-rrier'); if (!p) return; p.dropamine = { ...(p.dropamine || {}), hunt: [{ id: 13505, tries: 41, drops: 0 }, { id: 12940, tries: 18, drops: 0 }, { id: 11815, tries: 26, drops: 0 }, { id: 17076, tries: 0, drops: 0 }, { id: 17104, tries: 0, drops: 0 }] }; renderDash(); })()", '.dash2'],
   // Codex, type de royaume inconnu (rs=0, admins) : pastille cliquée
   'codex-rs0': ['/?p=stats', "js:document.querySelector('[data-cxrs=\"0\"]')?.click()", ''],
   // en-tête téléphone : rangée cachée en descendant, revenue en remontant d'un cran ; menu du compte ouvert

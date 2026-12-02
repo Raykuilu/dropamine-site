@@ -33,7 +33,12 @@ test('compte : un 429 (limite par adresse) veut dire « en vie » ; seuls résea
 });
 
 test('accueil 2.0 : réservé aux admins, huit cartes, une carte vide propre quand la donnée manque', () => {
+});
+
+test('accueil 2.0 : réservé aux admins, mosaïque, tuile vide propre quand la donnée manque', () => {
   assert.match(app, /if \(preview\(\)\) \{ box\.innerHTML = chooser \+ dash2\(p, /);
-  for (const c of ['d2Me', 'd2Week', 'd2Hunt', 'd2Groups', 'd2Raids', 'd2Fact', 'd2GuildNone', 'd2GroupsNone', 'd2HuntNone', 'd2FactNone']) assert.ok(app.includes(`'${c}'`), c);
-  assert.match(app, /if \(!cj && !D2_ASKED\.has\(cp\)\)/, 'Codex demandé une seule fois (pas de dessin en boucle)');
+  for (const c of ['a2Next', 'a2Live', 'a2Propose', 'a2Luck', 'a2Last', 'd2Groups', 'd2GuildNone', 'd2GroupsNone', 'd2HuntNone']) assert.ok(app.includes(`'${c}'`), c);
+  assert.ok(app.includes('function a2Goals(p, R, LT, runs)'), 'prochaines actions calculées');
+  assert.ok(app.includes('late = av && LATEST_VER && newerVersion(LATEST_VER, av) !== av'), 'bandeau seulement si l\'addon est en retard');
+  assert.ok(app.includes('const PALIERS = [75, 150, 225, 300];'), 'repli sur les paliers de compétence');
 });
