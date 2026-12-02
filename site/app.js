@@ -1113,12 +1113,20 @@ const a2Q = id => ({ UNCOMMON: '#1eff00', RARE: '#0070dd', EPIC: '#a335ee', LEGE
 const a2QT = id => ({ UNCOMMON: '#5fd34a', RARE: '#3b8fe8', EPIC: '#b464f0', LEGENDARY: '#ff9d3a' })[ITEMS?.[id]?.q] || 'var(--cream)';   // texte lisible sur fond sombre
 const PALIERS = [75, 150, 225, 300];
 // prochaines actions : 2 à 3 objectifs (compétence près d'un palier ou d'un seuil de rang, objet de chasse, groupe à rejoindre)
-function a2Goals(p, R, LT, runs) {
+// seuil du prochain rang (/hs/marks, DEV SERVEUR) : premier palier P (10, 100, 1 000…) au-dessus de mon rang, valeur du P-ième ;
+// à valeur égale le départage se fait à l'arrivée, il faut donc la dépasser (+1) ; au maximum de la compétence, pas d'objectif
+function a2Mark(M, key, mine, max = 300) {
+  const S = M?.skills?.[key]; if (!S || !mine?.r || mine.v == null) return null;
+  // le palier le plus proche d'abord (1 000 avant 100)
+  for (const P of [...(M.marks || [])].sort((a, b) => b - a)) { const mv = S[P]; if (mine.r > P && mv != null && mv + 1 <= max && mv + 1 > mine.v) return { rank: P, goal: mv + 1, need: mv + 1 - mine.v }; }
+  return null;
+}
+function a2Goals(p, R, LT, runs, M) {
   const out = [], link = `?p=char&c=${encodeURIComponent(pkey(p))}`;
   if (p.level < 60) out.push({ txt: t('a2GoLevel', { n: 60 - p.level }), v: p.level, m: 60, href: link, c: pkey(p) });
   const sk = (p.professions || []).filter(x => x.skill > 0 && x.skill < 300).map(x => {
-    const nx = R?.['p' + x.id]?.next;                     // seuil de rang servi par le serveur (si présent)
-    if (nx?.v > x.skill) return { id: x.id, need: nx.v - x.skill, goal: nx.v, rank: nx.r, v: x.skill };
+    const nx = a2Mark(M, 'p' + x.id, R?.['p' + x.id], x.max || 300);   // seuil de rang (si /hs/marks répond), sinon le palier suivant
+    if (nx) return { id: x.id, need: nx.need, goal: nx.goal, rank: nx.rank, v: x.skill };
     const pal = PALIERS.find(n => n > x.skill); return { id: x.id, need: pal - x.skill, goal: pal, v: x.skill };
   }).sort((a, b) => a.need - b.need)[0];
   if (sk) out.push({ txt: sk.rank ? t('a2GoRank', { n: fmt(sk.need), s: esc(profName(sk.id)), r: fmt(sk.rank) }) : t('a2GoSkill', { n: fmt(sk.need), s: esc(profName(sk.id)), g: sk.goal }),
@@ -1140,7 +1148,10 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
     const dd = LT?.dungeons.find(x => x.key === r.dungeon); if (!dd || fitOf(p, dd) !== 'ok' || (isRaid(dd) && !raidAvailable(dd))) return false;
     const cap = capOf(r.dungeon); return (r.members || []).length < (cap.tank || 0) + (cap.heal || 0) + (cap.dps || 0); }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, 2);
   // 1) Moi : anneau de progression, rang, niveau total, semaine (gain et courbe), prochaines actions qui tournent
-  const goals = a2Goals(p, R, LT, runs); if (D2_GOAL >= goals.length) D2_GOAL = 0;
+  // seuils des rangs : un appel par région et type, gardé 3 h (404 tant que la route n'est pas en service : repli sur les paliers)
+  const mp = `/hs/marks?r=${p.region || 'eu'}&rs=${md?.rs || p.rulesetId || 1}`, M = Hs.peek(mp);
+  if (!M && !D2_ASKED.has(mp)) { D2_ASKED.add(mp); Hs.get(mp, 3 * 36e5).then(x => { if (x?.skills && state.view === 'home') renderDash(); }).catch(() => {}); }
+  const goals = a2Goals(p, R, LT, runs, M); if (D2_GOAL >= goals.length) D2_GOAL = 0;
   const goalHtml = (g, i) => `<a class="a2-goal${i === D2_GOAL ? ' on' : ''}" href="${esc(g.href)}"${g.run ? ` data-runlink="${esc(g.run)}"` : g.c ? ` data-c="${esc(g.c)}"` : ''} data-a2goal="${i}">
       <p class="a2-nx">${g.txt}</p>${g.m ? `<span class="a2-nxbar"><span class="a2-bar"><i style="width:${(100 * g.v / g.m).toFixed(1)}%"></i></span><span class="num">${fmt(g.v)} / ${fmt(g.m)}</span></span>` : ''}</a>`;
   const hero = `<section class="a2-t a2-hero"><div class="a2-in">

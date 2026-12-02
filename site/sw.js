@@ -17,7 +17,7 @@ const SHELL = `shell-${VERSION}`, DATA = `data-${VERSION}`, IMG = `img-${VERSION
 // fréquence de rafraîchissement par type de données (validée par le user : classements toutes les 3 h, Codex une fois par jour,
 // fiches et guildes à l'heure) ; une route absente n'est jamais gardée
 const H = 36e5;
-const API_TTL = { '/hs/rank': 3 * H, '/hs/guilds': 3 * H, '/hs/pending': 3 * H, '/hs/codex': 24 * H, '/hs/rsinfo': 24 * H,
+const API_TTL = { '/hs/rank': 3 * H, '/hs/guilds': 3 * H, '/hs/pending': 3 * H, '/hs/codex': 24 * H, '/hs/rsinfo': 24 * H, '/hs/marks': 3 * H,
   '/hs/guild': H, '/hs/char': H, '/hs/status': H };
 const API_MAX = 120, IMG_MAX = 150, DATA_MAX = 40, BUDGET = 20e6;
 const PRECACHE = ['./', 'index.html', 'Dropamine-Logo.png', 'icons/icon-192.png', 'manifest.webmanifest'];

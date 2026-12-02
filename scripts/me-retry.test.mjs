@@ -38,7 +38,18 @@ test('accueil 2.0 : réservé aux admins, huit cartes, une carte vide propre qua
 test('accueil 2.0 : réservé aux admins, mosaïque, tuile vide propre quand la donnée manque', () => {
   assert.match(app, /if \(preview\(\)\) \{ box\.innerHTML = chooser \+ dash2\(p, /);
   for (const c of ['a2Next', 'a2Live', 'a2Propose', 'a2Luck', 'a2Last', 'd2Groups', 'd2GuildNone', 'd2GroupsNone', 'd2HuntNone']) assert.ok(app.includes(`'${c}'`), c);
-  assert.ok(app.includes('function a2Goals(p, R, LT, runs)'), 'prochaines actions calculées');
+  assert.ok(app.includes('function a2Goals(p, R, LT, runs, M)'), 'prochaines actions calculées');
   assert.ok(app.includes('late = av && LATEST_VER && newerVersion(LATEST_VER, av) !== av'), 'bandeau seulement si l\'addon est en retard');
   assert.ok(app.includes('const PALIERS = [75, 150, 225, 300];'), 'repli sur les paliers de compétence');
+});
+
+test('prochaine action : seuil du prochain rang (/hs/marks), à dépasser d\'un point ; repli sans seuil', () => {
+  const a = app.indexOf('function a2Mark('); let d = 0, i = app.indexOf('{', a); for (; i < app.length; i++) { if (app[i] === '{') d++; else if (app[i] === '}' && !--d) break; }
+  const a2Mark = new Function(`${app.slice(a, i + 1)}; return a2Mark;`)();
+  const M = { marks: [10, 100, 1000, 10000], skills: { p356: { of: 8123, 10: 300, 100: 298, 1000: 287, 10000: null } } };
+  assert.deepEqual(a2Mark(M, 'p356', { r: 250, v: 296 }), { rank: 100, goal: 299, need: 3 }, 'top 100 : 298 à dépasser');
+  assert.deepEqual(a2Mark(M, 'p356', { r: 2000, v: 280 }), { rank: 1000, goal: 288, need: 8 });
+  assert.equal(a2Mark(M, 'p356', { r: 50, v: 299 }), null, 'top 10 à 300 : impossible à dépasser');
+  assert.equal(a2Mark(null, 'p356', { r: 50, v: 200 }), null, 'route absente (404) : repli sur les paliers');
+  assert.ok(app.includes("'/hs/marks': 3 * H") || readFileSync(new URL('../site/sw.js', import.meta.url), 'utf8').includes("'/hs/marks': 3 * H"));
 });
