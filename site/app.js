@@ -453,6 +453,37 @@ function loadFull() {
 // chargement : lignes fantômes (avatar, deux lignes de texte, score) avec une lueur, au lieu d'une page vide ; le texte reste lu par les lecteurs d'écran
 const SK_W = [[62, 38], [48, 30], [70, 44], [55, 34], [66, 40], [44, 28]];
 const loadingBox = (n = 6) => `<div class="skel" role="status" aria-busy="true"><span class="sr">${t('loading')}</span>${Array.from({ length: n }, (_, i) => `<div class="sk-row" aria-hidden="true"><i class="sk sk-c"></i><span><i class="sk sk-l" style="width:${SK_W[i % 6][0]}%"></i><i class="sk sk-l s" style="width:${SK_W[i % 6][1]}%"></i></span><i class="sk sk-n"></i></div>`).join('')}</div>`;
+// Squelettes de page (02/12, validé par le user ; admins d'abord) : la structure de chaque page dessinée tout de suite, en gris
+// charte avec le scintillement des .sk (arrêté si l'appareil demande moins d'animations), aux mêmes dimensions que le contenu,
+// remplacée en place à l'arrivée des données. Admins repérés par leur dernière visite (dropAdm) : on le sait dès le démarrage.
+const SK_ON = (() => { try { return localStorage.getItem('dropAdm') === '1'; } catch { return false; } })();
+const skB = (h, w = '100%', r = 6) => `<i class="sk" style="height:${h}px;width:${w};border-radius:${r}px"></i>`;
+const skLines = (n, w = [92, 78, 64, 85, 70]) => Array.from({ length: n }, (_, i) => skB(12, w[i % w.length] + '%', 4)).join('');
+const skWrap = (cls, html) => `<div class="pskel ${cls}" role="status" aria-busy="true"><span class="sr">${t('loading')}</span>${html}</div>`;
+const SKEL = {
+  // accueil connecté : la mosaïque de l'accueil 2.0, tuiles aux mêmes places
+  dash: () => skWrap('pk-dash', `<div class="a2">
+    <section class="a2-t a2-hero"><div class="pk-in"><i class="sk pk-ring"></i><div class="pk-col">${skB(10, '40%')}${skB(40, '62%')}${skB(14, '70%')}<div class="pk-figs">${skB(48, '30%')}${skB(32, '22%')}${skB(32, '14%')}</div>${skB(60)}</div></div>${skB(110, '100%', 8)}</section>
+    <section class="a2-t a2-raid">${skB(10, '45%')}${skB(56, '90%')}<div class="pk-cd">${skB(64)}${skB(64)}${skB(64)}${skB(64)}</div>${skLines(4)}</section>
+    <section class="a2-t a2-hunt">${skB(10, '22%')}<div class="a2-hg">${skB(96, '100%', 8)}${skB(96, '100%', 8)}${skB(96, '100%', 8)}</div></section>
+    <section class="a2-t a2-col">${skB(10, '35%')}${skB(36, '45%')}${skB(10)}</section>
+    <section class="a2-t a2-runs">${skB(10, '35%')}${skB(84, '100%', 8)}</section></div>`),
+  // Hiscores et classements : les lignes du tableau (rang, portrait, nom, valeur)
+  rank: () => skWrap('pk-rank skel', Array.from({ length: 12 }, () => `<div class="sk-row" aria-hidden="true"><i class="sk sk-c"></i><span><i class="sk sk-l" style="width:${50 + Math.round(Math.random() * 30)}%"></i><i class="sk sk-l s" style="width:35%"></i></span><i class="sk sk-n"></i></div>`).join('')),
+  // fiche : le bandeau (portrait, nom, chiffres) puis les blocs de compétences
+  char: () => skWrap('pk-char', `<div class="pk-band"><i class="sk pk-por"></i><div class="pk-col">${skB(14, '30%')}${skB(38, '55%')}${skB(14, '45%')}<div class="pk-figs">${skB(40, '22%')}${skB(40, '22%')}${skB(40, '22%')}</div></div></div>
+    <div class="pk-grid">${skB(260, '100%', 10)}${skB(260, '100%', 10)}${skB(200, '100%', 10)}${skB(200, '100%', 10)}</div>`),
+  // Codex : la couverture, le sommaire et les premières cartes
+  stats: () => skWrap('pk-codex', `${skB(330, '100%', 8)}<div class="pk-lay"><div class="pk-toc">${skLines(8, [80, 70, 75, 60, 72, 66, 78, 62])}</div><div class="pk-main">${skB(150, '100%', 8)}${skB(220, '100%', 8)}${skB(220, '100%', 8)}</div></div>`),
+  // Groupes : les cartes de sorties
+  runs: () => skWrap('pk-runs', `${skB(52, '100%', 8)}${Array.from({ length: 4 }, () => skB(112, '100%', 8)).join('')}`),
+  // Guildes : la liste, ou l'en-tête d'une guilde puis ses membres
+  guild: () => skWrap('pk-guild', state.g ? `${skB(150, '100%', 10)}${SKEL.rank()}` : `${skB(52, '100%', 8)}${SKEL.rank()}`),
+  // Nouveautés : titres et paragraphes
+  news: () => skWrap('pk-news', Array.from({ length: 3 }, () => `${skB(24, '40%')}${skLines(5)}`).join('<br>')),
+};
+// squelette de la page (admins) ; sinon les lignes fantômes habituelles
+const pageSkel = (view = state.view, n) => SK_ON && SKEL[view] ? SKEL[view]() : loadingBox(n);
 const LOCALES = { en: 'en-GB', fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', ru: 'ru-RU' };
 const locale = () => LOCALES[LANG] || 'en-GB';
 const fmt = n => Math.round(n).toLocaleString(locale());
@@ -1228,7 +1259,7 @@ function renderDashNow(box) {
   const me = Bnet.mine();
   $('#home').classList.toggle('logged', !!me.length);
   if (!me.length) {
-    if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.add('logged'); box.innerHTML = loadingBox(4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
+    if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.add('logged'); box.innerHTML = pageSkel('dash', 4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
     if (Bnet.logged?.()) {
       // compte connecté sans personnage affichable : serveur muet, ou personnages pas encore relevés → on le dit
       const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && acc.every(c => !MEDASH[c.key]);
@@ -1236,6 +1267,7 @@ function renderDashNow(box) {
       box.innerHTML = Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
         : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : '') + startCard(me); return true;
     }
+    if (SK_ON && !Bnet.ready?.() && Bnet.hint?.()) { box.hidden = false; $('#home').classList.add('logged'); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash'); return true; }
     box.hidden = true; return false;
   }
   box.hidden = false;
@@ -2198,7 +2230,7 @@ function renderCodex() {
   const box = $('#stats-panel'); if (!box) return;
   const { r, rs } = cxSel(), world = preview(), path = cxPath(r, rs), j = Hs.peek(path);
   if (!j) {
-    box.innerHTML = `<div class="codex">${loadingBox()}</div>`;
+    box.innerHTML = `<div class="codex">${pageSkel('stats')}</div>`;
     Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
       .catch(() => { if (state.view === 'stats') box.innerHTML = failed(); });
     return;
@@ -2374,7 +2406,7 @@ function renderRank() {
   state.pgKey = sig;
   const path = rankPath(sk, state.pg || 1, state.rk), j = Hs.peek(path);
   if (!j) {
-    if (!box.querySelector('.skel')) box.innerHTML = loadingBox();
+    if (!box.querySelector('.skel,.pskel')) box.innerHTML = pageSkel('rank');
     Hs.get(path).then(d => {
       remember(d.rows.map(x => x.p));
       if (!state.rk) state.pg = d.page;   // page ramenée par le serveur (au-delà de la dernière, par exemple)
@@ -2480,7 +2512,7 @@ function renderPending(sk) {
   state.pgKey = sig;
   const path = pendPath(state.pg || 1), j = Hs.peek(path);
   if (!j) {
-    if (!box.querySelector('.skel') && !box.querySelector('.pendl')) box.innerHTML = loadingBox();
+    if (!box.querySelector('.skel,.pskel') && !box.querySelector('.pendl')) box.innerHTML = pageSkel('rank');
     Hs.get(path).then(() => { if (state.view === 'rank' && state.pgKey === sig) { renderRank(); writeUrl(false); } })
       .catch(() => { if (state.view === 'rank' && state.pgKey === sig) box.innerHTML = failed(); });
     return;
@@ -2745,14 +2777,14 @@ function charPv(p, peers, { picker, desc, hist }) {
     ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
 }
 function renderChar() {
-  if (DATA.loading) { $('#char-panel').innerHTML = loadingBox(); return; }
+  if (DATA.loading) { $('#char-panel').innerHTML = pageSkel('char'); return; }
   if (DATA.failed) { $('#char-panel').innerHTML = failed(); return; }
   const want = state.c;
   let p = DATA.players.find(x => pkey(x) === want || x.slug === want);
   if (!p && want && want.includes('/')) {
     if (SERVER_FAIL.has(want)) { $('#char-panel').innerHTML = oops('char:' + want, 'apiSlow'); return; }
     if (!SERVER_CHARS.has(want)) {
-      $('#char-panel').innerHTML = loadingBox();
+      $('#char-panel').innerHTML = pageSkel('char');
       loadServerChar(want).then(() => { if (state.view === 'char' && state.c === want) { renderChar(); animate($('#char')); } });
       return;
     }
@@ -2766,7 +2798,7 @@ function renderChar() {
   if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}</div>`; return; }
   state.c = pkey(p);
   if (!p._full) {
-    $('#char-panel').innerHTML = loadingBox();
+    $('#char-panel').innerHTML = pageSkel('char');
     loadDetail(p).then(() => { if (state.view === 'char' && state.c === pkey(p)) { renderChar(); animate($('#char')); } });
     return;
   }
@@ -3469,7 +3501,7 @@ function renderGuildListNew() {
   state.gKey = sig;
   const pathOf = pg => gm ? guildsGmPath(pg) : guildsPath(pg), path = pathOf(state.gpg || 1), j = Hs.peek(path);
   if (!j) {
-    if (!box.querySelector('.skel') && !box.querySelector('[data-glq]')) box.innerHTML = loadingBox();
+    if (!box.querySelector('.skel,.pskel') && !box.querySelector('[data-glq]')) box.innerHTML = pageSkel('guild');
     Hs.get(path).then(d => {
       if (rsFrom(d)) state.gKey = gSig();   // même page, type précisé par le serveur
       if (state.view === 'guild' && !state.g && state.gKey === gSig()) { state.gpg = d.page; if (!Hs.peek(pathOf(d.page))) Hs.seed(pathOf(d.page), d); renderGuildList(); animate($('#guild')); writeUrl(false); }
@@ -3557,13 +3589,13 @@ document.addEventListener('click', e => {
   renderGuildList(); animate($('#guild')); writeUrl(false);
 });
 function renderGuild() {
-  if (DATA.loading) { $('#guild-panel').innerHTML = loadingBox(); return; }
+  if (DATA.loading) { $('#guild-panel').innerHTML = pageSkel('guild'); return; }
   if (DATA.failed) { $('#guild-panel').innerHTML = failed(); return; }
   if (!state.g) return renderGuildList();
   // page d'une guilde : la liste du relevé (/hs/guild), avec la fiche complète des membres lus quand le serveur la donne (full=1)
   const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, known = Hs.peek(gpath);
   if (!known) {
-    $('#guild-panel').innerHTML = loadingBox();
+    $('#guild-panel').innerHTML = pageSkel('guild');
     Hs.get(gpath).then(j => { remember(j.players); if (state.view === 'guild' && state.g === gk.split('/')[1]) { renderGuild(); animate($('#guild')); } })
       .catch(() => { if (state.view === 'guild') $('#guild-panel').innerHTML = failed(); });
     return;
@@ -4105,7 +4137,7 @@ document.addEventListener('click', e => { if (!e.target.closest('[data-run-open]
 function renderRuns() {
   const box = $('#runs-panel');
   if (!LOOT || !ITEMS || !ART || DATA.loading) {
-    box.innerHTML = loadingBox();
+    box.innerHTML = pageSkel('runs');
     // données des joueurs pas encore là : leur arrivée redessine la page (sans cette garde, la promesse déjà tenue relançait
     // renderRuns en boucle et figeait l'onglet)
     if (!LOOT || !ITEMS || !ART) Promise.all([loadLoot(), loadItems(), loadArt(), loadRuns()]).then(() => { if (state.view === 'runs') { renderRuns(); animate($('#runs')); } });
@@ -4379,7 +4411,7 @@ document.addEventListener('change', e => {
 /* ---------- Nouveautés ---------- */
 function renderNews() {
   const box = $('#news-list');
-  if (!NEWS) { box.innerHTML = loadingBox(); return; }
+  if (!NEWS) { box.innerHTML = pageSkel('news'); return; }
   if (!NEWS.versions?.length) { box.innerHTML = `<div class="empty"><b>${t('newsFailT')}</b>${t('newsFail')}</div>`; return; }
   const fr = LANG === 'fr' ? new Map((NEWS.versionsFr || []).map(v => [v.version, v])) : null;
   const list = NEWS.versions.map(v0 => fr?.get(v0.version) || (fr ? { ...v0, enOnly: true } : v0));
@@ -4696,6 +4728,7 @@ const Bnet = (() => {
       retDone = true;
       me = r.ok ? await r.json() : null;
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
+      try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); if (!me?.admin) localStorage.removeItem('dropHomeC'); } catch { /* rien */ }
       saveMe(me);
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
@@ -4843,6 +4876,7 @@ const Bnet = (() => {
   const keys = () => (me?.characters || []).filter(c => !c.optout && (c.level >= 10 || c.registered)).map(c => c.key);
   const registered = () => (me?.characters || []).some(c => c.registered && !c.optout);
   return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, call, upload, chars, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
@@ -4904,11 +4938,13 @@ function setMeta() {
   setTag('meta[name="description"]', 'content', desc); setTag('meta[property="og:description"]', 'content', desc);
   setTag('meta[property="og:title"]', 'content', title);
 }
+// SOFT : données fraîches qui remplacent celles du cache (admins) : rien ne repart de zéro, pas de saut
+let SOFT = false;
 function animate(view) {
   setMeta();
   $$('.tri i,.prof .bar i,.mbar i', view).forEach((el, i) => {
     const target = getComputedStyle(el).getPropertyValue('--w');
-    if (reduce) { el.style.width = target; return; }
+    if (reduce || SOFT) { el.style.width = target; return; }
     el.style.width = '0'; requestAnimationFrame(() => setTimeout(() => { el.style.width = target; }, 60 + i * 18));
   });
   if (reduce) return;
@@ -4990,11 +5026,14 @@ function hit(extra = {}) {
 // (/hs/*) : l'index complet (data/hiscores.json, 24 Mo) n'est plus lu que si home.json manque
 const LIGHT_VIEWS = VIEWS;
 function render(push) {
+  // premier dessin : la structure de chargement statique (index.html, admins) laisse place à la vraie page
+  if (document.documentElement.dataset.boot) delete document.documentElement.dataset.boot;
+  $('#bootsk')?.remove();
   applyStatic();
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
   if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
   const wait = DATA.partial && !LIGHT_VIEWS.includes(state.view);
-  if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = loadingBox(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
+  if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = pageSkel(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
   markNav();
   requestAnimationFrame(secSpy);   // sous-menu de sections : l'onglet de la section visible
@@ -5051,7 +5090,7 @@ function go(patch) {
   Object.assign(state, patch);
   const n = ++goN, box = newPage && PANEL[state.view] && $(PANEL[state.view]);
   if (box) {
-    markNav(); box.innerHTML = loadingBox();
+    markNav(); box.innerHTML = pageSkel();
     requestAnimationFrame(() => setTimeout(() => { if (n === goN) render(true); }, 0));
   } else render(true);
   Ribbon.swell(changedView ? 1 : .45);
@@ -5364,18 +5403,26 @@ const BOOT_RUN = new URLSearchParams(location.search).get('run');   // lien dire
 if (BOOT_RUN) state.runFocus = BOOT_RUN;
 const BOOT_HSIMG = new URLSearchParams(location.search).get('hsimg');   // lien direct vers l'image Hiscores (lu avant que l'adresse soit réécrite)
 readUrl();
+// admins (02/12) : dernières données de l'accueil gardées sur l'appareil, affichées tout de suite, remplacées à l'arrivée des fraîches
+const HOME_C = 'dropHomeC';
+if (SK_ON && LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG) try { const c = JSON.parse(localStorage.getItem(HOME_C) || 'null'); if (c?.players?.length) DATA = c; } catch { /* rien */ }
 render(false);
 Ribbon.load(true);
+const homeLoad = LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG
+  ? fetch('data/home.json', { cache: 'no-cache' }).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(txt => { DATA = JSON.parse(txt);
+      if (SK_ON) try { localStorage.setItem(HOME_C, txt); } catch { /* place insuffisante : sans cache */ } }).catch(() => loadFull())
+  : loadFull();
+// admins : on dessine dès que l'accueil et la langue sont là, sans attendre le compte ni les polices ; le compte redessine ensuite
+const newsLoad = fetch('data/changelog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { NEWS = d; })
+  .catch(() => { NEWS = { versions: [] }; });
+if (SK_ON) Promise.all([homeLoad, newsLoad, Promise.race([loadLang(LANG), new Promise(r => setTimeout(r, 8e3))])]).then(() => { if (!Bnet.ready?.()) { SOFT = true; render(false); SOFT = false; } });
 Promise.all([
-  LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG
-    ? fetch('data/home.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { DATA = d; }).catch(() => loadFull())
-    : loadFull(),
-  fetch('data/changelog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { NEWS = d; })
-    .catch(() => { NEWS = { versions: [] }; }),
+  homeLoad,
+  newsLoad,
   Bnet.init(),
   Promise.race([loadLang(LANG), new Promise(r => setTimeout(r, 8e3))]),   // langue lente : on démarre quand même (en anglais), elle suit
 ]).then(() => { Ribbon.load(false); return Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3e3))]); })
-  .then(() => { if (Draft.resume()) writeUrl(false); render(false); if (Bnet.logged?.()) loadMeDash().then(() => { if (state.view === 'home') render(false); }); freshenNews(); Ribbon.swell(.7); const hs = BOOT_HSIMG; const hp = hs && DATA.players.find(x => pkey(x) === hs); if (hp) HsImage.open(hp); });
+  .then(() => { if (Draft.resume()) writeUrl(false); SOFT = SK_ON; render(false); SOFT = false; if (Bnet.logged?.()) loadMeDash().then(() => { if (state.view === 'home') render(false); }); freshenNews(); Ribbon.swell(.7); const hs = BOOT_HSIMG; const hp = hs && DATA.players.find(x => pkey(x) === hs); if (hp) HsImage.open(hp); });
 
 /* ---------- Application installable (PWA) ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

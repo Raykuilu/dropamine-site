@@ -2462,3 +2462,15 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .a2-guild h4{margin:14px 0 6px;font:600 12px var(--display);letter-spacing:.16em;color:var(--rim);text-transform:none}
 .a2-guild .dg{margin:0;font:500 17px var(--serif);color:var(--cream)}.a2-guild .dlist b{font:500 16px var(--serif);letter-spacing:0;color:var(--cream)}.a2-guild .dlist .up{font:600 15px var(--num)}
 .a2-sync{order:4}.a2-hero,.a2-raid,.a2-hunt{order:0}.a2-runs{order:1}
+/* Squelettes de page (admins, 02/12) : la structure tout de suite, mêmes dimensions que le contenu, scintillement des .sk */
+.pskel{display:grid;gap:14px;animation:enter .25s ease-out both}.pskel .sk{flex:none}
+.pskel .a2-t{display:flex;flex-direction:column;gap:12px}.pk-in{display:flex;gap:24px;align-items:flex-start}.pk-col{flex:1;display:grid;gap:10px;min-width:0}
+.pk-ring{width:150px;height:150px;border-radius:50%}.pk-figs{display:flex;gap:14px;flex-wrap:wrap}.pk-cd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pk-band{display:flex;gap:22px;align-items:center;padding:22px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.pk-por{width:120px;height:120px;border-radius:50%}
+.pk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pk-lay{display:grid;grid-template-columns:190px minmax(0,1fr);gap:36px}.pk-toc{display:grid;gap:12px;align-content:start}.pk-main{display:grid;gap:16px}
+.pk-news{max-width:760px}.pk-news .sk{margin:6px 0}
+@media (max-width:860px){.pk-lay{grid-template-columns:1fr}.pk-toc{display:none}.pk-grid{grid-template-columns:1fr}}
+@media (max-width:760px){.pk-in{flex-direction:column;align-items:center}.pk-band{flex-direction:column;text-align:center}.pk-por{width:96px;height:96px}.pk-in .pk-col,.pk-band .pk-col{width:100%;justify-items:center}}
+.pskel .sk{background:linear-gradient(100deg,rgba(196,154,92,.11) 30%,rgba(196,154,92,.26) 50%,rgba(196,154,92,.11) 70%) 0 0/250% 100%;animation:shim 1.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.pskel{animation:none}.pskel .sk{animation:none!important}}

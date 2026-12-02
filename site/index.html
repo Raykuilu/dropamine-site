@@ -35,9 +35,12 @@
     document.documentElement.lang = l; document.documentElement.dataset.lang = l;
     // goutte d'ouverture : une fois par session, jamais si l'animation est réduite ni pour les captures
     try {
-      if (sessionStorage.getItem('splash') || matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]shot=1/.test(location.search)) document.documentElement.classList.add('nosplash');
+      // admins (02/12) : pas de goutte d'ouverture, la structure de la page s'affiche tout de suite (squelettes)
+      if (sessionStorage.getItem('splash') || localStorage.getItem('dropAdm') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]shot=1/.test(location.search)) document.documentElement.classList.add('nosplash');
       else sessionStorage.setItem('splash', '1');
     } catch (e) { document.documentElement.classList.add('nosplash'); }
+    // admins (02/12) : lien direct vers une autre page que l'accueil → l'accueil statique n'apparaît pas, la structure de chargement le remplace
+    try { var bv = new URLSearchParams(location.search).get('p'); if (localStorage.getItem('dropAdm') === '1' && bv && bv !== 'home') document.documentElement.dataset.boot = bv; } catch (e) {}
     // filet : la goutte d'ouverture s'efface au plus tard après 5 s, même si le script du site a échoué
     setTimeout(function () { document.documentElement.classList.add('ready'); }, 5000);
   })();
@@ -45,6 +48,7 @@
 <style>
   /* premier écran sans attendre style.css (nouvelle version pas encore en cache, onglet de connexion) : fond brun, jamais blanc */
   html,body{background:#110d09;color-scheme:dark}
+  #bootsk{display:none}html[data-boot] #bootsk{display:grid;gap:14px}html[data-boot] #home{display:none!important}
   #splash{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:16px;background:radial-gradient(circle at 50% 45%,#21180e,#0b0806 70%)}
   html.nosplash #splash{display:none}
   html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
@@ -124,6 +128,7 @@
   <button data-go="me"><svg class="ti" aria-hidden="true"><use href="#i-user"/></svg><span data-t="tb.me">Me</span></button>
 </nav>
 <main class="wrap">
+<div id="bootsk" class="pskel pk-boot" aria-hidden="true"><i class="sk" style="height:56px"></i><i class="sk" style="height:220px"></i><i class="sk" style="height:140px"></i><i class="sk" style="height:140px"></i></div>
 <p id="pausebar" class="pausebar" role="status" hidden></p>
 
 <!-- ============ HOME / ACCUEIL ============ -->
