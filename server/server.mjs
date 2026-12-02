@@ -94,6 +94,8 @@ function session(req) {
 // ---------------------------------------------------------------- petites protections
 // limite de débit par adresse : trois compteurs (fréquent, admin, normal), code de l'admin non compté (ratelimit.mjs)
 const LIMITER = createLimiter();
+// 02/12 : lignes « me-401 » du journal, 30 par heure au plus
+const me401 = { h: 0, n: 0, ok() { const h = Math.floor(Date.now() / 36e5); if (h !== this.h) { this.h = h; this.n = 0; } return ++this.n <= 30; } };
 setInterval(() => LIMITER.clear(), 10 * 60e3).unref();
 
 // ---------------------------------------------------------------- Battle.net
@@ -273,7 +275,9 @@ setInterval(() => RSS_GUARD.tick(), RSS_GUARD_EVERY).unref();
 process.on('uncaughtExceptionMonitor', (err, origin) => EXITS.record('exception', { origin, message: String(err?.message ?? err).slice(0, 300), mem: memNow() }));
 // promesse rejetée sans gestion : notée, puis même comportement que Node par défaut (arrêt), pour ne rien masquer
 process.on('unhandledRejection', err => { EXITS.record('promesse rejetée', { message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); throw err; });
-for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { EXITS.record('signal ' + sig, { mem: memNow() }); process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]); });
+// 02/12 : journal (enregistré toutes les 10 min) et sessions (5 s) écrits AVANT de quitter : ce gestionnaire passait avant celui
+// d'analytics.mjs et les dernières minutes du journal étaient perdues à chaque redémarrage
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { EXITS.record('signal ' + sig, { mem: memNow() }); try { AUDIT.save(); } catch { /* disque */ } try { sessions.save(); } catch { /* disque */ } process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]); });
 process.on('exit', code => EXITS.record('arrêt du processus', { code, mem: EXITS.last() }));
 setInterval(() => EXITS.sample(memNow()), 60e3).unref();
 const STARTED_AT = new Date().toISOString();
@@ -883,7 +887,16 @@ const server = createServer(async (req, res) => {
         const id = unseal(parseCookies(req.headers.cookie).dsid); if (id) sessions.delete(id);
         return send(res, 200, { ok: true }, { ...cors, 'Set-Cookie': cookie('dsid', '', 0) });
       }
-      if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+      if (!s) {
+        // 02/12 : /me refusé alors qu'un cookie de session est présent (session inconnue, expirée ou cookie illisible) : noté au journal,
+        // sans BattleTag ni adresse ; 30 lignes par heure au plus (un visiteur sans cookie n'est jamais noté)
+        const dsid = parseCookies(req.headers.cookie).dsid;
+        if (url.pathname === '/me' && dsid && me401.ok()) {
+          const id = unseal(dsid), known = id && sessions.get(id), ua = req.headers['user-agent'] || '';
+          AUDIT.log('me-401', '', `${!id ? 'cookie illisible' : !known ? 'session inconnue' : 'session expirée'} · ${/Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : 'ordinateur'}${/; wv\)/.test(ua) ? ' (webview)' : ''}`);
+        }
+        return send(res, 401, { error: 'non connecté' }, cors);
+      }
 
       if (url.pathname === '/me' && req.method === 'GET') {
         // 01/12 : registre 3 s au plus (sinon le dernier lu, ou vide avec registryStale) ; session longue prolongée à chaque visite

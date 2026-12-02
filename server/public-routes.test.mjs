@@ -87,8 +87,9 @@ test('/hs/guild?full=1 (score par membre), /hs/guilds, /hs/status, /hs/feed, /hs
 test('/me : 401 sans session ; /auth/login : vers Battle.net, origine dans le state scellé', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(!s\) return send\(res, 401, \{ error: 'non connecté' \}, cors\);/);
-  const me = src.indexOf("url.pathname === '/me' && req.method === 'GET'"), guard = src.lastIndexOf("if (!s) return send(res, 401", me);
-  assert.ok(guard > 0 && me - guard < 600, '/me est derrière le contrôle de session');
+  // 02/12 : le contrôle de session note aussi les 401 de /me avec cookie (journal « me-401 ») ; toujours juste avant /me
+  const me = src.indexOf("url.pathname === '/me' && req.method === 'GET'"), guard = src.lastIndexOf("      if (!s) {", me);
+  assert.ok(guard > 0 && me - guard < 1400 && src.slice(guard, me).includes("return send(res, 401, { error: 'non connecté' }, cors);"), '/me est derrière le contrôle de session');
   assert.match(src, /Location: `https:\/\/oauth\.battle\.net\/authorize\?\$\{q\}`/);
   assert.match(src, /const state = loginState\(nonce, to, seal\);/);
 });
