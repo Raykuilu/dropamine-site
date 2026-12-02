@@ -380,6 +380,12 @@ const I18N = {
   legend: ['Weapons estimated, waiting for the Dropamine file', 'Armes estimées, en attente du fichier Dropamine'], weaponsDef: ['Weapons & Defense', 'Armes et Défense'], professions: ['Professions', 'Métiers'],
   failedT: ['Data unavailable', 'Données indisponibles'], failed: ["The Hiscores couldn't be loaded. Try again in a moment.", "Le classement n'a pas pu être chargé. Réessaie dans un instant."],
   nobodyT: ['Nobody yet', "Personne pour l'instant"], nobody: ['No character in this region yet.', 'Aucun personnage dans cette région pour le moment.'], registerYours: ['Register yours', 'Inscris le tien'],
+  rfGo: ['Refresh', 'Rafraîchir'], rfFind: ['Search the armory', 'Chercher sur l’armurerie'], rfSend: ['Sending…', 'Envoi…'],
+  rfQueued: ['In queue: {p}{e}', 'En file : {p}{e}'], rfEtaS: [', under a minute', ', moins d’une minute'], rfEtaM: [', about {n} min', ', environ {n} min'],
+  rfRunning: ['Reading the armory…', 'Lecture de l’armurerie…'], rfDone: ['Up to date, {d}', 'À jour le {d}'], rfNext: ['Next refresh possible: {d}', 'Prochain rafraîchissement possible : {d}'],
+  rfNotFound: ['Not found on the armory', 'Introuvable sur l’armurerie'], rfBusy: ['Too many requests: try again in {n} s.', 'Trop de demandes : réessaie dans {n} s.'],
+  rfFull: ['The queue is full: try again in a few minutes.', 'La file est pleine : réessaie dans quelques minutes.'], rfOff: ['Refreshing is paused for now.', 'Le rafraîchissement est en pause pour l’instant.'],
+  rfErr: ['The server did not answer: try again.', 'Le serveur n’a pas répondu : réessaie.'],
   noCharT: ['No character', 'Aucun personnage'], noChar: ['Search for a character, pick one in the Hiscores, or <a href="?p=join" data-view-link="join">sign in</a> to see yours.', 'Cherche un personnage, choisis-en un dans le classement, ou <a href="?p=join" data-view-link="join">connecte-toi</a> pour voir le tien.'],
   noSearch: ['No character matches.', 'Aucun personnage ne correspond.'],
   chartSoon: ['The chart will appear after a few days of tracking.', 'La courbe apparaîtra après quelques jours de suivi.'],
@@ -2668,6 +2674,70 @@ function loadServerChar(k) {
       const v = p && p.key === k ? Object.assign(p, { _full: true, _server: true }) : null; SERVER_CHARS.set(k, v); return v; });
 }
 const SERVER_FAIL = new Set();
+// Bouton « Rafraîchir » de la fiche (02/12, admins d'abord) : la relecture passe par la file du serveur (POST /hs/refresh?k=),
+// 1 fois par personnage et par 24 h pour tout le monde. La position et l'attente s'affichent ; le suivi (GET, toutes les 4 s)
+// recharge la fiche seule à la fin. Le personnage reste en file même si on quitte la page. Fiche introuvable : le même bouton
+// cherche le personnage sur l'armurerie (le serveur l'ajoute s'il existe).
+const Refresh = (() => {
+  const S = new Map(), polls = new Map(), asked = new Set();
+  const url = k => `${API}/hs/refresh?k=${encodeURIComponent(k)}`;
+  const etaTxt = s => !(s > 0) ? '' : s < 60 ? t('rfEtaS') : t('rfEtaM', { n: Math.round(s / 60) });
+  const day = d => new Date(d).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  // fiche relue : la nouvelle, sans cache (adresse unique), à la place de l'ancienne ; puis la page se redessine
+  async function reload(k, char) {
+    const fresh = await fetch(`${API}/hs/char?k=${encodeURIComponent(k)}&ranks=1&nc=${Date.now()}`, { cache: 'no-store', ...tmo(10e3) }).then(r => r.ok ? r.json() : null).catch(() => null) || char;
+    if (fresh?.key === k) {
+      DETAIL.delete(k); SERVER_FAIL.delete(k);
+      const p = DATA.players.find(x => pkey(x) === k);
+      if (p) Object.assign(p, fresh, { _full: true }); else SERVER_CHARS.set(k, Object.assign(fresh, { _full: true, _server: true }));
+    } else if (!fresh) SERVER_CHARS.delete(k);
+    if (state.view === 'char') { SOFT = true; renderChar(); SOFT = false; }
+  }
+  function set(k, st) { S.set(k, st); $$(`[data-rfw="${CSS.escape(k)}"]`).forEach(w => { w.outerHTML = button(k, w.dataset.mode); }); }
+  function read(k, j, status) {
+    const s = j?.state || (status === 429 ? 'busy' : status === 503 ? 'unavailable' : 'error');
+    if (s === 'queued' || s === 'running') { set(k, { s, pos: j.pos, eta: j.eta }); poll(k); return; }
+    stop(k);
+    if (s === 'done') { set(k, { s: 'done', at: j.refreshedAt, next: j.nextAt }); reload(k, j.char); return; }
+    if (s === 'limited') { set(k, { s: 'done', at: j.refreshedAt, next: j.nextAt }); if (j.char) reload(k, j.char); return; }
+    if (s === 'notfound') { set(k, { s: 'notfound', at: j.refreshedAt, next: j.nextAt }); return; }
+    if (s === 'idle') { S.delete(k); set(k, {}); return; }
+    set(k, { s, retry: j?.retryAfter });
+  }
+  function poll(k) {
+    if (polls.has(k)) return;
+    polls.set(k, setInterval(async () => {
+      if (document.hidden) return;
+      const r = await fetch(url(k), { cache: 'no-store', ...tmo(8e3) }).catch(() => null); if (!r) return;
+      read(k, await r.json().catch(() => null), r.status);
+    }, 4e3));
+  }
+  const stop = k => { clearInterval(polls.get(k)); polls.delete(k); };
+  async function go(k) {
+    set(k, { s: 'sending' });
+    const r = await fetch(url(k), { method: 'POST', ...tmo(15e3) }).catch(() => null);
+    if (!r) { set(k, { s: 'error' }); return; }
+    read(k, await r.json().catch(() => null), r.status);
+  }
+  // état connu au premier affichage d'une fiche (déjà rafraîchie aujourd'hui, en file…) : une lecture, sans rien lancer
+  function peek(k) { if (asked.has(k)) return; asked.add(k);
+    fetch(url(k), { cache: 'no-store', ...tmo(8e3) }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.state && j.state !== 'idle') read(k, j, 200); }).catch(() => {}); }
+  // mode : 'ref' (fiche connue) ou 'find' (fiche introuvable : chercher sur l'armurerie)
+  function button(k, mode = 'ref') { return `<span class="rf-w" data-rfw="${esc(k)}" data-mode="${mode}">${inner(k, mode)}</span>`; }
+  function inner(k, mode) {
+    const st = S.get(k) || {}, base = `class="share rf" type="button" data-refresh="${esc(k)}"`;
+    const ico = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>`;
+    if (st.s === 'sending') return `<button ${base} disabled aria-busy="true">${ico}<span>${t('rfSend')}</span></button>`;
+    if (st.s === 'queued') return `<button ${base} disabled aria-busy="true">${ico}<span>${t('rfQueued', { p: st.pos ? ord(st.pos) : '…', e: etaTxt(st.eta) })}</span></button>`;
+    if (st.s === 'running') return `<button ${base} disabled aria-busy="true">${ico}<span>${t('rfRunning')}</span></button>`;
+    if (st.s === 'done') return `<button ${base} disabled title="${esc(st.next ? t('rfNext', { d: day(st.next) }) : '')}">${ico}<span>${t('rfDone', { d: st.at ? day(st.at) : '' })}</span></button>`;
+    if (st.s === 'notfound') return `<button ${base} disabled>${ico}<span>${t('rfNotFound')}</span></button>`;
+    const msg = st.s === 'busy' ? t('rfBusy', { n: st.retry ? Math.ceil(st.retry) : 60 }) : st.s === 'full' ? t('rfFull') : st.s === 'unavailable' ? t('rfOff') : st.s === 'error' ? t('rfErr') : '';
+    return `<button ${base}>${ico}<span>${t(mode === 'find' ? 'rfFind' : 'rfGo')}</span></button>${msg ? `<span class="rf-msg" role="status">${msg}</span>` : ''}`;
+  }
+  return { go, button, peek };
+})();
+document.addEventListener('click', e => { const b = e.target.closest('[data-refresh]'); if (b && !b.disabled) { e.preventDefault(); Refresh.go(b.dataset.refresh); } });
 const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
 // Fraîcheur (aperçu admin) : jours depuis la dernière lecture de la fiche. `fetched` = numéro de jour (UTC, depuis 1970) ;
 // `readAt` (ms) pris en priorité s'il arrive. Vert = aujourd'hui, ambre = hier ou avant-hier, gris au-delà. Rien si le champ manque.
@@ -2744,12 +2814,13 @@ function charPv(p, peers, { picker, desc, hist }) {
     st.flights != null ? kpi(fmt(st.flights), t('flights')) : ''].join('');
   const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
   const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>${armLink('character', p.region, p.slug || pkey(p).split('/')[1])}`;
+  const rfBtn = preview() ? (Refresh.peek(pkey(p)), Refresh.button(pkey(p))) : '';
   const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${full(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
-      <div class="chv-act">${seal}${weekBadges(p)}${btns}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
+      <div class="chv-act">${seal}${weekBadges(p)}${btns}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${d > 0 ? ' pend' : ''}" data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}</span></div>
     ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
@@ -2795,7 +2866,8 @@ function renderChar() {
     if (!p && isMyChar(want)) { $('#char-panel').innerHTML = notRead('char:' + want); return; }
   }
   if (!p && !want) { const bk = Bnet.best(); p = bk ? DATA.players.find(x => pkey(x) === bk) : undefined; }
-  if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}</div>`; return; }
+  // introuvable : les admins peuvent le chercher sur l'armurerie (même file que « Rafraîchir »)
+  if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}${preview() && want && want.includes('/') ? `<p class="rf-find">${Refresh.button(want, 'find')}</p>` : ''}</div>`; return; }
   state.c = pkey(p);
   if (!p._full) {
     $('#char-panel').innerHTML = pageSkel('char');

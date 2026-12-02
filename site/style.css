@@ -2474,3 +2474,10 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 @media (max-width:760px){.pk-in{flex-direction:column;align-items:center}.pk-band{flex-direction:column;text-align:center}.pk-por{width:96px;height:96px}.pk-in .pk-col,.pk-band .pk-col{width:100%;justify-items:center}}
 .pskel .sk{background:linear-gradient(100deg,rgba(196,154,92,.11) 30%,rgba(196,154,92,.26) 50%,rgba(196,154,92,.11) 70%) 0 0/250% 100%;animation:shim 1.4s linear infinite}
 @media (prefers-reduced-motion:reduce){.pskel{animation:none}.pskel .sk{animation:none!important}}
+/* Bouton « Rafraîchir » de la fiche (admins, 02/12) : file d'attente, position, état ; désactivé une fois à jour */
+.rf-w{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 10px;vertical-align:top}
+.share.rf[disabled]{cursor:default;color:var(--cream);border-color:var(--line-2);opacity:.85}.share.rf[aria-busy=true] svg{animation:rfspin 1.2s linear infinite}
+.rf-msg{margin-top:12px;font-size:13px;font-style:italic;color:var(--down)}
+.rf-find{margin:14px 0 0}.rf-find .share{margin-left:0}
+@keyframes rfspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.share.rf[aria-busy=true] svg{animation:none}}

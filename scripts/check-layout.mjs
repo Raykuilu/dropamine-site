@@ -32,6 +32,8 @@ const PAGES = {
   guild: '/?p=guild&g=everybody-knows', 'guild-stats': ['/?p=guild&g=everybody-knows', '[data-gt=stats]'], 'guild-week': ['/?p=guild&g=everybody-knows', '[data-gt=progress]'],
   // semaine avec de faux gains (combattants en VH, skillers en niveaux, un nom très long sur le podium) : les données locales n'ont souvent pas de semaine en cours
   'home-sync': ['/', '', '.dsync'],
+  // fiche : bouton « Rafraîchir » cliqué (admins) → « En file : 3e, environ 1 min »
+  'char-refresh': ['/?p=char&c=eu%2Fray-kuilu', "js:new Promise(r => setTimeout(() => { document.querySelector('[data-refresh]')?.click(); setTimeout(r, 800); }, 2500))", '.chv-act'],
   // accueil 2.0 (admins) : une chasse avec des essais (série sèche) pour voir la carte remplie
   'home-dash2': ['/', "js:(() => { const p = anyPlayer('eu/gue-rrier'); if (!p) return; p.dropamine = { ...(p.dropamine || {}), hunt: [{ id: 13505, tries: 41, drops: 0 }, { id: 12940, tries: 18, drops: 0 }, { id: 11815, tries: 26, drops: 0 }, { id: 17076, tries: 0, drops: 0 }, { id: 17104, tries: 0, drops: 0 }] }; renderDash(); })()", '.dash2'],
   // Codex, type de royaume inconnu (rs=0, admins) : pastille cliquée
@@ -88,6 +90,9 @@ const api = admin => createServer(async (req, res) => {
     res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...ME, admin: true, ...(process.argv.includes('--mestale') ? { stale: true, staleAt: '2026-11-30T18:00:00Z', registryStale: true } : {}) })); }   // --mestale : liste d'avant, registre en relecture
   // envoi d'une ligne (Synchroniser, ligne collée) : réponse factice de réussite, rien n'est transmis
   if (url.pathname === '/upload' && req.method === 'POST') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, weapons: 0, count: 12, key: 'eu/gue-rrier' })); }
+  // « Rafraîchir » (fiche) : file simulée, toujours « en file, 3e, environ 1 min » (rien n'est relu ni envoyé)
+  if (url.pathname === '/hs/refresh') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(req.method === 'POST' || process.argv.includes('--fakerefresh') ? { state: 'queued', pos: 3, eta: 70 } : { state: 'idle' })); }
   if (req.method !== 'GET') { res.writeHead(204, cors); return res.end(); }
   try {
     const k = url.pathname + url.search;
