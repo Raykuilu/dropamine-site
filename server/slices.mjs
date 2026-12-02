@@ -9,16 +9,30 @@ export const nextTurn = () => new Promise(r => setImmediate(r));
 
 export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () => performance.now() } = {}) {
   let start = now();
-  const stats = { slices: 0, max: 0, total: 0, maxAt: null };
-  const close = label => { const d = now() - start; stats.slices++; stats.total += d; if (d > stats.max) { stats.max = d; stats.maxAt = label ?? null; } };
+  const stats = { slices: 0, max: 0, total: 0, maxAt: null, by: {} };   // by : par étape (journal : où passe le temps)
+  const close = label => {
+    const d = now() - start, k = label ?? 'autre', b = stats.by[k] ??= { n: 0, max: 0, total: 0 };
+    stats.slices++; stats.total += d; b.n++; b.total += d; if (d > b.max) b.max = d;
+    if (d > stats.max) { stats.max = d; stats.maxAt = label ?? null; }
+  };
+  const pagers = new Map();
   return {
     stats, budgetMs,
     // reste-t-il du temps dans la tranche en cours ? (lots d'écriture : on ferme la transaction avant de dépasser)
     left: () => budgetMs - (now() - start),
     // à appeler après chaque petite unité de travail (une page lue, un lot écrit) : rend la main si la tranche est pleine ;
     // label : l'étape qui vient de finir (status et mesures : où se trouve la plus longue tranche)
+    // taille de page adaptative, par nom (gardée d'une lecture à l'autre) : voir makePager
+    pager: (name, max = 2000) => pagers.get(name) ?? pagers.set(name, makePager({ max, targetMs: budgetMs, now })).get(name),
     async tick(label) { if (now() - start < budgetMs) return; close(label); await yieldFn(); start = now(); },
-    done() { close('fin'); stats.max = Math.round(stats.max * 10) / 10; stats.total = Math.round(stats.total); return stats; },
+    done() {
+      close('fin'); stats.max = Math.round(stats.max * 10) / 10; stats.total = Math.round(stats.total);
+      for (const b of Object.values(stats.by)) { b.max = Math.round(b.max); b.total = Math.round(b.total); }
+      stats.pages = Object.fromEntries([...pagers].map(([k, p]) => [k, p.size]));
+      return stats;
+    },
+    // résumé pour le journal : les étapes les plus longues (tranche max, durée totale, nombre de tranches)
+    top: (n = 4) => Object.entries(stats.by).sort((a, b) => b[1].max - a[1].max).slice(0, n).map(([k, b]) => `${k} ${Math.round(b.max)} ms (${b.n} tr., ${Math.round(b.total)} ms)`).join(' · '),
   };
 }
 // écritures par lots courts : une transaction s'arrête dès que la tranche est pleine (ou à `batch` lignes), puis le fil rend la main
@@ -29,4 +43,20 @@ export async function txSliced(db, list, fn, { batch = 2000, slicer, label = 'é
     try { do fn(list[i++]); while (i < end && (i & 15 || slicer.left() > 0)); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
     await slicer.tick(label);
   }
+}
+
+// 02/12 (prod, 17:18) : base de 2,35 Go lue au hasard (cache froid) : une page de 2000 lignes pouvait prendre plusieurs secondes.
+// La taille de page s'ajuste à la durée mesurée de chaque lecture : divisée par deux au-dessus de targetMs (jusqu'à min),
+// doublée sous targetMs / 4 (jusqu'à max). fn(n) lit au plus n lignes ; read rend son résultat.
+export function makePager({ max = 2000, min = 50, targetMs = SLICE_MS, now = () => performance.now() } = {}) {
+  let size = max;
+  return {
+    get size() { return size; },
+    read(fn) {
+      const a = now(), r = fn(size), d = now() - a;
+      if (d > targetMs && size > min) size = Math.max(min, size >> 1);
+      else if (d < targetMs / 4 && size < max) size = Math.min(max, size * 2);
+      return r;
+    },
+  };
 }

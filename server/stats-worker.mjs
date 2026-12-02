@@ -3,6 +3,7 @@
 // requête. Chaque version (refaite toutes les 30 min, gardée sur disque pour les redémarrages, au plus 30 jours comme le
 // relevé) est envoyée au fil principal ({ type: 'stats', cache }), qui répond lui-même : jamais d'attente pendant un calcul.
 import { parentPort, workerData } from 'node:worker_threads';
+import { performance } from 'node:perf_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -103,6 +104,24 @@ const job = (name, fn) => {
   } catch (err) { console.warn(`calcul ${name} :`, err.message); }
 };
 setInterval(() => parentPort.postMessage({ type: 'mem', heap: heapInfo() }), 60e3).unref?.();
+// 02/12 (prod : WAL de 854 Mo) : les lectures longues de ce fil (et des autres) empêchaient le WAL de repartir de zéro, et le
+// checkpoint automatique recopiait l'arriéré dans le fil du relevé (tranches de plusieurs secondes). Ici, toutes les 5 min,
+// entre deux calculs de ce fil (aucune lecture ouverte de ce côté), sur une connexion à part : recopie (PASSIVE, n'arrête
+// personne), puis, si tout est recopié, troncature du fichier (TRUNCATE, sans attendre : busy_timeout 0). Une ligne au journal.
+let ckDb = null;
+export function walCheckpoint(file = FILE, log = console.log) {
+  if (busy) return null;
+  try {
+    ckDb ??= new DatabaseSync(file);
+    ckDb.exec('PRAGMA busy_timeout = 0; PRAGMA journal_size_limit = 67108864');
+    const a = performance.now(), p = ckDb.prepare('PRAGMA wal_checkpoint(PASSIVE)').get();
+    const t = !p.busy && p.log >= 0 && p.log === p.checkpointed ? ckDb.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() : null;
+    const ms = Math.round(performance.now() - a), r = { log: p.log, done: p.checkpointed, truncated: !!t && !t.busy, ms };
+    log(`WAL : ${p.log} pages, ${p.checkpointed} recopiées en ${ms} ms, ${r.truncated ? 'fichier vidé' : 'lecteur encore ouvert (pas de troncature)'}`);
+    return r;
+  } catch (err) { console.warn('WAL :', err.message); return null; }
+}
+setTimeout(() => { walCheckpoint(); setInterval(() => walCheckpoint(), 5 * 60e3).unref?.(); }, 45e3).unref?.();
 const jobCounts = () => job('counts', () => ({ ...crawlCounts(base()), hcSums: base().prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() }));
 const jobGuilds = () => job('guilds', () => guildsCompute(base()));
 const jobScores = () => { job('scores', () => scoreCompute(base())); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };

@@ -297,20 +297,23 @@ export const skSkills = (db, region, rs) => {
   return out;
 };
 // toutes les lignes (v, key, cls, fac) d'un classement, par pages de `page`, en rendant la main entre deux pages
+const pagerOf = (slicer, name, page) => slicer?.pager?.(name, page) ?? { read: f => f(page) };   // pages adaptatives (slices.mjs)
 export async function skPages(db, region, rs, skill, fn, { page = 2000, slicer, label = 'lecture ' + skill }) {
   const first = st(db, 'SELECT v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC, key LIMIT ?');
   // suite d'une page : les ex æquo restants de la dernière valeur, puis les valeurs plus basses (deux sauts dans l'index ; la forme
   // « v < ? OR (v = ? AND key > ?) » relisait le classement depuis le haut à chaque page)
   const ties = st(db, 'SELECT v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v = ? AND key > ? ORDER BY key LIMIT ?');
   const below = st(db, 'SELECT v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v < ? ORDER BY v DESC, key LIMIT ?');
-  let rows = first.all(region, rs, skill, page);
+  const pg = pagerOf(slicer, 'classement', page);
+  let used = 0;
+  const get = f => pg.read(n => { used = n; return f(n); });
+  let rows = get(n => first.all(region, rs, skill, n));
   while (rows.length) {
     for (const r of rows) fn(r);
     const last = rows.at(-1);
     await slicer.tick(label);
-    if (rows.length < page) break;
-    rows = ties.all(region, rs, skill, last.v, last.key, page);
-    if (rows.length < page) rows = rows.concat(below.all(region, rs, skill, last.v, page - rows.length));
+    if (rows.length < used) break;
+    rows = get(n => { const t = ties.all(region, rs, skill, last.v, last.key, n); return t.length < n ? t.concat(below.all(region, rs, skill, last.v, n - t.length)) : t; });
   }
 }
 export async function scoreComputeSliced(db, { page = 2000, slicer } = {}) {
@@ -355,11 +358,12 @@ export async function pendingComputeSliced(db, all = false, { page = 2000, slice
   const bound = st(db, 'SELECT key FROM chars WHERE key > ? ORDER BY key LIMIT 1 OFFSET ?');
   const inRange = st(db, `SELECT key, ${typeOf} AS t FROM chars WHERE key > ? AND key <= ? AND ${cond}`);
   const tail = st(db, `SELECT key, ${typeOf} AS t FROM chars WHERE key > ? AND ${cond}`);
-  const out = [];
+  const out = [], pg = pagerOf(slicer, 'en attente', page);
   for (let lo = '';;) {
-    const hi = bound.get(lo, page - 1)?.key;
-    for (const r of (hi == null ? tail.all(lo) : inRange.all(lo, hi))) out.push([r.key, r.t]);
-    await slicer.tick();
+    let hi;
+    const rows = pg.read(n => { hi = bound.get(lo, n - 1)?.key; return hi == null ? tail.all(lo) : inRange.all(lo, hi); });
+    for (const r of rows) out.push([r.key, r.t]);
+    await slicer.tick('en attente : lecture');
     if (hi == null) break;
     lo = hi;
   }

@@ -573,6 +573,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const timed = async (k, fn) => { const t = Date.now(); try { return await fn(); } finally { boot.ms[k] = Date.now() - t; } };
   let t0 = Date.now();
   const db = openCrawlDb(join(stateDir, 'crawl.db'));
+  // 02/12 (prod : base de 2,35 Go, WAL de 854 Mo, cache de 16 Mo) : cache de 64 Mo pour ce fil ; le WAL est recopié par le fil des
+  // statistiques (checkpoint toutes les 5 min, stats-worker.mjs) et ramené à 64 Mo au plus ; le checkpoint automatique de ce fil
+  // (recopie dans le fil du relevé, plusieurs secondes avec un gros WAL) ne sert plus que de secours (10 000 pages) ;
+  // busy_timeout : la troncature du WAL prend un instant le verrou d'écriture
+  db.exec('PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = 10000; PRAGMA busy_timeout = 2000');
   boot.ms.open = Date.now() - t0;
   let target = CRAWL.RATE, rate = CRAWL.RATE, last429 = 0, bucket = 0, lastFill = Date.now(), tok = null, tokExp = 0, stopped = false, busy = 0, errors = 0, lastErr = null, refused = 0, manualWaiting = 0;
   const manualMin = new Array(60).fill(0);   // appels manuels par minute (visiteurs, connexions Battle.net, sondes, jeton)
@@ -1170,7 +1175,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   const sliced = async (name, fn) => {
     const slicer = makeSlicer(), a = performance.now();
     // temps des tâches : la plus longue tranche (ce qui bloque le fil), pas la durée totale
-    try { return await fn(slicer); } finally { const s = slicer.done(); tasks.add(name, s.max); log.info?.(`${name} : ${Math.round(performance.now() - a)} ms en ${s.slices} tranches (max ${s.max} ms)`); }
+    try { return await fn(slicer); } finally { const s = slicer.done(); tasks.add(name, s.max); log.info?.(`${name} : ${Math.round(performance.now() - a)} ms en ${s.slices} tranches (max ${s.max} ms) · étapes : ${slicer.top()} · pages ${JSON.stringify(s.pages)}`); }
   };
   // l'une après l'autre ; une étape déjà en attente n'est pas remise une seconde fois dans la file
   const exclusive = (name, fn) => { if (fallbackQueued.has(name)) return null; fallbackQueued.add(name); return (fallbackChain = fallbackChain.then(fn).finally(() => fallbackQueued.delete(name))); };

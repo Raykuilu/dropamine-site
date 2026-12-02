@@ -11,6 +11,7 @@
 // Les types de royaume ne sont jamais mélangés : chaque liste est filtrée par région ET type.
 import { isoDay } from './crawl-lib.mjs';
 import { readFileSync, statSync } from 'node:fs';
+import { txSliced } from './slices.mjs';
 import { gainPoints, dayPair, weekBase } from '../scripts/gain-points.mjs';
 
 export const RULESETS = [1, 2, 3, 15];
@@ -108,6 +109,9 @@ export function openIndex(db) {
   db.exec(`CREATE INDEX IF NOT EXISTS chars_g1 ON chars (region, rs, g1);
     CREATE INDEX IF NOT EXISTS chars_g7 ON chars (region, rs, g7);
     CREATE INDEX IF NOT EXISTS chars_guild ON chars (guild);`);
+  // 02/12 (prod : guildes agrégées en tranches de plusieurs secondes) : index couvrant des seules fiches lues, dans l'ordre des
+  // guildes : l'agrégat ne relit plus les lignes de chars (fiche JSON de ~2 Ko chacune, lues au hasard dans 2,35 Go)
+  db.exec('CREATE INDEX IF NOT EXISTS chars_gagg ON chars (guild, rs, faction, region, level, total, hk, prof, g7) WHERE data IS NOT NULL AND guild IS NOT NULL AND rs > 0');
 }
 
 // données servies pour un personnage : la fiche du relevé, enrichie par celle des inscrits (ov) quand elle existe
@@ -249,10 +253,12 @@ export async function guildsComputeSliced(db, { page = 2000, slicer } = {}) {
     for (const k of ['n', 'l60', 'total', 'hk', 'prof', 'g7']) g[k] += r[k] ?? 0;
     if (r.faction) g.facN[r.faction] = (g.facN[r.faction] ?? 0) + r.n;
   };
+  const pg = slicer.pager?.('guildes', page) ?? { read: f => f(page) };   // pages adaptatives (slices.mjs)
   for (let lo = '';;) {
-    const hi = bound.get(lo, page - 1)?.guild;
-    for (const r of (hi == null ? tail.all(lo) : inRange.all(lo, hi))) add(r);
-    await slicer.tick();
+    let hi;
+    const rows = pg.read(n => { hi = bound.get(lo, n - 1)?.guild; return hi == null ? tail.all(lo) : inRange.all(lo, hi); });
+    for (const r of rows) add(r);
+    await slicer.tick('guildes : lecture');
     if (hi == null) break;
     lo = hi;
   }
@@ -262,7 +268,7 @@ export async function guildsComputeSliced(db, { page = 2000, slicer } = {}) {
   for (const g of by.values()) {
     const name = names.get(g.key)?.name ?? g.key.split('/')[1];
     out.push([g.key, g.region, g.rs, g.key.split('/')[1], name, top(g.facN), g.n, g.l60, g.total, g.hk, g.prof, g.g7, fold(name)]);
-    if (out.length % 2000 === 0) await slicer.tick();
+    if (out.length % 2000 === 0) await slicer.tick('guildes : noms');
   }
   return out;
 }
@@ -273,12 +279,10 @@ export async function guildsApplySliced(db, list, { batch = 2000, slicer } = {})
   db.exec(`CREATE TABLE gagg_new (key TEXT NOT NULL, region TEXT NOT NULL, rs INTEGER NOT NULL, slug TEXT, name TEXT, faction TEXT,
       n INTEGER, l60 INTEGER, total INTEGER, hk INTEGER, prof INTEGER, g7 INTEGER, nf TEXT, PRIMARY KEY (key, rs))`);
   const ins = db.prepare('INSERT INTO gagg_new (key, region, rs, slug, name, faction, n, l60, total, hk, prof, g7, nf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  for (let i = 0; i < list.length; i += batch) {
-    db.exec('BEGIN'); try { for (const r of list.slice(i, i + batch)) ins.run(...r); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
-    await slicer.tick();
-  }
+  await txSliced(db, list, r => ins.run(...r), { batch, slicer, label: 'guildes : écriture' });
   db.exec('BEGIN');
   try { db.exec('DELETE FROM gagg; INSERT INTO gagg SELECT * FROM gagg_new; DROP TABLE gagg_new'); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+  await slicer.tick('guildes : échange');
   return list.length;
 }
 export function guildsApply(db, list) {
