@@ -354,7 +354,9 @@ export async function scoreComputeSliced(db, { page = 2000, slicer } = {}) {
 // « en attente d'armurerie », par tranches : les mêmes changements que pendingCompute, lus par plages de clés
 export async function pendingComputeSliced(db, all = false, { page = 2000, slicer } = {}) {
   const typeOf = '(SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)';
-  const cond = `data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`;
+  // 02/12 (soir) : les « + » interdisent à SQLite de prendre chars_due (gone=?) : sans eux, chaque page relisait presque toute la
+  // table (≈ 10 s par page, fil figé en continu). Seule la plage de clés (clé primaire) sert à chercher.
+  const cond = `+data IS NULL AND +gone = 0 AND +guild IS NOT NULL${all ? '' : ' AND +prs IS NULL'} AND +prs IS NOT ${typeOf}`;
   const bound = st(db, 'SELECT key FROM chars WHERE key > ? ORDER BY key LIMIT 1 OFFSET ?');
   const inRange = st(db, `SELECT key, ${typeOf} AS t FROM chars WHERE key > ? AND key <= ? AND ${cond}`);
   const tail = st(db, `SELECT key, ${typeOf} AS t FROM chars WHERE key > ? AND ${cond}`);

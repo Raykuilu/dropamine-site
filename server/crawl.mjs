@@ -706,7 +706,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (open && brk.kind === 'net' && brk.trips !== confirmedTrip) { confirmedTrip = brk.trips; confirmNet(); }   // chaque nouvelle pause réseau
     if (open && !apWasOpen) {
       const refus = brk.kind === 'refus';
-      decide(refus ? 'pause refus' : 'pause réseau', refus ? `Blizzard ou le relais refuse (arrêt net)${brk.blocked ? ', adresse bloquée' : ''}` : 'panne réseau ou relais injoignable : attente progressive (30 min au plus), relais vérifié avant de reprendre', { next: brk.until, alert: true });
+      // 02/12 (soir) : le délai d'un disjoncteur réseau est celui des échecs locaux (30 s, 1, 2 puis 5 min au plus), jamais 30 min ;
+      // si la passerelle répondait hors du fil il y a moins de 5 min, c'est un échec local (nos délais), pas une panne réseau
+      const local = !refus && lastCheck && gatewayUp(lastCheck.status) && now - Date.parse(lastCheck.at) < 5 * 60e3;
+      const wait = Math.max(1, Math.round((brk.until - now) / 1000)), waitTxt = wait < 90 ? `${wait} s` : `${Math.round(wait / 60)} min`;
+      decide(refus ? 'pause refus' : local ? 'échec local' : 'pause réseau', refus ? `Blizzard ou le relais refuse (arrêt net)${brk.blocked ? ', adresse bloquée' : ''}` : local ? `appels expirés chez nous (passerelle joignable hors du fil il y a peu) : nouvel essai dans ${waitTxt}` : `panne réseau ou relais injoignable : nouvel essai dans ${waitTxt} (5 min au plus), passerelle testée hors du fil`, { next: brk.until, alert: true });
     }
     if (!open && apWasOpen && brk.fails === 0) onBreakerClosed();   // refermé ailleurs (sonde réussie) : même reprise douce
     apWasOpen = open || brk.fails >= 3;
