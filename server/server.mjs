@@ -720,6 +720,8 @@ const server = createServer(async (req, res) => {
       try { AUDIT.hit(ipOf(req), req.headers['user-agent'] || '', await readBody(req, 2000)); } catch { /* visite ignorée */ }
       return send(res, 204, '', cors);
     }
+    // 02/12 : /admin → /admin/ (scope de l'app admin : « /admin/ » ; avant « / », l'app installée captait /auth/callback du site)
+    if (url.pathname === '/admin' && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 301, '', { Location: '/admin/' + url.search, 'Cache-Control': 'no-store' });
     if (internal && await internal(req, res, url)) return;
     if (await crawlRoute(req, res, url)) return;
     if (url.pathname === '/health') return send(res, 200, 'ok', cors);
@@ -773,7 +775,7 @@ const server = createServer(async (req, res) => {
         AUDIT.log('login', stored.battletag, `clé d'accès « ${stored.name} »`);
         ERRORS.record('warn', 'auth', `connexion admin par clé d'accès « ${stored.name} »`);
         alertOut(ALERTS.security('passkeyLogin', 'Connexion admin par clé', `Clé d’accès « ${stored.name} » utilisée`));
-        return send(res, 200, { ok: true, to: '/admin' }, { ...nc, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
+        return send(res, 200, { ok: true, to: '/admin/' }, { ...nc, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
       }
       return send(res, 404, { error: 'introuvable' }, nc);
     }
@@ -832,7 +834,7 @@ const server = createServer(async (req, res) => {
       const id = randomBytes(24).toString('base64url');
       sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: 'admin-link', battletag: tag, characters: new Map(), viaLink: true });
       AUDIT.log('login', tag, 'lien admin de secours');
-      return send(res, 302, '', { Location: `${CFG.publicUrl}/admin`, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
+      return send(res, 302, '', { Location: `${CFG.publicUrl}/admin/`, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
     }
     if (url.pathname === '/auth/login' && req.method === 'GET') {
       const nonce = randomBytes(18).toString('base64url');
@@ -846,7 +848,13 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === '/auth/callback' && req.method === 'GET') {
       const st = loginStateRead(url.searchParams.get('state'), unseal), nonces = loginNonces(parseCookies(req.headers.cookie).dstate, unseal);
-      if (!st.nonce || !nonces.includes(st.nonce) || !url.searchParams.get('code')) return send(res, 302, '', { Location: loginBack(url, 'error'), 'Set-Cookie': [cookie('dto', '', 0)] });
+      if (!st.nonce || !nonces.includes(st.nonce) || !url.searchParams.get('code')) {
+        // 02/12 : raison notée (sans BattleTag ni adresse) : nonce absente du cookie = connexion lancée dans un navigateur, retour dans
+        // un autre (l'app admin installée captait /auth/callback quand son scope était « / »)
+        const why = !st.nonce ? 'state illisible' : !url.searchParams.get('code') ? `code absent (${String(url.searchParams.get('error') || '?').slice(0, 40)})` : nonces.length ? 'nonce inconnue' : 'cookie dstate absent';
+        AUDIT.log('login-fail', '', `${why} · ${st.to || '?'} · ${/Android/.test(req.headers['user-agent'] || '') ? 'Android' : /iPhone|iPad/.test(req.headers['user-agent'] || '') ? 'iOS' : 'ordinateur'}`);
+        return send(res, 302, '', { Location: loginBack(url, 'error'), 'Set-Cookie': [cookie('dto', '', 0)] });
+      }
       const left = nonces.filter(x => x !== st.nonce);   // nonce utilisée : retirée ; les autres connexions en cours restent valables
       const tok = await bnetToken(url.searchParams.get('code'));
       const charInfo = {};

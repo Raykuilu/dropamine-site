@@ -24,14 +24,14 @@ test('depuis le site : comportement inchangé', () => {
 });
 
 test('depuis /admin : succès admin, accès refusé, Battle.net indisponible, erreur', () => {
-  assert.equal(loginReturn('admin', 'ok', { ...U, admin: true }), 'https://api.dropamine.app/admin');
-  assert.equal(loginReturn('admin', 'ok', { ...U, admin: false }), 'https://api.dropamine.app/admin?login=acces-refuse');
-  assert.equal(loginReturn('admin', 'blocked', U), 'https://api.dropamine.app/admin?login=blizzard-indisponible');
-  assert.equal(loginReturn('admin', 'blocked', { ...U, waitMin: 14.2 }), 'https://api.dropamine.app/admin?login=blizzard-indisponible&wait=15');
-  assert.equal(loginReturn('admin', 'blocked', { ...U, waitMin: 500 }), 'https://api.dropamine.app/admin?login=blizzard-indisponible&wait=60', 'plafonné à 60 min');
-  assert.equal(loginReturn('admin', 'blocked', { ...U, waitMin: -3 }), 'https://api.dropamine.app/admin?login=blizzard-indisponible');
-  assert.equal(loginReturn('admin', 'error', U), 'https://api.dropamine.app/admin?login=erreur');
-  for (const o of ['ok', 'blocked', 'error']) assert.ok(loginReturn('admin', o, U).startsWith('https://api.dropamine.app/admin'), o);
+  assert.equal(loginReturn('admin', 'ok', { ...U, admin: true }), 'https://api.dropamine.app/admin/');
+  assert.equal(loginReturn('admin', 'ok', { ...U, admin: false }), 'https://api.dropamine.app/admin/?login=acces-refuse');
+  assert.equal(loginReturn('admin', 'blocked', U), 'https://api.dropamine.app/admin/?login=blizzard-indisponible');
+  assert.equal(loginReturn('admin', 'blocked', { ...U, waitMin: 14.2 }), 'https://api.dropamine.app/admin/?login=blizzard-indisponible&wait=15');
+  assert.equal(loginReturn('admin', 'blocked', { ...U, waitMin: 500 }), 'https://api.dropamine.app/admin/?login=blizzard-indisponible&wait=60', 'plafonné à 60 min');
+  assert.equal(loginReturn('admin', 'blocked', { ...U, waitMin: -3 }), 'https://api.dropamine.app/admin/?login=blizzard-indisponible');
+  assert.equal(loginReturn('admin', 'error', U), 'https://api.dropamine.app/admin/?login=erreur');
+  for (const o of ['ok', 'blocked', 'error']) assert.ok(loginReturn('admin', o, U).startsWith('https://api.dropamine.app/admin/'), o);
 });
 
 test('attente annoncée : fin de la pause la plus tardive (disjoncteur, sonde, jeton)', () => {
@@ -77,9 +77,9 @@ test('deux connexions croisées, site puis admin : chacune revient à sa propre 
   const b = browser();
   const site = b.login(''), admin = b.login('to=admin');      // l'admin installée relance une connexion pendant celle du site
   assert.equal(b.callback(site), 'https://dropamine.app/?p=join&bnet=ok', 'la connexion du site revient sur le site (bug du 30/11 : /admin)');
-  assert.equal(b.callback(admin), 'https://api.dropamine.app/admin');
+  assert.equal(b.callback(admin), 'https://api.dropamine.app/admin/');
   const b2 = browser(); const a2 = b2.login('to=admin'), s2 = b2.login('');
-  assert.equal(b2.callback(a2), 'https://api.dropamine.app/admin'); assert.equal(b2.callback(s2), 'https://dropamine.app/?p=join&bnet=ok', 'dans l’autre ordre aussi');
+  assert.equal(b2.callback(a2), 'https://api.dropamine.app/admin/'); assert.equal(b2.callback(s2), 'https://dropamine.app/?p=join&bnet=ok', 'dans l’autre ordre aussi');
 });
 
 test('state : origine en liste fermée, falsifié ou rejoué → erreur sur le site, jamais sur /admin', () => {
@@ -88,10 +88,25 @@ test('state : origine en liste fermée, falsifié ou rejoué → erreur sur le s
   assert.equal(b.callback(s.replace(':admin', ':site')), 'https://dropamine.app/?p=join&bnet=error', 'falsifié : signature fausse');
   assert.equal(b.callback(seal('abcdefghijklmnopqrstu:https://evil.test')), 'https://dropamine.app/?p=join&bnet=error', 'origine hors liste');
   assert.equal(b.callback('n’importe quoi'), 'https://dropamine.app/?p=join&bnet=error');
-  assert.equal(b.callback(s), 'https://api.dropamine.app/admin');
-  assert.equal(b.callback(s), 'https://api.dropamine.app/admin?login=erreur', 'rejoué : nonce déjà utilisée');
+  assert.equal(b.callback(s), 'https://api.dropamine.app/admin/');
+  assert.equal(b.callback(s), 'https://api.dropamine.app/admin/?login=erreur', 'rejoué : nonce déjà utilisée');
   const other = browser(); other.login('');
   assert.equal(other.callback(b.login('')), 'https://dropamine.app/?p=join&bnet=error', 'state d’un autre navigateur : refusé');
   let list = []; for (let i = 0; i < 10; i++) list = loginNoncesAdd(list, 'n' + i);
   assert.equal(list.length, LOGIN_NONCES); assert.deepEqual(loginNonces('pas scellé', unseal), []);
+});
+
+test('scope de l’app admin (02/12) : retours vers /admin/ (barre finale) ; /admin → 301 /admin/', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(url\.pathname === '\/admin' && \(req\.method === 'GET' \|\| req\.method === 'HEAD'\)\) return send\(res, 301, '', \{ Location: '\/admin\/' \+ url\.search/);
+  assert.ok(src.indexOf("return send(res, 301, '', { Location: '/admin/'") < src.indexOf('if (internal && await internal(req, res, url)) return;'), 'avant le routeur de l’admin');
+  assert.match(src, /Location: `\$\{CFG\.publicUrl\}\/admin\/`/, 'lien admin de secours');
+  assert.match(src, /to: '\/admin\/' \}/, 'clé d’accès');
+  assert.ok(!/publicUrl\}\/admin`/.test(src) && !/to: '\/admin' \}/.test(src), 'plus aucun retour sans barre finale');
+});
+
+test('retour de connexion refusé (02/12) : raison notée au journal, sans BattleTag ni adresse', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /AUDIT\.log\('login-fail', '', `\$\{why\} · \$\{st\.to \|\| '\?'\} · /);
+  assert.match(src, /'nonce inconnue' : 'cookie dstate absent'/);
 });

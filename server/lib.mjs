@@ -400,7 +400,7 @@ export const loginNoncesAdd = (list, nonce) => [...list.filter(x => x !== nonce)
 // outcome : 'ok' | 'error' | 'blocked' (Battle.net injoignable) ; admin : la session ouverte est-elle admin ; waitMin : attente annoncée
 export function loginReturn(origin, outcome, { siteUrl, publicUrl, admin = false, waitMin = null } = {}) {
   if (origin !== 'admin') return `${siteUrl}/?p=join&bnet=${outcome === 'ok' || outcome === 'blocked' ? outcome : 'error'}`;
-  const to = `${publicUrl}/admin`;
+  const to = `${publicUrl}/admin/`;   // 02/12 : barre finale, dans le scope « /admin/ » de l'app admin (sinon l'app installée capte /auth/callback)
   if (outcome === 'ok') return admin ? to : `${to}?login=acces-refuse`;
   if (outcome === 'blocked') {
     const w = Number.isFinite(waitMin) && waitMin > 0 ? Math.min(60, Math.ceil(waitMin)) : null;
