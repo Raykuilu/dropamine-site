@@ -86,3 +86,11 @@ test('autre fichier que .lua, ou code Lua : refusé', async () => {
   const bad = await readFile(fileOf('Dropamine.lua', 'DropamineDB = { x = os.execute("calc") }'));
   assert.ok(bad.files[0].error);
 });
+
+test('bouton fichier : lignes jusqu\'à 128 000 caractères (comme /upload), les plus longues signalées au lieu d\'être ignorées', () => {
+  const big = n => 'DropamineDB = { ["export"] = { ["Ray-eu"] = { ["line"] = "DROP:HS2:' + 'x'.repeat(n) + '", ["name"] = "Ray", ["region"] = "eu", ["at"] = 5 } } }';
+  const ok = fsExports([{ vars: luaSaved(big(20000)) }]);
+  assert.equal(ok.list.length, 1, '20 000 caractères : envoyée (3.16.1, gros collection log)');
+  const ko = fsExports([{ vars: luaSaved(big(130000)) }]);
+  assert.equal(ko.list.length, 0); assert.equal(ko.long.length, 1, 'au-delà de 128 000 : signalée');
+});

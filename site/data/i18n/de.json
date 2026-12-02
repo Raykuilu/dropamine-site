@@ -416,6 +416,7 @@
   "bnLost": "Die Anmeldung hat geklappt, aber dieser Browser hat deine Sitzung nicht erhalten. Schließe die anderen Dropamine-Fenster und tippe dann auf „Erneut versuchen“.",
   "bnRetry": "Erneut versuchen",
   "bnRelog": "neu anmelden",
+  "fsLong": "{c}: Die Zeile ist zu lang für die Website ({n} Zeichen, höchstens 128.000), sie wurde nicht gesendet. Melde es auf Discord.",
   "rfGo": "Aktualisieren",
   "rfFind": "Im Arsenal suchen",
   "rfSend": "Senden…",

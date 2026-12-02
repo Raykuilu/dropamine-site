@@ -1005,16 +1005,18 @@ const FileSync = (() => {
 })();
 // lignes prêtes à l'envoi dans DropamineDB.export (addon 3.14+) : { name, region, line, at } ; rien d'autre n'est lu ni envoyé
 function fsExports(files) {
-  const out = []; let hasDb = false, hasExport = false;
+  // 02/12 : la ligne grossit (3.16.1 : rk= et rl=, gros collection log) ; même plafond que /upload (128 Ko), et une ligne plus
+  // longue n'est plus ignorée en silence : elle est signalée (long)
+  const FS_MAX = 128000, out = [], long = []; let hasDb = false, hasExport = false;
   for (const f of files) {
     const db = f.vars?.DropamineDB; if (!db || typeof db !== 'object') continue;
     hasDb = true;
     const ex = db.export; if (!ex || typeof ex !== 'object') continue;
     hasExport = true;
-    for (const e of Object.values(ex)) if (e && typeof e.line === 'string' && /^DROP(AMINE-HS1|:HS2):/.test(e.line) && e.line.length < 8000)
-      out.push({ name: String(e.name || ''), region: String(e.region || '').toLowerCase(), line: e.line, at: +e.at || 0 });
+    for (const e of Object.values(ex)) if (e && typeof e.line === 'string' && /^DROP(AMINE-HS1|:HS2):/.test(e.line))
+      (e.line.length <= FS_MAX ? out : long).push({ name: String(e.name || ''), region: String(e.region || '').toLowerCase(), line: e.line, at: +e.at || 0 });
   }
-  return { list: out, hasDb, hasExport };
+  return { list: out, long, hasDb, hasExport };
 }
 // seulement les personnages du compte Battle.net connecté (même région, même prénom) ; la plus récente si doublon
 function fsMine(list, chars) {
@@ -1056,12 +1058,13 @@ async function fsRun(pickFirst, file) {
       const bad = r.files.find(f => f.error), ex = fsExports(r.files);
       if (!ex.hasExport) fsMsg = bad && !ex.hasDb ? t('fsErr') : t('fsOld', { u: '<a href="https://www.curseforge.com/wow/addons/dropamine" target="_blank" rel="noopener noreferrer">CurseForge</a>' });
       else {
-        const mine = fsMine(ex.list, Bnet.chars());
-        if (!mine.length) fsMsg = t('fsNoMatch', { n: esc([...new Set(ex.list.map(e => e.name))].join(', ') || '–') });
+        const mine = fsMine(ex.list, Bnet.chars()), longs = fsMine(ex.long, Bnet.chars()).map(e => t('fsLong', { c: esc(e.label), n: fmt(e.line.length) }));
+        if (!mine.length && longs.length) fsMsg = longs.join(' ');
+        else if (!mine.length) fsMsg = t('fsNoMatch', { n: esc([...new Set(ex.list.map(e => e.name))].join(', ') || '–') });
         else {
           const done = [], fail = [];
           for (const e of mine) { const u = await Bnet.upload(e.line); (u.ok ? done : fail).push(`${esc(e.label)}${u.ok ? '' : ' (' + esc(u.msg) + ')'}`); }
-          fsMsg = [done.length ? t(done.length === 1 ? 'fsOk1' : 'fsOk', { n: done.length, c: done.join(', ') }) : '', fail.length ? t('fsFail', { c: fail.join(', ') }) : ''].filter(Boolean).join(' ');
+          fsMsg = [done.length ? t(done.length === 1 ? 'fsOk1' : 'fsOk', { n: done.length, c: done.join(', ') }) : '', fail.length ? t('fsFail', { c: fail.join(', ') }) : '', ...longs].filter(Boolean).join(' ');
         }
       }
     }
@@ -4728,6 +4731,7 @@ Object.assign(I18N, {
   fsOk: ['{n} characters synced: {c}.', '{n} personnages synchronisés : {c}.'], fsOk1: ['1 character synced: {c}.', '1 personnage synchronisé : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
   fsPerm: ['Access to the folder was refused: click Sync again and allow reading.', 'Accès au dossier refusé : clique de nouveau sur Synchroniser et autorise la lecture.'],
   fsNone: ['No Dropamine.lua found in “{d}”: choose the game folder (World of Warcraft) or its WTF folder.', 'Aucun Dropamine.lua trouvé dans « {d} » : choisis le dossier du jeu (World of Warcraft) ou son dossier WTF.'],
+  fsLong: ['{c}: the line is too long for the site ({n} characters, 128,000 at most), it was not sent. Tell us on Discord.', '{c} : la ligne est trop longue pour le site ({n} caractères, 128 000 au plus), elle n’a pas été envoyée. Signale-le sur Discord.'],
   fsOld: ['Your addon is too old for the sync: update it to 3.15.0 or later on {u}, then /reload in game. Meanwhile, paste your /drop hiscores line below.', 'Ton addon est trop ancien pour la synchronisation : mets-le à jour (3.15.0 ou plus) sur {u}, puis /reload en jeu. En attendant, colle ta ligne /drop hiscores ci-dessous.'],
   fsNoMatch: ['None of your Battle.net characters is in the file (found: {n}). Log in once with them, then /reload.', 'Aucun personnage de ton compte Battle.net dans le fichier (trouvés : {n}). Connecte-toi une fois avec eux, puis /reload.'],
   fsErr: ['The file could not be read. Paste your /drop hiscores line instead.', 'Fichier illisible. Colle plutôt ta ligne /drop hiscores.'],

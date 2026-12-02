@@ -416,6 +416,7 @@
   "bnLost": "L’accesso è riuscito, ma questo browser non ha ricevuto la tua sessione. Chiudi le altre finestre di Dropamine, poi tocca Riprova.",
   "bnRetry": "Riprova",
   "bnRelog": "accedi di nuovo",
+  "fsLong": "{c}: la riga è troppo lunga per il sito ({n} caratteri, al massimo 128.000), non è stata inviata. Segnalalo su Discord.",
   "rfGo": "Aggiorna",
   "rfFind": "Cerca nell'armeria",
   "rfSend": "Invio…",

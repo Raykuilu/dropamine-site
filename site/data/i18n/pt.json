@@ -416,6 +416,7 @@
   "bnLost": "A conexão deu certo, mas este navegador não recebeu a sua sessão. Feche as outras janelas do Dropamine e toque em Tentar de novo.",
   "bnRetry": "Tentar de novo",
   "bnRelog": "conectar de novo",
+  "fsLong": "{c}: a linha é longa demais para o site ({n} caracteres, no máximo 128.000), ela não foi enviada. Avise no Discord.",
   "rfGo": "Atualizar",
   "rfFind": "Procurar no arsenal",
   "rfSend": "Enviando…",
