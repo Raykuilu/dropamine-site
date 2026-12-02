@@ -383,7 +383,7 @@ export function guildFull(db, gkey) {
 // meilleurs gains : du jour (lus hier ou aujourd'hui), de la semaine, et guildes qui montent
 // 02/12 (accueil 2.0, validé par le user) : par compétence, la valeur du 10e, du 100e et du 1 000e du classement (même ordre que
 // les rangs : valeur, puis arrivée), et le nombre de classés (of). Région et type de royaume comme le classement ; jamais les estimées (~).
-export const RANK_MARKS = [10, 100, 1000];
+export const RANK_MARKS = [10, 100, 1000, 10000];   // 02/12 : + 10 000 (demande de DEV SITE)
 export function rankMarks(db, { region, rs }) {
   rs = pickRs(db, region, rs);
   const skills = st(db, 'SELECT DISTINCT skill FROM sk WHERE region = ? AND rs = ?').all(region, rs).map(r => r.skill).filter(s => !s.startsWith('~'));

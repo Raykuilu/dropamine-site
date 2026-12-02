@@ -124,9 +124,9 @@ test('cache navigateur (01/12, site plus léger) : classements, guildes, en atte
 test('/hs/marks (02/12, accueil 2.0) : valeur du 10e, 100e et 1 000e par compétence, même ordre que les rangs, jamais les estimées', async () => {
   const { rankMarks, RANK_MARKS } = await import('./hs-index.mjs');
   const db = world();
-  assert.deepEqual(RANK_MARKS, [10, 100, 1000]);
+  assert.deepEqual(RANK_MARKS, [10, 100, 1000, 10000]);
   const m = rankMarks(db, { region: 'eu', rs: 1 });
-  assert.equal(m.rs, 1); assert.deepEqual(m.marks, [10, 100, 1000]);
+  assert.equal(m.rs, 1); assert.deepEqual(m.marks, [10, 100, 1000, 10000]); assert.equal(m.skills.total[10000], null);
   const tot = rankList(db, { region: 'eu', rs: 1, skill: 'total', page: 1, per: 50 }).rows;
   assert.equal(m.skills.total.of, 20);
   assert.equal(m.skills.total[10], tot[9].v, 'le 10e du classement');
