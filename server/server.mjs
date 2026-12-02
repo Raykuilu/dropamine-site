@@ -513,6 +513,7 @@ function watchdogRestart(reason) {
   }
   WATCHDOG.restarts.push(now); WATCHDOG.lastRestartAt = new Date(now).toISOString(); WATCHDOG.lastReason = reason; WATCHDOG.misses = 0;
   console.warn(new Date().toISOString(), 'chien de garde : relance du relevé —', reason);
+  EXITS.record('chien de garde', { thread: 'relevé', reason, mem: memNow() });   // 02/12 : la raison reste dans exits.jsonl (avant : seulement dans la sortie du processus)
   alertOut(ALERTS.open('watchdog', 'watchdog', 'Relevé relancé', `chien de garde : ${reason}`));
   try { crawlWorker?.terminate(); } catch { /* déjà arrêté */ }
 }
@@ -603,7 +604,7 @@ function startCrawlWorker() {
     else if (m.type === 'log') logFromWorker(m, 'crawl');
     else if (m.type === 'readRaw') { const data = await readRaw(m.path, m.fallback).catch(() => (m.path === SETTINGS_PATH ? null : m.fallback)); w.postMessage({ type: 'readRaw:res', id: m.id, data }); }   // réglages illisibles : null, le relevé garde les siens
   });
-  w.on('error', err => console.warn('relevé serveur (fil) :', err.message));
+  w.on('error', err => { console.warn('relevé serveur (fil) :', err.message); EXITS.record('erreur du fil', { thread: 'relevé', message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); });
   // le fil s'arrête (erreur) : les appels en cours échouent, il est relancé 30 s plus tard
   w.on('exit', code => {
     for (const c of calls.values()) { clearTimeout(c.t); c.rej(new Error('relevé arrêté')); }
@@ -672,7 +673,7 @@ function startStats() {
     else if (m.type === 'job') { const fn = { counts: 'applyCounts', scores: 'applyScores', pending: 'applyPending', guilds: 'applyGuilds', pop: 'applyPop' }[m.job]; if (fn && crawlWorker) crawlCall(fn, m.data).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
-  w.on('error', err => console.warn('statistiques (fil) :', err.message));
+  w.on('error', err => { console.warn('statistiques (fil) :', err.message); EXITS.record('erreur du fil', { thread: 'statistiques', message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); });
   w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); const wait = code || STATS_TRIPPED ? 15 * 60e3 : 30e3; STATS_TRIPPED = false; console.warn(`statistiques : fil arrêté (${code}), relance dans ${wait / 1000} s`); setTimeout(startStats, wait).unref(); });
   w.postMessage({ type: 'config', compute: STATS_COMPUTE });
 }

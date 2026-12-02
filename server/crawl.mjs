@@ -1067,8 +1067,18 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
   // résultat du fil des statistiques : soit les données, soit { file } (.state/job-<nom>.json, écrit par lui)
   const jobData = x => { if (!x?.file) return x; const f = String(x.file); if (!f.startsWith(stateDir) || !/job-(scores|pending|guilds)\.json$/.test(f)) throw new Error('fichier de calcul inattendu'); return JSON.parse(readFileSync(f, 'utf8')); };
   const jobsAt = { scores: Date.now(), guilds: Date.now(), counts: Date.now() };
-  const countsNow = () => { if (!countsCache && Date.now() - jobsAt.counts <= 15 * 60e3) return {};   // premiers comptes : envoyés par le fil des statistiques (≈ 20 s)
-    if (!countsCache || (Date.now() - countsCache.at > COUNTS_TTL && Date.now() - jobsAt.counts > 15 * 60e3)) countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } })); return countsCache.v; };
+  // 02/12 (relevé arrêté par le chien de garde à 00:32 UTC) : quand le fil des statistiques tardait plus de 15 min (long calcul,
+  // Monde compris), le relevé recalculait les comptes lui-même, en bloquant (plusieurs parcours des ≈ 2 M de personnages), à chaque
+  // statut (chien de garde, chaque minute) et à chaque choix de la découverte ; statut sans réponse 3 fois → relevé arrêté.
+  // Désormais : les derniers comptes reçus, même en retard (countsAt dans le statut) ; calcul ici seulement si aucun compte n'est
+  // arrivé COUNTS_ORPHAN après le démarrage (fil des statistiques absent), et une seule fois.
+  const COUNTS_ORPHAN = 30 * 60e3;
+  const countsNow = () => {
+    if (countsCache) return countsCache.v;
+    if (Date.now() - jobsAt.counts <= COUNTS_ORPHAN) return {};   // premiers comptes : envoyés par le fil des statistiques (≈ 20 s)
+    countsCache = sync('comptes', () => ({ at: Date.now(), v: { ...crawlCounts(db), hcSums: db.prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() } }));
+    return countsCache.v;
+  };
   // Sonde (toutes les 15 min, une seule requête) : la passerelle d'API répond-elle au serveur ? Sans clé, elle renvoie
   // 404 quand elle est joignable et 403 quand elle refuse l'adresse ; si elle répond, on reprend un jeton.
   // reprise en douceur (28/11) : pendant les 2 h qui suivent le retour de l'accès Blizzard, 2 appels / s au plus
@@ -1244,6 +1254,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, log = co
     },   // 30/11 : enregistrés sur le serveur, appliqués tout de suite
     status() {
       const { hcSums, ...c } = countsNow(), calls = callsLastHour();   // hcSums : Hardcore, admin seulement
+      c.countsAt = countsCache ? new Date(countsCache.at).toISOString() : null;   // 02/12 : âge des comptes (servis même en retard)
       const manual = manualLastMin();
       const perMin = Array.from({ length: 30 }, (_, i) => minutes[(curMin - 29 + i + 60) % 60]);
       return { ...c, rate, target, perHour: Math.round(rate * 3600), callsLastHour: calls, refused, busy, errors, lastErr,

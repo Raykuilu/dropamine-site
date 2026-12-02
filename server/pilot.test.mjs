@@ -96,3 +96,15 @@ test('statut : comptes (1,1 M de lignes) en cache 5 min, jamais recalculés à c
   const { openCrawlDb, startCrawl } = await import('./crawl.mjs');
   assert.equal(typeof startCrawl, 'function'); assert.ok(openCrawlDb(':memory:'));
 });
+
+test('comptes (02/12, relevé arrêté par le chien de garde à 00:32 UTC) : jamais recalculés dans le relevé une fois reçus ; arrêts et relances notés', () => {
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('const countsNow = () => {'), src.indexOf('const countsNow = () => {') + 600);
+  assert.match(body, /if \(countsCache\) return countsCache\.v;/, 'derniers comptes reçus, même en retard');
+  assert.ok(!/COUNTS_TTL/.test(body), 'plus de recalcul périodique dans le relevé');
+  assert.match(src, /const COUNTS_ORPHAN = 30 \* 60e3;/);
+  assert.match(src, /c\.countsAt = countsCache \? new Date\(countsCache\.at\)\.toISOString\(\) : null;/);
+  assert.match(srv, /EXITS\.record\('chien de garde', \{ thread: 'relevé', reason/);
+  assert.match(srv, /EXITS\.record\('erreur du fil', \{ thread: 'relevé', message/);
+  assert.match(srv, /EXITS\.record\('erreur du fil', \{ thread: 'statistiques', message/);
+});
