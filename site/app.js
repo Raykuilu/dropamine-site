@@ -2759,14 +2759,14 @@ const Refresh = (() => {
 })();
 document.addEventListener('click', e => { const b = e.target.closest('[data-refresh]'); if (b && !b.disabled) { e.preventDefault(); Refresh.go(b.dataset.refresh); } });
 const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
-// Fraîcheur (aperçu admin) : jours depuis la dernière lecture de la fiche. `fetched` = numéro de jour (UTC, depuis 1970) ;
+// Fraîcheur (pour tous depuis le 03/12 ; avant : aperçu admin) : jours depuis la dernière lecture de la fiche. `fetched` = numéro de jour (UTC, depuis 1970) ;
 // `readAt` (ms) pris en priorité s'il arrive. Vert = aujourd'hui, ambre = hier ou avant-hier, gris au-delà. Rien si le champ manque.
 const readDays = x => { const d = x?.readAt > 0 ? Math.floor(x.readAt / 864e5) : x?.fetched > 0 ? x.fetched : null;
   return d == null ? null : Math.max(0, Math.floor(Date.now() / 864e5) - d); };
 const freshTxt = n => n === 0 ? t('frToday') : n === 1 ? t('frYesterday') : t('frDays', { n });
-const freshDot = x => { if (!preview()) return ''; const n = readDays(x); if (n == null) return '';
+const freshDot = x => { const n = readDays(x); if (n == null) return '';
   return `<i class="fdot f${n === 0 ? 0 : n <= 2 ? 1 : 2}" title="${esc(freshTxt(n))}" aria-label="${esc(freshTxt(n))}"></i>`; };
-const freshLine = x => { if (!preview()) return ''; const n = readDays(x); if (n == null) return '';
+const freshLine = x => { const n = readDays(x); if (n == null) return '';
   return `<p class="chv-fresh">${freshDot(x)}${freshTxt(n)}${qtip(t('frQ'))}</p>`; };
 const qtip = txt => txt ? `<button type="button" class="qtip" aria-label="${esc(t('qtipL'))} : ${esc(txt)}"><span aria-hidden="true">?</span><span class="qt" role="tooltip" aria-hidden="true">${esc(txt)}</span></button>` : '';
 // bulle « ? » : UNE bulle flottante posée dans <body>, en position fixe sous le bouton (ou au-dessus s'il n'y a pas la place).
