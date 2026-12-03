@@ -43,7 +43,7 @@ test('deux échecs : erreur (le site affiche alors « indisponible » et Réessa
 test('squelette avec « chargement plus long que d’habitude… » après 3 s ; « indisponible » avec Réessayer, en 7 langues', () => {
   assert.ok(app.includes("box.innerHTML = pageSkel('rank');\n    slowNote(box);") && app.includes("box.innerHTML = pageSkel('guild');\n    slowNote(box);"), 'aussi quand le squelette était déjà posé');
   assert.ok(app.includes("box.innerHTML = failed(true); });   // après 2 essais"));
-  assert.equal((app.match(/failed\(true\)/g) || []).length, 2, 'classements et guildes');
+  assert.equal((app.match(/failed\(true\)/g) || []).length, 3, 'classements, guildes, page d’une guilde');
   assert.ok(app.includes('data-retry="list"') && app.includes("ldSlow: ['Taking longer than usual…', 'Chargement plus long que d’habitude…']"));
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) assert.ok(JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui.ldSlow, l);
 });
@@ -52,7 +52,7 @@ test('slowNote : la ligne apparaît après 3 s si le squelette est encore là, u
   const s = app.indexOf('function slowNote(box) {'), src = app.slice(s, app.indexOf('\n}\n', s) + 2);
   const timers = [];
   const slowNote = new Function('setTimeout', 't', src + 'return slowNote;')((fn, ms) => { timers.push([fn, ms]); return timers.length; }, k => k);
-  const box = (skel) => ({ html: '', skel, querySelector(q) { return q === '.ld-slow' ? (this.html.includes('ld-slow') || null) : (this.skel || null); }, insertAdjacentHTML(_, h) { this.html = h + this.html; } });
+  const box = (skel) => ({ html: '', skel, querySelector(q) { return q === '.ld-slow' ? (this.html.includes('ld-slow') || null) : q.includes('gpv-head') ? null : (this.skel || null); }, insertAdjacentHTML(_, h) { this.html = h + this.html; } });
   const a = box(true);
   slowNote(a); slowNote(a);
   assert.equal(timers.length, 1, 'une seule attente par boîte'); assert.equal(timers[0][1], 3e3);
@@ -61,4 +61,23 @@ test('slowNote : la ligne apparaît après 3 s si le squelette est encore là, u
   const b = box(false);
   slowNote(b); timers[1][0]();
   assert.equal(b.html, '', 'liste déjà arrivée : pas de ligne');
+});
+
+test('page d’une guilde : /hs/guild a la même attente (40 s, second essai) ; en-tête connu par la liste tout de suite', async () => {
+  let n = 0;
+  const { Hs, times } = makeHs(async () => (++n === 1 ? ko(503) : ok({ name: 'Banished' })));
+  assert.deepEqual(await Hs.get('/hs/guild?k=eu%2Fbanished&full=1'), { name: 'Banished' });
+  assert.deepEqual(times, [40e3, 'pause 3000', 40e3]);
+  assert.ok(app.includes("panel.innerHTML = head + pageSkel('guild');\n    slowNote(panel);") && app.includes('panel.innerHTML = head + failed(true)'));
+  // guildPreHead : la ligne de la liste par total d'abord (rang), sinon une autre liste (sans rang)
+  const s = app.indexOf('function guildPreHead(gk) {'), src = app.slice(s, app.indexOf('\n}\n', s) + 2);
+  const mk = lists => new Function('Hs', 'state', 't', 'esc', 'fmt', 'ord', 'rsLabel', src + 'return guildPreHead;')(
+    { find: ok => { for (const l of lists) for (const row of l.rows) if (ok(row, l)) return { row, list: l }; return null; } },
+    { region: 'eu', g: 'banished' }, k => k, x => String(x), x => String(x), x => '#' + x, x => 'rs' + x);
+  const row = { key: 'eu/banished', slug: 'banished', name: 'Banished', faction: 'HORDE', n: 120, l60: 80, total: 456789, r: 7 };
+  const h = mk([{ m: 'avg', rs: 1, rows: [{ ...row, r: 2 }] }, { m: 'total', rs: 1, rows: [row] }])('eu/banished');
+  assert.ok(h.includes('<h2>Banished</h2>') && h.includes('Horde') && h.includes('456789') && h.includes('#7') && h.includes('120') && h.includes('80'));
+  const h2 = mk([{ skill: 'score', rs: 1, rows: [{ key: 'eu/banished', slug: 'banished', name: 'banished', faction: null, members: null, n: 30, v: 91 }] }])('eu/banished');
+  assert.ok(h2.includes('<h2>banished</h2>') && !h2.includes('#') && !h2.includes('Horde') && h2.includes('30'));
+  assert.equal(mk([])('eu/banished'), '', 'rien de connu : squelette seul');
 });

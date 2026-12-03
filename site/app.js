@@ -760,7 +760,7 @@ const failed = (retry = false) => `<div class="empty"><b>${t('failedT')}</b>${t(
 // chargement long (03/12, user) : après 3 s, une ligne sous le squelette, tant que la liste n'est pas arrivée
 function slowNote(box) {
   if (box._slowT) return;   // une seule attente par boîte (le squelette peut déjà être là, posé par le premier dessin)
-  box._slowT = setTimeout(() => { box._slowT = 0; if (box.querySelector('.skel,.pskel') && !box.querySelector('.ld-slow')) box.insertAdjacentHTML('afterbegin', `<p class="ld-slow" role="status"><i aria-hidden="true"></i>${t('ldSlow')}</p>`); }, 3e3);
+  box._slowT = setTimeout(() => { box._slowT = 0; if (box.querySelector('.skel,.pskel') && !box.querySelector('.ld-slow')) { const html = `<p class="ld-slow" role="status"><i aria-hidden="true"></i>${t('ldSlow')}</p>`, head = box.querySelector(':scope > .gpv-head'); head ? head.insertAdjacentHTML('afterend', html) : box.insertAdjacentHTML('afterbegin', html); } }, 3e3);   // sous l'en-tête d'une guilde s'il y en a un
 }
 const nobody = () => `<div class="empty"><b>${t('nobodyT')}</b>${t('nobody')} <a href="?p=join" data-view-link="join">${t('registerYours')}</a>.</div>`;
 // gain depuis la veille (deux derniers points de l'historique, à un jour d'écart)
@@ -4111,6 +4111,17 @@ document.addEventListener('click', e => {
   else { state.gdw = !state.gdw; if (state.gdw) state.gdg = false; }
   renderGuildList(); animate($('#guild')); writeUrl(false);
 });
+// en-tête provisoire d'une guilde, depuis une ligne de liste déjà reçue (classement des guildes, de préférence par total)
+function guildPreHead(gk) {
+  const hit = Hs.find((x, l) => x.key === gk && l.m === 'total') || Hs.find(x => x.key === gk);
+  const x = hit?.row; if (!x) return '';
+  const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`, rank = hit.list.m === 'total' ? x.r : 0;
+  const fac = x.faction === 'HORDE' || x.faction === 'ALLIANCE' ? `<i class="cdot" style="background:${x.faction === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${x.faction === 'HORDE' ? 'Horde' : 'Alliance'}` : '';
+  const tot = typeof x.total === 'number' ? x.total : null, n = x.members ?? x.n;
+  return `<section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()}${hit.list.rs ? ' · ' + esc(rsLabel(hit.list.rs)) : ''}${rank ? ' · ' + ord(rank) : ''}</p>
+    <h2>${esc(x.name && x.name !== x.slug ? x.name : state.g)}</h2>${fac || tot != null ? `<p class="rk-sub">${fac}${fac && tot != null ? ' · ' : ''}${tot != null ? `${t('gTotalOf')} <b>${fmt(tot)}</b>` : ''}</p>` : ''}
+    ${n || x.l60 ? `<div class="rk-kpis">${n ? kpi(fmt(n), t('gKnown')) : ''}${x.l60 ? kpi(fmt(x.l60), t('stLvl60')) : ''}</div>` : ''}</section>`;
+}
 function renderGuild() {
   if (DATA.loading) { $('#guild-panel').innerHTML = pageSkel('guild'); return; }
   if (DATA.failed) { $('#guild-panel').innerHTML = failed(); return; }
@@ -4118,9 +4129,12 @@ function renderGuild() {
   // page d'une guilde : la liste du relevé (/hs/guild), avec la fiche complète des membres lus quand le serveur la donne (full=1)
   const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, known = Hs.peek(gpath);
   if (!known) {
-    $('#guild-panel').innerHTML = pageSkel('guild');
-    Hs.get(gpath).then(j => { remember(j.players); if (state.view === 'guild' && state.g === gk.split('/')[1]) { renderGuild(); animate($('#guild')); } })
-      .catch(() => { if (state.view === 'guild') $('#guild-panel').innerHTML = failed(); });
+    // /hs/guild peut mettre 30 s (03/12) : l'en-tête connu par la liste tout de suite, les membres ensuite ; « indisponible » après 2 essais
+    const panel = $('#guild-panel'), head = guildPreHead(gk), here = () => state.view === 'guild' && state.g === gk.split('/')[1];
+    panel.innerHTML = head + pageSkel('guild');
+    slowNote(panel);
+    Hs.get(gpath).then(j => { remember(j.players); if (here()) { renderGuild(); animate($('#guild')); } })
+      .catch(() => { if (here()) panel.innerHTML = head + failed(true); });
     return;
   }
   const fromApi = (known.players || []).filter(p => (p.region || 'eu') === state.region);
@@ -5122,9 +5136,9 @@ const Hs = (() => {
     const hit = mem.get(path);
     if (hit && (hit.pending || Date.now() - hit.at < ttl)) return hit.p;
     const e = { pending: true, at: 0, data: hit?.data };
-    // classements et guildes (03/12) : l'API a mis jusqu'à 30 s (guildes, mesuré le 03/12) ; 40 s d'attente et un second essai
+    // classements, guildes et page d'une guilde (03/12) : l'API a mis jusqu'à 30 s (mesuré le 03/12) ; 40 s d'attente et un second essai
     // avant de renoncer ; erreur du serveur (503 « relevé indisponible », 429) : 3 s de pause avant le second essai
-    const long = /^\/hs\/(rank|guilds)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status));
+    const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status));
     const api = () => once().catch(err => (!long || (typeof err === 'number' && err < 500 && err !== 429) ? Promise.reject(err)
       : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : 0)).then(once)));
     e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
@@ -5134,9 +5148,11 @@ const Hs = (() => {
     return e.p;
   }
   const peek = path => mem.get(path)?.data;   // déjà reçu : dessiné tout de suite, sans attendre
+  // une ligne d'une liste déjà reçue (page d'une guilde : ce qu'on en sait avant que /hs/guild réponde) ; { row, list }
+  const find = ok => { for (const e of mem.values()) for (const row of e.data?.rows || []) if (row && ok(row, e.data)) return { row, list: e.data }; return null; };
   // même réponse connue sous une autre adresse (type de royaume choisi par le serveur) : pas de deuxième requête
   const seed = (path, data) => { if (!mem.has(path)) mem.set(path, { pending: false, at: Date.now(), data, p: Promise.resolve(data) }); };
-  return { get, peek, seed };
+  return { get, peek, seed, find };
 })();
 // joueurs reçus de l'API (classements, tableau de bord…) : ajoutés aux joueurs connus, sans remplacer une fiche complète
 function remember(list) {
