@@ -46,3 +46,6 @@ site/guides/index.html
 site/data/rk/
 site/data/rk.new/
 site/data/rk.old/
+
+# check-layout : captures de référence et rapports, si on les range dans le dépôt (--refs=.check-layout) ; par défaut hors du dépôt
+.check-layout/

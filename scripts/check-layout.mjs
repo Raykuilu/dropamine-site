@@ -1,20 +1,37 @@
 // Contrôle automatique de mise en page, à lancer avant chaque push :  node scripts/check-layout.mjs
-// Charge chaque page du site (admin et visiteur, FR et EN) dans Edge/Chrome sans fenêtre, aux largeurs
-// 360 390 768 900 1024 1180 1280 1440 1600 1920, et échoue (code 1) si :
+// Charge les pages du site (visiteur, connecté, admin × FR, EN) dans Edge/Chrome sans fenêtre, aux largeurs
+// 360 à 1920, et échoue (code 1) si :
 //   - la page défile à l'horizontale ;
 //   - un élément visible dépasse à droite de sa carte ou de son conteneur (sauf zone qui défile exprès) ;
 //   - un texte est coupé sans « … ».
 // Sortie : une liste lisible (page, mode, largeur, élément) et une capture de chaque faute dans le dossier indiqué à la fin.
 // Aucune dépendance : le site (site/) est servi ici ; une petite API locale répond à /me (admin ou visiteur) et relaie les
 // lectures publiques à l'API de production (GET seulement, rien n'est écrit).
+//
+// Incrémental (défaut, --changed) : seules les pages touchées depuis origin/main (commits et fichiers non validés) sont
+//   contrôlées, d'après scripts/check-layout-map.mjs (app.js par graphe d'appels, style.css par sélecteurs, index.html par vue) ;
+//   fichier commun (en-tête, navigation, code partagé) → toutes. --base=<ref> : autre base. --dry : la sélection seulement.
+//   --full : toutes les pages. --pages=a,b : ces pages.
+// Parallèle : un Edge sans fenêtre par travailleur (port et profil à lui), --jobs=N (6 par défaut) ; une ligne par page et mode
+//   au fil de l'eau. Les profils temporaires d'anciens contrôles (%TEMP%\dropamine-check-layout-profile-*) sont supprimés.
+// Références : à chaque largeur, une capture de l'écran (½ échelle, animations figées) comparée à la référence de la page,
+//   du mode et de la largeur, rangée HORS du dépôt (%LOCALAPPDATA%\dropamine-check-layout\refs, --refs=<dossier>).
+//   Identique, ou moins de --tolerance=0.1 % de pixels différents : rien à revoir. Sinon : image de différence et rapport
+//   HTML (%TEMP%\dropamine-check-layout\last\report.html), code de sortie 3 si la mise en page est saine par ailleurs.
+//   Les réponses de l'API enregistrées avec les références sont rejouées (mêmes données d'un contrôle à l'autre ; --live : non).
+//   node scripts/check-layout.mjs --accept[=page,page] : les captures du dernier contrôle deviennent les références.
+//   À lancer SEULEMENT après l'accord du user (il a vu le rapport). --no-refs : pas de captures de référence.
+// Codes de sortie : 0 OK · 1 fautes de mise en page · 2 contrôle en erreur · 3 mise en page saine, captures différentes à revoir.
 // Options : --data=prod (données de dropamine.app)  --pages=home,char  --widths=390,1024  --modes=admin-fr,visitor-en  --api=https://api.dropamine.app  --browser=<chemin>  --scroll=<sélecteur>  --fakeat (dates d'arrivée simulées)  --fakecodex (Codex en deux couches simulé)  --home=<fichier> (home.json donné)  --scrollbars (barres de défilement visibles, comme sur un PC)
-//           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus ; --full : toute la page)
+//           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus ; --fullpage : toute la page)
 import { createServer } from 'node:http';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { readFile, mkdir, writeFile, rm, readdir, stat, copyFile, rename } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, normalize, extname, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir, cpus } from 'node:os';
+import { changedGroups, pagesFor, groupOf, ALL } from './check-layout-map.mjs';
+import { diffPng } from './check-layout-png.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
@@ -72,8 +89,8 @@ const PAGES = {
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
 };
-const pages = arg('pages') ? arg('pages').split(',') : Object.keys(PAGES);
-const MODES = (arg('modes') || 'visitor-fr,visitor-en,admin-fr,admin-en').split(',');   // aussi member-fr, member-en : connecté sans être admin
+const ALL_PAGES = Object.keys(PAGES), has = k => process.argv.includes('--' + k);
+const MODES = (arg('modes') || 'visitor-fr,visitor-en,member-fr,member-en,admin-fr,admin-en').split(',');   // member : connecté sans être admin
 
 // ---------- serveurs : site statique + API locale (admin / visiteur) ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.mjs': 'text/javascript' };
@@ -94,7 +111,8 @@ const site = createServer(async (req, res) => {
   catch { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(await readFile(join(ROOT, '404.html')).catch(() => '404')); }
 });
 const ME = { battletag: 'Test#0000', characters: [{ key: 'eu/gue-rrier', region: 'eu', slug: 'gue-rrier', name: 'Gue', surname: 'Rrier', classId: 1, level: 60, registered: true }] };
-const cache = new Map();
+const cache = new Map();   // réponses de l'API de production, une seule lecture par adresse ; rejouées depuis les références (api.json)
+const prodGet = k => { if (!cache.has(k)) cache.set(k, fetch(PROD + k, { signal: AbortSignal.timeout(20e3) }).then(async r => ({ st: r.status, ct: r.headers.get('content-type') || 'application/json', b: Buffer.from(await r.arrayBuffer()) }))); return cache.get(k); };
 const api = admin => createServer(async (req, res) => {
   const origin = req.headers.origin || '*';
   const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'content-type', Vary: 'Origin' };
@@ -114,8 +132,7 @@ const api = admin => createServer(async (req, res) => {
     res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeMeRaids(url.searchParams.get('wait') === '1'))); }
   try {
     const k = url.pathname + url.search;
-    if (!cache.has(k)) cache.set(k, fetch(PROD + k, { signal: AbortSignal.timeout(20e3) }).then(async r => ({ st: r.status, ct: r.headers.get('content-type') || 'application/json', b: Buffer.from(await r.arrayBuffer()) })));
-    const r = await cache.get(k);
+    const r = await prodGet(k);
     // --fakeat : dates d'arrivée simulées (format du serveur : at 'AAAA-MM-JJ', pre) dans /hs/rank et /hs/char, pour voir leur affichage
     if (arg('fakeat') && r.st === 200 && (url.pathname.startsWith('/hs/rank') || url.pathname.startsWith('/hs/char'))) { try { const j = JSON.parse(r.b); const at = i => i < 2 ? { at: null, pre: true } : i < 4 ? { at: '2026-11-27', pre: true } : { at: '2026-11-' + String(28 + (i % 3)).padStart(2, '0'), pre: false };
       (j.rows || []).forEach((x, i) => Object.assign(x, at(i))); if (j.me) Object.assign(j.me, at(5)); if (j.ranks) Object.values(j.ranks).forEach((x, i) => x && Object.assign(x, at(i + 4)));
@@ -131,7 +148,7 @@ const api = admin => createServer(async (req, res) => {
         j.population.byRegion = { eu: { total: Math.round(T * .8), l60: 0 }, us: { total: T - Math.round(T * .8), l60: 0 } }; j.detail.byRegion = { eu: { sample: Math.round(S * .95), lvl60: 0 }, us: { sample: S - Math.round(S * .95), lvl60: 0 } }; }
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
     // Forever Wrapped : route pas encore servie en production (404) → simulée à partir de la fiche, centiles inventés
-    if (url.pathname === '/hs/wrapped' && r.st !== 200) { const k2 = url.searchParams.get('k'), c = await fetch(PROD + '/hs/char?k=' + encodeURIComponent(k2) + '&ranks=1').then(x => x.ok ? x.json() : null).catch(() => null);
+    if (url.pathname === '/hs/wrapped' && r.st !== 200) { const k2 = url.searchParams.get('k'), c = await prodGet('/hs/char?k=' + encodeURIComponent(k2) + '&ranks=1').then(x => x.st === 200 ? JSON.parse(x.b) : null).catch(() => null);
       if (c) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeWrapped(c))); } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }
@@ -224,8 +241,9 @@ function findBrowser() {
 async function cdp(wsUrl) {
   const ws = new WebSocket(wsUrl); let id = 0; const wait = new Map(), on = new Map();
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  ws.onclose = () => { for (const { j } of wait.values()) j(new Error('navigateur fermé')); wait.clear(); };   // jamais d'attente sans fin
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { const { r, j } = wait.get(d.id); wait.delete(d.id); d.error ? j(new Error(d.error.message)) : r(d.result); } else if (d.method) (on.get(d.method) || []).forEach(f => f(d.params)); };
-  const send = (method, params = {}) => new Promise((r, j) => { const i = ++id; wait.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params })); });
+  const send = (method, params = {}) => new Promise((r, j) => { if (ws.readyState > 1) return j(new Error('navigateur fermé')); const i = ++id; wait.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params })); });
   const once = method => new Promise(r => { const l = on.get(method) || []; const f = p => { on.set(method, (on.get(method) || []).filter(x => x !== f)); r(p); }; l.push(f); on.set(method, l); });
   const listen = (method, fn) => on.set(method, [...(on.get(method) || []), fn]);
   return { send, once, listen, close: () => ws.close() };
@@ -349,30 +367,133 @@ const CHECK = `(() => {
   return out;
 })()`;
 
-// ---------- boucle ----------
+// ---------- références, sorties ----------
+const REFS = arg('refs') || join(process.env.LOCALAPPDATA || join(homedir(), '.cache'), 'dropamine-check-layout', 'refs');   // hors du dépôt (public)
+const LAST = join(OUT, 'last');   // dernier contrôle : captures nouvelles ou différentes, images de différence, rapport, api.json
+const TOL = +(arg('tolerance') ?? 0.1);   // % de pixels différents tolérés (heures « il y a 3 min », lueurs…)
+const REFSCALE = +(arg('refscale') || 0.5);
+const USE_REFS = !has('no-refs');
+const SHOT_PATH = (dir, pg, mode, w) => join(dir, pg, `${mode}-${w}.png`);
+
+// --accept[=page,page] : les captures du dernier contrôle (nouvelles ou différentes) deviennent les références.
+// Seulement après l'accord du user (il a regardé le rapport). Les réponses de l'API du dernier contrôle rejoignent api.json.
+if (process.argv.some(a => a === '--accept' || a.startsWith('--accept='))) {
+  const st = JSON.parse(await readFile(join(LAST, 'state.json'), 'utf8').catch(() => 'null'));
+  if (!st) { console.error(`Aucun contrôle récent à accepter (${LAST}).`); process.exit(2); }
+  const only = arg('accept') ? new Set(arg('accept').split(',')) : null; let n = 0;
+  // contrôle fait sur des données lues en direct (pas encore d'api.json) : seules les données sont enregistrées ; ses captures
+  // dépendent de la vitesse de l'API (page encore à moitié remplie) et ne servent pas de référence
+  if (!st.replayed) console.log("Le dernier contrôle a lu l'API en direct : ses réponses sont enregistrées, pas ses captures. Relance le contrôle, puis --accept.");
+  else for (const d of st.visual) { if (only && !only.has(d.pg)) continue; await mkdir(join(REFS, d.pg), { recursive: true }); await copyFile(SHOT_PATH(join(LAST, 'new'), d.pg, d.mode, d.w), SHOT_PATH(REFS, d.pg, d.mode, d.w)); n++; }
+  const api = JSON.parse(await readFile(join(REFS, 'api.json'), 'utf8').catch(() => '{}')), got = JSON.parse(await readFile(join(LAST, 'api.json'), 'utf8').catch(() => '{}'));
+  await mkdir(REFS, { recursive: true }); await writeFile(join(REFS, 'api.json'), JSON.stringify({ ...got, ...api, ...(has('refresh-api') ? got : {}) }));
+  console.log(`${n} capture(s) acceptée(s) comme référence${only ? ' (' + [...only].join(', ') + ')' : ''} → ${REFS}`);
+  process.exit(0);
+}
+
+// ---------- pages à contrôler : --pages, --full, sinon --changed (défaut) ----------
+let pages, why = [];
+if (arg('pages')) pages = arg('pages').split(',');
+else if (has('full')) pages = ALL_PAGES;
+else {
+  const r = changedGroups(join(ROOT, '..'), arg('base') || 'origin/main', null, ALL_PAGES);
+  if (r.error) { console.log(`--changed : ${r.error} → contrôle complet`); pages = ALL_PAGES; }
+  else {
+    pages = pagesFor(ALL_PAGES, r.groups);
+    for (const f of r.files) if (f.groups.size || f.why.length) why.push(`  ${f.path} → ${f.groups.has(ALL) ? 'toutes' : [...f.groups].join(', ') || 'aucune'}${f.why.length ? '\n      ' + [...new Set(f.why)].slice(0, has('dry') ? 40 : 6).join('\n      ') : ''}`);
+    console.log(`--changed depuis ${r.base.slice(0, 8)} (${arg('base') || 'origin/main'}) : ${r.files.length} fichier(s) modifié(s), ${r.groups.has(ALL) ? 'TOUTES les pages' : pages.length + ' page(s) : ' + (pages.join(', ') || 'aucune')}`);
+    if (why.length) console.log(why.join('\n'));
+  }
+}
+const unknown = pages.filter(p => !PAGES[p]); if (unknown.length) { console.error('Pages inconnues :', unknown.join(', ')); process.exit(2); }
+if (has('dry')) process.exit(0);
+if (!pages.length) { console.log('Rien à contrôler (aucune page touchée). OK.'); process.exit(0); }
+
+// fin anormale (navigateur fermé, promesse jamais tenue) : jamais un code 0 silencieux
+let finished = false;
+process.on('beforeExit', () => { if (!finished) { console.error('\nCONTRÔLE INTERROMPU : le contrôle s’est arrêté avant la fin (navigateur fermé ?). Rien n’est validé.'); process.exit(2); } });
+
+// ---------- ménage : profils de navigateur laissés par d'anciens contrôles (%TEMP%\dropamine-check-layout-profile-*) ----------
+const PROFS = join(tmpdir(), 'dropamine-check-layout-profiles');
+async function cleanProfiles() {
+  const cand = [];
+  for (const [dir, re] of [[tmpdir(), /^dropamine-check-layout-profile-/], [PROFS, /./]]) for (const n of await readdir(dir).catch(() => [])) if (re.test(n)) cand.push(join(dir, n));
+  let n = 0;
+  for (const d of cand) {
+    const s = await stat(d).catch(() => null); if (!s?.isDirectory() || Date.now() - s.mtimeMs < 10 * 60e3) continue;
+    // navigateur encore ouvert dessus (autre contrôle en cours, même lancé il y a une heure) : sous Windows, un dossier dont un
+    // fichier est ouvert ne se renomme pas ; ailleurs, seuls les profils de plus de 6 h sont supprimés
+    let del = d;
+    if (process.platform === 'win32') { del = d + '.suppr'; try { await rename(d, del); } catch { continue; } }
+    else if (Date.now() - s.mtimeMs < 6 * 3600e3) continue;
+    await rm(del, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).then(() => n++).catch(() => {});
+  }
+  return n;
+}
+const cleaned = await cleanProfiles();
+if (cleaned) console.log(`Ménage : ${cleaned} ancien(s) profil(s) de navigateur supprimé(s).`);
+
+// ---------- serveurs, données rejouées ----------
 const sitePort = await listen(site), adminPort = await listen(api(true)), visitorPort = await listen(api(false)), memberPort = await listen(api('member'));   // member : connecté, pas admin
 await mkdir(OUT, { recursive: true });
-const browserPath = findBrowser(), dbg = 9300 + Math.floor(Math.random() * 600);
-const prof = join(tmpdir(), 'dropamine-check-layout-profile-' + dbg);
-const br = spawn(browserPath, ['--headless=new', `--remote-debugging-port=${dbg}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(arg('scrollbars') != null || process.argv.includes('--scrollbars') ? [] : ['--hide-scrollbars']), 'about:blank'], { stdio: 'ignore' });
-let ver = null; for (let i = 0; i < 60 && !ver; i++) { await sleep(250); ver = await fetch(`http://127.0.0.1:${dbg}/json/version`).then(r => r.json()).catch(() => null); }
-if (!ver) { br.kill(); throw new Error('Le navigateur ne répond pas'); }
-const target = await fetch(`http://127.0.0.1:${dbg}/json/new?about:blank`, { method: 'PUT' }).then(r => r.json());
-const c = await cdp(target.webSocketDebuggerUrl);
-await c.send('Page.enable'); await c.send('Runtime.enable');
-// --console : erreurs JS de la page affichées (console.error et exceptions), pour comprendre un « souci d'affichage »
-if (process.argv.includes('--console')) { c.listen('Runtime.consoleAPICalled', p => { if (p.type === 'error') console.log('console.error :', p.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); }); c.listen('Runtime.exceptionThrown', p => console.log('exception :', (p.exceptionDetails.exception?.description || p.exceptionDetails.text).slice(0, 400))); }
-const faults = []; let shots = 0, checks = 0;
-const t0 = Date.now();
-for (const mode of MODES) {
-  const [who, lang] = mode.split('-'), apiPort = who === 'admin' ? adminPort : who === 'member' ? memberPort : visitorPort;
+await rm(LAST, { recursive: true, force: true }); await mkdir(LAST, { recursive: true });
+// réponses de l'API enregistrées avec les références : mêmes données d'un contrôle à l'autre (les captures ne changent que si le site change)
+let replayed = 0;
+if (USE_REFS && !has('live')) { try { for (const [k, v] of Object.entries(JSON.parse(readFileSync(join(REFS, 'api.json'), 'utf8')))) { cache.set(k, Promise.resolve({ st: v.st, ct: v.ct, b: Buffer.from(v.b, 'base64') })); replayed++; } } catch { /* pas encore de références */ } }
+
+// ---------- un navigateur par travailleur (port et profil à lui) ----------
+const browserPath = findBrowser();
+const browsers = new Set();
+async function launch(i) {
+  const prof = join(PROFS, `${process.pid}-${i}`); await rm(prof, { recursive: true, force: true }); await mkdir(prof, { recursive: true });
+  const br = spawn(browserPath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(arg('scrollbars') != null || has('scrollbars') ? [] : ['--hide-scrollbars']), 'about:blank'], { stdio: 'ignore' });
+  const b = { br, prof }; browsers.add(b);
+  let port = null; for (let k = 0; k < 120 && !port; k++) { await sleep(250); try { port = +readFileSync(join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* pas encore */ } }
+  if (!port) throw new Error('Le navigateur ne répond pas');
+  b.port = port; return b;
+}
+async function connect(b) {
+  const target = await fetch(`http://127.0.0.1:${b.port}/json/new?about:blank`, { method: 'PUT' }).then(r => r.json());
+  const c = await cdp(target.webSocketDebuggerUrl); c.id = target.id;
+  await c.send('Page.enable'); await c.send('Runtime.enable'); await c.send('Network.enable');
+  c.inflight = new Set(); c.listen('Network.requestWillBeSent', p => c.inflight.add(p.requestId)); for (const e of ['Network.loadingFinished', 'Network.loadingFailed']) c.listen(e, p => c.inflight.delete(p.requestId));
+  c.listen('Page.frameNavigated', p => { if (!p.frame.parentId) c.inflight.clear(); });
+  // --console : erreurs JS de la page affichées (console.error et exceptions), pour comprendre un « souci d'affichage »
+  if (has('console')) { c.listen('Runtime.consoleAPICalled', p => { if (p.type === 'error') console.log('console.error :', p.args.map(a => a.value ?? a.description).join(' ').slice(0, 400)); }); c.listen('Runtime.exceptionThrown', p => console.log('exception :', (p.exceptionDetails.exception?.description || p.exceptionDetails.text).slice(0, 400))); }
+  return c;
+}
+async function closeAll() {
+  for (const b of browsers) { try { b.br.kill(); } catch { /* déjà fermé */ } }
+  await sleep(600);
+  for (const b of browsers) await rm(b.prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {});
+  browsers.clear();
+}
+process.on('SIGINT', async () => { console.log('\nInterrompu : navigateurs fermés, profils supprimés.'); await closeAll(); process.exit(130); });
+
+// réseau calme : aucune requête en cours depuis `quiet` ms (au plus `max` ms)
+async function netIdle(c, quiet, max) { const t0 = Date.now(); let since = Date.now(); while (Date.now() - t0 < max) { if (c.inflight.size) since = Date.now(); else if (Date.now() - since >= quiet) return; await sleep(100); } }
+
+// ---------- une page dans un mode, à toutes les largeurs ----------
+const faults = [], visual = []; let shots = 0, checks = 0, same = 0, fresh = 0;
+// squelettes de page (.pskel, .skel, .sk-row) : attendus jusqu'à 15 s de plus, jamais contrôlés ni capturés à la place de la page
+const SKEL_WAIT = "new Promise(r => { const t0 = Date.now(); (function w() { const s = [...document.querySelectorAll('.view.on .pskel, .view.on .skel, .view.on .sk-row')].some(e => e.getClientRects().length); if (!s || Date.now() - t0 > 15e3) setTimeout(r, s ? 0 : 400); else setTimeout(w, 250); })(); })";
+// capture : animations et transitions figées à leur fin, ruban et secondes masqués (sinon chaque capture diffère)
+const FREEZE = "(() => { const s = document.createElement('style'); s.id = '__cl_freeze'; s.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important;caret-color:transparent!important}.ribbon,[data-countdown] b{visibility:hidden!important}'; document.head.append(s); return [scrollX, scrollY]; })()";
+async function runJob(c, mode, pg) {
+  const [who, lang] = mode.split('-'), apiPort = who === 'admin' ? adminPort : who === 'member' ? memberPort : visitorPort, res = { faults: 0, diffs: 0 };
+  // chaque page × mode part d'un navigateur vierge (compte, droits admin, caches gardés par le site) : même résultat quel que soit
+  // l'ordre des pages dans ce navigateur (les travailleurs se partagent la file)
+  const blank = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url: 'about:blank' }); await Promise.race([blank, sleep(3e3)]);
+  await c.send('Storage.clearDataForOrigin', { origin: `http://localhost:${sitePort}`, storageTypes: 'all' });
   const { identifier } = await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('lang', '${lang}'); localStorage.setItem('dropApi', 'http://localhost:${apiPort}'); } catch (e) {}` });
-  for (const pg of pages) {
+  try {
     await c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     const loaded = c.once('Page.loadEventFired');
     const [pUrl, pClick, pScroll0] = Array.isArray(PAGES[pg]) ? PAGES[pg] : [PAGES[pg]], pScroll = arg('scroll') || pScroll0;   // --scroll=<sélecteur> : le même élément amené à l'écran sur toutes les pages (captures --shots)   // pScroll : élément amené en haut à chaque largeur
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
     await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
+    await c.send('Runtime.evaluate', { expression: SKEL_WAIT, awaitPromise: true });   // squelette de chargement encore là (API lente) : on attend la vraie page
+    await netIdle(c, 500, 6000);
     if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()`, awaitPromise: true }); await sleep(1200); }   // action asynchrone (char-tabs) : finie avant de changer de largeur
     // --cards=<dossier> : les deux cartes Wrapped (1080 × 1350 et 1080 × 1920) de l'écran de partage, enregistrées en PNG
     if (arg('cards') && /^wrapped(-plain)?-8$/.test(pg) && who === 'admin') {
@@ -387,10 +508,10 @@ for (const mode of MODES) {
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       // contrôle en erreur (syntaxe, exception) : jamais un « OK » silencieux
       if (!Array.isArray(result?.value)) { console.error('\nCONTRÔLE EN ERREUR :', JSON.stringify(result).slice(0, 300)); process.exitCode = 2; }
-      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); }
+      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) { res.faults++; faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); } }
       checks++;
-      if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); // --full : toute la hauteur de la page (comptes rendus de pages longues)
-        const H = process.argv.includes('--full') ? (await c.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value : 0;
+      if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); // --fullpage (ou --full avec --shots) : toute la hauteur de la page (comptes rendus de pages longues)
+        const H = has('fullpage') || has('full') ? (await c.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value : 0;
         const im = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 80, ...(H ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: w, height: Math.min(H, 16000), scale: 1 } } : {}) }).catch(() => null); if (im) await writeFile(join(arg('shots'), `${pg}-${mode}-${w}.jpg`), Buffer.from(im.data, 'base64')); }
       for (const f of result.value || []) {
         let shot = '';
@@ -399,16 +520,83 @@ for (const mode of MODES) {
           const img = await c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: Math.max(0, x - 40), y: Math.max(0, y - 40), width: Math.min(w, wd + 80), height: Math.min(600, h + 80), scale: 1 } }).catch(() => null);
           if (img) { shot = join(OUT, `${String(++shots).padStart(3, '0')}-${pg}-${mode}-${w}.png`); await writeFile(shot, Buffer.from(img.data, 'base64')); }
         }
-        faults.push({ pg, mode, w, ...f, shot });
+        res.faults++; faults.push({ pg, mode, w, ...f, shot });
+      }
+      // capture de référence : l'écran visible (animations figées le temps de la capture), comparée à celle des références
+      if (USE_REFS) {
+        await netIdle(c, 300, 3000);   // images et données encore en route (portrait 3D, statistiques chargées en tâche de fond)
+        const { result: sc } = await c.send('Runtime.evaluate', { expression: FREEZE, returnByValue: true });
+        await sleep(60);
+        const [sx, sy] = sc?.value || [0, 0];
+        const im = await c.send('Page.captureScreenshot', { format: 'png', clip: { x: sx, y: sy, width: w, height: 900, scale: REFSCALE } }).catch(() => null);
+        await c.send('Runtime.evaluate', { expression: "document.getElementById('__cl_freeze')?.remove()" });
+        if (im) {
+          const buf = Buffer.from(im.data, 'base64'), ref = await readFile(SHOT_PATH(REFS, pg, mode, w)).catch(() => null);
+          let st = 'new', d = null;
+          if (ref) { if (ref.equals(buf)) st = 'same'; else { d = diffPng(ref, buf); st = !d.size && d.ratio * 100 <= TOL ? 'same' : 'diff'; } }
+          if (st === 'same') same++;
+          else {
+            await mkdir(join(LAST, 'new', pg), { recursive: true }); await writeFile(SHOT_PATH(join(LAST, 'new'), pg, mode, w), buf);
+            const v = { pg, mode, w, st, ratio: d ? Math.round(d.ratio * 1e5) / 1e3 : null, size: d?.size || null, box: d?.box || null };
+            if (st === 'diff') { await mkdir(join(LAST, 'diff'), { recursive: true }); v.diff = join(LAST, 'diff', `${pg}-${mode}-${w}.png`); await writeFile(v.diff, d.png); res.diffs++; } else fresh++;
+            visual.push(v);
+          }
+        }
       }
     }
-    process.stdout.write('.');
-  }
-  await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  } finally { await c.send('Page.removeScriptToEvaluateOnNewDocument', { identifier }).catch(() => {}); }
+  return res;
 }
-c.close(); br.kill(); site.close();
-console.log(`\n${checks} contrôles (${pages.length} pages × ${MODES.length} modes × ${WIDTHS.length} largeurs) en ${Math.round((Date.now() - t0) / 1000)} s`);
-if (!faults.length) { console.log('OK : aucun défilement horizontal, aucun débordement, aucun texte coupé.'); process.exit(0); }
+
+// ---------- travailleurs en parallèle, progression au fil de l'eau ----------
+const JOBS = Math.max(1, Math.min(+(arg('jobs') || Math.min(6, Math.max(1, cpus().length >> 1))), pages.length * MODES.length));
+const queue = []; for (const pg of pages) for (const mode of MODES) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
+const total = queue.length, t0 = Date.now(); let done = 0;
+const mmss = s => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
+console.log(`${pages.length} page(s) × ${MODES.length} mode(s) × ${WIDTHS.length} largeurs = ${total * WIDTHS.length} contrôles, ${JOBS} navigateur(s) en parallèle${USE_REFS ? `, références ${existsSync(REFS) ? '' : '(aucune encore) '}${REFS}${replayed ? ` (${replayed} réponses d'API rejouées)` : ''}` : ''}`);
+async function worker(i) {
+  const b = await launch(i); let c = await connect(b);
+  while (queue.length) {
+    const job = queue.shift(), tj = Date.now();
+    let r, to;
+    try { r = await Promise.race([runJob(c, job.mode, job.pg), new Promise((_, j) => { to = setTimeout(() => j(new Error('plus de 150 s')), 150e3); })]); }
+    catch (e) {   // page bloquée : faute, puis un onglet neuf pour la suite
+      r = { faults: 1, diffs: 0 }; faults.push({ pg: job.pg, mode: job.mode, w: 0, kind: 'contrôle bloqué', el: 'page', detail: e.message, shot: '' });
+      try { c.close(); await fetch(`http://127.0.0.1:${b.port}/json/close/${c.id}`); } catch { /* déjà fermé */ } c = await connect(b);
+    } finally { clearTimeout(to); }
+    done++;
+    const el = (Date.now() - t0) / 1000, left = el / done * (total - done);
+    console.log(`[${String(done).padStart(String(total).length)}/${total}] ${mmss(el)}  ${job.mode.padEnd(10)} ${job.pg.padEnd(16)} ${Math.round((Date.now() - tj) / 1000)} s${r.faults ? `  ${r.faults} FAUTE(S)` : ''}${r.diffs ? `  ${r.diffs} capture(s) différente(s)` : ''}${done < total ? `  · reste ≈ ${mmss(left)}` : ''}`);
+  }
+  c.close();
+}
+try { await Promise.all(Array.from({ length: JOBS }, (_, i) => worker(i))); }
+catch (e) { console.error(`\nCONTRÔLE INTERROMPU : ${e.message}${e.cause ? ' (' + e.cause.message + ')' : ''}. Rien n’est validé.`); await closeAll(); process.exit(2); }
+finally { await closeAll(); site.close(); }
+
+// ---------- bilan ----------
+finished = true;
+const secs = Math.round((Date.now() - t0) / 1000);
+console.log(`\n${checks} contrôles (${pages.length} pages × ${MODES.length} modes × ${WIDTHS.length} largeurs) en ${mmss(secs)} (${JOBS} en parallèle)`);
+// réponses d'API de ce contrôle (pour --accept) ; état pour --accept ; rapport HTML des différences
+const apiOut = {}; for (const [k, p] of cache) { const v = await p.catch(() => null); if (v && v.st < 500) apiOut[k] = { st: v.st, ct: v.ct, b: v.b.toString('base64') }; }
+await writeFile(join(LAST, 'api.json'), JSON.stringify(apiOut));
+await writeFile(join(LAST, 'state.json'), JSON.stringify({ at: new Date().toISOString(), pages, modes: MODES, replayed: replayed > 0, visual }));
+const diffs = visual.filter(v => v.st === 'diff');
+if (USE_REFS) {
+  console.log(`Captures : ${same} identiques aux références${TOL ? ` (à ${TOL} % près)` : ''}, ${diffs.length} différente(s), ${fresh} sans référence.`);
+  if (visual.length) {
+    const rel = p => p.replace(LAST + '\\', '').replace(LAST + '/', '').replace(/\\/g, '/'), uri = p => 'file:///' + p.replace(/\\/g, '/');
+    const rows = visual.map(v => `<tr><td><b>${v.pg}</b><br>${v.mode} · ${v.w} px<br>${v.st === 'diff' ? `${v.ratio} % des pixels${v.size ? '<br>taille ' + v.size : ''}` : 'sans référence'}</td><td>${v.st === 'diff' ? `<img src="${uri(SHOT_PATH(REFS, v.pg, v.mode, v.w))}">` : ''}</td><td><img src="${rel(SHOT_PATH(join(LAST, 'new'), v.pg, v.mode, v.w))}"></td><td>${v.diff ? `<img src="${rel(v.diff)}">` : ''}</td></tr>`).join('\n');
+    await writeFile(join(LAST, 'report.html'), `<!doctype html><meta charset="utf-8"><title>check-layout : captures</title><style>body{font:14px system-ui;background:#1b1712;color:#eee}td{vertical-align:top;padding:6px;border-bottom:1px solid #444}img{max-width:420px;border:1px solid #555}th{text-align:left}</style><h1>Captures à revoir (${diffs.length} différentes, ${fresh} nouvelles)</h1><p>Référence · nouvelle capture · différences (rouge, cadre jaune). Accepter, après accord du user : <code>node scripts/check-layout.mjs --accept</code></p><table><tr><th></th><th>référence</th><th>nouvelle</th><th>différence</th></tr>${rows}</table>`);
+    for (const v of diffs) console.log(`- capture différente : ${v.pg} · ${v.mode} · ${v.w} px · ${v.ratio} % des pixels${v.size ? ' · taille ' + v.size : ''}\n    ${v.diff}`);
+    console.log(`Rapport : ${join(LAST, 'report.html')}${!replayed ? '\nPremier contrôle sur des données en direct : --accept les enregistre (sans les captures), puis relancer le contrôle.' : diffs.length || fresh ? '\nAprès accord du user seulement : node scripts/check-layout.mjs --accept   (ou --accept=page,page)' : ''}`);
+  }
+}
+if (!faults.length) {
+  console.log('OK : aucun défilement horizontal, aucun débordement, aucun texte coupé.');
+  process.exit(process.exitCode || (diffs.length ? 3 : 0));   // 3 : mise en page saine, mais des captures ont changé (à revoir)
+}
 const byKey = new Map();
 for (const f of faults) { const k = `${f.pg} | ${f.kind} | ${f.el} | ${f.detail.replace(/\(\+\d+ px\)/, '')}`; const e = byKey.get(k) || { ...f, ws: new Set(), modes: new Set() }; e.ws.add(f.w); e.modes.add(f.mode); byKey.set(k, e); }
 console.log(`ÉCHEC : ${faults.length} faute(s), ${byKey.size} distincte(s)\n`);
