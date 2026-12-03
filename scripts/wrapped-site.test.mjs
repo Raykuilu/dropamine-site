@@ -30,7 +30,7 @@ test('wrapped : écran rang au Score global et top % seulement, plus aucun rang 
 });
 
 test('wrapped, lot B (admins d’abord) : équivalences exactes, rareté du titre (/hs/wrapped-agg), rang dans la guilde prêt sans écran', () => {
-  assert.ok(mod.includes("adm = preview();"), 'admins d’abord');
+  assert.ok(mod.includes("adm = true;"), 'pour tous (03/12, user)');
   // équivalences : seulement des calculs exacts (temps de jeu déclaré, 10 s d’incantation de la pierre de foyer)
   assert.ok(mod.includes("const every = (w, n) => (w.played?.seconds > 0 && n > 0 ? dur(w.played.seconds / n) : null);"));
   assert.ok(mod.includes("hl.stat === 'hearth'") && mod.includes('dur(hl.v * 10)'));
@@ -39,7 +39,7 @@ test('wrapped, lot B (admins d’abord) : équivalences exactes, rareté du titr
   for (const k of ['eqDeath', 'eqFish', 'eqHearth', 'rare', 'rareN']) assert.ok(WT.en[k] && WT.fr[k], k);
   // rareté : clé de ligne de WRAPPED_TITLES (stat:dir ou default), « Seuls » sous 10 %
   assert.ok(mod.includes("agg?.rarity?.titles?.[ti.stat ? `${ti.stat}:${ti.dir}` : 'default']"));
-  assert.ok(mod.includes("preview() ? Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null) : null"));
+  assert.ok(mod.includes("Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null)]);"), 'rareté pour tous, rien si la route manque');
   assert.ok(mod.includes('fill(ti.rare < 10 ? T.rare : T.rareN, { p: pctTxt(ti.rare) })'));
   // guilde : /hs/wrapped guildRank normalisé (null sans guilde ou sans Score)
   assert.ok(mod.includes('cur = { w, p, ti, guild: guildOf(w), list: screens(w, p, ti) };'));

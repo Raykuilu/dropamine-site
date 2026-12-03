@@ -3146,7 +3146,7 @@ const Wrapped = (() => {
     return out.length >= 2 ? out : [];
   }
   function screens(w, p, ti) {
-    const T = L(), st = w.stats || {}, out = [], adm = preview();   // lot B : admins d'abord (03/12)
+    const T = L(), st = w.stats || {}, out = [], adm = true;   // lot B : pour tous (03/12, user) ; chaque ajout reste absent si sa donnée manque
     const sub = [cap(CLASS[w.classId]?.[li()] || ''), w.guild].filter(Boolean).map(esc).join(' · ');
     out.push(['ink', `<div class="wr-k">Forever Wrapped</div><div class="wr-n" style="--fs:150;margin-top:calc(20*var(--u))">${w.year || 2026}</div>
       <p class="wr-b2 wr-nm" style="margin-top:calc(22*var(--u))">${esc(ti.name)}</p><p class="wr-p" style="font-size:calc(17*var(--u))">${sub}</p>${portrait(p, 'big')}`]);
@@ -3381,7 +3381,7 @@ const Wrapped = (() => {
     const [w, p, mod, agg] = await Promise.all([
       Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}`, 6 * 3600e3).catch(err => err === 404 ? null : undefined),
       (pl ? loadDetail(pl) : loadServerChar(k)).catch(() => null), titles(),
-      preview() ? Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null) : null]);   // 503 avant le premier calcul : pas de rareté
+      Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null)]);   // 503 avant le premier calcul : pas de rareté
     if (!dlg.open) return;
     if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }
     const ti = titleOf(w, mod); ti.rare = rarityOf(agg, ti);
