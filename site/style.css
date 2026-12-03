@@ -2687,7 +2687,7 @@ html.static .wr-s{animation:none}
 .wr-b2{margin:0;font:600 calc(30*var(--u))/1.15 'Cormorant SC',serif;color:#efe2c6;overflow-wrap:anywhere}
 .wr-foot{margin-top:auto;padding-top:calc(10*var(--u));display:flex;justify-content:space-between;gap:calc(10*var(--u));font:600 calc(13*var(--u)) 'Cormorant SC',serif;letter-spacing:.14em;color:#8c7a5c}
 .bg-gold .wr-foot{color:#5a4320}
-.wr-pt{flex:none;margin:calc(18*var(--u)) auto 0;background:no-repeat center/contain}   /* rendu entier, jamais coupé (03/12 : druide tauren coupé à droite et en bas) */
+.wr-pt{flex:none;margin:calc(18*var(--u)) auto 0;background:no-repeat center/auto 100%}   /* rendu centré sur toute sa hauteur : jamais coupé en haut ni en bas, les côtés vides du rendu 4:3 seuls rognés (03/12 : druide tauren coupé) */
 .wr-pt.big{width:100%;height:calc(410*var(--u))}
 .wr-pt.mid{width:100%;height:calc(300*var(--u));margin-top:calc(26*var(--u))}
 .wr-pt.none{display:flex;align-items:center;justify-content:center}
