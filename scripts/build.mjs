@@ -433,6 +433,27 @@ export function upFields(up) {
   return { ...(up.played > 0 ? { played: up.played, playedAt: up.at ?? null } : {}),
     dropamine: Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'huntSite', 'pvp', 'lc', 'version'].filter(k => up[k]).map(k => [k, up[k]])), dropamineAt: up.at ?? null };
 }
+// 04/12 (bug eu/ray-kuilu : total 1 753 du 25/11 sur le site, 1 506 dans l'API) : fiche d'inscrit reprise sans relecture (BLIZZARD=off),
+// mais niveau, Défense, métiers et armes portées pris dans le relevé du serveur (export /hs/all.gz, données brutes de l'armurerie).
+// Armes du fichier Dropamine : seules les armes portées comptent (règle du user, « compter toujours l'arme portée »), au rang du
+// fichier, plafonné à 5 × le niveau, comme mergeWith côté serveur (server/hs-index.mjs) ; sinon le total du relevé tel quel
+export const SRV_FRESH = ['level', 'defense', 'defenseEst', 'equipped', 'professions', 'stats', 'guild', 'faction', 'lastLogin'];
+export function withServer(old, srv) {
+  if (!old || !srv || !Number.isFinite(srv.level)) return old;
+  const p = { ...old };
+  for (const k of SRV_FRESH) if (srv[k] !== undefined) p[k] = srv[k];
+  if (old.weaponsSource === 'dropamine' && Array.isArray(old.weaponList)) {
+    const professions = srv.parts?.professions ?? old.parts?.professions ?? 0, defense = srv.defense ?? 0, level = srv.level;
+    const eq = Array.isArray(srv.equipped) && srv.equipped.length ? srv.equipped : Array.isArray(old.equipped) ? old.equipped : [];
+    const rankOf = id => Math.min(+(old.weaponList.find(w => String(w.id) === String(id) && !w.est)?.rank) || 0, 5 * level);
+    p.weapons = [...new Set(eq)].reduce((n, id) => n + rankOf(id), 0); p.equipped = eq;
+    p.parts = { level, combat: defense + p.weapons, professions };
+    p.total = level + defense + p.weapons + professions;
+  } else {
+    for (const k of ['weapons', 'weaponsSource', 'weaponList', 'parts', 'total']) if (srv[k] !== undefined) p[k] = srv[k];
+  }
+  return p;
+}
 // fiche reprise sans relecture (BLIZZARD=off) : la ligne Dropamine du moment remplace l'ancienne
 export function withUpload(old, up) {
   if (!up) return old;
@@ -615,7 +636,8 @@ async function main() {
     // sans Blizzard : la dernière fiche publiée, sinon (nouvel inscrit) celle du relevé serveur s'il l'a déjà lue
     // 03/12 (bug : chasse « 0 / 0 » après un Join) : la fiche est reprise, mais la ligne Dropamine du jour (chasse, journal,
     // hauts faits, records, /played) vient toujours de data/uploads.json ; avant, une ligne envoyée après le 30/11 n'arrivait jamais sur le site
-    if (OFFLINE) { const old = prevPlayers.get(e.key) ?? srvByKey.get(e.key), up = uploads[e.key] ?? uploads[e.slug]; if (old) players.push(withUpload(old, up)); return; }
+    // 04/12 : niveau, Défense, métiers, armes portées et total refaits avec le relevé du serveur (withServer)
+    if (OFFLINE) { const old = withServer(prevPlayers.get(e.key), srvByKey.get(e.key)) ?? srvByKey.get(e.key), up = uploads[e.key] ?? uploads[e.slug]; if (old) players.push(withUpload(old, up)); return; }
     // une erreur passagère de l'API (500, délai) ne fait plus échouer tout le relevé : on garde la dernière fiche,
     // ou le nouveau retourne dans la file pour le relevé suivant
     let c;

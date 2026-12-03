@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { withUpload, upFields } from './build.mjs';
+import { withUpload, upFields, withServer } from './build.mjs';
 
 const up = { at: '2026-12-03T08:00:00Z', version: '3.16.3', lc: 'frFR', played: 0, weapons: 300,
   hunt: [{ id: 5254, name: '', tries: 0, drops: 0 }, { id: 2262, name: '', tries: 1, drops: 0 }], collection: { items: [1, 2], x: 2 } };
@@ -26,6 +26,32 @@ test('une nouvelle ligne remplace l’ancienne (pas de chasse gardée en double)
 
 test('build : le chemin sans Blizzard et le chemin normal passent par la même ligne Dropamine', () => {
   const b = readFileSync(new URL('./build.mjs', import.meta.url), 'utf8');
-  assert.ok(b.includes('if (OFFLINE) { const old = prevPlayers.get(e.key) ?? srvByKey.get(e.key), up = uploads[e.key] ?? uploads[e.slug]; if (old) players.push(withUpload(old, up)); return; }'));
+  assert.ok(b.includes('if (OFFLINE) { const old = withServer(prevPlayers.get(e.key), srvByKey.get(e.key)) ?? srvByKey.get(e.key), up = uploads[e.key] ?? uploads[e.slug]; if (old) players.push(withUpload(old, up)); return; }'));
   assert.ok(b.includes('      ...upFields(up),\n    });'));
+});
+
+// 04/12 (bug eu/ray-kuilu : 1 753 du 25/11 sur le site, 1 506 dans l'API) : inscrit repris sans relecture, mais compétences et total du relevé
+const RAY_PREV = { key: 'eu/ray-kuilu', level: 36, defense: 177, weaponsSource: 'dropamine', complete: true, equipped: ['staves', 'feral'], weapons: 691, total: 1753,
+  parts: { level: 36, combat: 868, professions: 849 }, dropamine: { hunt: [1] }, history: [{ d: '2026-11-25', t: 1753 }],
+  weaponList: [{ id: 'maces2h', rank: 128 }, { id: 'polearms', rank: 151 }, { id: 'staves', rank: 103 }, { id: 'daggers', rank: 1 }, { id: 'unarmed', rank: 130 }, { id: 'feral', rank: 178 }] };
+const RAY_SRV = { key: 'eu/ray-kuilu', level: 39, defense: 188, equipped: ['maces2h', 'feral'], weaponsSource: 'estimate', weapons: 390,
+  weaponList: [{ id: 'maces2h', rank: 195, est: true }, { id: 'feral', rank: 195, est: true }], parts: { level: 39, combat: 578, professions: 973 }, total: 1550,
+  professions: [{ id: 393, skill: 234 }], stats: { kills: 5 } };
+
+test('inscrit (fichier Dropamine) : total refait avec le relevé du serveur, armes portées seulement (Ray : 1 506)', () => {
+  const p = withServer(RAY_PREV, RAY_SRV);
+  assert.equal(p.total, 39 + 188 + 128 + 178 + 973);
+  assert.deepEqual(p.parts, { level: 39, combat: 188 + 306, professions: 973 });
+  assert.equal(p.weapons, 306); assert.deepEqual(p.equipped, ['maces2h', 'feral'], 'arme portée du relevé');
+  assert.equal(p.weaponsSource, 'dropamine'); assert.equal(p.weaponList.length, 6, 'vrais rangs gardés, pas les estimations du relevé');
+  assert.deepEqual(p.dropamine, RAY_PREV.dropamine); assert.deepEqual(p.history, RAY_PREV.history, 'historique et ligne Dropamine gardés');
+  assert.equal(p.level, 39); assert.equal(p.defense, 188); assert.deepEqual(p.stats, { kills: 5 });
+});
+
+test('inscrit : sans relevé, inchangé ; sans fichier d\'armes, total du relevé ; plafond 5 × niveau', () => {
+  assert.equal(withServer(RAY_PREV, null), RAY_PREV);
+  assert.equal(withServer(undefined, RAY_SRV), undefined);
+  const est = withServer({ ...RAY_PREV, weaponsSource: 'estimate' }, RAY_SRV);
+  assert.equal(est.total, 1550); assert.equal(est.weaponsSource, 'estimate');
+  assert.equal(withServer(RAY_PREV, { ...RAY_SRV, level: 20 }).weapons, 200);
 });
