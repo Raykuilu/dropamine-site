@@ -1382,7 +1382,7 @@ function renderDashNow(box) {
   }
 }
 document.addEventListener('click', e => {
-  const c = e.target.closest('[data-dc]'); if (c) { state.dc = c.dataset.dc; try { localStorage.setItem('dropSel', state.dc); } catch { /* rien */ } wrBanner(); renderDash(); return; }
+  const c = e.target.closest('[data-dc]'); if (c) { state.dc = c.dataset.dc; try { localStorage.setItem('dropSel', state.dc); } catch { /* rien */ } wrBanner(); Bnet.header(); renderDash(); return; }   // avatar : le sélectionné
   const sg = e.target.closest('[data-sttg]'); if (sg) { state.stOpen = !state.stOpen; const st = sg.closest('.start'); st.classList.toggle('open', state.stOpen); sg.setAttribute('aria-expanded', state.stOpen); return; }
   const rl = e.target.closest('[data-runlink]'); if (rl) { e.preventDefault(); state.runFocus = rl.dataset.runlink; state.runFocused = false; go({ view: 'runs' }); return; }
   if (e.target.closest('[data-dash-intro]')) { $('#home').classList.toggle('show-intro'); }
@@ -5353,7 +5353,7 @@ const Bnet = (() => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
     if (act === 'retry') { el.disabled = true; el.setAttribute('aria-busy', 'true'); await load(); render(false); if (me) Ribbon.swell(.8); return; }
-    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
+    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
@@ -5396,12 +5396,23 @@ const Bnet = (() => {
     a.title = me ? t('foot.join') : t('acct.in');
     // téléphone : l'icône de classe du meilleur personnage (inscrit d'abord) à la place de la silhouette
     // best() parcourt tout l'index : calculé UNE fois (dans find(), il était rappelé pour chaque joueur : 50 000² opérations, Firefox figé)
-    const bk = me ? best() : '', bp = bk ? DATA.players.find(p => pkey(p) === bk) : null, c0 = (me?.characters || []).find(c => c.registered && !c.optout) || me?.characters?.[0];
-    const src = bp ? clsIcon(bp) : c0?.classId ? clsIcon(c0) : '';
+    // avatar rond (03/12, user) : le portrait du personnage SÉLECTIONNÉ (puce du tableau de bord, retenue), sinon le meilleur ;
+    // à défaut de portrait, l'emblème de classe. Recopié dans dropAv pour l'en-tête des pages statiques (/wrapped/, /w/)
+    let sk = ''; if (me) try { sk = state.dc || localStorage.getItem('dropSel') || ''; } catch { sk = ''; }
+    if (sk && !mine().some(p => pkey(p) === sk)) sk = '';
+    const bk = me ? sk || best() : '', bp = bk ? DATA.players.find(p => pkey(p) === bk) : null, c0 = (me?.characters || []).find(c => c.registered && !c.optout) || me?.characters?.[0];
+    const fb = bp ? clsIcon(bp) : c0?.classId ? clsIcon(c0) : '', src = bp?.avatar || fb;
     let ci = a.querySelector('img.acct-cls');
-    if (src) { if (!ci) { ci = document.createElement('img'); ci.className = 'acct-cls'; ci.alt = ''; ci.width = ci.height = 40; ci.decoding = 'async'; ci.referrerPolicy = 'no-referrer'; a.prepend(ci); } if (ci.getAttribute('src') !== src) ci.src = src; }
-    else ci?.remove();
+    if (src) {
+      if (!ci) { ci = document.createElement('img'); ci.className = 'acct-cls'; ci.alt = ''; ci.width = ci.height = 40; ci.decoding = 'async'; ci.referrerPolicy = 'no-referrer'; a.prepend(ci); }
+      ci.onerror = fb && fb !== src ? () => { ci.onerror = null; ci.src = fb; } : null;   // portrait introuvable : l'emblème
+      if (ci.getAttribute('src') !== src) ci.src = src;
+    } else ci?.remove();
     a.classList.toggle('has-cls', !!src);
+    try {
+      if (me && src) localStorage.setItem('dropAv', JSON.stringify({ src, fb, k: bk || '', n: bp ? [bp.name, bp.surname].filter(Boolean).join(' ') : '', s: bp ? [bp.guild?.name, (bp.region || 'eu').toUpperCase()].filter(Boolean).join(' · ') : '' }));
+      else localStorage.removeItem('dropAv');
+    } catch { /* stockage indisponible */ }
     document.body.classList.toggle('bn-on', !!me);
     if (!me) { const m = $('#acct-menu'); if (m) m.hidden = true; }
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
@@ -5420,7 +5431,7 @@ const Bnet = (() => {
   }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
-    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
+    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
@@ -5939,7 +5950,8 @@ const phoneMq = matchMedia('(max-width: 560px)');
 const AM_SVG = { wrapped: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', install: '<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/>',
   out: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8l-4 4 4 4M6 12h9"/>' };
 function acctMenuHtml() {
-  const bk = Bnet.best(), p = bk ? DATA.players.find(x => pkey(x) === bk) : null, n = (Bnet.chars?.() || []).length;
+  // le personnage sélectionné, comme l'avatar (03/12)
+  const bk = selKey() || Bnet.best(), p = bk ? DATA.players.find(x => pkey(x) === bk) : null, n = (Bnet.chars?.() || []).length;
   const use = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>`, raw = k => `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true">${AM_SVG[k]}</svg>`;
   const item = (k, ic, label, extra = '') => `<button type="button" role="menuitem" data-am="${k}">${ic}<span>${label}</span>${extra}</button>`;
   const ci = p && clsIcon(p);
@@ -5964,7 +5976,7 @@ document.addEventListener('click', e => {
   const it = e.target.closest('#acct-menu [data-am]');
   if (it) {
     e.preventDefault(); e.stopImmediatePropagation(); closeAcctMenu();
-    const k = it.dataset.am, bk = Bnet.best();
+    const k = it.dataset.am, bk = selKey() || Bnet.best();
     if (k === 'fiche' && bk) go({ view: 'char', c: bk });
     else if (k === 'chars') go({ view: 'join' });
     else if (k === 'wrapped' && wrKey()) Wrapped.open(wrKey());   // le personnage sélectionné, s'il a le niveau 10 (03/12, user)

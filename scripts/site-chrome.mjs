@@ -15,6 +15,8 @@ const ICONS = {
   'i-scroll': '<path d="M7 4h10.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H7z"/><path d="M7 16V6"/><path d="M10 9h4.5M10 12h4.5"/>',
   'i-raid': '<path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/>',
   'i-sliders': '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  'i-user': '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/>',
+  'i-out': '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8l-4 4 4 4M6 12h9"/>',
   'i-wrapped': '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
 };
 export const SPRITE = '<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="display:none">'
@@ -23,11 +25,11 @@ const ico = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>
 
 // textes : ceux du site (index.html et I18N d'app.js), anglais et français
 export const CH = {
-  en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', prefs: 'Settings: language, region, realm type', mode: 'Realm type', sOpen: 'Find a character', sClose: 'Close the search', sPh: 'Find a character…', download: 'Download', other: 'Français',
+  en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', prefs: 'Settings: language, region, realm type', mode: 'Realm type', sOpen: 'Find a character', sClose: 'Close the search', sPh: 'Find a character…', download: 'Download', mnFiche: 'My character', mnChars: 'My characters', mnWrapped: 'My Wrapped 2026', signOut: 'Sign out', other: 'Français',
     tabs: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups'], bar: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
     about: 'The Old School RuneScape-style addon for WoW Forever (unaffiliated, no Jagex assets). Visual inspiration: FlareUI by Malkkav. Thanks to Exehn (Dungeon Journal) and cjber (SkillUp Forever). Game data: Blizzard Entertainment, official API, provided "as is".',
     addon: 'THE ADDON', news: "What's new", coffee: 'Buy me a coffee', join: 'Join or leave', privacy: 'Privacy', aboutL: 'About', code: 'Site source (open source, MIT)', trfb: 'Report a translation mistake' },
-  fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', prefs: 'Réglages : langue, région, type de royaume', mode: 'Type de royaume', sOpen: 'Chercher un personnage', sClose: 'Fermer la recherche', sPh: 'Chercher un personnage…', download: 'Télécharger', other: 'English',
+  fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', prefs: 'Réglages : langue, région, type de royaume', mode: 'Type de royaume', sOpen: 'Chercher un personnage', sClose: 'Fermer la recherche', sPh: 'Chercher un personnage…', download: 'Télécharger', mnFiche: 'Mon personnage', mnChars: 'Mes personnages', mnWrapped: 'Mon Wrapped 2026', signOut: 'Se déconnecter', other: 'English',
     tabs: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes'], bar: ['Accueil', 'Classements', 'Raids', 'Groupes', 'Codex'], barS: { 1: 'Scores' },
     about: 'L\'addon WoW Forever façon Old School RuneScape (projet non affilié, aucun contenu Jagex). Inspiration visuelle : FlareUI de Malkkav. Merci à Exehn (Dungeon Journal) et cjber (SkillUp Forever). Données de jeu : Blizzard Entertainment, API officielle, fournies « telles quelles ».',
     addon: 'L\'ADDON', news: 'Nouveautés', coffee: 'M\'offrir un café', join: 'S\'inscrire ou se retirer', privacy: 'Confidentialité', aboutL: 'À propos', code: 'Code du site (open source, MIT)', trfb: 'Signaler une erreur de traduction' },
@@ -53,22 +55,64 @@ const RS_OPTS = { en: [[2, 'Normal'], [1, 'PvP'], [3, 'RP'], [15, 'RP-PvP']], fr
 // 401 : déconnecté (comme le site : dropMe, wrMe, wrChars effacés). Serveur lent ou muet : la copie reste.
 function chromeMe(g, LS, base) {
   var rm = function (k) { try { localStorage.removeItem(k); } catch (e) { /* rien */ } };
+  // avatar rond (03/12, user) : celui que le site a dessiné (dropAv : portrait du personnage sélectionné, emblème à défaut) ;
+  // sans copie du site : l'emblème de classe du personnage sélectionné ; jamais la pilule texte quand on est connecté
+  var CLS = { 1: 'warrior', 2: 'paladin', 3: 'hunter', 4: 'rogue', 5: 'priest', 7: 'shaman', 8: 'mage', 9: 'warlock', 11: 'druid' };
+  var emb = function (id) { return CLS[id] ? 'https://render.worldofwarcraft.com/eu/icons/56/classicon_' + CLS[id] + '.jpg' : ''; };
+  var who = function (me) {
+    var av = null; try { av = JSON.parse(LS('dropAv') || 'null'); } catch (e) { /* rien */ }
+    var k = LS('wrMe') || LS('dropSel') || (av && av.k) || '', cs = (me && me.c) || [], c = null;
+    for (var i = 0; i < cs.length; i++) if (cs[i].key === k) c = cs[i];
+    if (av && av.src && (!k || av.k === k)) return { k: av.k || k, src: av.src, fb: av.fb, n: av.n, s: av.s };
+    c = c || cs.slice().sort(function (x, y) { return (y.level || 0) - (x.level || 0); })[0];
+    var src = c ? emb(c.classId) : '';
+    return { k: c ? c.key : k, src: src || (av && av.src) || '', fb: '', n: c ? [c.name, c.surname].filter(Boolean).join(' ') : '', s: c ? (c.key || '').split('/')[0].toUpperCase() : '' };
+  };
   function acct(me) {
     var a = g('acct'); if (!a) return;
     var s = a.querySelector('span'), on = !!(me && (me.bt || (me.c && me.c.length)));
     a.classList.toggle('on', on);
     if (on && me.bt && s) s.textContent = me.bt.split('#')[0];
-    var k = LS('wrMe'); if (on && k) a.href = base + '/?p=char&c=' + encodeURIComponent(k);
+    var w = on ? who(me) : null, img = a.querySelector('img.acct-cls');
+    if (w && w.src) {
+      if (!img) { img = document.createElement('img'); img.className = 'acct-cls'; img.alt = ''; img.width = img.height = 40; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; a.insertBefore(img, a.firstChild); }
+      img.onerror = w.fb && w.fb !== w.src ? function () { img.onerror = null; img.src = w.fb; } : null;
+      if (img.getAttribute('src') !== w.src) img.src = w.src;
+    } else if (img) img.parentNode.removeChild(img);
+    a.classList.toggle('has-cls', !!(w && w.src));
+    a.setAttribute('aria-haspopup', on ? 'menu' : 'false');
+    var m = g('acct-menu'); if (!m) return;
+    if (!on) { m.hidden = true; return; }
+    var hd = m.querySelector('.am-who'), wk = LS('wrMe');
+    if (hd) { hd.hidden = !w.n; hd.innerHTML = w.n ? (w.src ? '<img src="' + w.src.replace(/"/g, '&quot;') + '" alt="" width="40" height="40" referrerpolicy="no-referrer">' : '') + '<div><b></b><small></small></div>' : ''; if (w.n) { hd.querySelector('b').textContent = w.n; hd.querySelector('small').textContent = w.s || ''; } }
+    var f = m.querySelector('[data-am="fiche"]'); if (f) { f.hidden = !w.k; if (w.k) f.href = base + '/?p=char&c=' + encodeURIComponent(w.k); }
+    var wr = m.querySelector('[data-am="wrapped"]'); if (wr) { wr.hidden = !wk; if (wk) wr.href = base + '/?p=char&c=' + encodeURIComponent(wk) + '&w=1'; }
   }
-  try { acct(JSON.parse(LS('dropMe') || 'null')); } catch (e) { /* rien */ }
+  // clic sur l'avatar : le menu (comme le site) ; visiteur : le lien « Se connecter » ; Échap ou clic ailleurs : refermé
+  var menu = function (o) { var m = g('acct-menu'), a = g('acct'); if (!m || !a) return; m.hidden = !o; a.setAttribute('aria-expanded', String(!!o)); };
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('#acct'), m = g('acct-menu');
+    if (a && a.classList.contains('on') && m) { e.preventDefault(); menu(m.hidden); return; }
+    var it = e.target.closest && e.target.closest('#acct-menu [data-am="out"]');
+    if (it) {
+      e.preventDefault(); menu(false);
+      var done = function () { ['dropMe', 'wrMe', 'wrChars', 'dropAv', 'dropChars', 'dropSel'].forEach(rm); location.reload(); };
+      if (!window.fetch) return done();
+      fetch(api + '/logout', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(done, done);
+      return;
+    }
+    if (m && !m.hidden && !(e.target.closest && e.target.closest('#acct-menu'))) menu(false);
+  }, true);
+  document.addEventListener('keydown', function (e) { var m = g('acct-menu'); if (e.key === 'Escape' && m && !m.hidden) { menu(false); var a = g('acct'); if (a) a.focus(); } });
   var api = (location.hostname === 'localhost' && LS('dropApi')) || 'https://api.dropamine.app';
+  try { acct(JSON.parse(LS('dropMe') || 'null')); } catch (e) { /* rien */ }
   if (!window.fetch) return;
   fetch(api + '/me', { credentials: 'include', cache: 'no-store' }).then(function (r) {
     if (r.status === 401) return { out: 1 };
     return r.ok ? r.json() : null;
   }).then(function (m) {
     if (!m) return;
-    if (m.out) { ['dropMe', 'wrMe', 'wrChars'].forEach(rm); acct(null); document.dispatchEvent(new CustomEvent('drop:me', { detail: null })); return; }
+    if (m.out) { ['dropMe', 'wrMe', 'wrChars', 'dropAv'].forEach(rm); acct(null); document.dispatchEvent(new CustomEvent('drop:me', { detail: null })); return; }
     var ok = function (c) { return c && c.key && !c.optout; }, cs = (m.characters || []).filter(ok);
     if (!cs.length) try { var o = JSON.parse(LS('dropChars') || 'null'); if (o && o.bt === m.battletag && o.c) cs = o.c.filter(ok); } catch (e) { /* rien */ }
     var d = { at: Date.now(), bt: m.battletag || '', c: cs };
@@ -138,6 +182,7 @@ export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {
         <button class="search-x" id="search-x" type="button" title="${esc(c.sClose)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <a class="acct" id="acct" href="${esc(base)}/?p=join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${esc(c.signIn)}</span><span class="acct-sh">${esc(c.signInS)}</span></a>
+      <div class="acct-menu" id="acct-menu" role="menu" hidden><div class="am-who" hidden></div>${[['fiche', 'i-user', c.mnFiche, ''], ['chars', 'i-group', c.mnChars, '/?p=join'], ['wrapped', 'i-wrapped', c.mnWrapped, ''], ['news', 'i-scroll', c.news, '/?p=news']].map(([k, id, l, h]) => `<a role="menuitem" data-am="${k}" href="${esc(base + (h || '/'))}">${ico(id)}<span>${esc(l)}</span></a>`).join('')}<hr><button type="button" role="menuitem" data-am="out">${ico('i-out')}<span>${esc(c.signOut)}</span></button></div>
       <a class="btn gold" href="${esc(base)}/?p=get">${esc(c.download)}</a>
     </div>`;
   return `<header class="hero">

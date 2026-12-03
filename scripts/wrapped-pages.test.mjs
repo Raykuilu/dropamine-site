@@ -151,17 +151,17 @@ test('pages statiques : le compte vient de /me (cookie), pas seulement de la cop
     const store = new Map(Object.entries(init)), events = [];
     const LS = (k, v) => { if (v === undefined) return store.has(k) ? store.get(k) : null; store.set(k, String(v)); };
     const span = { textContent: 'Se connecter' }, cls = new Set();
-    const acct = { href: '/?p=join', querySelector: () => span, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } };
+    const acct = { href: '/?p=join', img: null, attrs: {}, querySelector: q => (q === 'span' ? span : acct.img), setAttribute(k, v) { acct.attrs[k] = v; }, insertBefore(el) { acct.img = el; }, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } };
     const env = { localStorage: { removeItem: k => store.delete(k) }, location: { hostname: 'dropamine.app' }, window: { fetch: 1 },
-      document: { dispatchEvent: e => events.push(e.detail) }, CustomEvent: function (n, o) { this.detail = o.detail; },
+      document: { dispatchEvent: e => events.push(e.detail), addEventListener: () => {}, createElement: () => ({ getAttribute() { return this.src; }, setAttribute() {} }) }, CustomEvent: function (n, o) { this.detail = o.detail; },
       fetch: async () => resp };
     const fn = new Function(...Object.keys(env), 'g', 'LS', 'return ' + src + '(g, LS, "")');
-    fn(...Object.values(env), () => acct, LS);
+    fn(...Object.values(env), id => (id === 'acct' ? acct : null), LS);
     await new Promise(r => setTimeout(r, 5));
     return { store, span, cls, events, acct };
   };
   const me = { battletag: 'Ray#2741', charsBlocked: true, characters: [] };
-  const a = await run({ status: 200, ok: true, json: async () => me }, { dropChars: JSON.stringify({ bt: 'Ray#2741', c: [{ key: 'eu/ray-kuilu', name: 'Ray', surname: 'Kuilu', level: 38 }, { key: 'eu/dé-monique', name: 'Dé', surname: 'Monique', level: 10 }] }), dropSel: 'eu/dé-monique' });
+  const a = await run({ status: 200, ok: true, json: async () => me }, { dropChars: JSON.stringify({ bt: 'Ray#2741', c: [{ key: 'eu/ray-kuilu', name: 'Ray', surname: 'Kuilu', level: 38 }, { key: 'eu/dé-monique', name: 'Dé', surname: 'Monique', level: 10, classId: 9 }] }), dropSel: 'eu/dé-monique' });
   assert.equal(a.span.textContent, 'Ray'); assert.ok(a.cls.has('on'), 'en-tête : le compte');
   assert.equal(JSON.parse(a.store.get('dropMe')).c.length, 2, 'Blizzard bloqué : la dernière liste du compte');
   assert.equal(JSON.parse(a.store.get('wrChars'))[1].n, 'Dé Monique');
@@ -169,6 +169,11 @@ test('pages statiques : le compte vient de /me (cookie), pas seulement de la cop
   assert.equal(a.events.length, 1);
   const b = await run({ status: 401, ok: false }, { dropMe: '{"bt":"Ray#2741","c":[]}', wrMe: 'eu/ray-kuilu' });
   assert.ok(!b.store.has('dropMe') && !b.store.has('wrMe') && !b.cls.has('on'), '401 : déconnecté');
+  // avatar rond (03/12, user) : celui du site (dropAv) ; sans copie : l'emblème de classe du sélectionné ; jamais la pilule texte
+  assert.ok(a.cls.has('has-cls') && /classicon_/.test(a.acct.img.src), 'sans copie du site : emblème de classe');
+  const av = await run({ status: 200, ok: true, json: async () => ({ battletag: 'Ray#2741', characters: [{ key: 'eu/ray-kuilu', name: 'Ray', level: 38, classId: 11 }] }) }, { dropAv: JSON.stringify({ src: 'https://render/x-avatar.jpg', fb: 'https://e/fb.jpg', k: 'eu/ray-kuilu', n: 'Ray Kuilu', s: 'EU' }), wrMe: 'eu/ray-kuilu' });
+  assert.equal(av.acct.img.src, 'https://render/x-avatar.jpg'); assert.ok(av.cls.has('has-cls')); assert.equal(av.acct.attrs['aria-haspopup'], 'menu');
+  assert.ok(!b.cls.has('has-cls'), 'déconnecté : pas d’avatar');
   const c = await run(Promise.reject(new Error('lent')), { dropMe: '{"bt":"Ray#2741","c":[{"key":"eu/ray-kuilu"}]}' });
   assert.ok(c.cls.has('on') && c.store.has('dropMe'), 'serveur muet : la copie reste');
   // niveau < 10 (03/12, user : pas d'armurerie, Wrapped vide) : hors des puces et jamais sélectionné ; aucun : pas de bloc

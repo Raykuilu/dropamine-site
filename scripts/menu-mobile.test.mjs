@@ -86,7 +86,7 @@ test('Wrapped : le personnage SÉLECTIONNÉ sur le site (puce du tableau de bord
   assert.ok(app.includes("const p = me.find(x => pkey(x) === selKey())"), 'tableau de bord : même sélection après rechargement');
   assert.ok(app.includes("Wrapped.open(wrKey())"), 'menu de l’avatar (sélectionné, niveau 10 au moins)');
   assert.ok(app.includes("localStorage.setItem('wrMe', bk);") && app.includes("localStorage.setItem('wrChars', JSON.stringify("), 'pour /wrapped/');
-  assert.ok(app.includes("for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k);"), 'effacés à la déconnexion');
+  assert.ok(app.includes("for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv']) localStorage.removeItem(k);"), 'effacés à la déconnexion');
   const selKey = new Function('state', 'Bnet', 'localStorage', app.slice(app.indexOf('function selKey() {'), app.indexOf('\n}\n', app.indexOf('function selKey() {')) + 2) + 'return selKey;');
   const B = { chars: () => [{ key: 'eu/ray-kuilu' }, { key: 'eu/dé-monique' }], best: () => 'eu/ray-kuilu' }, LS = v => ({ getItem: () => v });
   assert.equal(selKey({ dc: 'eu/dé-monique' }, B, LS(null))(), 'eu/dé-monique');
