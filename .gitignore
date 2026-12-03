@@ -33,3 +33,8 @@ server/private/
 
 # plan du site découpé (sitemap-N.xml), écrit par le relevé (scripts/build.mjs) ; sitemap.xml (index) reste versionné
 site/sitemap-*.xml
+
+# Forever Wrapped (03/12) : pages /wrapped/<classe|région>/ et /fr/wrapped/, écrites par le relevé (scripts/wrapped-pages.mjs) ; w.css est versionné
+site/wrapped/*/
+site/wrapped/index.html
+site/fr/

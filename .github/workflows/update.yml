@@ -70,3 +70,10 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      # 03/12 (SEO Wrapped) : IndexNow une fois par jour, après la mise à jour du matin (pages /wrapped/ changées depuis la veille)
+      - uses: actions/checkout@v4
+        if: github.event.schedule == '17 5 * * *' || github.event_name == 'workflow_dispatch'
+      - name: IndexNow
+        if: github.event.schedule == '17 5 * * *' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: node scripts/indexnow.mjs

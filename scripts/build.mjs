@@ -709,7 +709,16 @@ async function main() {
 
   // plan du site : index + fichiers de 45 000 adresses au plus (sitemaps.org : 50 000) ; les anciens fichiers découpés sont retirés
   for (const f of await readdir(join(ROOT, 'site'))) if (/^sitemap-\d+\.xml$/.test(f)) await rm(join(ROOT, 'site', f));
-  for (const [name, x] of Object.entries(sitemapFiles(sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), today))) await writeFile(join(ROOT, 'site', name), x);
+  // Forever Wrapped 2026 (03/12) : accueil /wrapped/, 9 classes, 2 régions, en anglais et en français (scripts/wrapped-pages.mjs) ;
+  // chiffres de /hs/wrapped-agg (absent, 503 avant le premier calcul : pages sans chiffres) ; une erreur ici ne bloque pas le relevé
+  let wrUrls = [];
+  try {
+    const agg = await fetch('https://api.dropamine.app/hs/wrapped-agg', { signal: AbortSignal.timeout(60e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const { writeWrapped } = await import('./wrapped-pages.mjs');
+    wrUrls = await writeWrapped(ROOT, agg?.groups ? agg : null, today);
+    console.log(`Forever Wrapped : ${wrUrls.length} page(s)${agg?.groups ? '' : ' (agrégats du serveur absents : pages sans chiffres)'}`);
+  } catch (err) { console.warn(`· Forever Wrapped : ${err.message}`); }
+  for (const [name, x] of Object.entries(sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);
   await stampAssets();

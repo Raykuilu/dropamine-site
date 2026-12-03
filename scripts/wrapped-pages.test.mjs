@@ -1,0 +1,96 @@
+// Forever Wrapped 2026, pages /wrapped/ sur dropamine.app (03/12, maquette B) : HTML lisible sans JS, canonical, hreflang, JSON-LD,
+// chiffres de /hs/wrapped-agg ou état propre sans eux, liens vers les fiches /w/ de l'API, plan du site, IndexNow.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { landingPage, classPage, regionPage, writeWrapped, charUrl, classPath, FAQ, SITE, CLASSES } from './wrapped-pages.mjs';
+
+const G = { n: 1234, tot: { kills: 14018, quests: 1094, deaths: 0, fish: 836 }, titles: [['le Kamikaze', 'the Kamikaze', 40]],
+  top: [{ k: 'eu/patience-disciplïne', n: 'Patience', s: 'Disciplïne', c: 1, l: 60, gn: 'Everybody Knows', sc: 70, ti: ['la Kamikaze', 'the Kamikaze'] }, { k: 'us/a-b', n: '<b>', s: null, c: 1, l: 60, gn: null, sc: 1, ti: null }] };
+const head = h => h.slice(0, h.indexOf('</head>'));
+const scripts = h => [...h.matchAll(/<script([^>]*)>/g)].map(m => m[1]);
+
+test('accueil (maquette B) : H1, sous-titre, recherche région + nom, 9 classes, 2 régions, FAQ visible + FAQPage, CurseForge', () => {
+  for (const lang of ['en', 'fr']) {
+    const h = landingPage(lang);
+    assert.match(h, /<h1>WoW Forever Wrapped 2026<span>/);
+    assert.ok(h.includes(lang === 'fr' ? 'Ton année dans World of Warcraft Classic' : 'Your year in World of Warcraft Classic'));
+    assert.ok(h.includes('<form class="sf" role="search"') && h.includes('name="r" value="eu" checked') && h.includes('name="r" value="us"') && h.includes('name="n" type="search"'));
+    for (const c of Object.keys(CLASSES)) assert.ok(h.includes(`href="${classPath(c, lang)}"`), c);
+    assert.ok(h.includes(`href="${lang === 'fr' ? '/fr' : ''}/wrapped/eu/"`) && h.includes(`href="${lang === 'fr' ? '/fr' : ''}/wrapped/us/"`));
+    for (const [q, a] of FAQ[lang]) assert.ok(h.includes(q.replace(/’/g, '’')) && h.includes(a.replace(/’/g, '’')), 'FAQ visible : ' + q);
+    const faq = JSON.parse(/<script type="application\/ld\+json">(\{"@context":"https:\/\/schema.org","@type":"FAQPage".*?)<\/script>/.exec(h)[1]);
+    assert.equal(faq.mainEntity.length, 5);
+    assert.ok(h.includes('https://www.curseforge.com/wow/addons/dropamine'));
+    assert.ok(!/Maquette|DEMO|93 ?%|88 ?%|71 ?%/.test(h), 'aucun chiffre de démo de la maquette');
+    assert.ok(h.includes(`src="https://api.dropamine.app/wrapped/eu/gue-rrier.png${lang === 'fr' ? '' : '?l=en'}"`), 'carte d’exemple réelle (image d’aperçu du serveur)');
+  }
+});
+
+test('chaque page : canonical vers elle-même, hreflang en/fr/x-default, og, JSON-LD valide, pas de noindex, un seul script (recherche)', () => {
+  const pages = [['/wrapped/', landingPage('en')], ['/fr/wrapped/', landingPage('fr')], ['/wrapped/warrior/', classPage('1', G, 'en')], ['/fr/wrapped/druid/', classPage('11', null, 'fr')],
+    ['/wrapped/eu/', regionPage('eu', G, 'en')], ['/fr/wrapped/us/', regionPage('us', null, 'fr')]];
+  for (const [path, h] of pages) {
+    const enP = path.replace(/^\/fr/, ''), frP = '/fr' + enP;
+    assert.ok(head(h).includes(`<link rel="canonical" href="${SITE}${path}">`), path);
+    assert.ok(head(h).includes(`hreflang="en" href="${SITE}${enP}"`) && head(h).includes(`hreflang="fr" href="${SITE}${frP}"`) && head(h).includes(`hreflang="x-default" href="${SITE}${enP}"`), path);
+    assert.match(head(h), /<title>[^<]{20,}<\/title>/); assert.match(head(h), /<meta name="description" content="[^"]{70,}">/);
+    assert.match(h, /<h1>/); assert.ok(!/noindex/.test(h));
+    for (const m of h.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
+    assert.deepEqual(scripts(h).filter(a => !a.includes('ld+json')), [''], 'seul le script de recherche');
+  }
+});
+
+test('classe et région : chiffres de /hs/wrapped-agg, liens vers les fiches /w/ de l’API (anglais sans paramètre, français ?l=fr), noms échappés', () => {
+  const en = classPage('1', G, 'en'), fr = classPage('1', G, 'fr');
+  assert.match(en, /<h1><img[^>]+>Warrior Wrapped 2026<\/h1>/); assert.ok(fr.includes('>Wrapped Guerrier 2026</h1>'));
+  assert.ok(en.includes('1,234 characters with a Wrapped') && fr.includes('1 234 personnages avec un Wrapped'));
+  assert.ok(en.includes('<b>14,018</b> creatures killed') && !en.includes('</b> deaths'), 'totaux non nuls');
+  assert.ok(en.includes('the Kamikaze <span class="mu">40</span>') && fr.includes('le Kamikaze'));
+  assert.equal(charUrl('eu/patience-disciplïne', 'en'), 'https://api.dropamine.app/w/eu/patience-discipl%C3%AFne');
+  assert.equal(charUrl('eu/patience-disciplïne', 'fr'), 'https://api.dropamine.app/w/eu/patience-discipl%C3%AFne?l=fr');
+  assert.ok(en.includes('href="https://api.dropamine.app/w/eu/patience-discipl%C3%AFne"') && fr.includes('href="https://api.dropamine.app/w/eu/patience-discipl%C3%AFne?l=fr"'));
+  assert.ok(!en.includes('<b></a>') && en.includes('&lt;b&gt;'));
+  assert.ok(regionPage('us', G, 'fr').includes('Amériques · Wrapped 2026<span>Royaumes Forever US</span>'));
+});
+
+test('sans /hs/wrapped-agg (503 avant le premier calcul) : pages propres, message clair, recherche et liens toujours là', () => {
+  for (const h of [classPage('8', null, 'en'), regionPage('eu', { n: 0 }, 'fr')]) {
+    assert.ok(/class="note"/.test(h) && !/<ol class="topl">/.test(h) && h.includes('<form class="sf"'));
+  }
+  assert.ok(classPage('8', null, 'en').includes('The figures for this page are being computed.'));
+});
+
+test('écriture : 24 pages (accueil, 9 classes, 2 régions, EN et FR) ; lastmod = date des agrégats', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wr-'));
+  try {
+    const urls = await writeWrapped(root, { updated: '2026-12-03T09:30:00Z', groups: { 'class:1': G } }, '2026-12-04');
+    assert.equal(urls.length, 24);
+    for (const u of urls) assert.match(await readFile(join(root, 'site', ...u.loc.slice(SITE.length).split('/').filter(Boolean), 'index.html'), 'utf8'), /<h1>/, u.loc);
+    assert.ok(urls.every(u => u.lastmod === '2026-12-03'));
+    assert.ok((await writeWrapped(root, null, '2026-12-04')).every(u => u.lastmod === '2026-12-04'));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('site : w.css versionné, pages générées ignorées par git, build les écrit et les met au plan du site', async () => {
+  const gi = await readFile(new URL('../.gitignore', import.meta.url), 'utf8');
+  assert.ok(gi.includes('site/wrapped/*/') && gi.includes('site/wrapped/index.html') && gi.includes('site/fr/'));
+  assert.ok((await readFile(new URL('../site/wrapped/w.css', import.meta.url), 'utf8')).includes('.sf{'));
+  const b = await readFile(new URL('./build.mjs', import.meta.url), 'utf8');
+  assert.ok(b.includes("fetch('https://api.dropamine.app/hs/wrapped-agg'") && b.includes('sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls], today)'));
+});
+
+test('IndexNow : clé publiée (site/<clé>.txt), pages /wrapped/ changées depuis la veille seulement, une fois par jour après la publication', async () => {
+  const { KEY, pickUrls, main } = await import('./indexnow.mjs');
+  assert.equal(await readFile(new URL(`../site/${KEY}.txt`, import.meta.url), 'utf8'), KEY);
+  const xml = '<url><loc>https://dropamine.app/wrapped/warrior/</loc><lastmod>2026-12-03</lastmod></url><url><loc>https://dropamine.app/wrapped/eu/</loc><lastmod>2026-11-20</lastmod></url><url><loc>https://dropamine.app/?p=rank</loc><lastmod>2026-12-03</lastmod></url>';
+  assert.deepEqual(pickUrls([xml], '2026-12-02'), ['https://dropamine.app/wrapped/warrior/']);
+  let sent = null;
+  const fake = async (u, o) => { if (o) sent = JSON.parse(o.body); return { ok: true, status: 202, text: async () => (u.includes('sitemap.xml') ? '<sitemap><loc>https://dropamine.app/sitemap-1.xml</loc></sitemap>' : xml) }; };
+  assert.equal(await main({ fetchImpl: fake, now: Date.parse('2026-12-03T06:00:00Z') }), 1);
+  assert.equal(sent.keyLocation, `https://dropamine.app/${KEY}.txt`); assert.equal(sent.host, 'dropamine.app');
+  const wf = await readFile(new URL('../.github/workflows/update.yml', import.meta.url), 'utf8');
+  assert.ok(wf.includes('run: node scripts/indexnow.mjs') && wf.includes("github.event.schedule == '17 5 * * *'"));
+});
