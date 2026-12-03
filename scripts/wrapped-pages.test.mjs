@@ -199,3 +199,27 @@ test('encart addon (03/12) : bouton CurseForge lisible (texte foncé sur l\'or) 
   assert.match(css, /\.wl-cfw\{max-width:860px;margin:48px auto 64px\}/);
   assert.match(css, /\.wl-cfw\{margin-bottom:40px\}/);
 });
+
+test('Derniers Wrapped (03/12, maquette A) : sur /wrapped/ seulement, à la place de l\'exemple, repli Gue Rrier sous 4 entrées', () => {
+  for (const lang of ['fr', 'en']) {
+    const h = landingPage(lang);
+    assert.match(h, /<section class="wl-lw" id="wl-lw" hidden aria-labelledby="wl-lw-h">/);
+    assert.ok(h.indexOf('id="wl-lw"') < h.indexOf('id="wl-ex"'), 'le bloc est à la place de l\'exemple');
+    assert.match(h, /<section class="wl-ex" id="wl-ex">/);   // l'exemple reste dans la page (repli, sans script)
+    assert.match(h, lang === 'fr' ? /Derniers Wrapped/ : /Latest Wrapped/);
+    assert.ok(h.includes('function wlLatest('));
+    assert.doesNotMatch(h, /Mockup/i);
+  }
+  assert.doesNotMatch(classPage('8', G, 'fr'), /wlLatest/);
+  const src = readFileSync(new URL('./wrapped-pages.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes("fetch(api + '/hs/wrapped-latest?r=' + encodeURIComponent(r)"));
+  assert.ok(src.includes('if (list.length < 4) { if (first || !shown.length) fallback(); return; }'));
+  assert.ok(src.includes(`<b class="wl-lw-n">' + h(nm) + '</b>`), 'nom échappé');
+  assert.ok(src.includes("'<i class=\"wl-lw-ti\">' + h(x.title) + '</i>'"), 'titre échappé');
+  assert.ok(src.includes("href=\"/?p=char&amp;c=' + encodeURIComponent(x.key) + '&amp;w=1\""), 'clic : le Wrapped');
+  // animation : continue, pause survol/toucher, onglet caché, mouvement réduit (bande fixe), rafraîchie toutes les 60 s
+  assert.ok(src.includes("if (still || hov || Date.now() < paused || document.hidden || box.hidden) return;"));
+  assert.ok(src.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
+  assert.ok(src.includes("sc.addEventListener('touchstart'"));
+  assert.match(src, /\}, 60e3\);/);
+});

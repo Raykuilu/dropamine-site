@@ -111,6 +111,83 @@ function wlMe(L) {
 // suggestions en direct (03/12, user « comme la recherche du header ») : la même fonction que l'en-tête des pages statiques
 // (chromeSuggest : /hs/search, 250 ms, une requête à la fois, niveau 10 et plus, loader doré) ; région : EU/US du formulaire ; clic : le Wrapped
 const SUGGEST_JS = "var wlSg=" + chromeSuggest.toString() + ";document.querySelectorAll('form.wl-sf').forEach(function(f){var b=f.querySelector('.suggest');if(!b)return;var ask=wlSg(f.elements.n,b,function(){var r=f.querySelector('[name=r]:checked');return r?r.value:'eu';},function(k){return '/?p=char&c='+encodeURIComponent(k)+'&w=1';});f.querySelectorAll('[name=r]').forEach(function(r){r.addEventListener('change',ask);});});";
+// « Derniers Wrapped » (03/12, user « go A et page wrapped » : maquette A du GRAPHIC DESIGNER, bande de cartes portrait) :
+// /hs/wrapped-latest?r=<région du formulaire> ; 4 entrées ou plus : la bande remplace l'exemple Gue Rrier ; moins, vide ou serveur muet : l'exemple
+const LW = {
+  en: { k: 'From the community', h: 'Latest Wrapped', prev: 'Previous', next: 'Next', ago: function (n, u) { return n + ' ' + u + ' ago'; }, u: ['min', 'h', 'd'], now: 'just now', lvl: 'level',
+    cls: { 1: 'Warrior', 2: 'Paladin', 3: 'Hunter', 4: 'Rogue', 5: 'Priest', 7: 'Shaman', 8: 'Mage', 9: 'Warlock', 11: 'Druid' },
+    race: { 1: 'Human', 2: 'Orc', 3: 'Dwarf', 4: 'Night Elf', 5: 'Undead', 6: 'Tauren', 7: 'Gnome', 8: 'Troll' } },
+  fr: { k: 'Dans la communauté', h: 'Derniers Wrapped', prev: 'Précédent', next: 'Suivant', ago: function (n, u) { return 'il y a ' + n + ' ' + u; }, u: ['min', 'h', 'j'], now: 'à l’instant', lvl: 'niveau',
+    cls: { 1: 'Guerrier', 2: 'Paladin', 3: 'Chasseur', 4: 'Voleur', 5: 'Prêtre', 7: 'Chaman', 8: 'Mage', 9: 'Démoniste', 11: 'Druide' },
+    race: { 1: 'Humain', 2: 'Orc', 3: 'Nain', 4: 'Elfe de la nuit', 5: 'Mort-vivant', 6: 'Tauren', 7: 'Gnome', 8: 'Troll' } },
+};
+const ARR = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const latestBlock = lang => { const L = LW[fr(lang) ? 'fr' : 'en'];
+  return `<section class="wl-lw" id="wl-lw" hidden aria-labelledby="wl-lw-h"><div class="wl-lw-hd"><div><p class="wl-k">${L.k}</p><h2 id="wl-lw-h">${L.h}</h2></div>`
+    + `<div class="wl-lw-nav"><button type="button" data-lw="-1" aria-label="${L.prev}">${ARR('M19 12H5M11 6l-6 6 6 6')}</button><button type="button" data-lw="1" aria-label="${L.next}">${ARR('M5 12h14M13 6l6 6-6 6')}</button></div></div>`
+    + '<div class="wl-lw-s" tabindex="0"><div class="wl-lw-t"></div></div></section>'; };
+function wlLatest(L) {
+  var box = document.getElementById('wl-lw'), ex = document.getElementById('wl-ex'); if (!box || !window.fetch) return;
+  var sc = box.querySelector('.wl-lw-s'), tr = box.querySelector('.wl-lw-t'), shown = [], paused = 0, hov = false, touchT = 0, raf = 0, last = 0, ask = 0;
+  var dev = null; try { dev = location.hostname === 'localhost' && localStorage.getItem('dropApi'); } catch (e) { /* rien */ }
+  var api = dev || 'https://api.dropamine.app';
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var CC = { 1: '#C69B6D', 2: '#F48CBA', 3: '#AAD372', 4: '#FFF468', 5: '#E8E8E8', 7: '#2F8FEA', 8: '#3FC7EB', 9: '#8788EE', 11: '#FF7C0A' };
+  var CI = { 1: 'warrior', 2: 'paladin', 3: 'hunter', 4: 'rogue', 5: 'priest', 7: 'shaman', 8: 'mage', 9: 'warlock', 11: 'druid' };
+  var h = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var region = function () { var r = document.querySelector('form.wl-sf [name=r]:checked'); return r ? r.value : 'eu'; };
+  var ago = function (at) { var t = typeof at === 'number' ? at : Date.parse(at); if (!t) return ''; var m = Math.max(0, Math.round((Date.now() - t) / 6e4));
+    return m < 1 ? L.now : m < 60 ? L.ago(m, L.u[0]) : m < 1440 ? L.ago(Math.round(m / 60), L.u[1]) : L.ago(Math.round(m / 1440), L.u[2]); };
+  var card = function (x) {
+    var c = CC[x.classId] || '#c49a5c', nm = [x.name, x.surname].filter(Boolean).join(' ');
+    var art = x.render && /^https:\/\//.test(x.render) ? '<span class="wl-lw-r" style="background-image:url(&quot;' + h(x.render) + '&quot;)"></span>'
+      : (CI[x.classId] ? '<img class="wl-gi" src="https://render.worldofwarcraft.com/eu/icons/56/classicon_' + CI[x.classId] + '.jpg" width="64" height="64" alt="" loading="lazy" referrerpolicy="no-referrer">' : '');
+    return '<a class="wl-lw-c" href="/?p=char&amp;c=' + encodeURIComponent(x.key) + '&amp;w=1" data-k="' + h(x.key) + '" style="--glow:' + c + '33">'
+      + '<span class="wl-lw-a">' + art + '<span class="wl-lw-ag" data-at="' + h(x.at) + '">' + h(ago(x.at)) + '</span></span>'
+      + '<span class="wl-lw-b"><b class="wl-lw-n">' + h(nm) + '</b>' + (x.title ? '<i class="wl-lw-ti">' + h(x.title) + '</i>' : '')
+      + '<span class="wl-lw-m"><span style="color:' + c + '">' + h(L.cls[x.classId] || '') + '</span>' + (L.race[x.raceId] ? ' · ' + h(L.race[x.raceId]) : '') + (x.level ? ' · ' + h(x.level) : '') + '</span></span></a>';
+  };
+  // bande en boucle : la liste deux fois ; arrivé à la moitié, on revient d'autant (invisible)
+  var draw = function () { var html = shown.map(card).join(''); tr.innerHTML = html + (still ? '' : html.replace(/<a /g, '<a aria-hidden="true" tabindex="-1" ')); };
+  var fallback = function () { box.hidden = true; if (ex) ex.hidden = false; };
+  function load(first) {
+    var r = region(), my = ++ask, ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 10e3);
+    fetch(api + '/hs/wrapped-latest?r=' + encodeURIComponent(r), ctl ? { signal: ctl.signal } : {}).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
+      clearTimeout(tm); if (my !== ask) return;
+      var list = ((j && (j.results || j.list || j)) || []); list = Array.isArray(list) ? list.filter(function (x) { return x && x.key && x.name; }).slice(0, 24) : [];
+      if (list.length < 4) { if (first || !shown.length) fallback(); return; }
+      var had = {}; shown.forEach(function (x) { had[x.key] = 1; });
+      var fresh = first ? [] : list.filter(function (x) { return !had[x.key]; });
+      shown = list; draw();
+      if (ex) ex.hidden = true; box.hidden = false;
+      if (fresh.length) { sc.scrollLeft = 0; var f = tr.querySelector('.wl-lw-c'); if (f) { f.classList.add('in'); } }   // une nouvelle carte entre en glissant
+    }, function () { clearTimeout(tm); if (my === ask && (first || !shown.length)) fallback(); });
+  }
+  // défilement lent et continu ; arrêté au survol, au toucher (3 s après), onglet caché, mouvement réduit
+  function tick(t) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(64, t - last) : 16; last = t;
+    if (still || hov || Date.now() < paused || document.hidden || box.hidden) return;
+    sc.scrollLeft += dt * 0.025;
+    var half = tr.scrollWidth / 2; if (half > 0 && sc.scrollLeft >= half) sc.scrollLeft -= half;
+  }
+  sc.addEventListener('mouseenter', function () { hov = true; });
+  sc.addEventListener('mouseleave', function () { hov = false; });
+  sc.addEventListener('focusin', function () { hov = true; });
+  sc.addEventListener('focusout', function () { hov = false; });
+  sc.addEventListener('touchstart', function () { paused = Infinity; }, { passive: true });
+  sc.addEventListener('touchend', function () { paused = Date.now() + 3e3; }, { passive: true });
+  box.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-lw]'); if (!b) return;
+    var c = tr.querySelector('.wl-lw-c'), w = c ? c.getBoundingClientRect().width + 14 : 200; paused = Date.now() + 4e3;
+    sc.scrollBy({ left: +b.getAttribute('data-lw') * w * 2, behavior: still ? 'auto' : 'smooth' }); });
+  document.addEventListener('visibilitychange', function () { last = 0; });
+  document.querySelectorAll('form.wl-sf [name=r]').forEach(function (x) { x.addEventListener('change', function () { shown = []; load(true); }); });
+  setInterval(function () { if (!document.hidden && !box.hidden) { load(false); tr.querySelectorAll('[data-at]').forEach(function (a) { a.textContent = ago(a.getAttribute('data-at')); }); } }, 60e3);
+  load(true);
+  if (!still) raf = requestAnimationFrame(tick);
+}
+const LATEST_JS = lang => '(' + wlLatest.toString() + ')(' + latestCfg(lang) + ');';
+const latestCfg = lang => { const L = LW[fr(lang) ? 'fr' : 'en']; return '{k:' + JSON.stringify(L.k) + ',now:' + JSON.stringify(L.now) + ',u:' + JSON.stringify(L.u) + ',ago:' + L.ago.toString() + ',cls:' + JSON.stringify(L.cls) + ',race:' + JSON.stringify(L.race) + '}'; };
 const ME_JS = lang => '(' + wlMe.toString() + ')(' + JSON.stringify(lang === 'fr' ? { go: 'Mon Wrapped', chars: 'Mes personnages' } : { go: 'My Wrapped', chars: 'My characters' }) + ');';
 const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
 <fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
@@ -143,7 +220,7 @@ ${cf(lang)}
 </main>
 ${siteFooter({ lang })}
 ${siteTabbar({ lang })}
-<script>${SEARCH_JS}${SUGGEST_JS}${ME_JS(lang)}</script>
+<script>${SEARCH_JS}${SUGGEST_JS}${ME_JS(lang)}${body.includes('id="wl-lw"') ? LATEST_JS(lang) : ''}</script>
 </body></html>
 `;
 }
@@ -157,7 +234,7 @@ export function landingPage(lang) {
 ${search(lang, 'q-hero')}
 <ul class="wl-trust">${t.trust.map(x => `<li>${x}</li>`).join('')}</ul>
 <p class="wl-mu wl-brw">${t.browse}</p><div class="wl-cls">${Object.keys(CLASSES).map(c => `<a href="${classPath(c, lang)}" title="${esc(t.cw(cName(c, lang)))}"><img class="wl-gi" src="${cIcon(c)}" width="40" height="40" alt="${esc(t.cw(cName(c, lang)))}"></a>`).join('')}</div></section>
-<section class="wl-ex"><p class="wl-k">${t.ex}</p><div class="wl-exw"><a href="${esc(charUrl('eu/gue-rrier', lang))}"><img class="wl-og" src="${esc(img)}" width="1200" height="630" alt="${esc(t.ex)}" fetchpriority="low" decoding="async"></a>
+${latestBlock(lang)}<section class="wl-ex" id="wl-ex"><p class="wl-k">${t.ex}</p><div class="wl-exw"><a href="${esc(charUrl('eu/gue-rrier', lang))}"><img class="wl-og" src="${esc(img)}" width="1200" height="630" alt="${esc(t.ex)}" fetchpriority="low" decoding="async"></a>
 <ol class="wl-ann">${t.ann.map((a, i) => `<li><b>${i + 1}</b>${a}</li>`).join('')}</ol></div></section>
 <section class="wl-sec"><h2 class="wl-ctr">${t.disc}</h2><div class="wl-c3">${t.d.map(([h, p], i) => `<div><b class="wl-n">${i + 1}</b><h3>${h}</h3><p class="wl-mu">${p}</p></div>`).join('')}</div><p class="wl-mu wl-ctr wl-card-l">${t.card}</p></section>
 ${browse(lang)}
