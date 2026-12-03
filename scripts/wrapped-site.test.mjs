@@ -18,7 +18,7 @@ test('wrapped : le titre vient du module partagé, copié tel quel dans le site 
 
 test('wrapped : ouvert à tous (03/12) : bouton sur chaque fiche, ?w=1 pour tous (le lien /w/ y mène), « Mon Wrapped » dans le menu du compte, message propre sans données', () => {
   assert.ok(app.includes("const wrBtn = (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p)));"));
-  assert.equal((app.match(/Wrapped\.(peek|button|open)\(/g) || []).length, 4, 'la fiche (bouton, ?w=1), le menu du compte et l’encart de l’accueil (connecté)');
+  assert.equal((app.match(/Wrapped\.(peek|button|open)\(/g) || []).length, 3, 'la fiche (bouton, ?w=1) et le menu du compte ; l’encart de l’accueil mène toujours à /wrapped/ (03/12)');
   assert.ok(app.includes("(bk ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')"), 'menu du compte : « Mon Wrapped » pour tous ceux qui ont un personnage');
   assert.ok(mod.includes('if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }'), 'sans données : un message, jamais un écran vide');
 });

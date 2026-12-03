@@ -1291,7 +1291,7 @@ function renderDashNow(box) {
   box.hidden = false;
   if (!LOOT || !ITEMS || !ART || !runsLoad) Promise.all([loadLoot(), loadItems(), loadArt(), loadRuns()]).then(() => { if (state.view === 'home') renderDash(); });
   const LT = LOOT?.dungeons && LOOT.idx ? LOOT : null;   // butin pas (encore) chargé ou en échec ({ failed }) : le tableau se dessine sans
-  const p = me.find(x => pkey(x) === state.dc) || [...me].sort((a, b) => b.total - a.total)[0];
+  const p = me.find(x => pkey(x) === selKey()) || [...me].sort((a, b) => b.total - a.total)[0];
   if (p && !p._full) loadDetail(p).then(() => { if (state.view === 'home') renderDash(); });
   const md = MEDASH?.[pkey(p)] || null;
   const d1 = md ? md.g1 : dayGain(p), d7 = md ? md.g7 : gain7(p);
@@ -1376,7 +1376,7 @@ function renderDashNow(box) {
   }
 }
 document.addEventListener('click', e => {
-  const c = e.target.closest('[data-dc]'); if (c) { state.dc = c.dataset.dc; renderDash(); return; }
+  const c = e.target.closest('[data-dc]'); if (c) { state.dc = c.dataset.dc; try { localStorage.setItem('dropSel', state.dc); } catch { /* rien */ } wrBanner(); renderDash(); return; }
   const sg = e.target.closest('[data-sttg]'); if (sg) { state.stOpen = !state.stOpen; const st = sg.closest('.start'); st.classList.toggle('open', state.stOpen); sg.setAttribute('aria-expanded', state.stOpen); return; }
   const rl = e.target.closest('[data-runlink]'); if (rl) { e.preventDefault(); state.runFocus = rl.dataset.runlink; state.runFocused = false; go({ view: 'runs' }); return; }
   if (e.target.closest('[data-dash-intro]')) { $('#home').classList.toggle('show-intro'); }
@@ -5274,7 +5274,7 @@ const Bnet = (() => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
     if (act === 'retry') { el.disabled = true; el.setAttribute('aria-busy', 'true'); await load(); render(false); if (me) Ribbon.swell(.8); return; }
-    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); localStorage.removeItem('dropMe'); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
+    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
@@ -5341,7 +5341,7 @@ const Bnet = (() => {
   }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
-    await call('/logout', {}).catch(() => {}); try { localStorage.removeItem('dropChars'); localStorage.removeItem('dropMe'); } catch {} me = null; msg = ''; upMsg = '';
+    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
@@ -5887,7 +5887,7 @@ document.addEventListener('click', e => {
     const k = it.dataset.am, bk = Bnet.best();
     if (k === 'fiche' && bk) go({ view: 'char', c: bk });
     else if (k === 'chars') go({ view: 'join' });
-    else if (k === 'wrapped' && bk) Wrapped.open(bk);
+    else if (k === 'wrapped' && bk) Wrapped.open(selKey() || bk);   // le personnage sélectionné (03/12, user)
     else if (k === 'news') go({ view: 'news' });
     else if (k === 'prefs') setTimeout(() => $('#prefs-btn')?.click(), 0);   // après ce clic : le panneau ne se refermerait pas aussitôt
     else if (k === 'install') $('#install')?.click();
@@ -5901,13 +5901,24 @@ document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key
 // n'a pas été ouvert), encart refermable en haut de l'accueil, entrée du menu de l'avatar. Connecté : son Wrapped ; visiteur : /wrapped/.
 function wrSeason() { return Date.now() < Date.parse('2027-01-01T00:00:00+01:00'); }   // encart jusqu'au 31/12 inclus (03/12, user)
 function wrFlag(k, set) { try { if (set) localStorage.setItem(k, '1'); return !!localStorage.getItem(k); } catch { return !!set; } }
-function wrGo() {
-  const bk = Bnet.logged?.() && Bnet.best();   // connecté : son Wrapped ; visiteur : la page /wrapped/
-  if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';
+// personnage sélectionné sur le site : la puce choisie au tableau de bord (retenue : dropSel), sinon le meilleur du compte
+function selKey() {
+  let k = state.dc; if (!k) try { k = localStorage.getItem('dropSel') || ''; } catch { k = ''; }
+  const ks = (Bnet.chars?.() || []).map(c => c.key);
+  return k && ks.includes(k) ? k : (Bnet.best?.() || '');
 }
+// encart de l'accueil : toujours la page /wrapped/, connecté ou non (03/12, user) ; là, le personnage sélectionné, ses autres personnages, la recherche
+function wrGo() { location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/'; }
 function wrBanner() {
   // pour /wrapped/ (page statique) : le personnage du connecté, pour son lien « Mon Wrapped → » (effacé avec dropMe à la déconnexion)
-  try { const bk = Bnet.logged?.() && Bnet.best(); if (bk) localStorage.setItem('wrMe', bk); } catch { /* stockage indisponible */ }
+  // wrMe : le personnage sélectionné ; wrChars : ses personnages (puces de /wrapped/) ; effacés à la déconnexion
+  try {
+    const bk = Bnet.logged?.() && selKey();
+    if (bk) {
+      localStorage.setItem('wrMe', bk);
+      localStorage.setItem('wrChars', JSON.stringify((Bnet.chars?.() || []).filter(c => c.key && !c.optout).slice(0, 12).map(c => ({ k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: c.level || 0 }))));
+    }
+  } catch { /* stockage indisponible */ }
   const box = $('#wrban'); if (!box) return;
   // encart en haut de l'accueil, pour tous, toujours visible jusqu'au 31/12 (03/12, user : « garde le wrapped accessible »), sans croix
   box.hidden = !wrSeason(); if (box.hidden) return;

@@ -88,4 +88,4 @@
 @media(max-width:420px){.wl-chips{grid-template-columns:1fr}.wl-btn{white-space:normal;text-align:center}}
 
 /* barre du bas du site (scripts/site-chrome.mjs) : libellé court sous 400 px, comme fitTabbar de l'appli */
-.wl-me{margin:16px 0 0;text-align:right;font:600 16px var(--serif,serif)}.wl-me a{color:#e8c88a;text-decoration:none}.wl-me a:hover{text-decoration:underline}
+.wl-me{margin:16px 0 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 14px}.wl-me-go{color:#e8c88a;text-decoration:none;font:600 16px var(--serif,serif)}.wl-me-go:hover{text-decoration:underline}.wl-me-cs{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.wl-me-c{min-height:36px;padding:6px 12px;gap:8px}.wl-me-c small{opacity:.7;font-size:12px}.wl-me-c.on{border-color:#e8c88a;color:#e8c88a}

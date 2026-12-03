@@ -68,7 +68,7 @@ test('Wrapped 2026 : encart en haut de l’accueil jusqu’au 31/12, sans croix,
   assert.ok(!css.includes('wbIn') && css.includes('#home.logged:not(.show-intro) > :not(#dash):not(#week):not(#wrban){display:none}'), 'plus de toast ; visible aussi connecté');
   assert.ok(app.includes("function wrSeason() { return Date.now() < Date.parse('2027-01-01T00:00:00+01:00'); }"), 'jusqu’au 31/12 inclus');
   assert.ok(app.includes('box.hidden = !wrSeason(); if (box.hidden) return;') && !app.includes('wrToastX') && !app.includes('data-wbx'), 'sans croix : toujours accessible');
-  assert.ok(app.includes("if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';"), 'connecté : son Wrapped ; visiteur : /wrapped/');
+  assert.ok(app.includes("function wrGo() { location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/'; }"), 'toujours /wrapped/, connecté ou non (03/12, user)');
   assert.ok(app.includes('function renderHome() {\n  wrBanner();'));
   assert.ok(!html.includes('data-view="news"'), 'Nouveautés : menu du compte et pied de page seulement (03/12)');
   // bandeau « addon pas à jour » : en haut de l'accueil, espace dessous, ✕ mémorisée par version
@@ -79,4 +79,17 @@ test('Wrapped 2026 : encart en haut de l’accueil jusqu’au 31/12, sans croix,
     for (const k of ['wbT', 'wbS', 'wbGoMe', 'wbGo', 'wbX']) assert.ok(ui[k]?.trim(), `${l} ${k}`);
     assert.ok(!ui.wbS.includes('15'), l + ' : plus de 15/01');
   }
+});
+
+test('Wrapped : le personnage SÉLECTIONNÉ sur le site (puce du tableau de bord, retenue), pour /wrapped/ et le menu de l’avatar (03/12, user)', () => {
+  assert.ok(app.includes("state.dc = c.dataset.dc; try { localStorage.setItem('dropSel', state.dc); }"), 'puce retenue');
+  assert.ok(app.includes("const p = me.find(x => pkey(x) === selKey())"), 'tableau de bord : même sélection après rechargement');
+  assert.ok(app.includes("Wrapped.open(selKey() || bk)"), 'menu de l’avatar');
+  assert.ok(app.includes("localStorage.setItem('wrMe', bk);") && app.includes("localStorage.setItem('wrChars', JSON.stringify("), 'pour /wrapped/');
+  assert.ok(app.includes("for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k);"), 'effacés à la déconnexion');
+  const selKey = new Function('state', 'Bnet', 'localStorage', app.slice(app.indexOf('function selKey() {'), app.indexOf('\n}\n', app.indexOf('function selKey() {')) + 2) + 'return selKey;');
+  const B = { chars: () => [{ key: 'eu/ray-kuilu' }, { key: 'eu/dé-monique' }], best: () => 'eu/ray-kuilu' }, LS = v => ({ getItem: () => v });
+  assert.equal(selKey({ dc: 'eu/dé-monique' }, B, LS(null))(), 'eu/dé-monique');
+  assert.equal(selKey({}, B, LS('eu/dé-monique'))(), 'eu/dé-monique', 'retenue d’une visite à l’autre');
+  assert.equal(selKey({}, B, LS('eu/autre-compte'))(), 'eu/ray-kuilu', 'pas à ce compte : le meilleur');
 });

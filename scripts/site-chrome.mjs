@@ -66,6 +66,23 @@ export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .to
   + "try{var me=JSON.parse(LS('dropMe')||'null'),k=LS('wrMe');if(me&&me.c&&me.c.length){var a=g('acct'),s=a.querySelector('span');a.classList.add('on');if(me.bt)s.textContent=me.bt.split('#')[0];if(k)a.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(k);}}catch(e){}"
   + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
 
+// vagues tricolores sous le menu (03/12, user) : le ruban du site au repos (Ribbon dans site/app.js : mêmes bandes, mêmes courbes,
+// sans houle), dessiné une fois ici ; les pages statiques n'ont pas l'appli qui l'anime
+const RIBBON_SVG = (() => {
+  const W = 1000, th = 2.6, bands = [['#b85a46', '#eaa08a', 330, 0], ['#6a88c0', '#b2c8ec', 260, 1.9], ['#5f9a4a', '#a6d68c', 210, 3.4]];
+  const curve = (k, per, ph) => x => k * th + th * .22 * Math.sin(2 * Math.PI * x / per + ph) * (k / 3 + .4);
+  let prev = () => 0, out = '';
+  bands.forEach(([fill, hi, per, ph], i) => {
+    const top = prev, bot = curve(i + 1, per, ph);
+    let up = '', down = '', edge = '';
+    for (let x = 0; x <= W; x += 20) up += (x ? ' L' : 'M') + x + ' ' + top(x).toFixed(2);
+    for (let x = W; x >= 0; x -= 20) down += ' L' + x + ' ' + bot(x).toFixed(2);
+    for (let x = 0; x <= W; x += 20) edge += (x ? ' L' : 'M') + x + ' ' + bot(x).toFixed(2);
+    out += `<path fill="${fill}" d="${up + down}Z"/><path fill="none" stroke="${hi}" stroke-opacity=".55" stroke-width="1" vector-effect="non-scaling-stroke" d="${edge}"/>`;
+    prev = bot;
+  });
+  return `<svg viewBox="0 0 ${W} 44" preserveAspectRatio="none">${out}</svg>`;
+})();
 export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {}) {
   const c = CH[lang] || CH.en, fr = lang === 'fr';
   const tabs = TABS.map(([href, id, k], i) => `<a href="${esc(abs(base, href))}"${k === active ? ' aria-current="page"' : ''}>${ico(id)}<span>${esc(c.tabs[i])}</span></a>`).join('');
@@ -100,7 +117,7 @@ ${SPRITE}
     <div class="tabs">${tabs}</div>
     ${tools}
   </div>
-  <div class="ribbon" aria-hidden="true"></div>
+  <div class="ribbon" aria-hidden="true">${RIBBON_SVG}</div>
 </nav>`;
 }
 

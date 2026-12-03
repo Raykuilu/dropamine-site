@@ -129,3 +129,13 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
     }
   }
 });
+
+test('/wrapped/ connecté (03/12, user) : « Mon Wrapped → » et une puce par personnage, le sélectionné marqué ; bouton : la recherche, sinon le sélectionné ; vagues tricolores', async () => {
+  const { landingPage } = await import('./wrapped-pages.mjs');
+  const h = landingPage('fr');
+  assert.ok(h.includes("localStorage.getItem('wrChars')") && h.includes('wl-me-cs') && h.includes("(c.k===k?' on':'')"), 'puces');
+  assert.ok(h.includes("localStorage.setItem('wrMe',a.getAttribute('data-k'))"), 'un clic retient le personnage');
+  assert.ok(h.includes("if(!n){var k=null;try{k=localStorage.getItem('dropMe')&&localStorage.getItem('wrMe');}"), 'champ vide : le sélectionné ; rempli : le cherché');
+  assert.match(h, /<div class="ribbon" aria-hidden="true"><svg viewBox="0 0 1000 44" preserveAspectRatio="none"><path fill="#b85a46"/);
+  assert.equal((h.match(/<path fill="#/g) || []).length, 3, 'trois bandes');
+});
