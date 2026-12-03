@@ -3187,7 +3187,10 @@ const Wrapped = (() => {
   }
   const guildOf = w => { const g = w.guildRank; return g?.r > 0 && g.of > 0 ? { r: g.r, of: g.of, v: g.v, top: g.top || null, first: g.r === 1 } : null; };
   let TITLES = null;
-  const titles = () => TITLES ??= import('./wrapped-titles.mjs').catch(() => null);
+  // ?v= : empreinte du module (8 premiers caractères du sha256 de site/wrapped-titles.mjs, vérifiée par wrapped-site.test) ; sans elle le navigateur
+  // gardait l'ancienne table (« the Adventurer » sur la page, « le Duelliste » sur la bande, 03/12). WR_V : réponses /hs/wrapped d'avant les tranches de niveau
+  const TITLES_V = '752e7e16', WR_V = 't2';
+  const titles = () => TITLES ??= import(`./wrapped-titles.mjs?v=${TITLES_V}`).catch(() => null);
   let dlg, cur = null, idx = 0, want = '', cards = {}, kind = 'sq';
 
   // titre et phrase : la règle partagée (sinon, module introuvable : le titre par défaut, jamais de page cassée)
@@ -3476,7 +3479,7 @@ const Wrapped = (() => {
     document.documentElement.classList.add('wr-on'); if (!dlg.open) dlg.showModal(); paint();
     const pl = anyPlayer(k);
     const [w, p, mod, agg] = await Promise.all([
-      Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}`, 6 * 3600e3).catch(err => err === 404 ? null : undefined),
+      Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}&v=${WR_V}`, 6 * 3600e3).catch(err => err === 404 ? null : undefined),
       (pl ? loadDetail(pl) : loadServerChar(k)).catch(() => null), titles(),
       Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null)]);   // 503 avant le premier calcul : pas de rareté
     if (!dlg.open) return;

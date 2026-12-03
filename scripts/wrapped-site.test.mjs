@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { WRAP_STATS } from '../server/wrapped-lib.mjs';
 import { WRAPPED_TITLES } from './wrapped-titles.mjs';
 
@@ -12,8 +13,15 @@ const obj = name => new Function(`return ${mod.slice(mod.indexOf(`const ${name} 
 test('wrapped : le titre vient du module partagé, copié tel quel dans le site (aucune deuxième version de la table)', () => {
   assert.equal(readFileSync(new URL('../site/wrapped-titles.mjs', import.meta.url), 'utf8'), readFileSync(new URL('./wrapped-titles.mjs', import.meta.url), 'utf8'),
     'site/wrapped-titles.mjs doit être la copie exacte de scripts/wrapped-titles.mjs');
-  assert.ok(mod.includes("import('./wrapped-titles.mjs')"));
+  assert.ok(mod.includes('import(`./wrapped-titles.mjs?v=${TITLES_V}`)'));
   assert.ok(!/Fléau des Lapins|Bane of Bunnies/.test(mod), 'aucun titre recopié dans app.js');
+});
+
+test('wrapped : cache du navigateur contourné (03/12) : module importé avec son empreinte, /hs/wrapped avec &v=', () => {
+  const h = createHash('sha256').update(readFileSync(new URL('../site/wrapped-titles.mjs', import.meta.url))).digest('hex').slice(0, 8);
+  assert.ok(mod.includes(`const TITLES_V = '${h}', WR_V = 't2';`), 'TITLES_V = 8 premiers caractères du sha256 de site/wrapped-titles.mjs (à changer avec le module) : ' + h);
+  assert.equal(app.split('wrapped-titles.mjs').length - 1, 3, 'un seul import du module (+ 2 commentaires)');
+  assert.ok(!app.includes('wrapped?k=${encodeURIComponent(k)}`'), 'aucun appel /hs/wrapped sans &v=');
 });
 
 test('wrapped : ouvert à tous (03/12) : bouton sur chaque fiche, ?w=1 pour tous (le lien /w/ y mène), « Mon Wrapped » dans le menu du compte, message propre sans données', () => {
@@ -84,7 +92,7 @@ test('wrapped : cartes 1080 × 1350 et 1080 × 1920, portrait recadré comme la 
   assert.ok(mod.includes('W: 1080, H: 1920') && mod.includes('W: 1080, H: 1350'));
   assert.ok(mod.includes('ctx.drawImage(rimg, 500 * s, 295 * s, 465 * s, 685 * s'), 'zone x 500→965, y 295→980 du rendu 1600 × 1200');
   assert.ok(mod.includes("cv.toBlob(r, 'image/png')"));
-  assert.ok(mod.includes("Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}`, 6 * 3600e3)"), 'cache de 6 h, comme le serveur');
+  assert.ok(mod.includes("Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}&v=${WR_V}`, 6 * 3600e3)"), 'cache de 6 h, comme le serveur');
 });
 
 test('wrapped : écran 7, la chute de la stat du titre (WRAPPED_QUIPS du module partagé), aussi dans la citation de la carte', () => {
