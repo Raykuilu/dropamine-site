@@ -6,7 +6,9 @@
     "eu/ax-pirine",
     "us/doran-luighseach",
     "eu/seren-mooncleave",
-    "eu/rhok-stormshout",
+    "eu/rhok-stormshout"
+  ],
+  "optout": [
     "eu/malanor-runeweaver",
     "eu/alodár-springclaw"
   ],
@@ -17,8 +19,6 @@
     "eu/ax-pirine": "v1:o4HQO1uj79_xJgAgjpMtbfHcAQG1fJrdsw-7DK3SEpXjTW1WhgKsxJyyTLAXf_IAPQ",
     "us/doran-luighseach": "v1:hBdkTp33R6H5dOH6DimdQbyOoxw_1TeNX4pbPDUsXpxWqRSLchoNb5AkVxhBmTL-Tg",
     "eu/seren-mooncleave": "v1:lj1HLkGGKh1NPuir90slmTcLi705sQj24-ELbtUTT8FGz85OhCGpJlUTzCsd5jTlsA",
-    "eu/rhok-stormshout": "v1:jqK7Bk13UmuI_tJ7ehOmcg78Ln7wQVqsvXdGY0yNoe1k3OV1kDNVLgxCXjKYs-MDWA",
-    "eu/malanor-runeweaver": "v1:d-t6HV3z6wASgioDb5g4UAQu2i8lP005cMFFQqXHdeogew8Sd2BXVyKmMTYzU6azBg",
-    "eu/alodár-springclaw": "v1:oMt8Gyc1gbyGRe4w6Ek9Wy79IL6BXqtQQgz-woVqlHHjKPvR9RSglIyBwvcOwEfg5A"
+    "eu/rhok-stormshout": "v1:jqK7Bk13UmuI_tJ7ehOmcg78Ln7wQVqsvXdGY0yNoe1k3OV1kDNVLgxCXjKYs-MDWA"
   }
 }
