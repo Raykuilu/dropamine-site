@@ -329,3 +329,10 @@ test('raids (02/12, addon 3.16.1) : rk / rl lus dans la ligne HS2 (≈ 5 Ko), va
   assert.match(src, /'collection', 'achievements', 'records', 'hunt', 'pvp', 'raid'/);
   assert.match(src, /raid = mergeRaid\(e\.raid, u\[c\.key\]\?\.raid\)/);
 });
+
+// 04/12 (Dropamine 3.16.5) : eq= = mêlée comptée par l'addon (canne à pêche en main : dernière mêlée portée avant la canne)
+test('ligne hiscores : champ eq= lu en equipped, absent ou invalide : null', () => {
+  assert.deepEqual(parseHiscoresLine(hsLine(BODY + ';eq=maces2h')).equipped, ['maces2h']);
+  assert.equal(parseHiscoresLine(hsLine(BODY)).equipped, null, 'addon plus ancien');
+  assert.equal(parseHiscoresLine(hsLine(BODY + ';eq=<b>')).equipped, null);
+});

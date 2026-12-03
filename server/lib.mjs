@@ -294,6 +294,8 @@ export function parseHiscoresLine(raw) {
     played: /^\d+$/.test(f.tp ?? '') && +f.tp > 0 && +f.tp < 315360000 ? +f.tp : null,
     // Dropamine 3.13+ : langue du client (frFR, enUS…) : les noms des objets propres à Forever arrivent dans cette langue
     lc: /^[a-z]{2}[A-Z]{2}$/.test(f.lc ?? '') ? f.lc : null,
+    // Dropamine 3.16.5+ : mêlée comptée par l'addon (eq=maces2h ; canne à pêche en main : dernière mêlée portée avant la canne)
+    equipped: /^[a-z0-9]{2,16}$/.test(f.eq ?? '') ? [f.eq] : null,
     ...extras(f) };
 }
 // À quel personnage du compte connecté appartient la ligne ? (même région, même prénom ; niveau pour départager)

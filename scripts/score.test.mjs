@@ -281,3 +281,10 @@ test('rien en main, sans canne : mains nues, inchangé ; mêlée en main : pas d
   const mace = score({ ...rayPole, equipment: { equipped_items: [{ slot: { type: 'MAIN_HAND' }, item_class: { id: 2 }, item_subclass: { id: 5 } }] } }, null, {});
   assert.deepEqual(mace.equipped, ['maces2h', 'feral']); assert.equal(mace.meleeAt, undefined);
 });
+
+test('canne à pêche : ligne Dropamine datée du jour (at = AAAA-MM-JJ) comptée comme récente', async () => {
+  const { dropNewer } = await import('./build.mjs');
+  assert.equal(dropNewer('2026-12-04', '2026-12-04T10:00:00.000Z'), true);
+  assert.equal(dropNewer('2026-12-03', '2026-12-04T10:00:00.000Z'), false);
+  assert.equal(dropNewer('2026-12-03', null), true); assert.equal(dropNewer(null, null), false);
+});

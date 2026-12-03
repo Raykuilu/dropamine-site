@@ -1063,7 +1063,7 @@ const server = createServer(async (req, res) => {
         await updateRegistry(reg => applyClaim(reg, [c.key], ownerOf(s), s.characters), `Hiscores: register ${c.key} (Battle.net)`);
         const entry = { weapons: p.weapons, weaponList: p.weaponList, defense: p.defense, level: p.level,
           professions: p.professions, version: p.version, at: new Date().toISOString().slice(0, 10),
-          ...(p.played ? { played: p.played } : {}), ...(p.lc ? { lc: p.lc } : {}),
+          ...(p.played ? { played: p.played } : {}), ...(p.lc ? { lc: p.lc } : {}), ...(p.equipped ? { equipped: p.equipped } : {}),
           ...Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'pvp', 'raid'].filter(k => p[k]).map(k => [k, p[k]])) };   // raid (02/12) : kills et butin déclarés (3.16.1)
         // 01/12 (deux PC) : la collection s'additionne à celle du site, jamais de retrait ; la chasse reste remplacée
         await updateUploads(u => { const e = keepSiteHunt(entry, u[c.key]), col = mergeCollection(e.collection, u[c.key]?.collection), raid = mergeRaid(e.raid, u[c.key]?.raid); return { registry: { ...u, [c.key]: { ...e, ...(col ? { collection: col } : {}), ...(raid ? { raid } : {}) } }, changed: true }; }, `Hiscores: Dropamine line for ${c.key}`);

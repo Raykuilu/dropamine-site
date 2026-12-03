@@ -118,7 +118,8 @@ export function poleEquipped(eq, list, drop = null) {
   return [melee, ...second].filter(Boolean);
 }
 // la ligne Dropamine (at) est-elle plus récente que la dernière mêlée vue sur l'armurerie (meleeAt) ?
-export const dropNewer = (at, meleeAt) => { const a = Date.parse(at || ''); return Number.isFinite(a) && !(Date.parse(meleeAt || '') > a); };
+// la ligne n'a qu'un jour (at = AAAA-MM-JJ) : le même jour compte (avant la canne, eq= est la mêlée en main ; après, celle d'avant la canne)
+export const dropNewer = (at, meleeAt) => { const a = String(at ?? '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(a) && !(String(meleeAt ?? '').slice(0, 10) > a); };
 export function score({ profile, professions, equipment, statistics }, upload, { prev = null, now = () => new Date().toISOString() } = {}) {
   const level = profile.level ?? 0;
   const profs = [];
