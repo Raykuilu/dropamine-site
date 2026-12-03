@@ -220,6 +220,59 @@ function chromeMe(g, LS, base) {
     document.dispatchEvent(new CustomEvent('drop:me', { detail: d }));
   }).catch(function () { /* serveur muet : la copie reste */ });
 }
+// vagues tricolores sous le menu (03/12, user) : le ruban du site (Ribbon dans site/app.js : mêmes bandes, mêmes courbes, mêmes vitesses).
+// Dessiné au repos dans le HTML, puis animé par CHROME_JS comme sur le site : une houle à l'arrivée, ondulation 6 s puis repos,
+// une petite houle au survol du logo ; rien si prefers-reduced-motion. [couleur, reflet, période, vitesse, phase]
+export const RIBBON_BANDS = [['#b85a46', '#eaa08a', 330, .55, 0], ['#6a88c0', '#b2c8ec', 260, .8, 1.9], ['#5f9a4a', '#a6d68c', 210, 1.05, 3.4]];
+// tracés [remplissage, bord] de chaque bande ; run : phase courante par bande, lift(x) : houle 0..1 (formule de draw() dans app.js)
+export function ribbonD(B, run, lift) {
+  var W = 1000, out = [], prev = function () { return 0; };
+  B.forEach(function (b, i) {
+    var k = i + 1, top = prev, up = '', down = '', edge = '', x;
+    var bot = function (x) { var e = lift(x), th = 2.6 + 9 * e; return k * th + th * (.22 + .28 * e) * Math.sin(2 * Math.PI * x / b[2] + b[4] + run[i]) * (k / 3 + .4); };
+    for (x = 0; x <= W; x += 20) up += (x ? ' L' : 'M') + x + ' ' + top(x).toFixed(2);
+    for (x = W; x >= 0; x -= 20) down += ' L' + x + ' ' + bot(x).toFixed(2);
+    for (x = 0; x <= W; x += 20) edge += (x ? ' L' : 'M') + x + ' ' + bot(x).toFixed(2);
+    out.push([up + down + 'Z', edge]); prev = bot;
+  });
+  return out;
+}
+// l'animation (Ribbon de app.js sans le mode chargement) : sérialisée dans CHROME_JS
+export function chromeRibbon(host, B, D) {
+  var svg = host && host.querySelector('svg'), ps = svg ? svg.querySelectorAll('path') : [];
+  if (ps.length < 2 * B.length || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  var SW = 170, SS = 1100, IDLE = 6, W = 1000, run = B.map(function () { return 0; }), surges = [], last = 0, running = false, quiet = 0;
+  function lift(x) { var e = 0; surges.forEach(function (s) { e += s.amp * Math.exp(-Math.pow((x - s.x) / SW, 2)); }); return Math.min(1, e); }
+  function draw() { D(B, run, lift).forEach(function (p, i) { ps[2 * i].setAttribute('d', p[0]); ps[2 * i + 1].setAttribute('d', p[1]); }); }
+  function frame(now) {
+    var dt = Math.min(.05, (now - last) / 1000); last = now;
+    surges.forEach(function (s) { s.x += dt * SS; s.amp *= Math.pow(.6, dt); });
+    surges = surges.filter(function (s) { return s.x < W + 2.5 * SW; });
+    B.forEach(function (b, i) { run[i] = (run[i] + dt * b[3]) % (2 * Math.PI); });
+    draw();
+    quiet = surges.length ? 0 : quiet + dt;
+    if (!document.hidden && quiet < IDLE) requestAnimationFrame(frame); else running = false;
+  }
+  function start() { quiet = 0; if (running) return; running = true; last = performance.now(); requestAnimationFrame(frame); }
+  function bubbles(n) {
+    for (var i = 0; i < n; i++) {
+      var s = document.createElement('span'), size = 3 + Math.random() * 4, x = Math.random() * 100; s.className = 'bubble';
+      s.style.cssText = 'left:calc(' + x.toFixed(2) + '% - ' + (size * x / 100).toFixed(2) + 'px);width:' + size + 'px;height:' + size + 'px;animation-duration:' + (.9 + Math.random() * .8) + 's;animation-delay:' + Math.random() * .25 + 's';
+      host.appendChild(s); setTimeout(s.remove.bind(s), 2000);
+    }
+  }
+  function swell(p) {
+    if (surges.some(function (s) { return s.x < 2 * SW; })) return;
+    surges.push({ x: -2 * SW, amp: Math.min(1, p) }); bubbles(Math.round(5 * p)); start();
+  }
+  swell(1);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
+  var lg = document.querySelector('.brand-logo'); if (lg) lg.addEventListener('mouseenter', function () { swell(.35); });
+  return { swell: swell, run: run };
+}
+const RIBBON_SVG = `<svg viewBox="0 0 1000 44" preserveAspectRatio="none">${ribbonD(RIBBON_BANDS, [0, 0, 0], () => 0).map(([f, e], i) =>
+  `<path fill="${RIBBON_BANDS[i][0]}" d="${f}"/><path fill="none" stroke="${RIBBON_BANDS[i][1]}" stroke-opacity=".55" stroke-width="1" vector-effect="non-scaling-stroke" d="${e}"/>`).join('')}</svg>`;
+
 export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .tools'),h=d.querySelector('.hero .wrap'),n=d.querySelector('.nav .wrap'),b=d.querySelector('.hero .brand');if(!t||!h||!n)return;"
   + "var LS=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}};"
   + "function place(){var w=matchMedia('(min-width: 1221px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
@@ -237,25 +290,10 @@ export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .to
   + 'var sgA=(' + chromeSuggest.toString() + ")(q,g('suggest'),function(){return re.value;},function(k){return t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(k);});re.addEventListener('change',sgA);"
   + "q.addEventListener('keydown',function(e){if(e.key==='Escape')so(false);if(e.key!=='Enter'||e.defaultPrevented)return;var v=q.value.trim().toLowerCase().replace(/\\s+/g,'-');if(v)location.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(re.value+'/'+v);});"
   + '(' + chromeMe.toString() + ')(g,LS,t.getAttribute(\'data-base\'));'
+  + '(' + chromeRibbon.toString() + ")(d.querySelector('.ribbon')," + JSON.stringify(RIBBON_BANDS) + ',' + ribbonD.toString() + ');'
   + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
 
-// vagues tricolores sous le menu (03/12, user) : le ruban du site au repos (Ribbon dans site/app.js : mêmes bandes, mêmes courbes,
-// sans houle), dessiné une fois ici ; les pages statiques n'ont pas l'appli qui l'anime
-const RIBBON_SVG = (() => {
-  const W = 1000, th = 2.6, bands = [['#b85a46', '#eaa08a', 330, 0], ['#6a88c0', '#b2c8ec', 260, 1.9], ['#5f9a4a', '#a6d68c', 210, 3.4]];
-  const curve = (k, per, ph) => x => k * th + th * .22 * Math.sin(2 * Math.PI * x / per + ph) * (k / 3 + .4);
-  let prev = () => 0, out = '';
-  bands.forEach(([fill, hi, per, ph], i) => {
-    const top = prev, bot = curve(i + 1, per, ph);
-    let up = '', down = '', edge = '';
-    for (let x = 0; x <= W; x += 20) up += (x ? ' L' : 'M') + x + ' ' + top(x).toFixed(2);
-    for (let x = W; x >= 0; x -= 20) down += ' L' + x + ' ' + bot(x).toFixed(2);
-    for (let x = 0; x <= W; x += 20) edge += (x ? ' L' : 'M') + x + ' ' + bot(x).toFixed(2);
-    out += `<path fill="${fill}" d="${up + down}Z"/><path fill="none" stroke="${hi}" stroke-opacity=".55" stroke-width="1" vector-effect="non-scaling-stroke" d="${edge}"/>`;
-    prev = bot;
-  });
-  return `<svg viewBox="0 0 ${W} 44" preserveAspectRatio="none">${out}</svg>`;
-})();
+
 export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {}) {
   const c = CH[lang] || CH.en, fr = lang === 'fr';
   const tabs = TABS.map(([href, id, k], i) => `<a href="${esc(abs(base, href))}"${k === active ? ' aria-current="page"' : ''}>${ico(id)}<span>${esc(c.tabs[i])}</span></a>`).join('');
