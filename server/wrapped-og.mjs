@@ -3,6 +3,7 @@
 // jamais de polices système ni d'appel réseau (le portrait est passé déjà lu, en octets).
 import { readFileSync } from 'node:fs';
 import { wrappedTitle, wrappedQuip } from '../scripts/wrapped-titles.mjs';
+import { wPageUrl, robotsTxt } from './wrapped-seo.mjs';
 
 export const OG_W = 1200, OG_H = 630;
 const C = { bg: '#110d09', glow: '#241a10', tip: '#100b07', l1: '#2e2418', l2: '#3c2f1e', gold: '#e8c88a', rim: '#c49a5c', cream: '#efe2c6', mu: '#a8946f', up: '#94d07a', ep: '#b464f0' };
@@ -129,21 +130,61 @@ export const portraitAllowed = u => { try { const x = new URL(u); return x.proto
 // /w/<région>/<slug>[?l=en] : page de partage. Les robots (X, Discord, WhatsApp…) lisent les balises Open Graph (image ci-dessus) ;
 // une personne est renvoyée tout de suite vers la carte du site (?p=char&c=<clé>&w=1).
 const attr = s => esc(s).replace(/'/g, '&#39;');
-export function sharePage(w, { key, lang = 'fr', siteUrl, publicUrl }) {
-  const en = lang === 'en', slug = key.slice(key.indexOf('/') + 1), region = key.slice(0, key.indexOf('/'));
-  const to = `${siteUrl}/?p=char&c=${encodeURIComponent(key)}&w=1`, img = `${publicUrl}/wrapped/${region}/${encodeURIComponent(slug)}.png${en ? '?l=en' : ''}`;
-  const name = w ? `${[w.name, w.surname].filter(Boolean).join(' ')}, ${wrappedTitle(w, lang).title}` : 'Forever Wrapped 2026';
-  const desc = en ? 'Forever Wrapped 2026: the year of a World of Warcraft Classic Forever character, on Dropamine.' : 'Forever Wrapped 2026 : l’année d’un personnage de World of Warcraft Classic Forever, sur Dropamine.';
-  return `<!doctype html><html lang="${en ? 'en' : 'fr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(name)} · Forever Wrapped 2026</title><meta name="description" content="${attr(desc)}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Dropamine"><meta property="og:url" content="${attr(`${publicUrl}/w/${region}/${encodeURIComponent(slug)}${en ? '?l=en' : ''}`)}">
-<meta property="og:title" content="${attr(name + ' · Forever Wrapped 2026')}"><meta property="og:description" content="${attr(desc)}">
+// 03/12 (SEO, go du user) : page /w/<région>/<slug> indexable, lisible sans JS. Anglais par défaut, ?l=fr en français ;
+// canonical sur elle-même, hreflang en / fr / x-default ; plus de redirection automatique (lien vers la carte animée du site).
+const STAT_FACTS = ['kills', 'quests', 'deaths', 'dungeons', 'bossKills', 'hk', 'fish', 'flights'];
+export const CURSEFORGE = 'https://www.curseforge.com/wow/addons/dropamine';
+// faits du texte : faits marquants (valeur et centile de classe), complétés par les grandes valeurs jusqu'à 3, 5 au plus
+export function wrappedFacts(w, lang = 'en') {
+  const en = lang === 'en', cls = CLASSES[w?.classId], plural = cls ? (en ? cls[1][1] : cls[0][2]) : (en ? 'characters' : 'personnages');
+  const out = [], seen = new Set();
+  for (const h of w?.highlights ?? []) {
+    if (out.length >= 5 || !NOUNS[h.stat]) continue; seen.add(h.stat);
+    out.push(en ? `${fmt(h.v, 'en')} ${NOUNS[h.stat][1]}: more than ${h.pctClass}% of ${plural}.`
+      : `${fmt(h.v, 'fr')} ${NOUNS[h.stat][0]} : plus que ${h.pctClass} % des ${plural}.`);
+  }
+  for (const k of STAT_FACTS) {
+    if (out.length >= 3) break;
+    const v = w?.stats?.[k]?.v; if (seen.has(k) || !(v > 0)) continue;
+    out.push(en ? `${fmt(v, 'en')} ${NOUNS[k][1]}.` : `${fmt(v, 'fr')} ${NOUNS[k][0]}.`);
+  }
+  if (w?.score?.r && w?.score?.of && out.length < 5) {
+    const reg = REGION[String(w.key ?? '').split('/')[0]] ?? ['', ''], top = Math.max(1, Math.ceil((w.score.r / w.score.of) * 100));
+    out.push(en ? `Overall Score ${w.score.v}: ${ord(w.score.r, 'en')} of ${fmt(w.score.of, 'en')} ${reg[1]} (top ${top}%).`
+      : `Score global ${String(w.score.v).replace('.', ',')} : ${fmt(w.score.r, 'fr')}e sur ${fmt(w.score.of, 'fr')} ${reg[0]} (top ${top} %).`);
+  }
+  return out;
+}
+export function sharePage(w, { key, lang = 'en', siteUrl, publicUrl }) {
+  const en = lang !== 'fr', L = en ? 'en' : 'fr', slug = key.slice(key.indexOf('/') + 1), region = key.slice(0, key.indexOf('/'));
+  const self = wPageUrl(publicUrl, key, L), base = wPageUrl(publicUrl, key, 'en'), frUrl = wPageUrl(publicUrl, key, 'fr');
+  const card = `${siteUrl}/?p=char&c=${encodeURIComponent(key)}&w=1${en ? '' : '&l=fr'}`, img = `${publicUrl}/wrapped/${region}/${encodeURIComponent(slug)}.png${en ? '?l=en' : ''}`;
+  const full = w ? [w.name, w.surname].filter(Boolean).join(' ') : '', fem = w?.gender === 'FEMALE';
+  const name = w ? `${full}, ${wrappedTitle(w, L).title}` : 'Forever Wrapped 2026';
+  const cls = CLASSES[w?.classId], race = RACES[w?.raceId];
+  const who = w ? [cls ? (en ? cls[1][0] : cls[0][fem ? 1 : 0]) : null, race ? (en ? race[1] : race[0][fem ? 1 : 0]) : null,
+    w.level ? (en ? 'level ' : 'niveau ') + w.level : null, w.guild ? '<' + w.guild + '>' : null].filter(Boolean).join(' · ') : '';
+  const facts = w ? wrappedFacts(w, L) : [];
+  const desc = w ? (`${name} · ${who}. ${facts.slice(0, 2).join(' ')}`).slice(0, 300)
+    : (en ? 'Forever Wrapped 2026: the year of a World of Warcraft Classic Forever character, on Dropamine.' : 'Forever Wrapped 2026 : l’année d’un personnage de World of Warcraft Classic Forever, sur Dropamine.');
+  const T = en ? { see: 'See the animated card on Dropamine', get: 'Get the Dropamine addon on CurseForge', none: 'This character has no Wrapped yet.' }
+    : { see: 'Voir la carte animée sur Dropamine', get: 'Installer l’addon Dropamine sur CurseForge', none: 'Ce personnage n’a pas encore de Wrapped.' };
+  return `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${w ? esc(name) + ' · ' : ''}Forever Wrapped 2026</title><meta name="description" content="${attr(desc)}">
+${w ? '' : '<meta name="robots" content="noindex">\n'}<link rel="canonical" href="${attr(self)}"><link rel="alternate" hreflang="en" href="${attr(base)}"><link rel="alternate" hreflang="fr" href="${attr(frUrl)}"><link rel="alternate" hreflang="x-default" href="${attr(base)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Dropamine"><meta property="og:url" content="${attr(self)}"><meta property="og:locale" content="${en ? 'en_US' : 'fr_FR'}">
+<meta property="og:title" content="${attr((w ? name + ' · ' : '') + 'Forever Wrapped 2026')}"><meta property="og:description" content="${attr(desc)}">
 ${w ? `<meta property="og:image" content="${attr(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="${attr(name)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${attr(img)}">` : '<meta name="twitter:card" content="summary">'}
-<meta http-equiv="refresh" content="0;url=${attr(to)}"><link rel="canonical" href="${attr(to)}"></head>
-<body style="background:#110d09;color:#efe2c6;font-family:Georgia,serif"><p><a href="${attr(to)}" style="color:#e8c88a">${esc(name)}</a></p></body></html>`;
+<style>body{background:#110d09;color:#efe2c6;font-family:Georgia,serif;max-width:720px;margin:2rem auto;padding:0 1rem;line-height:1.5}h1{color:#b464f0;font-size:1.6rem}a{color:#e8c88a}.who{color:#a8946f}img{max-width:100%;height:auto;border-radius:8px}</style></head>
+<body><main><h1>${w ? esc(name) + ' · ' : ''}Forever Wrapped 2026</h1>
+${w ? `<p class="who">${esc(who)}</p>
+<img src="${attr(img)}" width="1200" height="630" alt="${attr(name)}">
+${facts.length ? `<ul>${facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}` : `<p>${esc(T.none)}</p>`}
+<p><a href="${attr(card)}">${esc(T.see)}</a> · <a href="${CURSEFORGE}">${esc(T.get)}</a></p>
+<p><a href="${attr(en ? frUrl : base)}" hreflang="${en ? 'fr' : 'en'}">${en ? 'Version française' : 'English version'}</a></p></main></body></html>`;
 }
-export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs, siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app' }) {
+export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs, siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app', sitemapDir = null }) {
   let chain = Promise.resolve(), hour = 0, n = 0;
   const fileOf = (k, lang) => `${cacheDir}/${k.replace(/[^a-z0-9-]/g, '_')}.${lang}.png`;
   const portraitOf = async url => {
@@ -157,9 +198,25 @@ export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir
   };
   const sendPng = (res, buf) => { res.writeHead(200, { ...cors, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=21600', 'Content-Length': buf.length }); res.end(buf); };
   return async function ogRoute(req, res, url) {
+    // 03/12 (SEO) : robots.txt (seules les pages /w/ et leurs images sont ouvertes aux moteurs) et plan du site (fichiers du fil des statistiques)
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const head = req.method === 'HEAD';
+      if (url.pathname === '/robots.txt') {
+        const t = robotsTxt(publicUrl);
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'Content-Length': Buffer.byteLength(t) }); res.end(head ? undefined : t);
+        return true;
+      }
+      const part = /^\/sitemap-w-([1-9]\d{0,3})\.xml$/.exec(url.pathname), sm = url.pathname === '/sitemap.xml' ? 'index.xml' : part ? `w-${part[1]}.xml` : null;
+      if (sm && sitemapDir) {
+        let b = null; try { b = await fs.promises.readFile(`${sitemapDir}/${sm}`); } catch { /* pas encore écrit */ }
+        if (!b) { send(res, sm === 'index.xml' ? 503 : 404, { error: sm === 'index.xml' ? 'plan du site en préparation' : 'inconnu' }, { 'Retry-After': '600' }); return true; }
+        res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'Content-Length': b.length }); res.end(head ? undefined : b);
+        return true;
+      }
+    }
     const wp = /^\/w\/(eu|us|tw)\/([^/]{3,70})\/?$/.exec(url.pathname);
     if (wp && (req.method === 'GET' || req.method === 'HEAD')) {
-      const key = `${wp[1]}/${decodeURIComponent(wp[2]).toLowerCase()}`, lang = url.searchParams.get('l') === 'en' ? 'en' : 'fr';
+      const key = `${wp[1]}/${decodeURIComponent(wp[2]).toLowerCase()}`, lang = url.searchParams.get('l') === 'fr' ? 'fr' : 'en';   // 03/12 : anglais par défaut
       const crawl = getCrawl(), w = validKey(key) && crawl ? await crawl.call('wrapped', key).catch(() => null) : null;
       res.writeHead(w ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
       res.end(sharePage(w, { key, lang, siteUrl, publicUrl }));

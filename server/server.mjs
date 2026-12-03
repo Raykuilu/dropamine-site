@@ -696,7 +696,7 @@ const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : 
 const STATS_HEAP_MB = 600;   // 30/11 (nuit) : 450 → 600 : à 450 le premier calcul débordait (arrêts 20:45 et 21:09, rss ≈ 1,13–1,2 Go au moment de l'arrêt) ; avec le calcul par région, pic attendu ≤ ≈ 1,35 Go   // 30/11 (soir) : 700 → 450   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
 function startStats() {
   // 30/11 (soir) : tas plafonné (STATS_HEAP_MB) : s'il déborde, seul ce fil s'arrête (le site reste en ligne), relancé 15 min plus tard
-  const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR }, resourceLimits: { maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 } });
+  const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, publicUrl: CFG.publicUrl }, resourceLimits: { maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 } });
   statsW = w;
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
@@ -738,6 +738,7 @@ if (process.env.CRAWL !== 'off') {
 const OG_DIR = fileURLToPath(new URL('./.state/og', import.meta.url));
 try { mkdirSync(OG_DIR, { recursive: true }); } catch { /* disque */ }
 const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: makeOgRenderer(), cacheDir: OG_DIR, fs: nodeFs, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
+  sitemapDir: fileURLToPath(new URL('./.state/sitemap', import.meta.url)),   // 03/12 (SEO) : robots.txt et plan du site des pages /w/
   logo: (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })() });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS });
 

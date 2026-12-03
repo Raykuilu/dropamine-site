@@ -71,7 +71,8 @@ test('og : page de partage /w/<région>/<slug> (balises Open Graph, image 1200 �
   assert.ok(h.includes('<meta property="og:image" content="https://api.dropamine.app/wrapped/eu/everlook-gue-rrier.png">'));
   assert.ok(h.includes('content="Gue Rrier, Fléau des Lapins · Forever Wrapped 2026"'));
   assert.ok(h.includes('<meta name="twitter:card" content="summary_large_image">'));
-  assert.ok(h.includes('url=https://dropamine.app/?p=char&amp;c=eu%2Feverlook-gue-rrier&amp;w=1'));
+  // 03/12 (SEO) : plus de redirection automatique, un lien vers la carte animée
+  assert.ok(!h.includes('http-equiv="refresh"') && h.includes('href="https://dropamine.app/?p=char&amp;c=eu%2Feverlook-gue-rrier&amp;w=1&amp;l=fr"'));
   const en = sharePage(w, { key: 'eu/everlook-gue-rrier', lang: 'en', siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' });
   assert.ok(en.includes('everlook-gue-rrier.png?l=en') && en.includes('Bane of Bunnies'));
   const x = sharePage({ ...w, name: '"><script>' }, { key: 'eu/everlook-gue-rrier', siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' });

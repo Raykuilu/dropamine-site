@@ -19,9 +19,15 @@ import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex
 import { popRows, popView, popFactionsByRs, surnameStats, popGuilds, ALL } from './pop-lib.mjs';
 import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
 import { pctTables } from './wrapped-lib.mjs';
+import { sitemapEntry, sitemapFiles, writeSitemap } from './wrapped-seo.mjs';
+import * as nodeFs from 'node:fs';
 
 const REGIONS = ['eu', 'us'];
-const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats.json');
+// 03/12 : stats-cache.json (avant : stats.json, nom aussi écrit par le relevé quotidien de l'admin : le cache était perdu à chaque redémarrage)
+const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stateDir, 'stats-cache.json');
+// 03/12 (SEO du Wrapped) : plan du site des pages /w/, écrit à chaque recalcul dans .state/sitemap
+const SITEMAP_DIR = join(workerData.stateDir, 'sitemap'), PUBLIC_URL = workerData.publicUrl || 'https://api.dropamine.app';
+let SITEMAP = null;
 const RS_FILE = join(workerData.stateDir, 'rulesets.json');   // styles de jeu classés, réglables
 syncRulesetsFile(RS_FILE); setInterval(() => syncRulesetsFile(RS_FILE), 60e3).unref();
 const EVERY = 30 * 60e3, FIRST = workerData.firstDelay ?? 60e3, KEEP = 30 * 864e5;
@@ -36,7 +42,7 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const by = {}, codex = {}, world = [], pct = {};   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
+  const by = {}, codex = {}, world = [], pct = {}; SITEMAP = [];   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
   // pct (02/12, Forever Wrapped) : tables de centiles par type, à part (jamais dans /hs/stats ni /hs/codex), calculées sur les fiches complètes (avant worldSlim)
   // 02/12 : copies réduites (worldSlim) : 90 Mo au lieu de 248 Mo pour 100 000 fiches, le fil débordait son tas (600 Mo) à 15:36
   // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
@@ -54,7 +60,7 @@ export function buildStats(d) {
       // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
       if (part.length) { by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } }; pct[x + '/' + t] = pctTables(part); }
     }
-    for (const p of all) world.push(worldSlim(p));
+    for (const p of all) { world.push(worldSlim(p)); const e = sitemapEntry(p); if (e) SITEMAP.push(e); }
     all = null;   // libéré avant la région suivante (seules les copies réduites restent dans world)
   }
   // 01/12 : Monde (toutes les régions) : mêmes calculs sur les deux régions ensemble, population par sommes de pop_day
@@ -75,6 +81,7 @@ function rebuild() {
     cache = cache ? { ...cache, x } : null; publish();
     cache = { ...buildStats(base()), x }; enrichCompare(cache); publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
+    if (SITEMAP) { try { writeSitemap(nodeFs, SITEMAP_DIR, sitemapFiles(SITEMAP, PUBLIC_URL)); } catch (err) { console.warn('plan du site :', err.message); } SITEMAP = null; }
   } catch (err) { console.warn('statistiques :', err.message); }
   finally { busy = false; }
 }
