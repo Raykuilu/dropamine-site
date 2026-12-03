@@ -28,8 +28,10 @@ const SYNC_LUA = ['DropamineDB = {', '["export"] = {', '["Gue-Forever"] = {', '[
 // page Raids : attendre la page (ouverte ou d'attente), sinon window.__rdFail
 const rdWait = (sel = '#raids-panel .rd') => "js:new Promise(r => { const t0 = Date.now(); (function w() { if (document.querySelector('" + sel + "') || (Bnet.ready() && document.querySelector('.view.on')?.id !== 'raids') || Date.now() - t0 > 15e3) { window.__rdFail = !document.querySelector('#raids-panel .rd') && document.querySelector('.view.on')?.id === 'raids'; setTimeout(r, 400); } else setTimeout(w, 250); })(); })";
 const RD_WAIT = rdWait();
-// Wrapped (admins) : la séquence s'ouvre seule (?w=1) une fois la fiche et le compte lus ; attendue jusqu'à 20 s, absente = faute (admin seulement : body.pv est désormais pour tous)
-const WR_WAIT = "js:new Promise(r => { const t0 = Date.now(); (function w() { const ok = document.querySelector('dialog.wr[open] .wr-s:not(.wr-load)'); if (ok || (Bnet.ready() && !Bnet.admin()) || Date.now() - t0 > 20e3) { if (!ok && Bnet.admin()) window.__wrFail = 1; setTimeout(r, 900); } else setTimeout(w, 250); })(); })";
+// Wrapped (tous, depuis le 03/12) : la séquence s'ouvre seule (?w=1) une fois la fiche lue ; attendue jusqu'à 20 s, absente = faute, pour chaque mode
+const WR_WAIT = "js:new Promise(r => { const t0 = Date.now(); (function w() { const ok = document.querySelector('dialog.wr[open] .wr-s:not(.wr-load)'); if (ok || Date.now() - t0 > 20e3) { if (!ok) window.__wrFail = 1; setTimeout(r, 900); } else setTimeout(w, 250); })(); })";
+// Wrapped sans données (/hs/wrapped en 404) : un message propre dans la séquence, jamais un écran vide ; attendu jusqu'à 20 s
+const WR_NONE = "js:(Wrapped.open('eu/zz-aucun-wrapped'), new Promise(r => { const t0 = Date.now(); (function w() { const m = document.querySelector('dialog.wr[open] .wr-msg'); const done = m && !m.textContent.includes('…'); if (done || Date.now() - t0 > 20e3) { if (!done || !/Wrapped/.test(m.textContent)) window.__wrFail = 1; setTimeout(r, 600); } else setTimeout(w, 250); })(); }))";
 const PAGES = {
   home: '/', rank: '/?p=rank', 'rank-total': '/?p=rank&s=total', 'rank-kd': '/?p=rank&s=kd',
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
@@ -63,7 +65,8 @@ const PAGES = {
   // page Raids (admins) : fausses données au format de DEV SERVEUR (raids ouverts ; « &wait=1 » : avant l'ouverture), région US, tout le butin
   raids: ['/?p=raids', RD_WAIT], 'raids-wait': ['/?p=raids', "js:(Raids.q('&wait=1'), " + rdWait('#raids-panel .rd-wait').slice(3) + ')'],
   'raids-more': ['/?p=raids&r=us', "js:" + RD_WAIT.slice(3) + ".then(() => { document.querySelectorAll('[data-rdmore]').forEach(b => b.click()); return new Promise(r => setTimeout(r, 600)); })"],
-  // Forever Wrapped 2026 (admins) : chaque écran de la séquence (ws=n), l'écran de partage (8) ; variante sans fait marquant (ray-kuilu)
+  'wrapped-none': ['/?p=char&c=eu%2Fgue-rrier', WR_NONE],
+  // Forever Wrapped 2026 (tous) : chaque écran de la séquence (ws=n), l'écran de partage (8) ; variante sans fait marquant (ray-kuilu)
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['wrapped-' + n, ['/?p=char&c=eu%2Fgue-rrier&w=1&ws=' + n, WR_WAIT]])),
   ...Object.fromEntries([5, 7, 8].map(n => ['wrapped-plain-' + n, ['/?p=char&c=eu%2Fray-kuilu&w=1&ws=' + n, WR_WAIT]])),
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
@@ -292,7 +295,7 @@ const CHECK = `(() => {
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)
   for (const nav of document.querySelectorAll('.view.on .secnav')) { const on = nav.querySelectorAll('.on'); const r = nav.getBoundingClientRect(); if (on.length !== 1 || on[0].getAttribute('aria-current') !== 'true') out.push({ kind: 'onglet actif', el: path(nav), detail: on.length + ' onglet(s) actif(s)', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   if (window.__rdFail) out.push({ kind: 'Raids pas affichés', el: '#raids-panel', detail: 'ni page ouverte ni page d’attente', rect: null });
-  if (window.__wrFail) out.push({ kind: 'Wrapped pas ouvert', el: 'dialog.wr', detail: 'la séquence ne s’est pas ouverte (admin, ?w=1)', rect: null });
+  if (window.__wrFail) out.push({ kind: 'Wrapped pas ouvert', el: 'dialog.wr', detail: 'la séquence ne s’est pas ouverte (?w=1), ou pas de message sans données', rect: null });
   if (window.__tabsFail?.length) out.push({ kind: 'onglet cliqué pas actif', el: 'secnav', detail: window.__tabsFail.join(', '), rect: null });
   // barres du Score global (fiche) : au moins 40 % de la largeur de leur carte (une barre collée à la note laisse un grand vide)
   if (W >= 1000) for (const q of document.querySelectorAll('ul.chv-sc .qbar')) {
