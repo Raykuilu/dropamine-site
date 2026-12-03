@@ -88,3 +88,4 @@
 @media(max-width:420px){.wl-chips{grid-template-columns:1fr}.wl-btn{white-space:normal;text-align:center}}
 
 /* barre du bas du site (scripts/site-chrome.mjs) : libellé court sous 400 px, comme fitTabbar de l'appli */
+.wl-me{margin:16px 0 0;text-align:right;font:600 16px var(--serif,serif)}.wl-me a{color:#e8c88a;text-decoration:none}.wl-me a:hover{text-decoration:underline}

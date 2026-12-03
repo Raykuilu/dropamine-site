@@ -53,7 +53,7 @@ test('option E, retouches du graphiste : icône Raids (portail et tourbillon), �
 
 test('« pareil sur pc » (03/12) : barre du haut sans « Mon personnage » (passé dans l’avatar), menu de l’avatar avec Nouveautés, aussi sur ordinateur', () => {
   const tabs = html.slice(html.indexOf('<div class="tabs"'), html.indexOf('</div>', html.indexOf('<div class="tabs"')));
-  assert.deepEqual([...tabs.matchAll(/data-view="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'stats', 'raids', 'runs', 'news']);
+  assert.deepEqual([...tabs.matchAll(/data-view="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'stats', 'raids', 'runs'], 'Nouveautés : menu de l’avatar et pied de page (03/12)');
   assert.ok(app.includes("item('fiche', use('i-user'), t('tab.mine')") && app.includes("item('news', use('i-scroll'), t('tab.news'))"));
   assert.ok(app.includes("else if (k === 'news') go({ view: 'news' });"));
   const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
@@ -73,7 +73,8 @@ test('Wrapped 2026 jusqu’au 15/01 : pas d’onglet ni d’encart, un toast dis
   // mise à jour de l'addon (03/12, user) : plus de bandeau en haut de l'accueil, toast fermé pour cette version seulement
   assert.ok(!app.includes('class="a2-old"') && app.includes('updOld = late ? { v: av, l: LATEST_VER } : null;'));
   assert.ok(app.includes("dataset.wbx === 'upd') wrFlag('updX:' + updOld?.l, true); else wrFlag('wrToastX', true); wrBanner();"), 'fermeture mémorisée par version');
-  assert.ok(app.includes("if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';"));
+  assert.ok(app.includes("  location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';   // toujours la page /wrapped/"), 'le toast mène toujours à /wrapped/');
+  assert.ok(!html.includes('data-view="news"'), 'Nouveautés : menu du compte et pied de page seulement (03/12)');
   assert.ok(app.includes('function renderHome() {\n  wrBanner();'));
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
     const ui = JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui;

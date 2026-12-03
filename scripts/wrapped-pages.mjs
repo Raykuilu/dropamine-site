@@ -83,6 +83,8 @@ const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(
 const crumbs = items => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: SITE + path })) });
 // recherche : région + nom → la carte animée du site (?p=char&c=<région>/<slug>&w=1) ; le slug suit l'armurerie (« Gue Rrier » → gue-rrier)
 const SEARCH_JS = "document.querySelectorAll('form.wl-sf').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var n=f.elements.n.value.trim().toLowerCase().replace(/\\s+/g,'-');if(!n){f.elements.n.focus();return;}location.href='/?p=char&c='+encodeURIComponent(f.elements.r.value+'/'+n)+'&w=1';});});";
+// connecté sur le site : lien vers son Wrapped (fiche ?w=1), sans appel au serveur
+const ME_JS = lang => `try{var k=localStorage.getItem('wrMe');if(k&&localStorage.getItem('dropMe')){var m=document.createElement('p');m.className='wl-me';m.innerHTML='<a href="/?p=char&amp;c='+encodeURIComponent(k)+'&amp;w=1">${lang === 'fr' ? 'Mon Wrapped' : 'My Wrapped'} →</a>';var w=document.querySelector('main.wl');w&&w.insertBefore(m,w.firstChild);}}catch(e){}`;
 const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
 <fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
 <label class="wl-in" for="${id}"><span class="wl-sr">${t.name}</span><svg viewBox="0 0 24 24" class="wl-ti" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="${id}" name="n" type="search" placeholder="${esc(t.ph)}" autocomplete="off" spellcheck="false" maxlength="40"></label>
@@ -114,7 +116,7 @@ ${cf(lang)}
 </main>
 ${siteFooter({ lang })}
 ${siteTabbar({ lang })}
-<script>${SEARCH_JS}</script>
+<script>${SEARCH_JS}${ME_JS(lang)}</script>
 </body></html>
 `;
 }

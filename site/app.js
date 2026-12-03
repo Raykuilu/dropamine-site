@@ -5877,10 +5877,11 @@ function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'
 function wrFlag(k, set) { try { if (set) localStorage.setItem(k, '1'); return !!localStorage.getItem(k); } catch { return !!set; } }
 function wrGo() {
   wrFlag('wrToastX', true); wrBanner();   // ouvert une fois : le toast ne revient plus
-  const bk = Bnet.logged?.() && Bnet.best();
-  if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';
+  location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';   // toujours la page /wrapped/ (03/12, user) ; « Mon Wrapped » : menu du compte
 }
 function wrBanner() {
+  // pour /wrapped/ (page statique) : le personnage du connecté, pour son lien « Mon Wrapped → » (effacé avec dropMe à la déconnexion)
+  try { const bk = Bnet.logged?.() && Bnet.best(); if (bk) localStorage.setItem('wrMe', bk); } catch { /* stockage indisponible */ }
   const box = $('#wrban'); if (!box) return;
   // toasts (03/12, user) : discrets, en bas à droite (au-dessus de la barre du bas sur téléphone), un seul à la fois, le Wrapped d'abord.
   // Wrapped : fermé pour toujours, jusqu'au 15/01. Mise à jour de l'addon : fermée pour cette version, revient à la suivante.
