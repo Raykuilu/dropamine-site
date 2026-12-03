@@ -5,7 +5,7 @@ import { isoDay } from './crawl-lib.mjs';
 
 // adresse publique d'une page /w/ (anglais par défaut, ?l=fr en français)
 export const wPageUrl = (publicUrl, key, lang) => { const i = key.indexOf('/'); return `${publicUrl}/w/${key.slice(0, i)}/${encodeURIComponent(key.slice(i + 1))}${lang === 'fr' ? '?l=fr' : ''}`; };
-export const SITEMAP_MAX = 50000;   // limite du protocole par fichier
+export const SITEMAP_MAX = 45000;   // 50 000 au plus par fichier (protocole) ; 45 000 pour la marge, comme le site
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
 export function robotsTxt(publicUrl) {
