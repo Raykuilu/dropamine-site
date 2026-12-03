@@ -192,3 +192,10 @@ test('/wrapped/ : une copie d’avant le filtre est refiltrée (niveau < 10 masq
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("const wrOk = c => !!(c && c.key && !c.optout && (c.level || 0) >= 10);") && app.includes('.filter(wrOk).slice(0, 12)'));
 });
+
+test('encart addon (03/12) : bouton CurseForge lisible (texte foncé sur l\'or) et de l\'air avant le pied de page', () => {
+  const css = readFileSync(new URL('../site/wrapped/w.css', import.meta.url), 'utf8');
+  assert.match(css, /\.wl a\.wl-btn\{color:var\(--ink\)\}/);
+  assert.match(css, /\.wl-cfw\{max-width:860px;margin:48px auto 64px\}/);
+  assert.match(css, /\.wl-cfw\{margin-bottom:40px\}/);
+});
