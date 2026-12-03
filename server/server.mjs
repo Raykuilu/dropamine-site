@@ -743,7 +743,8 @@ if (process.env.CRAWL !== 'off') {
 const OG_DIR = fileURLToPath(new URL('./.state/og', import.meta.url));
 try { mkdirSync(OG_DIR, { recursive: true }); } catch { /* disque */ }
 const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: makeOgRenderer(), cacheDir: OG_DIR, fs: nodeFs, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
-  sitemapDir: fileURLToPath(new URL('./.state/sitemap', import.meta.url)),   // 03/12 (SEO) : robots.txt et plan du site des pages /w/
+  sitemapDir: fileURLToPath(new URL('./.state/sitemap', import.meta.url)),
+  aggFile: fileURLToPath(new URL('./.state/wrapped-agg.json', import.meta.url)),   // 03/12 : /hs/wrapped-agg   // 03/12 (SEO) : robots.txt et plan du site des pages /w/
   logo: (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })() });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS });
 

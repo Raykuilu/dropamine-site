@@ -20,6 +20,7 @@ import { popRows, popView, popFactionsByRs, surnameStats, popGuilds, ALL } from 
 import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
 import { pctTables } from './wrapped-lib.mjs';
 import { sitemapEntry, sitemapFiles, writeSitemap } from './wrapped-seo.mjs';
+import { makeWrappedAgg } from './wrapped-agg.mjs';
 import * as nodeFs from 'node:fs';
 
 const REGIONS = ['eu', 'us'];
@@ -28,6 +29,9 @@ const FILE = join(workerData.stateDir, 'crawl.db'), SAVED = join(workerData.stat
 // 03/12 (SEO du Wrapped) : plan du site des pages /w/, écrit à chaque recalcul dans .state/sitemap
 const SITEMAP_DIR = join(workerData.stateDir, 'sitemap'), PUBLIC_URL = workerData.publicUrl || 'https://api.dropamine.app';
 let SITEMAP = null;
+// 03/12 : agrégats des pages classe et région du site (/hs/wrapped-agg), écrits à chaque recalcul
+const AGG_FILE = join(workerData.stateDir, 'wrapped-agg.json');
+let AGG = null;
 const RS_FILE = join(workerData.stateDir, 'rulesets.json');   // styles de jeu classés, réglables
 syncRulesetsFile(RS_FILE); setInterval(() => syncRulesetsFile(RS_FILE), 60e3).unref();
 const EVERY = 30 * 60e3, FIRST = workerData.firstDelay ?? 60e3, KEEP = 30 * 864e5;
@@ -42,7 +46,7 @@ const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
 // par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
 export function buildStats(d) {
-  const by = {}, codex = {}, world = [], pct = {}; SITEMAP = [];   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
+  const by = {}, codex = {}, world = [], pct = {}; SITEMAP = []; AGG = makeWrappedAgg();   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
   // pct (02/12, Forever Wrapped) : tables de centiles par type, à part (jamais dans /hs/stats ni /hs/codex), calculées sur les fiches complètes (avant worldSlim)
   // 02/12 : copies réduites (worldSlim) : 90 Mo au lieu de 248 Mo pour 100 000 fiches, le fil débordait son tas (600 Mo) à 15:36
   // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
@@ -58,7 +62,9 @@ export function buildStats(d) {
     for (const t of RULESETS) {
       const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
       // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
-      if (part.length) { by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } }; pct[x + '/' + t] = pctTables(part); }
+      if (part.length) { by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } }; pct[x + '/' + t] = pctTables(part);
+        const sc = new Map(); for (const r of d.prepare("SELECT key, v FROM sk WHERE region = ? AND rs = ? AND skill = 'score'").iterate(x, t)) sc.set(r.key, r.v);
+        for (const p of part) AGG.add(p, pct[x + '/' + t], sc.get(p.key) ?? null); }
     }
     for (const p of all) { world.push(worldSlim(p)); const e = sitemapEntry(p); if (e) SITEMAP.push(e); }
     all = null;   // libéré avant la région suivante (seules les copies réduites restent dans world)
@@ -82,6 +88,7 @@ function rebuild() {
     cache = { ...buildStats(base()), x }; enrichCompare(cache); publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
     if (SITEMAP) { try { writeSitemap(nodeFs, SITEMAP_DIR, sitemapFiles(SITEMAP, PUBLIC_URL)); } catch (err) { console.warn('plan du site :', err.message); } SITEMAP = null; }
+    if (AGG) { try { writeFileSync(AGG_FILE + '.tmp', JSON.stringify(AGG.result())); renameSync(AGG_FILE + '.tmp', AGG_FILE); } catch (err) { console.warn('agrégats Wrapped :', err.message); } AGG = null; }
   } catch (err) { console.warn('statistiques :', err.message); }
   finally { busy = false; }
 }

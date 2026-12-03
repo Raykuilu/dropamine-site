@@ -184,7 +184,7 @@ ${facts.length ? `<ul>${facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : '
 <p><a href="${attr(card)}">${esc(T.see)}</a> · <a href="${CURSEFORGE}">${esc(T.get)}</a></p>
 <p><a href="${attr(en ? frUrl : base)}" hreflang="${en ? 'fr' : 'en'}">${en ? 'Version française' : 'English version'}</a></p></main></body></html>`;
 }
-export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs, siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app', sitemapDir = null }) {
+export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs, siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app', sitemapDir = null, aggFile = null }) {
   let chain = Promise.resolve(), hour = 0, n = 0;
   const fileOf = (k, lang) => `${cacheDir}/${k.replace(/[^a-z0-9-]/g, '_')}.${lang}.png`;
   const portraitOf = async url => {
@@ -204,6 +204,13 @@ export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir
       if (url.pathname === '/robots.txt') {
         const t = robotsTxt(publicUrl);
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'Content-Length': Buffer.byteLength(t) }); res.end(head ? undefined : t);
+        return true;
+      }
+      // 03/12 : agrégats des pages classe et région du site (fichier du fil des statistiques)
+      if (url.pathname === '/hs/wrapped-agg' && aggFile) {
+        let b = null; try { b = await fs.promises.readFile(aggFile); } catch { /* pas encore écrit */ }
+        if (!b) { send(res, 503, { error: 'agrégats en préparation' }, { ...cors, 'Retry-After': '600' }); return true; }
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=600', 'Content-Length': b.length }); res.end(head ? undefined : b);
         return true;
       }
       const part = /^\/sitemap-w-([1-9]\d{0,3})\.xml$/.exec(url.pathname), sm = url.pathname === '/sitemap.xml' ? 'index.xml' : part ? `w-${part[1]}.xml` : null;
