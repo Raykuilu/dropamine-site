@@ -433,8 +433,8 @@
       }
     ],
     "version": "3.14.1",
-    "at": "2026-11-30",
-    "played": 42114,
+    "at": "2026-12-03",
+    "played": 42200,
     "lc": "frFR",
     "collection": {
       "x": 0,
@@ -455,9 +455,9 @@
       "bestHour": 7,
       "bestDay": 7,
       "longestCombo": 5,
-      "sessions": 24,
+      "sessions": 26,
       "goalsHit": 0,
-      "playtime": 27148
+      "playtime": 27237
     },
     "hunt": [
       {
