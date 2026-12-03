@@ -94,3 +94,25 @@ test('IndexNow : clé publiée (site/<clé>.txt), pages /wrapped/ changées depu
   const wf = await readFile(new URL('../.github/workflows/update.yml', import.meta.url), 'utf8');
   assert.ok(wf.includes('run: node scripts/indexnow.mjs') && wf.includes("github.event.schedule == '17 5 * * *'"));
 });
+
+test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, icônes et libellés, pas de Guildes ni d’onglet actif ; barre du bas sur mobile', async () => {
+  const idx = await readFile(new URL('../site/index.html', import.meta.url), 'utf8'), app = await readFile(new URL('../site/app.js', import.meta.url), 'utf8');
+  const lab = k => { const a = app.indexOf(k.includes('.') ? `'${k}': [` : `${k}: [`) + k.length + (k.includes('.') ? 4 : 2); return new Function(`return ${app.slice(a, app.indexOf(']', a) + 1)}`)(); };
+  const tabs = idx.slice(idx.indexOf('<div class="tabs"'), idx.indexOf('</div>', idx.indexOf('<div class="tabs"')));
+  const site = [...tabs.matchAll(/data-view="(\w+)"[^>]*?( hidden)?><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span(?: data-t="([\w.]+)")?>/g)].filter(m => !m[2]);
+  const bar = [...idx.slice(idx.indexOf('<nav class="tabbar"')).matchAll(/data-go="(\w+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span data-t="([\w.]+)">/g)];
+  for (const lang of ['en', 'fr']) {
+    const h = landingPage(lang), i = lang === 'fr' ? 1 : 0;
+    const nav = [...h.slice(h.indexOf('<nav class="nav"'), h.indexOf('</nav>')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span>([^<]+)<\/span><\/a>/g)];
+    assert.deepEqual(nav.map(m => [m[1], m[2], m[3].replace('&#39;', "'")]),
+      site.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[3], m[4] ? lab(m[4])[i] : 'Dropamine']), lang);
+    const tb = [...h.slice(h.indexOf('<nav class="tbar"')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span(?: class="lg")?>([^<]+)<\/span>(?:<span class="sh">[^<]+<\/span>)?<\/a>/g)];
+    assert.equal(tb.length, 5);
+    assert.deepEqual(tb.map(m => [m[1], m[2], m[3]]), bar.map(m => [m[1] === 'home' ? '/' : m[1] === 'me' ? '/?p=join' : `/?p=${m[1]}`, m[2], lab(m[3])[i]]), 'barre du bas ' + lang);
+    assert.ok(!/Guild|Guilde|p=guild|aria-current|class="on"/.test(h.slice(0, h.indexOf('<main>'))), 'ni Guildes ni onglet actif');
+    for (const id of new Set([...nav, ...tb].map(m => m[2]))) {
+      const pick = src => new RegExp(`<symbol id="${id}" viewBox="0 0 24 24">(.*?)</symbol>`).exec(src)?.[1];
+      assert.ok(pick(idx)); assert.equal(pick(h), pick(idx), 'icône ' + id);
+    }
+  }
+});
