@@ -169,4 +169,19 @@ test('pages statiques : le compte vient de /me (cookie), pas seulement de la cop
   assert.ok(!b.store.has('dropMe') && !b.store.has('wrMe') && !b.cls.has('on'), '401 : déconnecté');
   const c = await run(Promise.reject(new Error('lent')), { dropMe: '{"bt":"Ray#2741","c":[{"key":"eu/ray-kuilu"}]}' });
   assert.ok(c.cls.has('on') && c.store.has('dropMe'), 'serveur muet : la copie reste');
+  // niveau < 10 (03/12, user : pas d'armurerie, Wrapped vide) : hors des puces et jamais sélectionné ; aucun : pas de bloc
+  const low = [{ key: 'eu/mine-bitcoin', name: 'Mine', level: 8 }, { key: 'eu/tao-lesvaches', name: 'Tao', level: 3 }];
+  const d = await run({ status: 200, ok: true, json: async () => ({ battletag: 'Ray#2741', characters: [...low, { key: 'eu/ray-kuilu', name: 'Ray', level: 38 }] }) }, { dropSel: 'eu/mine-bitcoin', wrMe: 'eu/mine-bitcoin' });
+  assert.deepEqual(JSON.parse(d.store.get('wrChars')).map(x => x.k), ['eu/ray-kuilu']);
+  assert.equal(d.store.get('wrMe'), 'eu/ray-kuilu');
+  assert.equal(JSON.parse(d.store.get('dropMe')).c.length, 3, 'le compte garde tous ses personnages');
+  const e = await run({ status: 200, ok: true, json: async () => ({ battletag: 'Ray#2741', characters: low }) }, { wrMe: 'eu/mine-bitcoin', wrChars: '[{"k":"eu/mine-bitcoin","n":"Mine","l":8}]' });
+  assert.ok(!e.store.has('wrMe') && !e.store.has('wrChars') && e.cls.has('on'), 'aucun personnage de niveau 10 : pas de « Mon Wrapped », mais connecté');
+});
+
+test('/wrapped/ : une copie d’avant le filtre est refiltrée (niveau < 10 masqué) ; aucun personnage de niveau 10 : pas de bloc', () => {
+  const s = readFileSync(new URL('./wrapped-pages.mjs', import.meta.url), 'utf8');
+  assert.ok(s.includes("cs = (Array.isArray(cs) ? cs : []).filter(function (c) { return c && c.k && (c.l || 0) >= 10; });\n    if (!cs.length) return;"));
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("const wrOk = c => !!(c && c.key && !c.optout && (c.level || 0) >= 10);") && app.includes('.filter(wrOk).slice(0, 12)'));
 });

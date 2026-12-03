@@ -84,7 +84,7 @@ test('Wrapped 2026 : encart en haut de l’accueil jusqu’au 31/12, sans croix,
 test('Wrapped : le personnage SÉLECTIONNÉ sur le site (puce du tableau de bord, retenue), pour /wrapped/ et le menu de l’avatar (03/12, user)', () => {
   assert.ok(app.includes("state.dc = c.dataset.dc; try { localStorage.setItem('dropSel', state.dc); }"), 'puce retenue');
   assert.ok(app.includes("const p = me.find(x => pkey(x) === selKey())"), 'tableau de bord : même sélection après rechargement');
-  assert.ok(app.includes("Wrapped.open(selKey() || bk)"), 'menu de l’avatar');
+  assert.ok(app.includes("Wrapped.open(wrKey())"), 'menu de l’avatar (sélectionné, niveau 10 au moins)');
   assert.ok(app.includes("localStorage.setItem('wrMe', bk);") && app.includes("localStorage.setItem('wrChars', JSON.stringify("), 'pour /wrapped/');
   assert.ok(app.includes("for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel']) localStorage.removeItem(k);"), 'effacés à la déconnexion');
   const selKey = new Function('state', 'Bnet', 'localStorage', app.slice(app.indexOf('function selKey() {'), app.indexOf('\n}\n', app.indexOf('function selKey() {')) + 2) + 'return selKey;');

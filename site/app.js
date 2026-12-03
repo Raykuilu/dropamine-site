@@ -5946,7 +5946,7 @@ function acctMenuHtml() {
   return (p ? `<div class="am-who">${ci ? `<img src="${esc(ci)}" alt="" width="40" height="40" referrerpolicy="no-referrer">` : ''}<div><b>${esc([p.name, p.surname].filter(Boolean).join(' '))}</b><small>${esc([p.guild?.name, (p.region || 'eu').toUpperCase()].filter(Boolean).join(' · '))}</small></div></div>` : '')
     + (bk ? item('fiche', use('i-user'), t('tab.mine'), p?.total ? `<small class="num">${fmt(p.total)} / ${fmt(p.max || 2460)}</small>` : '') : '')
     + item('chars', use('i-group'), t('mnChars'), n ? `<small class="num">${n}</small>` : '')
-    + (bk ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')   // Wrapped : ouvert à tous depuis le 03/12
+    + (bk && wrKey() ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')   // Wrapped : un personnage de niveau 10 au moins
     + item('news', use('i-scroll'), t('tab.news'))
     + (phoneMq.matches ? item('prefs', use('i-sliders'), t('mnPrefs')) : '')   // ordinateur : les réglages sont déjà dans l'en-tête
     + ($('#install') && !$('#install').hidden ? item('install', raw('install'), t('install')) : '')   // seulement si le navigateur le propose
@@ -5967,7 +5967,7 @@ document.addEventListener('click', e => {
     const k = it.dataset.am, bk = Bnet.best();
     if (k === 'fiche' && bk) go({ view: 'char', c: bk });
     else if (k === 'chars') go({ view: 'join' });
-    else if (k === 'wrapped' && bk) Wrapped.open(selKey() || bk);   // le personnage sélectionné (03/12, user)
+    else if (k === 'wrapped' && wrKey()) Wrapped.open(wrKey());   // le personnage sélectionné, s'il a le niveau 10 (03/12, user)
     else if (k === 'news') go({ view: 'news' });
     else if (k === 'prefs') setTimeout(() => $('#prefs-btn')?.click(), 0);   // après ce clic : le panneau ne se refermerait pas aussitôt
     else if (k === 'install') $('#install')?.click();
@@ -5982,6 +5982,13 @@ document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key
 function wrSeason() { return Date.now() < Date.parse('2027-01-01T00:00:00+01:00'); }   // encart jusqu'au 31/12 inclus (03/12, user)
 function wrFlag(k, set) { try { if (set) localStorage.setItem(k, '1'); return !!localStorage.getItem(k); } catch { return !!set; } }
 // personnage sélectionné sur le site : la puce choisie au tableau de bord (retenue : dropSel), sinon le meilleur du compte
+// Wrapped (03/12, user) : seulement les personnages de niveau 10 et plus (en dessous, Blizzard n'expose pas l'armurerie : Wrapped vide) ;
+// le personnage sélectionné s'il en fait partie, sinon le plus haut ; '' : aucun (pas d'entrée « Mon Wrapped »)
+const wrOk = c => !!(c && c.key && !c.optout && (c.level || 0) >= 10);
+function wrKey() {
+  const cs = (Bnet.chars?.() || []).filter(wrOk), s = selKey();
+  return cs.some(c => c.key === s) ? s : cs.sort((a, b) => (b.level || 0) - (a.level || 0))[0]?.key || '';
+}
 function selKey() {
   let k = state.dc; if (!k) try { k = localStorage.getItem('dropSel') || ''; } catch { k = ''; }
   const ks = (Bnet.chars?.() || []).map(c => c.key);
@@ -5993,10 +6000,11 @@ function wrBanner() {
   // pour /wrapped/ (page statique) : le personnage du connecté, pour son lien « Mon Wrapped → » (effacé avec dropMe à la déconnexion)
   // wrMe : le personnage sélectionné ; wrChars : ses personnages (puces de /wrapped/) ; effacés à la déconnexion
   try {
-    const bk = Bnet.logged?.() && selKey();
+    const bk = Bnet.logged?.() && wrKey();
+    if (Bnet.logged?.() && !bk) { localStorage.removeItem('wrMe'); localStorage.removeItem('wrChars'); }
     if (bk) {
       localStorage.setItem('wrMe', bk);
-      localStorage.setItem('wrChars', JSON.stringify((Bnet.chars?.() || []).filter(c => c.key && !c.optout).slice(0, 12).map(c => ({ k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: c.level || 0 }))));
+      localStorage.setItem('wrChars', JSON.stringify((Bnet.chars?.() || []).filter(wrOk).slice(0, 12).map(c => ({ k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: c.level || 0 }))));
     }
   } catch { /* stockage indisponible */ }
   const box = $('#wrban'); if (!box) return;

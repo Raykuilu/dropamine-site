@@ -73,7 +73,10 @@ function chromeMe(g, LS, base) {
     if (!cs.length) try { var o = JSON.parse(LS('dropChars') || 'null'); if (o && o.bt === m.battletag && o.c) cs = o.c.filter(ok); } catch (e) { /* rien */ }
     var d = { at: Date.now(), bt: m.battletag || '', c: cs };
     LS('dropMe', JSON.stringify(d));
-    if (cs.length) {
+    // Wrapped (03/12, user) : pas de personnage sous le niveau 10 (Blizzard n'expose pas leur armurerie : Wrapped vide) ; aucun : pas de bloc
+    var cw = cs.filter(function (c) { return (c.level || 0) >= 10; });
+    if (!cw.length) { rm('wrChars'); rm('wrMe'); } else {
+      cs = cw;
       LS('wrChars', JSON.stringify(cs.slice(0, 12).map(function (c) { return { k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: c.level || 0 }; })));
       var has = function (k) { return cs.some(function (c) { return c.key === k; }); }, sel = LS('wrMe');
       if (!has(sel)) { sel = has(LS('dropSel')) ? LS('dropSel') : cs.slice().sort(function (a, b) { return (b.level || 0) - (a.level || 0); })[0].key; LS('wrMe', sel); }

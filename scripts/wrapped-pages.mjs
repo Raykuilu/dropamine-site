@@ -93,7 +93,10 @@ function wlMe(L) {
     var old = document.querySelector('.wl-me'); if (old) old.remove();
     var k, cs;
     try { if (!localStorage.getItem('dropMe')) return; k = localStorage.getItem('wrMe'); cs = JSON.parse(localStorage.getItem('wrChars') || '[]'); } catch (e) { return; }
-    if (!k) return;
+    // pas de personnage sous le niveau 10 (03/12, user : pas d'armurerie, Wrapped vide) ; copie d'avant ce filtre : refiltrée ici
+    cs = (Array.isArray(cs) ? cs : []).filter(function (c) { return c && c.k && (c.l || 0) >= 10; });
+    if (!cs.length) return;
+    if (!cs.some(function (c) { return c.k === k; })) k = cs.slice().sort(function (a, b) { return b.l - a.l; })[0].k;
     var m = document.createElement('div'); m.className = 'wl-me';
     m.innerHTML = '<a class="wl-me-go" href="' + u(k) + '">' + L.go + ' →</a>'
       + (cs.length > 1 ? '<div class="wl-me-cs" role="group" aria-label="' + L.chars + '">' + cs.map(function (c) {
