@@ -1986,7 +1986,7 @@ function cxRecBody(j) {
   return `${tabs}<div class="cx-recg"><div class="cx-tros two">${tro}</div>${t10}</div>`;
 }
 function cxRecords(j) {
-  const s = j.stats, w = j.wall || {}, sel = cxSel(), noWall = !j.wall || (preview() && (sel.r === 'all' || sel.rs === 'all'));
+  const s = j.stats, w = j.wall || {}, sel = cxSel(), noWall = !j.wall || (CX_OPEN && (sel.r === 'all' || sel.rs === 'all'));
   cxLastJ = j;
   const wall = `<div class="cx-card cx-hero cx-wall"><b class="num cx-wall-n" data-n="${w.atMax || 0}">${fmt(w.atMax || 0)}</b><div><span class="cx-eye">${t('cxWallE', { c: fmt(w.cap || 2460) })}</span>
     <p>${t('cxWallP', { m: esc(rsLabel(j.rs)), n: fmt(w.players || s.n) })}</p></div></div>`;
@@ -2117,7 +2117,7 @@ Object.assign(I18N, {
   cxPlQ: ['Characters read in detail who have the profession ({n} read in all).', 'Personnages lus en détail qui ont le métier ({n} lus en tout).'],
 });
 let CX2N = 0;   // taille de l'échantillon pendant le dessin (0 : Codex d'avant)
-const cxP = j => preview() && j?.population ? j : null;              // recensement servi (rs=0 : seulement lui, detail vaut null)
+const cxP = j => CX_OPEN && j?.population ? j : null;              // recensement servi (rs=0 : seulement lui, detail vaut null)
 const cx2 = j => cxP(j) && j.detail ? j : null;                      // recensement et échantillon
 let CX2ON = false;   // pastilles « recensement » / « échantillon » pendant le dessin
 const cxDay = d => new Date(d * 864e5).toLocaleDateString(locale(), { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -2186,7 +2186,7 @@ function cxRepr(j) {
 // Monde : part de chaque région dans le recensement et dans l'échantillon ; population.byRegion et detail.byRegion de la
 // réponse r=all (DEV SERVEUR, 4a1f23ad), sinon les réponses EU et US du même type, demandées en fond
 function cxReprRegions(j) {
-  const sel = cxSel(); if (!preview() || sel.r !== 'all') return '';
+  const sel = cxSel(); if (!CX_OPEN || sel.r !== 'all') return '';
   const PB = j?.population?.byRegion, DB = j?.detail?.byRegion;
   const R = PB && DB ? ['eu', 'us'].map(r => ({ r, j: { population: { total: PB[r]?.total || 0 }, detail: { sample: DB[r]?.sample || 0 } } }))
     : ['eu', 'us'].map(r => ({ r, j: Hs.peek(cxPath(r, sel.rs)) }));
@@ -2242,15 +2242,17 @@ let cxIO = null;
 // Codex « Monde » (01/12, validé par le user ; admins d'abord) : le Codex a son propre filtre, Monde / EU / US et Tous / Normal /
 // JcJ / RP / RP-JcJ (+ type inconnu), Monde et Tous par défaut ; sans lien avec le sélecteur de région du site, jamais enregistré
 // (ni réglage ni adresse). Visiteurs : la région et le type du site, comme avant.
+// ouvert à tous le 03/12 (user : « désactive toutes les options preview admin si elles fonctionnent ») ; avant : preview()
+const CX_OPEN = true;
 let CX_R = 'all', CX_RS = 'all';
 const CX_REGIONS = ['all', 'eu', 'us'], CX_TYPES = ['all', 2, 1, 3, 15];
 const cxRsL = id => id === 0 ? t('cxRs0') : id === 'all' ? t('cxRsAll') : rsLabel(id);
 const cxRegL = r => r === 'all' ? t('cxRegAll') : String(r).toUpperCase();
-const cxSel = () => preview() ? { r: CX_R, rs: CX_RS } : { r: state.region, rs: [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1 };
+const cxSel = () => CX_OPEN ? { r: CX_R, rs: CX_RS } : { r: state.region, rs: [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1 };
 const cxPath = (r, rs) => `/hs/codex?r=${r}&rs=${rs}`;
 function renderCodex() {
   const box = $('#stats-panel'); if (!box) return;
-  const { r, rs } = cxSel(), world = preview(), path = cxPath(r, rs), j = Hs.peek(path);
+  const { r, rs } = cxSel(), world = CX_OPEN, path = cxPath(r, rs), j = Hs.peek(path);
   if (!j) {
     box.innerHTML = `<div class="codex">${pageSkel('stats')}</div>`;
     Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
@@ -2307,7 +2309,7 @@ document.addEventListener('click', e => {
   const cr = e.target.closest('[data-cxr]');
   if (cr) { CX_R = cr.dataset.cxr; renderStats(); return; }
   // admins : filtre propre au Codex, jamais enregistré ; visiteurs : le type de royaume du site, comme avant
-  if (c) { const v = c.dataset.cxrs, rs = v === 'all' ? 'all' : +v; if (preview()) { CX_RS = rs; renderStats(); return; } try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs }); }
+  if (c) { const v = c.dataset.cxrs, rs = v === 'all' ? 'all' : +v; if (CX_OPEN) { CX_RS = rs; renderStats(); return; } try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs }); }
 });
 
 // la page Codex (?p=stats)

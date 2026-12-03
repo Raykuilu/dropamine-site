@@ -1,5 +1,5 @@
 // Codex en deux couches (01/12) : recensement (population, listes de guilde) et échantillon (detail, fiches lues).
-// Réservé aux admins jusqu'à la validation du user ; chaque texte existe dans les 7 langues.
+// Pour tous depuis le 03/12 (CX_OPEN ; avant : admins seulement) ; chaque texte existe dans les 7 langues.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,8 +9,9 @@ import { fileURLToPath } from 'node:url';
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const app = readFileSync(join(dir, 'app.js'), 'utf8');
 
-test('deux couches : seulement pour un admin, et seulement si population et detail sont servis', () => {
-  assert.match(app, /const cxP = j => preview\(\) && j\?\.population \? j : null;/);
+test('deux couches : pour tous depuis le 03/12 (CX_OPEN), et seulement si population et detail sont servis', () => {
+  assert.match(app, /const CX_OPEN = true;/);
+  assert.match(app, /const cxP = j => CX_OPEN && j\?\.population \? j : null;/);
   assert.match(app, /const cx2 = j => cxP\(j\) && j\.detail \? j : null;/);
   // chaque nouvelle carte passe par cxP (recensement) ou cx2 (les deux) : visiteur, ou ancienne réponse, Codex d'avant
   for (const f of ['cxPart', 'cxHistory', 'cxClassLevel', 'cxSurnames', 'cxRepr', 'cxWeapons', 'cxTimeTo60', 'cxActive', 'cxProfLevels']) {
@@ -39,11 +40,11 @@ test('deux couches : « connectés dans la semaine » n\'est pas affiché (93 à
   assert.match(app, /const t6 = cxTimeTo60\(j\), aw = '';/);
 });
 
-test('type inconnu (rs=0) : seulement pour un admin, jamais dans l\'adresse', () => {
+test('type inconnu (rs=0) : vue Monde pour tous depuis le 03/12, jamais dans l\'adresse', () => {
   // admins : filtre propre au Codex (Monde / EU / US × types, Monde et Tous par défaut), jamais enregistré
   assert.match(app, /let CX_R = 'all', CX_RS = 'all';/);
-  assert.match(app, /const cxSel = \(\) => preview\(\) \? \{ r: CX_R, rs: CX_RS \}/);
-  assert.match(app, /if \(preview\(\)\) \{ CX_RS = rs; renderStats\(\); return; \}/);
+  assert.match(app, /const cxSel = \(\) => CX_OPEN \? \{ r: CX_R, rs: CX_RS \}/);
+  assert.match(app, /if \(CX_OPEN\) \{ CX_RS = rs; renderStats\(\); return; \}/);
   // pastille seulement si une réponse rs=0 est vraiment du type 0 et compte des personnages ; puis recensement seul (chapitres I et II)
   assert.match(app, /const chip0 = world && j0\?\.rs === 0 && j0\.population\?\.total > 0 \?/);
   assert.match(app, /built = only \? 2 : CX_BUILT\.length/);
