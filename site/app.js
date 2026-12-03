@@ -3046,9 +3046,11 @@ const Wrapped = (() => {
       cTot: '{n} Total level', cHk: '{n} Honorable kills', equip: 'Equip: {r} in {reg} in the Overall score (top {p}%).',
       useFQ: 'Use: catches {f} fish and completes {q} quests.', useQ: 'Use: completes {q} quests.', useF: 'Use: catches {f} fish.',
       hit: 'Chance on hit: die {d} times{f}.', hitF: ', including {n}', q: '“{t}”',
-      eqDeath: 'One death every {t} of play time.', eqFish: 'One fish every {t} of play time.', eqHearth: '{n} × 10 s of casting: {t} watching the Hearthstone bar.',
+      eqDeath: 'One death every {t} of play time.', eqFish: 'One fish every {t} of play time.', eqHearth: '{n} × 10 s of casting: {t} watching the Hearthstone bar.',
       gK: 'Your guild', gIn: 'In {g}, you finish', gOf: 'out of {n} ranked members, on overall score.', gN1: 'No. 1', gYou: 'You', gGap: 'points to go',
       gLead: 'Nobody in the guild is ahead of you.',
+      fK: 'Your year in {n} facts', fHearth: 'watching the Hearthstone bar ({n} × 10 s of casting).', fEvery: 'Every {t}', fDeath: 'a death, in play time.', fFish: 'a fish, in play time.',
+      fRec: 'of {c} have fewer {s} than you.',
       rare: 'Only {p}% of players have this title.', rareN: '{p}% of players have this title.',
       reg: { eu: 'Europe', us: 'the Americas' } },
     fr: { tap: 'Touche pour avancer', rankK: 'Ta place en {r}', top: 'Top {n} %', rankSub: 'au Score global, sur {n} personnages classés.',
@@ -3066,9 +3068,11 @@ const Wrapped = (() => {
       cTot: '{n} Niveau total', cHk: '{n} Victoires honorables', equip: 'Équipé : {r} {reg} au Score global (top {p} %).',
       useFQ: 'Utiliser : pêche {f} poissons et rend {q} quêtes.', useQ: 'Utiliser : rend {q} quêtes.', useF: 'Utiliser : pêche {f} poissons.',
       hit: 'Chance au toucher : mourir {d} fois{f}.', hitF: ', dont {n}', q: '« {t} »',
-      eqDeath: 'Une mort toutes les {t} de jeu.', eqFish: 'Un poisson toutes les {t} de jeu.', eqHearth: '{n} × 10 s d’incantation : {t} à regarder la barre de la pierre de foyer.',
+      eqDeath: 'Une mort toutes les {t} de jeu.', eqFish: 'Un poisson toutes les {t} de jeu.', eqHearth: '{n} × 10 s d’incantation : {t} à regarder la barre de la pierre de foyer.',
       gK: 'Ta guilde', gIn: 'Dans {g}, tu finis', gOf: 'sur {n} membres classés, au Score global.', gN1: 'N° 1', gYou: 'Toi', gGap: 'points d’écart',
       gLead: 'Personne dans la guilde ne passe devant toi.',
+      fK: 'Ton année en {n} faits', fHearth: 'à regarder la barre de la pierre de foyer ({n} × 10 s d’incantation).', fEvery: 'Toutes les {t}', fDeath: 'une mort, en temps de jeu.', fFish: 'un poisson, en temps de jeu.',
+      fRec: 'des {c} ont moins de {s} que toi.',
       rare: 'Seuls {p} % des joueurs ont ce titre.', rareN: '{p} % des joueurs ont ce titre.',
       reg: { eu: 'Europe', us: 'Amérique' }, regOf: { eu: 'd’Europe', us: 'd’Amérique' } },
   };
@@ -3127,6 +3131,20 @@ const Wrapped = (() => {
   const foot = (i, n, txt) => `<div class="wr-foot"><span>${txt ?? L().tap}</span><span>${i} / ${n}</span></div>`;
 
   // les écrans de la séquence (ceux dont la donnée manque sautent) ; chacun : [fond, html sans barres ni pied]
+  // « Ton année en 3 faits » : [titre, texte] en HTML échappé ; moins de 2 faits → aucun écran
+  function factsOf(w, ti) {
+    const T = L(), st = w.stats || {}, out = [];
+    if (ti.rare != null && ti.title) out.push([esc(cap(ti.title)), fill(ti.rare < 10 ? T.rare : T.rareN, { p: pctTxt(ti.rare) })]);
+    // équivalence la plus marquante : la pierre de foyer dès 1 h d'incantation, sinon le temps de jeu par mort, puis par poisson
+    const hv = st.hearth?.v, ed = every(w, st.deaths?.v), ef = every(w, st.fish?.v);
+    if (hv * 10 >= 3600) out.push([dur(hv * 10), fill(T.fHearth, { n: num(hv) })]);
+    else if (ed) out.push([fill(T.fEvery, { t: ed }), T.fDeath]);
+    else if (ef) out.push([fill(T.fEvery, { t: ef }), T.fFish]);
+    // record face à sa classe : le plus haut centile, hors stat du titre (déjà le fait 1)
+    const rec = Object.entries(st).filter(([k, x]) => NOUN[k] && x?.v > 0 && x.pctClass != null && !(k === ti.stat && ti.rare != null)).sort((a, b) => b[1].pctClass - a[1].pctClass)[0];
+    if (rec && rec[1].pctClass >= 50) out.push([`${pc(rec[1].pctClass)}${fr() ? ' %' : '%'}`, fill(T.fRec, { c: clsPl(w.classId), s: noun(rec[0]) })]);
+    return out.length >= 2 ? out : [];
+  }
   function screens(w, p, ti) {
     const T = L(), st = w.stats || {}, out = [], adm = preview();   // lot B : admins d'abord (03/12)
     const sub = [cap(CLASS[w.classId]?.[li()] || ''), w.guild].filter(Boolean).map(esc).join(' · ');
@@ -3176,8 +3194,11 @@ const Wrapped = (() => {
         ${adm && every(w, st.deaths.v) ? `<p class="wr-p wr-eq">${fill(T.eqDeath, { t: every(w, st.deaths.v) })}</p>` : ''}
         ${kb != null ? `<div class="wr-kb"><div class="wr-num">${num(kb)}</div><p class="wr-p">${T.kb}${hk ? ' · ' + fill(T.hk, { n: num(hk) }) : ''}</p></div>` : ''}`]);
     }
+    const facts = adm ? factsOf(w, ti) : [];
     out.push(['ep', `<div class="wr-k wr-c">${T.titleK}</div>${portrait(p, 'mid')}<p class="wr-who">${esc(ti.name)},</p><p class="wr-ti">${esc(ti.title)}</p>
-      <p class="wr-p wr-c" style="margin-top:calc(16*var(--u))">${esc(ti.phrase)}</p>${ti.quip ? `<p class="wr-quip">${esc(ti.quip)}</p>` : ''}${ti.rare != null ? `<p class="wr-p wr-c wr-rare">${fill(ti.rare < 10 ? T.rare : T.rareN, { p: pctTxt(ti.rare) })}</p>` : ''}<button type="button" class="wr-btn" data-wrcard>${T.see}</button>`]);
+      <p class="wr-p wr-c" style="margin-top:calc(16*var(--u))">${esc(ti.phrase)}</p>${ti.quip ? `<p class="wr-quip">${esc(ti.quip)}</p>` : ''}${ti.rare != null ? `<p class="wr-p wr-c wr-rare">${fill(ti.rare < 10 ? T.rare : T.rareN, { p: pctTxt(ti.rare) })}</p>` : ''}${facts.length ? '' : `<button type="button" class="wr-btn" data-wrcard>${T.see}</button>`}`]);
+    if (facts.length) out.push(['ink', `<div class="wr-k">${fill(T.fK, { n: facts.length })}</div><ol class="wr-facts">${facts.map(([h, t]) => `<li><b>${h}</b><p class="wr-p">${t}</p></li>`).join('')}</ol>
+      <button type="button" class="wr-btn" data-wrcard>${T.see}</button>`]);
     return out;
   }
   function shareScreen() {

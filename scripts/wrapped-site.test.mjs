@@ -55,6 +55,18 @@ test('wrapped : écran « Ta guilde » (maquette C · Écart), admins d’abord,
   assert.ok(readFileSync(new URL('../site/style.css', import.meta.url), 'utf8').includes('.wr-s.bg-gd{'));
 });
 
+test('wrapped : « Ton année en 3 faits » juste avant la carte, que la personne, au moins 2 faits sinon pas d’écran (03/12, user)', () => {
+  assert.ok(mod.includes('const facts = adm ? factsOf(w, ti) : [];'), 'admins d’abord');
+  assert.ok(mod.includes('return out.length >= 2 ? out : [];'), 'moins de 2 faits : pas d’écran (rareté absente tant que le serveur n’est pas déployé)');
+  const fn = mod.slice(mod.indexOf('function factsOf'), mod.indexOf('function screens'));
+  assert.ok(!/guildRank|top\.name|score\.r|ranks/.test(fn), 'aucun autre joueur, aucun rang');
+  assert.ok(fn.includes('ti.rare') && fn.includes('every(w,') && fn.includes('pctClass'), 'titre + rareté, équivalence, record face à la classe');
+  assert.ok(mod.indexOf("if (facts.length) out.push(['ink',") > mod.indexOf("out.push(['ep',"), 'après le titre, dernier écran avant la carte');
+  assert.equal((mod.match(/data-wrcard/g) || []).length, 3, '« Voir ma carte » sur le dernier écran seulement (titre ou faits) + le clic');
+  const WT = obj('WT');
+  for (const k of ['fK', 'fHearth', 'fEvery', 'fDeath', 'fFish', 'fRec']) assert.ok(WT.en[k] && WT.fr[k], k);
+});
+
 test('wrapped : chaque statistique de /hs/wrapped a son nom (FR et EN), chaque classe son pluriel', () => {
   const NOUN = obj('NOUN'), PL = obj('CLASS_PL');
   for (const k of WRAP_STATS) assert.ok(NOUN[k]?.[0] && NOUN[k]?.[1], k);

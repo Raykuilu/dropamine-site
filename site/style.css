@@ -2740,6 +2740,12 @@ html.static .wr-s{animation:none}
 .wr-gm .wr-num{font-size:calc(16*var(--u));color:#a8946f}
 .wr-gap{text-align:center;font:600 calc(15*var(--u))/1.2 'Cormorant SC',serif;color:#a8946f}
 .wr-gap b{display:block;font:700 calc(26*var(--u)) 'Cormorant SC',serif;color:#efe2c6}
+.wr-facts{list-style:none;margin:calc(34*var(--u)) 0 0;padding:0;counter-reset:wrf;display:flex;flex-direction:column;gap:calc(22*var(--u))}
+.wr-facts li{counter-increment:wrf;display:grid;grid-template-columns:calc(46*var(--u)) 1fr;column-gap:calc(14*var(--u));border-top:1px solid #3c2f1e;padding-top:calc(18*var(--u))}
+.wr-facts li::before{content:counter(wrf);grid-row:span 2;font:700 calc(44*var(--u))/.9 'Cormorant SC',serif;color:#c49a5c;font-variant-numeric:lining-nums}
+.wr-facts b{font:700 calc(28*var(--u))/1.1 'Cormorant SC',serif;color:#e8c88a;overflow-wrap:anywhere;font-variant-numeric:lining-nums tabular-nums}
+.wr-facts .wr-p{margin-top:calc(6*var(--u));font-size:calc(17*var(--u));color:#cbb894}
+.wr-facts + .wr-btn{margin-top:auto}
 .wr-eq{margin-top:calc(14*var(--u));font-style:italic;opacity:.85}
 .wr-rare{margin-top:calc(12*var(--u));font-size:calc(15*var(--u));letter-spacing:.02em;opacity:.8}
 .wr-quip{margin:calc(8*var(--u)) 0 0;text-align:center;font:italic 600 calc(20*var(--u))/1.35 'Cormorant Garamond',serif;color:#e8c88a}
