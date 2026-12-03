@@ -61,16 +61,19 @@ test('« pareil sur pc » (03/12) : barre du haut sans « Mon personnage » (pas
   assert.ok(phone.length > 100 && !phone.includes('.acct-menu:not([hidden])'), 'le menu du compte n’est plus réservé au téléphone');
 });
 
-test('Wrapped 2026 jusqu’au 15/01 : onglet (point doré tant qu’il n’a pas été ouvert), encart refermable en haut de l’accueil, 7 langues', () => {
-  assert.ok(html.includes('<button role="tab" class="wr-tab" data-wr aria-selected="false" hidden>') && html.includes('<symbol id="i-wrapped"'));
-  assert.ok(html.includes('<div id="wrban" class="wrban" hidden></div>'));
+test('Wrapped 2026 jusqu’au 15/01 : pas d’onglet ni d’encart, un toast discret fermé pour toujours (03/12, user), 7 langues', () => {
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.ok(!html.includes('data-wr ') && !html.includes('wr-tab') && html.includes('<symbol id="i-wrapped"'), 'plus d’onglet Wrapped');
+  assert.ok(html.includes('<div id="wrban" class="wrban" role="status" hidden></div>\n<nav class="tabbar"'), 'toast hors de l’accueil : sur toutes les pages');
+  assert.ok(css.includes('@media (prefers-reduced-motion:no-preference){.wrban:not([hidden]){animation:wbIn'), 'animation légère, coupée si mouvement réduit');
+  assert.ok(css.includes('@media (max-width:720px){.wrban:not([hidden]){left:12px;right:12px;max-width:none;bottom:calc(84px'), 'au-dessus de la barre du bas');
   assert.ok(app.includes("const tabs = $$('.tabs button[data-view]');"), 'l’onglet Wrapped n’est pas une vue');
   assert.ok(app.includes("function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'); }"));
-  assert.ok(app.includes("b.classList.toggle('dot', !wrFlag('wrSeen'))") && app.includes("wrFlag('wrBanX', true); wrBanner();"));
+  assert.ok(app.includes("box.hidden = !wrSeason() || wrFlag('wrToastX');") && app.includes("{ wrFlag('wrToastX', true); wrBanner(); }"), 'fermé : ne revient jamais');
   assert.ok(app.includes("if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';"));
   assert.ok(app.includes('function renderHome() {\n  wrBanner();'));
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
     const ui = JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui;
-    for (const k of ['wbT', 'wbS', 'wbGoMe', 'wbGo', 'wbX']) assert.ok(ui[k]?.trim(), `${l} ${k}`);
+    for (const k of ['wtT', 'wbX']) assert.ok(ui[k]?.trim(), `${l} ${k}`);
   }
 });

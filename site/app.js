@@ -1263,7 +1263,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   // 7) Ma guilde : la tuile actuelle remise en forme ; sans guilde, tuile vide propre
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
-  // Forever Wrapped 2026 : plus de tuile ici (03/12) : l'encart #wrban, en haut de l'accueil, la remplace pour tous jusqu'au 15/01
+  // Forever Wrapped 2026 : plus de tuile ici (03/12) : le toast #wrban (toutes les pages) et le menu du compte
   return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
@@ -5824,9 +5824,8 @@ function fitNav() {
 // (page Rejoindre). La rangée du haut se cache en descendant.
 Object.assign(I18N, {
   'tb.raids': ['Raids', 'Raids'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
-  wbT: ['Your year on WoW Forever is ready', 'Ton année sur WoW Forever est prête'],
-  wbS: ['Ranks, top stats, a personality title and a card to share. Until January 15.', 'Classement, stats phares, un titre de personnalité et une carte à partager. Jusqu’au 15 janvier.'],
-  wbGoMe: ['See my Wrapped', 'Voir mon Wrapped'], wbGo: ['Discover the Wrapped', 'Découvrir le Wrapped'], wbX: ['Close', 'Fermer'],
+  wtT: ['New: Forever Wrapped 2026 is out', 'Nouveau : le Forever Wrapped 2026 est sorti'],
+  wbX: ['Close', 'Fermer'],
   mnFiche: ['My profile', 'Ma fiche'], mnChars: ['My characters', 'Mes personnages'], mnWrapped: ['My Wrapped 2026', 'Mon Wrapped 2026'], mnPrefs: ['Settings', 'Réglages'],
 });
 const phoneMq = matchMedia('(max-width: 560px)');
@@ -5876,22 +5875,21 @@ document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key
 function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'); }
 function wrFlag(k, set) { try { if (set) localStorage.setItem(k, '1'); return !!localStorage.getItem(k); } catch { return !!set; } }
 function wrGo() {
-  wrFlag('wrSeen', true); wrNav();
+  wrFlag('wrToastX', true); wrBanner();   // ouvert une fois : le toast ne revient plus
   const bk = Bnet.logged?.() && Bnet.best();
   if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';
 }
-function wrNav() { const b = $('.tabs [data-wr]'); if (b) { b.hidden = !wrSeason(); b.classList.toggle('dot', !wrFlag('wrSeen')); } }
 function wrBanner() {
   const box = $('#wrban'); if (!box) return;
-  box.hidden = !wrSeason() || wrFlag('wrBanX'); if (box.hidden) return;
-  const mine = !!(Bnet.logged?.() && Bnet.best());
-  box.innerHTML = `<span class="wb-ic" aria-hidden="true"><svg class="ti"><use href="#i-wrapped"/></svg></span><div class="wb-t"><span class="wb-k">Forever Wrapped 2026</span><b>${t('wbT')}</b><span>${t('wbS')}</span></div><button type="button" class="btn gold" data-wrgo>${t(mine ? 'wbGoMe' : 'wbGo')}</button><button type="button" class="wb-x" data-wbx aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  // toast (03/12, user) : discret, en bas à droite (au-dessus de la barre du bas sur téléphone), fermé pour toujours, jusqu'au 15/01
+  box.hidden = !wrSeason() || wrFlag('wrToastX'); if (box.hidden) return;
+  box.innerHTML = `<a href="${LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/'}" class="wb-go" data-wrgo><svg class="ti" aria-hidden="true"><use href="#i-wrapped"/></svg><span>${t('wtT')} →</span></a><button type="button" class="wb-x" data-wbx aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
 }
 document.addEventListener('click', e => {
-  if (e.target.closest('.tabs [data-wr], #wrban [data-wrgo]')) { e.preventDefault(); wrGo(); }
-  else if (e.target.closest('#wrban [data-wbx]')) { wrFlag('wrBanX', true); wrBanner(); }
+  if (e.target.closest('#wrban [data-wrgo]')) { e.preventDefault(); wrGo(); }
+  else if (e.target.closest('#wrban [data-wbx]')) { wrFlag('wrToastX', true); wrBanner(); }
 });
-wrNav();
+wrBanner();
 (() => {
   let y0 = scrollY;
   addEventListener('scroll', () => {

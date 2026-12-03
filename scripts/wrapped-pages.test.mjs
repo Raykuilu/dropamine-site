@@ -106,9 +106,8 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
     const h = landingPage(lang), i = lang === 'fr' ? 1 : 0;
     const nav = [...h.slice(h.indexOf('<nav class="nav"'), h.indexOf('</nav>')).matchAll(/<a href="([^"]+)"( aria-current="page")?><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span>([^<]+)<\/span><\/a>/g)];
     assert.deepEqual(nav.map(m => [m[1], m[3], m[4].replace('&#39;', "'")]),
-      [...site.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[3], m[4] ? lab(m[4])[i] : 'Dropamine']), [lang === 'fr' ? '/fr/wrapped/' : '/wrapped/', 'i-wrapped', 'Wrapped']], lang);
-    assert.deepEqual(nav.filter(m => m[2]).map(m => m[4]), ['Wrapped'], 'onglet Wrapped allumé (il est dans la barre du site jusqu’au 15/01)');
-    assert.ok(idx.includes('<button role="tab" class="wr-tab" data-wr'), 'l’onglet Wrapped existe sur le site');
+      [...site.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[3], m[4] ? lab(m[4])[i] : 'Dropamine'])], lang);
+    assert.deepEqual(nav.filter(m => m[2]), [], 'plus d’onglet Wrapped (03/12 : un toast sur le site)');
     const tb = [...h.slice(h.indexOf('<nav class="tabbar"')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span(?: class="tb-l")?>([^<]+)<\/span>(?:<span class="tb-s">([^<]+)<\/span>)?<\/a>/g)];
     assert.equal(tb.length, 5);
     assert.deepEqual(tb.map(m => [m[1], m[2], m[3]]), bar.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[2], lab(m[3])[i]]), 'barre du bas ' + lang);
