@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 712,
+    "weapons": 713,
     "weaponList": [
       {
         "id": "axes",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 188
+        "rank": 189
       },
       {
         "id": "bows",
@@ -127,13 +127,13 @@
         "rank": 0
       }
     ],
-    "version": "3.16.3",
+    "version": "3.16.4",
     "at": "2026-12-03",
-    "played": 587965,
+    "played": 611770,
     "lc": "frFR",
     "collection": {
       "x": 12,
-      "y": 1511,
+      "y": 1514,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -204,9 +204,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 100,
+      "sessions": 102,
       "goalsHit": 5,
-      "playtime": 242851
+      "playtime": 246199
     },
     "hunt": [
       {
