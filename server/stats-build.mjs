@@ -8,6 +8,7 @@
 // même forme que worldSlim (stats-lib.mjs). Les fonctions de calcul ne changent pas ; ordre des fiches identique (ordre de la
 // table, une région après l'autre), donc mêmes égalités et mêmes tops.
 import { knownCounts } from './crawl.mjs';
+import { parseData } from './zdata.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { skFor } from './score-db.mjs';
@@ -148,19 +149,24 @@ export class Players {
   where(fn) { const out = []; for (const i of this.ix) if (fn(i)) out.push(i); return new Players(this.store, Int32Array.from(out)); }
 }
 
-// fiches lues d'une région, dans l'ordre de la table (même requête qu'allPlayers), avatars des inscrits (ov) quand l'armurerie n'en a pas
-export function loadRegion(db, store, region, av = overlayAvatars(db)) {
-  const a = store.n;
-  for (const r of db.prepare("SELECT key, data, fetched FROM chars WHERE data IS NOT NULL AND COALESCE(json_extract(data, '$.region'), 'eu') = ?").iterate(region)) {
-    const p = JSON.parse(r.data);
+// fiches lues des régions voulues, en UNE lecture de la table (ordre de la table, comme allPlayers région par région) ; région de la
+// fiche comme allPlayers (COALESCE(json_extract(data, '$.region'), 'eu')), lue ici après décompression (zdata.mjs) : chaque fiche
+// n'est lue et décompressée qu'une fois. Avatars des inscrits (ov) quand l'armurerie n'en a pas. Renvoie les numéros par région.
+export function loadRegions(db, store, regions, av = overlayAvatars(db)) {
+  const ix = Object.fromEntries(regions.map(x => [x, []]));
+  for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
+    const p = parseData(r.data), rg = p.region ?? 'eu';
+    if (typeof rg !== 'string' || !Object.hasOwn(ix, rg)) continue;
     if (!p.avatar && av.has(p.key)) p.avatar = av.get(p.key);   // addOverlayAvatars
-    store.add(p, r.fetched);
+    ix[rg].push(store.add(p, r.fetched));
   }
-  return [a, store.n];
+  return ix;
 }
 export function overlayAvatars(db) {
-  try { return new Map(db.prepare("SELECT key, json_extract(data, '$.avatar') AS a FROM ov WHERE json_extract(data, '$.avatar') IS NOT NULL").all().map(r => [r.key, r.a])); }
-  catch { return new Map(); }
+  const av = new Map();   // comme addOverlayAvatars (codex-lib.mjs)
+  let rows; try { rows = db.prepare('SELECT key, data FROM ov').all(); } catch { return av; }
+  for (const r of rows) { const a = parseData(r.data)?.avatar; if (a != null) av.set(r.key, a); }
+  return av;
 }
 
 // 03/12 : résultat d'un gros calcul (job-scores.json : 52 Mo de texte pour 217 000 fiches) écrit par morceaux de 1 Mo au lieu d'un
@@ -191,11 +197,10 @@ export function writeJsonChunked(fs, file, data, chunk = 2 ** 20) {
 // popx : population et noms de famille (POPX du fil des statistiques). Renvoie aussi le plan du site et les agrégats du Wrapped.
 export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
   const by = {}, codex = {}, pct = {}, sitemap = [], agg = makeWrappedAgg();
-  const store = new PlayerStore(), av = overlayAvatars(d), spans = {};
-  for (const x of regions) spans[x] = loadRegion(d, store, x, av);
+  const store = new PlayerStore(), ix = loadRegions(d, store, regions, overlayAvatars(d));
   store.fit();
   for (const x of regions) {
-    const all = store.range(...spans[x]);
+    const all = store.select(ix[x]);
     by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
     codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };
     codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: popx?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
@@ -210,7 +215,7 @@ export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
     }
     for (const p of all) { const e = sitemapEntry(p); if (e) sitemap.push(e); }
   }
-  const world = store.range(0, store.n);   // une région après l'autre, comme avant
+  const world = store.select(regions.flatMap(x => ix[x]));   // une région après l'autre, comme avant
   by[ALL] = { ...computeStats(world, ALL), rs: ALL, known: null, detail: { ...detailExtras(world), weapons: weaponSkills(d, ALL, ALL), timeTo60: timeTo60(d, ALL, ALL) } };
   for (const t of RULESETS) {
     const part = world.where(i => store.ints.rulesetId.get(i) === t);

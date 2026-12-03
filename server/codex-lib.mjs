@@ -5,6 +5,7 @@
 // - personnages connus par type de royaume (mêmes sources) ;
 // - médianes par classe (stats-lib.mjs, classMed) ; détenteurs de records avec leur avatar s'il est connu (stats-lib.mjs).
 import { fromExtras } from './hs-stats.mjs';
+import { parseData } from './zdata.mjs';
 
 export const MED_KEYS = ['level', 'total', 'defense', 'hk', 'killingBlows', 'kills', 'quests', 'dungeons', 'flights', 'deaths', 'bossKills', 'duelsWon'];
 const valOf = (p, k) => (k === 'level' || k === 'total' || k === 'defense' ? p[k] : p.stats?.[k]) ?? 0;
@@ -146,8 +147,10 @@ export function enrichCompare(c) {
 // avatars des inscrits (table ov, publiée chaque jour par la mise à jour du site) pour les fiches qui n'en ont pas :
 // l'armurerie ne donne les médias que des personnages actifs ; les inscrits ont souvent le leur
 export function addOverlayAvatars(db, players) {
-  let rows; try { rows = db.prepare("SELECT key, json_extract(data, '$.avatar') AS a FROM ov WHERE json_extract(data, '$.avatar') IS NOT NULL").all(); } catch { return 0; }
-  const av = new Map(rows.map(r => [r.key, r.a])); let n = 0;
+  // 03/12 : fiche lue ici (zdata.mjs, compressée ou non) plutôt que par json_extract : ov est petite (inscrits)
+  let rows; try { rows = db.prepare('SELECT key, data FROM ov').all(); } catch { return 0; }
+  const av = new Map(); for (const r of rows) { const a = parseData(r.data)?.avatar; if (a != null) av.set(r.key, a); }
+  let n = 0;
   for (const p of players) if (!p.avatar && av.has(p.key)) { p.avatar = av.get(p.key); n++; }
   return n;
 }

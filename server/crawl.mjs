@@ -24,12 +24,13 @@ import { makeScheduler } from './scheduler.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
 import { SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
+import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
 
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 export function openCrawlDb(file) {
-  const db = new DatabaseSync(file);
+  const db = withUnz(new DatabaseSync(file));   // unz(data) : fiches compressées (zdata.mjs)
   db.exec(`
     PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16384;
     CREATE TABLE IF NOT EXISTS chars (
@@ -175,7 +176,7 @@ export async function importHistory(db, players, { today = dayOf(), batch = 2000
         const { history, ...data } = p;
         const gkey = p.guild?.slug ? `${p.region}/${String(p.guild.slug).toLowerCase()}` : null;
         if (fiche.run(p.key, p.region || 'eu', p.slug ?? p.key.split('/')[1], p.level ?? 0, f, f, nextVisit(today, lastMove, false), lastMove, gkey,
-          fold(p.name), fold(p.surname), p.total, JSON.stringify({ ...data, via: data.via ?? 'site', fromSite: true }),
+          fold(p.name), fold(p.surname), p.total, packData({ ...data, via: data.via ?? 'site', fromSite: true }),
           p.name ?? null, p.surname ?? null, p.classId ?? null, p.raceId ?? null, p.faction ?? null, p.guild?.name ?? null).changes) { fiches++; touched.add(p.key); }
       }
     }
@@ -209,7 +210,7 @@ function saveCharTx(db, player, today, now, full = true) {
   const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
   const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
   // relectures rapprochées (2, 4, 8, 16 h) : personnages d'intérêt seulement (30/11, validé par le user) ; les autres gardent leur rythme
-  const hot = keen ? hotNext(progressed(before ? JSON.parse(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now) : { at: null, n: 0 };
+  const hot = keen ? hotNext(progressed(before ? parseData(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now) : { at: null, n: 0 };
   const pt = histPoint(player);
   const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
   const prevPt = prev ? { t: prev.t, s: JSON.parse(prev.s), ...(prev.hk != null ? { hk: prev.hk } : {}) } : null;
@@ -223,7 +224,7 @@ function saveCharTx(db, player, today, now, full = true) {
     ON CONFLICT(key) DO UPDATE SET level = excluded.level, fetched = excluded.fetched, next_at = excluded.next_at, active_at = excluded.active_at,
       gone = 0, fails = 0, guild = excluded.guild, nf = excluded.nf, sf = excluded.sf, total = excluded.total, data = excluded.data`)
     .run(player.key, player.region, player.slug, player.level, today, today, nextVisit(today, active, !prevPt, { keen, level: player.level }), active, gkey,
-      fold(player.name), fold(player.surname), player.total, JSON.stringify(player));
+      fold(player.name), fold(player.surname), player.total, packData(player));
   db.prepare('UPDATE chars SET name = ?, surname = ?, cls = ?, race = ?, faction = ?, gname = ?, hot_at = ?, hot_n = ? WHERE key = ?')
     .run(player.name ?? null, player.surname ?? null, player.classId ?? null, player.raceId ?? null, player.faction ?? null, player.guild?.name ?? null, hot.at, hot.n, player.key);
   if (gkey) addGuild(db, player.region, player.guild.slug, player.guild.name, 'char');
@@ -257,7 +258,7 @@ export function buildExportGz(db, status, now = Date.now()) {
   const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
   for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
-    const p = JSON.parse(r.data);
+    const p = parseData(r.data);
     p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
     if (sc.has(r.key)) p.score = sc.get(r.key);
@@ -329,7 +330,7 @@ export async function refreshKeenSliced(db, { top = CRAWL.TOP, today = dayOf(), 
 }
 // état Hardcore après une lecture : colonnes hc*, et une ligne hc_deaths à la première détection d'une mort
 function saveHc(db, player, before, now) {
-  const prevS = before ? hcOf(before, JSON.parse(before.data)) : null;
+  const prevS = before ? hcOf(before, parseData(before.data)) : null;
   const r = hcState(prevS, hcOf(null, player), HC_CONF.rulesets);
   if (!r) return null;
   db.prepare('UPDATE chars SET hc = 1, hc_mode = ?, hc_state = ?, alive_at = CASE WHEN ? = \'alive\' THEN ? ELSE alive_at END, dead_at = CASE WHEN ? THEN ? ELSE dead_at END WHERE key = ?')
@@ -350,9 +351,9 @@ export function addAddonDeath(db, key, region, raw, now = Date.now()) {
 // introuvable (supprimé, renommé, sous le niveau 10) : conditions Blizzard, on efface tout ce qu'on savait
 export function setMedia(db, key, media, today = dayOf()) {
   const row = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(key); if (!row) return;
-  const p = JSON.parse(row.data), asset = k => media?.assets?.find(a => a.key === k)?.value ?? null;
+  const p = parseData(row.data), asset = k => media?.assets?.find(a => a.key === k)?.value ?? null;
   Object.assign(p, { avatar: asset('avatar'), inset: asset('inset'), render: asset('main-raw'), mediaAt: today });
-  db.prepare('UPDATE chars SET data = ? WHERE key = ?').run(JSON.stringify(p), key);
+  db.prepare('UPDATE chars SET data = ? WHERE key = ?').run(packData(p), key);
 }
 export const needsMedia = (p, today = dayOf()) => !p.mediaAt || today - p.mediaAt >= 7;
 export function goneChar(db, key, today = dayOf()) {
@@ -551,7 +552,7 @@ export function dueGuild(db, today = dayOf(), regions = null) {
 
 // lectures pour le site
 const hydrate = (db, row) => {
-  const p = merged(db, row.key, JSON.parse(row.data));
+  const p = merged(db, row.key, parseData(row.data));
   p.history = sanitizeHk(db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d').all(row.key)
     .map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));   // sauts de victoires honorables impossibles retirés
   p.fetched = row.fetched;
@@ -566,9 +567,9 @@ export function allPlayers(db, { history = true, trim = false, region = null } =
     (hist.get(h.key) ?? hist.set(h.key, []).get(h.key)).push({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) });
   const out = [];
   // region (30/11) : une seule région à la fois (fil des statistiques : pic de mémoire divisé), même filtre que p.region || 'eu'
-  const rows = region ? db.prepare("SELECT key, data, fetched FROM chars WHERE data IS NOT NULL AND COALESCE(json_extract(data, '$.region'), 'eu') = ?").iterate(region) : db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate();
+  const rows = region ? db.prepare("SELECT key, data, fetched FROM chars WHERE data IS NOT NULL AND COALESCE(json_extract(unz(data), '$.region'), 'eu') = ?").iterate(region) : db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate();
   for (const r of rows) {
-    const p = JSON.parse(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched;
+    const p = parseData(r.data); if (history) p.history = sanitizeHk(hist.get(r.key) ?? []); p.fetched = r.fetched;
     if (trim) for (const k of STATS_DROP) delete p[k];
     out.push(p);
   }
@@ -635,7 +636,7 @@ export function guildMembers(db, gkey) {
 export function rankPage(db, region, page = 1, per = 50) {
   const n = db.prepare('SELECT COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL').get(region).n;
   const rows = db.prepare('SELECT data, fetched FROM chars WHERE region = ? AND data IS NOT NULL ORDER BY total DESC, key LIMIT ? OFFSET ?').all(region, per, (page - 1) * per);
-  return { total: n, page, per, rows: rows.map((r, i) => { const p = JSON.parse(r.data); return { r: (page - 1) * per + i + 1, key: p.key, name: p.name, surname: p.surname, level: p.level, classId: p.classId, total: p.total, guild: p.guild?.name ?? null, fetched: r.fetched }; }) };
+  return { total: n, page, per, rows: rows.map((r, i) => { const p = parseData(r.data); return { r: (page - 1) * per + i + 1, key: p.key, name: p.name, surname: p.surname, level: p.level, classId: p.classId, total: p.total, guild: p.guild?.name ?? null, fetched: r.fetched }; }) };
 }
 export function crawlCounts(db, today = dayOf()) {
   const one = sql => db.prepare(sql).get(today - CRAWL.ACTIVE_DAYS)?.n ?? 0;
@@ -1116,7 +1117,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     const opts = { since: known?.plm ?? null };
     const profile = await get(w.region, base, manual, lane, opts);
     if (profile === NOT_MODIFIED) {   // 304 : profil inchangé (pas connecté, même niveau) : la fiche gardée, recopiée (r = 0), 1 appel
-      const same = JSON.parse(known.data);
+      const same = parseData(known.data);
       reads24.add('notModified'); readsR24.add(`${w.region}/notModified`);
       sync('saveChar', () => saveChar(db, same, dayOf(), Date.now(), { full: false })); light++; lastReadAt = new Date().toISOString(); count(0, false, lane, 1);
       if (opts.lastModified && opts.lastModified !== known.plm) db.prepare('UPDATE chars SET plm = ? WHERE key = ?').run(opts.lastModified, w.key);
@@ -1129,7 +1130,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (!profile) { reads24.add('gone'); sync('goneChar', () => goneChar(db, w.key)); note({ type: 'gone', key: w.key, manual }); return; }
     for (const a of hcWatch.observe(profileSignals(profile), RULESETS, w.key)) { log.warn(`Hardcore (veille) : ${a.kind === 'ruleset' ? `style de jeu inconnu ${a.id} (${a.name ?? '?'})` : `nouveau champ du profil « ${a.field} »`} sur ${a.key}`); note({ type: 'hc-watch', ...a }); }
     const old = db.prepare('SELECT data FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
-    const prev = old ? JSON.parse(old.data) : null;
+    const prev = old ? parseData(old.data) : null;
     if (!manual && unchangedSince(prev, profile)) {   // pas connecté depuis : 1 appel au lieu de 5
       const same = refreshFromProfile(prev, profile);
       sync('saveChar', () => saveChar(db, same, dayOf(), Date.now(), { full: false })); light++;   // point recopié : r = 0 reads24.add('light'); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);
@@ -1341,7 +1342,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       forum.id = Number.isInteger(s.blizzardThread) ? s.blizzardThread : null; 
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
-      SCHED_ON = s.scheduler === 1;   // 02/12 : file unique (0 = ancien chemin)
+      SCHED_ON = s.scheduler === 1;
+      setDataZ(s.dataZ === 1);   // 03/12 : fiches écrites compressées (zdata.mjs), 0 par défaut   // 02/12 : file unique (0 = ancien chemin)
       raidWatchDay = Number.isInteger(s.raidWatchDay) ? s.raidWatchDay : RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (0 = coupé)
       sched.configure({ shares: { p1: s.queueP1 / 100, p2: s.queueP2 / 100, p3: s.queueP3 / 100 }, max: { p1: s.queueMaxP1, p2: s.queueMaxP2, p3: s.queueMaxP3 } });   // réglages de l'admin (absents : valeurs par défaut)
       refreshIpDay = Number.isInteger(s.refreshIpDay) && s.refreshIpDay > 0 ? s.refreshIpDay : REFRESH.IP_DAY;
@@ -1619,7 +1621,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     async seen(k) {
       if (!markSeen(db, k)) return false;
       const row = db.prepare('SELECT region, slug, data FROM chars WHERE key = ? AND data IS NOT NULL').get(k);
-      if (!row || !needsMedia(JSON.parse(row.data)) || mediaBusy.has(k) || rate <= 0 || !regionOpen(row.region)) return true;
+      if (!row || !needsMedia(parseData(row.data)) || mediaBusy.has(k) || rate <= 0 || !regionOpen(row.region)) return true;
       mediaBusy.add(k);
       try { setMedia(db, k, await get(row.region, `/profile/wow/character/${encodeURIComponent(row.slug)}/character-media`, true)); }
       catch { /* pas d'image : le site affiche l'icône de classe */ } finally { mediaBusy.delete(k); }

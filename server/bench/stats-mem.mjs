@@ -18,7 +18,7 @@ if (isMainThread) {
   const { DatabaseSync } = await import('node:sqlite');
   const { performance } = await import('node:perf_hooks');
   const v8 = await import('node:v8');
-  const db = new DatabaseSync(workerData.file, { readOnly: true });
+  const db = (await import('../zdata.mjs')).withUnz(new DatabaseSync(workerData.file, { readOnly: true }));
   const t = performance.now(); let res;
   if (workerData.mode === 'legacy') res = (await import('./stats-legacy.mjs')).buildStatsLegacy(db);
   else if (workerData.mode === 'new') res = (await import('../stats-build.mjs')).buildStats(db);

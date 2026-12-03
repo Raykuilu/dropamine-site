@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CRAWL, nextVisit, rosterMembers, crawlPlayer, moved, histPoint, discoverOrder, crawlEta, validCharKey } from './crawl-lib.mjs';
 import { knownCounts, openCrawlDb, addChars, addGuild, saveChar, goneChar, purgeOld, pickWork, dueGuild, activePlayers, charByKey, searchChars, rankPage, crawlCounts } from './crawl.mjs';
+import { parseData } from './zdata.mjs';
 
 const api = (o = {}) => ({
   profile: { name: 'Ray', surname: 'Kuilu', level: 37, character_class: { id: 11, name: 'Druide' }, race: { id: 4, name: 'Elfe de la nuit' }, faction: { type: 'ALLIANCE' },
@@ -119,9 +120,9 @@ test('historique du site : les jours manquants entrent dans hist, sans écraser 
   const r2 = await importHistory(db, [F('eu/gg-hh', 1200, D), F('eu/ii-jj', 1300, D - 31), F('eu/aa-bb', 5, D)], { today: D, yieldFn: async () => {} });
   assert.equal(r2.fiches, 1);
   const g = db.prepare('SELECT fetched, data, active_at FROM chars WHERE key = ?').get('eu/gg-hh');
-  assert.equal(g.fetched, D); assert.equal(JSON.parse(g.data).fromSite, true); assert.equal(g.active_at, D, 'a progressé le 28 : actif');
+  assert.equal(g.fetched, D); assert.equal(parseData(g.data).fromSite, true); assert.equal(g.active_at, D, 'a progressé le 28 : actif');
   assert.equal(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/ii-jj')?.data ?? null, null, 'plus de 30 jours : pas reprise');
-  assert.equal(JSON.parse(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/aa-bb').data).total, 1100, 'fiche du relevé gardée');
+  assert.equal(parseData(db.prepare('SELECT data FROM chars WHERE key = ?').get('eu/aa-bb').data).total, 1100, 'fiche du relevé gardée');
   const top = rankList(db, { region: 'eu', rs: 1, skill: 'total', sort: 'g1' }).rows.map(x => [x.p.key, x.g1]);
   assert.deepEqual(top, [], '30/11 : historiques importés (premier point ancien) : pas encore de gain du jour');
 });

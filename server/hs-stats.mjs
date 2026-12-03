@@ -36,7 +36,7 @@ export function recordCaps(db, player, prev, cur, today) {
 // amorce depuis l'historique déjà gardé (30 jours) : une seule fois
 export function backfillCaps(db) {
   if (st(db, "SELECT v FROM meta WHERE k = 'msfill'").get()) return 0;
-  const info = new Map(st(db, "SELECT key, region, rs, json_extract(data, '$.max') AS max FROM chars WHERE data IS NOT NULL").all().map(r => [r.key, r]));
+  const info = new Map(st(db, "SELECT key, region, rs, json_extract(unz(data), '$.max') AS max FROM chars WHERE data IS NOT NULL").all().map(r => [r.key, r]));
   const ins = st(db, 'INSERT OR IGNORE INTO ms (key, what, region, rs, d, pre) VALUES (?, ?, ?, ?, ?, ?)');
   let key = null, seen = null, n = 0;
   db.exec('BEGIN');
@@ -64,7 +64,7 @@ const light = (db, key, extra = {}) => {
 // champ dans toutes les fiches coûtait une lecture complète de la base (≈ 480 Mo) à chaque appel.
 export function capOf(db, region, rs) {
   const c = new Map();
-  for (const r of st(db, "SELECT json_extract(data, '$.max') AS m FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL LIMIT 500").iterate(region, rs))
+  for (const r of st(db, "SELECT json_extract(unz(data), '$.max') AS m FROM chars WHERE region = ? AND rs = ? AND data IS NOT NULL LIMIT 500").iterate(region, rs))
     if (r.m > 0) c.set(r.m, (c.get(r.m) ?? 0) + 1);
   return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }

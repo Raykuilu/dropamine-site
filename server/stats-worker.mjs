@@ -12,6 +12,7 @@ import { buildExportGz, EXPORT_TTL, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
 import { buildStats, writeJsonChunked } from './stats-build.mjs';
+import { withUnz } from './zdata.mjs';
 import { syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf, SLOTS, onSlots } from './crawl-lib.mjs';
@@ -41,7 +42,7 @@ for (const level of ['warn', 'error']) {
 }
 let db = null, cache = null, busy = false;
 const publish = () => { if (cache) parentPort.postMessage({ type: 'stats', cache }); };
-const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
+const base = () => db ??= withUnz(new DatabaseSync(FILE, { readOnly: true }));   // unz(data) : fiches compressées (zdata.mjs)
 
 // grands chiffres : stats-build.mjs (03/12, en colonnes, une seule lecture de la base ; pic de mémoire divisé)
 function rebuild() {

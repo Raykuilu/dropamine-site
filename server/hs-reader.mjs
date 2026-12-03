@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { charByKey, searchChars, guildMembers, rankPage } from './crawl.mjs';
 import { syncRulesetsFile, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
+import { withUnz } from './zdata.mjs';
 import { wall, weekSkill, quantiles, compare, scoreParts, pendingList } from './hs-stats.mjs';
 
 const FILE = join(workerData.stateDir, 'crawl.db');
@@ -17,7 +18,7 @@ let db = null;
 // ouverte au premier appel (au tout premier démarrage, la base est créée par le fil du relevé)
 function base() {
   if (!db) {
-    db = new DatabaseSync(FILE, { readOnly: true });
+    db = withUnz(new DatabaseSync(FILE, { readOnly: true }));   // unz(data) : fiches compressées (zdata.mjs)
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA cache_size = -16384;');   // 30/11 (soir) : 32 → 16 Mo, marge mémoire du conteneur (1 536 Mo)
   }
   return db;

@@ -11,6 +11,7 @@
 // Les types de royaume ne sont jamais mélangés : chaque liste est filtrée par région ET type.
 import { isoDay } from './crawl-lib.mjs';
 import { poleEquipped, dropNewer } from '../scripts/build.mjs';   // déjà chargé par crawl-lib
+import { packData, parseData } from './zdata.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import { holdCheckpoint, checkpointNow } from './slices.mjs';
 import { skFor, withScore } from './score-db.mjs';
@@ -120,7 +121,7 @@ export function openIndex(db) {
 // données servies pour un personnage : la fiche du relevé, enrichie par celle des inscrits (ov) quand elle existe
 export function merged(db, key, data) {
   const o = st(db, 'SELECT data FROM ov WHERE key = ?').get(key);
-  return o ? mergeWith(data, JSON.parse(o.data)) : data;
+  return o ? mergeWith(data, parseData(o.data)) : data;
 }
 export function mergeWith(data, r) {
   // le relevé est plus frais pour l'armurerie ; l'inscrit apporte ce que l'armurerie n'a pas
@@ -167,7 +168,7 @@ export function indexChar(db, key) {
   st(db, row?.data ? "DELETE FROM sk WHERE key = ? AND skill != 'score'" : 'DELETE FROM sk WHERE key = ?').run(key);
   if (!row?.data) { st(db, 'UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ?').run(key); return; }
   const hist = st(db, 'SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d').all(key);
-  writeIndex(db, key, row.region, merged(db, key, JSON.parse(row.data)), hist);
+  writeIndex(db, key, row.region, merged(db, key, parseData(row.data)), hist);
 }
 // clé de l'instantané quotidien (hist.s) d'une compétence classée ; les autres prennent le gain du niveau total
 const snapKey = sk => sk === 'level' ? 'l' : sk === 'defense' ? 'd' : /^[pw][a-z0-9]+$/.test(sk) && sk !== 'pvprank' && sk !== 'played' ? sk : null;
@@ -208,8 +209,8 @@ export async function reindexAll(db, { batch = 2000, yieldFn = () => new Promise
     db.exec('BEGIN');
     try {
       for (const row of rows.slice(i, i + batch)) {
-        const data = JSON.parse(row.data), o = ov.get(row.key);
-        writeIndex(db, row.key, row.region, o ? mergeWith(data, JSON.parse(o)) : data, histOf.get(row.key) ?? [], 'sk_tmp');
+        const data = parseData(row.data), o = ov.get(row.key);
+        writeIndex(db, row.key, row.region, o ? mergeWith(data, parseData(o)) : data, histOf.get(row.key) ?? [], 'sk_tmp');
       }
       db.exec('COMMIT');
     } catch (err) { db.exec('ROLLBACK'); throw err; }
@@ -234,7 +235,7 @@ export function loadOverlay(db, reg, now = Date.now()) {
   try {
     db.exec('DELETE FROM ov');
     const ins = db.prepare('INSERT INTO ov (key, data, at) VALUES (?, ?, ?)');
-    for (const p of list) { const { history, ...rest } = p; ins.run(p.key, JSON.stringify(rest), now); }
+    for (const p of list) { const { history, ...rest } = p; ins.run(p.key, packData(rest), now); }
     db.exec('COMMIT');
   } catch (err) { db.exec('ROLLBACK'); throw err; }
   return [...new Set([...before, ...list.map(p => p.key)])];
@@ -358,7 +359,7 @@ export const pickRs = (db, region, rs) => RULESETS.includes(+rs) ? +rs : ruleset
 
 // ligne de classement : la fiche (sans historique) + valeur, rang, gains
 export function rowOut(db, r, extra = {}) {
-  const p = merged(db, r.key, r.data ? JSON.parse(r.data) : null);
+  const p = merged(db, r.key, r.data ? parseData(r.data) : null);
   if (!p) return null;
   delete p.history;
   p.g1 = r.cg1 ?? r.g1 ?? 0; p.g7 = r.cg7 ?? r.g7 ?? 0;
@@ -435,12 +436,12 @@ export function guildScoreRank(db, key) {
 // Colonnes de la guilde (fiches lues du même type de royaume, index chars_guild) gardées 1 h, 200 guildes au plus.
 const GCOLS = new Map(), GCOLS_TTL = 3600e3, GCOLS_MAX = 200;
 export function guildStatRanks(db, key, now = Date.now()) {
-  const c = st(db, `SELECT guild, rs, json_extract(data, '$.stats') AS s FROM chars WHERE key = ? AND data IS NOT NULL`).get(key);
+  const c = st(db, `SELECT guild, rs, json_extract(unz(data), '$.stats') AS s FROM chars WHERE key = ? AND data IS NOT NULL`).get(key);
   if (!c?.guild || !c.s) return null;
   const ck = `${c.guild}|${c.rs}`;
   let g = GCOLS.get(ck);
   if (!g || now - g.at > GCOLS_TTL) {
-    const rows = st(db, `SELECT json_extract(data, '$.stats') AS s FROM chars INDEXED BY chars_guild WHERE guild = ? AND rs = ? AND data IS NOT NULL`).all(c.guild, c.rs);
+    const rows = st(db, `SELECT json_extract(unz(data), '$.stats') AS s FROM chars INDEXED BY chars_guild WHERE guild = ? AND rs = ? AND data IS NOT NULL`).all(c.guild, c.rs);
     g = { at: now, ...guildColumns(rows.map(r => { try { return r.s ? JSON.parse(r.s) : null; } catch { return null; } })) };
     GCOLS.delete(ck); GCOLS.set(ck, g);
     while (GCOLS.size > GCOLS_MAX) GCOLS.delete(GCOLS.keys().next().value);
