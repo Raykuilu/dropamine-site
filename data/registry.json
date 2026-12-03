@@ -6,7 +6,8 @@
     "eu/ax-pirine",
     "us/doran-luighseach",
     "eu/seren-mooncleave",
-    "eu/rhok-stormshout"
+    "eu/rhok-stormshout",
+    "us/mana-ïssues"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -19,6 +20,7 @@
     "eu/ax-pirine": "v1:o4HQO1uj79_xJgAgjpMtbfHcAQG1fJrdsw-7DK3SEpXjTW1WhgKsxJyyTLAXf_IAPQ",
     "us/doran-luighseach": "v1:hBdkTp33R6H5dOH6DimdQbyOoxw_1TeNX4pbPDUsXpxWqRSLchoNb5AkVxhBmTL-Tg",
     "eu/seren-mooncleave": "v1:lj1HLkGGKh1NPuir90slmTcLi705sQj24-ELbtUTT8FGz85OhCGpJlUTzCsd5jTlsA",
-    "eu/rhok-stormshout": "v1:jqK7Bk13UmuI_tJ7ehOmcg78Ln7wQVqsvXdGY0yNoe1k3OV1kDNVLgxCXjKYs-MDWA"
+    "eu/rhok-stormshout": "v1:jqK7Bk13UmuI_tJ7ehOmcg78Ln7wQVqsvXdGY0yNoe1k3OV1kDNVLgxCXjKYs-MDWA",
+    "us/mana-ïssues": "v1:hqC26VkTAV76QI6XtG_NhFYsWnQ8hcICnx_xGBYYMvpHRldDUlN4KnhUELPHfhMZAg"
   }
 }
