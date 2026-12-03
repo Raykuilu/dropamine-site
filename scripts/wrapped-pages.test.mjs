@@ -133,9 +133,40 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
 test('/wrapped/ connecté (03/12, user) : « Mon Wrapped → » et une puce par personnage, le sélectionné marqué ; bouton : la recherche, sinon le sélectionné ; vagues tricolores', async () => {
   const { landingPage } = await import('./wrapped-pages.mjs');
   const h = landingPage('fr');
-  assert.ok(h.includes("localStorage.getItem('wrChars')") && h.includes('wl-me-cs') && h.includes("(c.k===k?' on':'')"), 'puces');
-  assert.ok(h.includes("localStorage.setItem('wrMe',a.getAttribute('data-k'))"), 'un clic retient le personnage');
+  assert.ok(h.includes("localStorage.getItem('wrChars')") && h.includes('wl-me-cs') && h.includes("(c.k === k ? ' on' : '')"), 'puces');
+  assert.ok(h.includes("document.addEventListener('drop:me', draw);"), 'redessiné à la réponse de /me');
+  assert.ok(h.includes("localStorage.setItem('wrMe', a.getAttribute('data-k'))"), 'un clic retient le personnage');
   assert.ok(h.includes("if(!n){var k=null;try{k=localStorage.getItem('dropMe')&&localStorage.getItem('wrMe');}"), 'champ vide : le sélectionné ; rempli : le cherché');
   assert.match(h, /<div class="ribbon" aria-hidden="true"><svg viewBox="0 0 1000 44" preserveAspectRatio="none"><path fill="#b85a46"/);
   assert.equal((h.match(/<path fill="#/g) || []).length, 3, 'trois bandes');
+});
+
+test('pages statiques : le compte vient de /me (cookie), pas seulement de la copie du site ; Blizzard bloqué : la dernière liste (bug « Se connecter », 03/12)', async () => {
+  const { CHROME_JS } = await import('./site-chrome.mjs');
+  assert.ok(CHROME_JS.includes("fetch(api + '/me', { credentials: 'include', cache: 'no-store' })"));
+  const src = CHROME_JS.slice(CHROME_JS.indexOf('(function chromeMe('), CHROME_JS.indexOf(")(g,LS,t.getAttribute('data-base'));") + 1);
+  const run = async (resp, init = {}) => {
+    const store = new Map(Object.entries(init)), events = [];
+    const LS = (k, v) => { if (v === undefined) return store.has(k) ? store.get(k) : null; store.set(k, String(v)); };
+    const span = { textContent: 'Se connecter' }, cls = new Set();
+    const acct = { href: '/?p=join', querySelector: () => span, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } };
+    const env = { localStorage: { removeItem: k => store.delete(k) }, location: { hostname: 'dropamine.app' }, window: { fetch: 1 },
+      document: { dispatchEvent: e => events.push(e.detail) }, CustomEvent: function (n, o) { this.detail = o.detail; },
+      fetch: async () => resp };
+    const fn = new Function(...Object.keys(env), 'g', 'LS', 'return ' + src + '(g, LS, "")');
+    fn(...Object.values(env), () => acct, LS);
+    await new Promise(r => setTimeout(r, 5));
+    return { store, span, cls, events, acct };
+  };
+  const me = { battletag: 'Ray#2741', charsBlocked: true, characters: [] };
+  const a = await run({ status: 200, ok: true, json: async () => me }, { dropChars: JSON.stringify({ bt: 'Ray#2741', c: [{ key: 'eu/ray-kuilu', name: 'Ray', surname: 'Kuilu', level: 38 }, { key: 'eu/dé-monique', name: 'Dé', surname: 'Monique', level: 10 }] }), dropSel: 'eu/dé-monique' });
+  assert.equal(a.span.textContent, 'Ray'); assert.ok(a.cls.has('on'), 'en-tête : le compte');
+  assert.equal(JSON.parse(a.store.get('dropMe')).c.length, 2, 'Blizzard bloqué : la dernière liste du compte');
+  assert.equal(JSON.parse(a.store.get('wrChars'))[1].n, 'Dé Monique');
+  assert.equal(a.store.get('wrMe'), 'eu/dé-monique', 'le personnage sélectionné sur le site');
+  assert.equal(a.events.length, 1);
+  const b = await run({ status: 401, ok: false }, { dropMe: '{"bt":"Ray#2741","c":[]}', wrMe: 'eu/ray-kuilu' });
+  assert.ok(!b.store.has('dropMe') && !b.store.has('wrMe') && !b.cls.has('on'), '401 : déconnecté');
+  const c = await run(Promise.reject(new Error('lent')), { dropMe: '{"bt":"Ray#2741","c":[{"key":"eu/ray-kuilu"}]}' });
+  assert.ok(c.cls.has('on') && c.store.has('dropMe'), 'serveur muet : la copie reste');
 });

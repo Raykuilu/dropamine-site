@@ -950,6 +950,7 @@
   "legend": "Waffen geschätzt, Dropamine-Datei steht aus",
   "weaponsDef": "Waffen & Verteidigung",
   "professions": "Berufe",
+  "ldSlow": "Das Laden dauert länger als üblich…",
   "failedT": "Daten nicht verfügbar",
   "failed": "Die Hiscores konnten nicht geladen werden. Versuch es gleich noch einmal.",
   "nobodyT": "Noch niemand",

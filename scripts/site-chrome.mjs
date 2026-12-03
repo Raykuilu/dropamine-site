@@ -48,6 +48,40 @@ const abs = (base, href) => (href.startsWith('http') ? href : base + href);
 const SVG_SEARCH = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s === 16 ? 2 : 1.8}" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
 const LANG_OPTS = ['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'];
 const RS_OPTS = { en: [[2, 'Normal'], [1, 'PvP'], [3, 'RP'], [15, 'RP-PvP']], fr: [[2, 'Normal'], [1, 'JcJ'], [3, 'Jeu de rôle'], [15, 'Jeu de rôle JcJ']] };
+// compte (03/12, bug « Se connecter » sur /wrapped/) : d'abord la copie du site (dropMe), puis /me avec le cookie de session ;
+// la réponse met à jour dropMe, wrChars (puces de /wrapped/) et wrMe (personnage sélectionné), puis l'évènement « drop:me ».
+// 401 : déconnecté (comme le site : dropMe, wrMe, wrChars effacés). Serveur lent ou muet : la copie reste.
+function chromeMe(g, LS, base) {
+  var rm = function (k) { try { localStorage.removeItem(k); } catch (e) { /* rien */ } };
+  function acct(me) {
+    var a = g('acct'); if (!a) return;
+    var s = a.querySelector('span'), on = !!(me && (me.bt || (me.c && me.c.length)));
+    a.classList.toggle('on', on);
+    if (on && me.bt && s) s.textContent = me.bt.split('#')[0];
+    var k = LS('wrMe'); if (on && k) a.href = base + '/?p=char&c=' + encodeURIComponent(k);
+  }
+  try { acct(JSON.parse(LS('dropMe') || 'null')); } catch (e) { /* rien */ }
+  var api = (location.hostname === 'localhost' && LS('dropApi')) || 'https://api.dropamine.app';
+  if (!window.fetch) return;
+  fetch(api + '/me', { credentials: 'include', cache: 'no-store' }).then(function (r) {
+    if (r.status === 401) return { out: 1 };
+    return r.ok ? r.json() : null;
+  }).then(function (m) {
+    if (!m) return;
+    if (m.out) { ['dropMe', 'wrMe', 'wrChars'].forEach(rm); acct(null); document.dispatchEvent(new CustomEvent('drop:me', { detail: null })); return; }
+    var ok = function (c) { return c && c.key && !c.optout; }, cs = (m.characters || []).filter(ok);
+    if (!cs.length) try { var o = JSON.parse(LS('dropChars') || 'null'); if (o && o.bt === m.battletag && o.c) cs = o.c.filter(ok); } catch (e) { /* rien */ }
+    var d = { at: Date.now(), bt: m.battletag || '', c: cs };
+    LS('dropMe', JSON.stringify(d));
+    if (cs.length) {
+      LS('wrChars', JSON.stringify(cs.slice(0, 12).map(function (c) { return { k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: c.level || 0 }; })));
+      var has = function (k) { return cs.some(function (c) { return c.key === k; }); }, sel = LS('wrMe');
+      if (!has(sel)) { sel = has(LS('dropSel')) ? LS('dropSel') : cs.slice().sort(function (a, b) { return (b.level || 0) - (a.level || 0); })[0].key; LS('wrMe', sel); }
+    }
+    acct(d);
+    document.dispatchEvent(new CustomEvent('drop:me', { detail: d }));
+  }).catch(function () { /* serveur muet : la copie reste */ });
+}
 export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .tools'),h=d.querySelector('.hero .wrap'),n=d.querySelector('.nav .wrap'),b=d.querySelector('.hero .brand');if(!t||!h||!n)return;"
   + "var LS=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}};"
   + "function place(){var w=matchMedia('(min-width: 1221px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
@@ -63,7 +97,7 @@ export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .to
   + "pb.addEventListener('click',function(){var o=!t.classList.contains('prefs-open');t.classList.toggle('prefs-open',o);pb.setAttribute('aria-expanded',o);});"
   + "function so(o){d.body.classList.toggle('search-open',o);sb.setAttribute('aria-expanded',o);if(o)q.focus();}sb.addEventListener('click',function(){so(true);});sx.addEventListener('click',function(){so(false);});"
   + "q.addEventListener('keydown',function(e){if(e.key==='Escape')so(false);if(e.key!=='Enter')return;var v=q.value.trim().toLowerCase().replace(/\\s+/g,'-');if(v)location.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(re.value+'/'+v);});"
-  + "try{var me=JSON.parse(LS('dropMe')||'null'),k=LS('wrMe');if(me&&me.c&&me.c.length){var a=g('acct'),s=a.querySelector('span');a.classList.add('on');if(me.bt)s.textContent=me.bt.split('#')[0];if(k)a.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(k);}}catch(e){}"
+  + '(' + chromeMe.toString() + ')(g,LS,t.getAttribute(\'data-base\'));'
   + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
 
 // vagues tricolores sous le menu (03/12, user) : le ruban du site au repos (Ribbon dans site/app.js : mêmes bandes, mêmes courbes,

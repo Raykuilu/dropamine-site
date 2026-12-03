@@ -379,6 +379,7 @@ const I18N = {
   fSkill: ['Ranking', 'Classement'], fMode: ['Mode', 'Mode'], fClass: ['Class', 'Classe'], allM: ['All', 'Tous'], allC: ['All', 'Toutes'],
   registered: ['{n} registered', '{n} inscrit{s}'], previewN: ['{n} in preview', '{n} en aperçu'],
   legend: ['Weapons estimated, waiting for the Dropamine file', 'Armes estimées, en attente du fichier Dropamine'], weaponsDef: ['Weapons & Defense', 'Armes et Défense'], professions: ['Professions', 'Métiers'],
+  ldSlow: ['Taking longer than usual…', 'Chargement plus long que d’habitude…'],
   failedT: ['Data unavailable', 'Données indisponibles'], failed: ["The Hiscores couldn't be loaded. Try again in a moment.", "Le classement n'a pas pu être chargé. Réessaie dans un instant."],
   nobodyT: ['Nobody yet', "Personne pour l'instant"], nobody: ['No character in this region yet.', 'Aucun personnage dans cette région pour le moment.'], registerYours: ['Register yours', 'Inscris le tien'],
   rfGo: ['Refresh', 'Rafraîchir'], rfFind: ['Search the armory', 'Chercher sur l’armurerie'], rfSend: ['Sending…', 'Envoi…'],
@@ -755,7 +756,12 @@ function rankBy(skill, list) {
   return list.map(p => ({ p, v: skill.get(p) })).filter(x => x.v != null && x.v > 0 && !(skill.est && skill.est(x.p)))
     .sort((a, b) => b.v - a.v || pkey(a.p).localeCompare(pkey(b.p))).map((x, i) => ({ ...x, r: i + 1 }));
 }
-const failed = () => `<div class="empty"><b>${t('failedT')}</b>${t('failed')}</div>`;
+const failed = (retry = false) => `<div class="empty"><b>${t('failedT')}</b>${t('failed')}${retry ? `<button class="btn ghost" type="button" data-retry="list">${t('retry')}</button>` : ''}</div>`;
+// chargement long (03/12, user) : après 3 s, une ligne sous le squelette, tant que la liste n'est pas arrivée
+function slowNote(box) {
+  if (box._slowT) return;   // une seule attente par boîte (le squelette peut déjà être là, posé par le premier dessin)
+  box._slowT = setTimeout(() => { box._slowT = 0; if (box.querySelector('.skel,.pskel') && !box.querySelector('.ld-slow')) box.insertAdjacentHTML('afterbegin', `<p class="ld-slow" role="status"><i aria-hidden="true"></i>${t('ldSlow')}</p>`); }, 3e3);
+}
 const nobody = () => `<div class="empty"><b>${t('nobodyT')}</b>${t('nobody')} <a href="?p=join" data-view-link="join">${t('registerYours')}</a>.</div>`;
 // gain depuis la veille (deux derniers points de l'historique, à un jour d'écart)
 function histDiff(p, a, b) {
@@ -2423,6 +2429,7 @@ function renderRank() {
   const path = rankPath(sk, state.pg || 1, state.rk), j = Hs.peek(path);
   if (!j) {
     if (!box.querySelector('.skel,.pskel')) box.innerHTML = pageSkel('rank');
+    slowNote(box);
     Hs.get(path).then(d => {
       remember(d.rows.map(x => x.p));
       if (!state.rk) state.pg = d.page;   // page ramenée par le serveur (au-delà de la dernière, par exemple)
@@ -2433,7 +2440,7 @@ function renderRank() {
         renderRank(); animate($('#rank')); writeUrl(false);
         if (state.pgHit) $('#rank-panel .row.hit')?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       }
-    }).catch(() => { if (state.view === 'rank' && state.pgKey === sig) box.innerHTML = failed(); });
+    }).catch(() => { if (state.view === 'rank' && state.pgKey === sig) box.innerHTML = failed(true); });   // après 2 essais
     return;
   }
   if (state.rk) state.rk = '';
@@ -4017,10 +4024,11 @@ function renderGuildListNew() {
   const pathOf = pg => gm ? guildsGmPath(pg) : guildsPath(pg), path = pathOf(state.gpg || 1), j = Hs.peek(path);
   if (!j) {
     if (!box.querySelector('.skel,.pskel') && !box.querySelector('[data-glq]')) box.innerHTML = pageSkel('guild');
+    slowNote(box);
     Hs.get(path).then(d => {
       if (rsFrom(d)) state.gKey = gSig();   // même page, type précisé par le serveur
       if (state.view === 'guild' && !state.g && state.gKey === gSig()) { state.gpg = d.page; if (!Hs.peek(pathOf(d.page))) Hs.seed(pathOf(d.page), d); renderGuildList(); animate($('#guild')); writeUrl(false); }
-    }).catch(() => { if (state.view === 'guild' && !state.g) box.innerHTML = failed(); });
+    }).catch(() => { if (state.view === 'guild' && !state.g) box.innerHTML = failed(true); });   // après 2 essais
     return;
   }
   state.gpg = j.page;
@@ -5114,7 +5122,11 @@ const Hs = (() => {
     const hit = mem.get(path);
     if (hit && (hit.pending || Date.now() - hit.at < ttl)) return hit.p;
     const e = { pending: true, at: 0, data: hit?.data };
-    const api = () => fetch(API + path, tmo(12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status));
+    // classements et guildes (03/12) : l'API a mis jusqu'à 30 s (guildes, mesuré le 03/12) ; 40 s d'attente et un second essai
+    // avant de renoncer ; erreur du serveur (503 « relevé indisponible », 429) : 3 s de pause avant le second essai
+    const long = /^\/hs\/(rank|guilds)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status));
+    const api = () => once().catch(err => (!long || (typeof err === 'number' && err < 500 && err !== 429) ? Promise.reject(err)
+      : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : 0)).then(once)));
     e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
       .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
       .then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
@@ -5243,7 +5255,7 @@ const Bnet = (() => {
   }
   // dernier compte connu (battletag et personnages, comme dropChars) : si le serveur ne répond pas, le site reste « connecté »
   // en lecture seule (accueil, ligne YOU, étapes, pas de bouton S'inscrire) ; un vrai « non connecté » (401) l'efface
-  const saveMe = m => { try { if (!m) localStorage.removeItem('dropMe'); else if (m.characters?.length && !m.charsBlocked) localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c: m.characters })); } catch (e) { /* rien */ } };
+  const saveMe = m => { try { if (!m) localStorage.removeItem('dropMe'); else { let c = m.characters || []; if (!c.length) { const o = JSON.parse(localStorage.getItem('dropMe') || 'null'); if (o?.bt === (m.battletag || '') && o.c?.length) c = o.c; } localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c })); }   /* connecté, même liste vide (Blizzard bloqué) : /wrapped/ voit le compte ; la dernière liste reste */ } catch (e) { /* rien */ } };
   const lastMe = () => { try { const k = JSON.parse(localStorage.getItem('dropMe') || 'null'); return k?.c?.length && Date.now() - k.at < 30 * 864e5 ? { battletag: k.bt, characters: k.c, offline: true } : null; } catch (e) { return null; } };
   // compte : 10 s au plus ; serveur lent ou en erreur (pas un simple « non connecté ») → on le dit, sans bloquer le site
   // 429 (trop de demandes depuis cette adresse) : ce n'est ni « non connecté » ni « serveur muet » ; on attend le Retry-After
@@ -5268,12 +5280,12 @@ const Bnet = (() => {
       me = r.ok ? await r.json() : null;
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
-      saveMe(me);
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
         if (me?.characters?.length) localStorage.setItem('dropChars', JSON.stringify({ bt: me.battletag, c: me.characters }));
         else if (me?.charsBlocked) { const k = JSON.parse(localStorage.getItem('dropChars') || 'null'); if (k && k.bt === me.battletag && k.c?.length) me.characters = k.c; }
       } catch {}
+      saveMe(me);   // après le repli : /wrapped/ et /w/ voient le compte même quand Blizzard bloque la liste (03/12)
       if (msg === t('apiSlow')) msg = '';
     } catch { me = lastMe(); msg = t('apiSlow'); }
   }

@@ -950,6 +950,7 @@
   "legend": "Armi stimate, in attesa del file Dropamine",
   "weaponsDef": "Armi e Difesa",
   "professions": "Professioni",
+  "ldSlow": "Il caricamento richiede più tempo del solito…",
   "failedT": "Dati non disponibili",
   "failed": "Non è stato possibile caricare gli Hiscores. Riprova tra un momento.",
   "nobodyT": "Ancora nessuno",

@@ -539,6 +539,8 @@ html.static .pulse .live{animation:none}
 .pt-spin{display:none}.hsd.pt-busy .pt-spin{display:block;position:absolute;top:14px;left:16px;width:18px;height:18px;border:2px solid rgba(232,200,138,.3);border-top-color:#e8c88a;border-radius:50%;animation:pt-spin .9s linear infinite}
 .wr.pt-busy .wr-pt{position:relative}.wr.pt-busy .wr-pt::after{content:"";position:absolute;right:calc(10*var(--u));bottom:calc(10*var(--u));width:calc(26*var(--u));height:calc(26*var(--u));border:2px solid rgba(232,200,138,.3);border-top-color:#e8c88a;border-radius:50%;animation:pt-spin .9s linear infinite}
 @media (prefers-reduced-motion:reduce){.hsd.pt-busy .pt-spin,.wr.pt-busy .wr-pt::after{animation-duration:3s}}
+/* chargement long des classements (03/12) */
+.ld-slow{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 14px;font-style:italic;font-size:var(--fs-14);color:var(--muted)}.ld-slow i{flex:none;width:14px;height:14px;border:2px solid rgba(232,200,138,.3);border-top-color:#e8c88a;border-radius:50%;animation:pt-spin .9s linear infinite}
 .hsd canvas{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
 .cx{all:unset;cursor:pointer;position:absolute;z-index:3;top:4px;right:10px;font-size:28px;line-height:1;color:var(--muted);padding:4px 8px}
 .cx:hover{color:var(--gold)}

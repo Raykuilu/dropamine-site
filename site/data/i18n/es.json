@@ -950,6 +950,7 @@
   "legend": "Armas estimadas, a la espera del archivo de Dropamine",
   "weaponsDef": "Armas y Defensa",
   "professions": "Profesiones",
+  "ldSlow": "La carga está tardando más de lo habitual…",
   "failedT": "Datos no disponibles",
   "failed": "No se ha podido cargar la clasificación. Vuelve a intentarlo en un momento.",
   "nobodyT": "Nadie todavía",

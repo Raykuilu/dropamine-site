@@ -950,6 +950,7 @@
   "legend": "Armas estimadas, aguardando o arquivo do Dropamine",
   "weaponsDef": "Armas e Defesa",
   "professions": "Profissões",
+  "ldSlow": "O carregamento está demorando mais que o normal…",
   "failedT": "Dados indisponíveis",
   "failed": "Não foi possível carregar os Hiscores. Tente de novo daqui a pouco.",
   "nobodyT": "Ninguém ainda",
