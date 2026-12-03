@@ -415,6 +415,18 @@ export function slimIndex(players, updated) {
   return { updated, players: players.filter(p => !p.preview).map(indexPlayer), previewKeys: players.filter(p => p.preview).map(p => p.key) };
 }
 // liste précédente : l'index réduit (inscrits + talons des aperçus) ou l'ancien index complet
+// ce que la ligne Dropamine (data/uploads.json) apporte à la fiche d'un inscrit ; huntSite : liste modifiée sur le site (pas encore dans le jeu)
+export function upFields(up) {
+  if (!up) return {};
+  return { ...(up.played > 0 ? { played: up.played, playedAt: up.at ?? null } : {}),
+    dropamine: Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'huntSite', 'pvp', 'lc', 'version'].filter(k => up[k]).map(k => [k, up[k]])), dropamineAt: up.at ?? null };
+}
+// fiche reprise sans relecture (BLIZZARD=off) : la ligne Dropamine du moment remplace l'ancienne
+export function withUpload(old, up) {
+  if (!up) return old;
+  const { played, playedAt, dropamine, dropamineAt, ...rest } = old;
+  return { ...rest, ...(played > 0 && !(up.played > 0) ? { played, playedAt } : {}), ...upFields(up) };
+}
 export function prevPlayersOf(idx) {
   const out = Array.isArray(idx?.players) ? [...idx.players] : [];
   for (const key of idx?.previewKeys ?? []) { const [region, slug] = String(key).split('/'); if (slug) out.push({ key, region, slug, preview: true, stub: true }); }
@@ -590,7 +602,9 @@ async function main() {
   const srvByKey = new Map((srv?.players ?? []).map(p => [p.key, p]));
   await pool(entries, 6, async e => {
     // sans Blizzard : la dernière fiche publiée, sinon (nouvel inscrit) celle du relevé serveur s'il l'a déjà lue
-    if (OFFLINE) { const old = prevPlayers.get(e.key) ?? srvByKey.get(e.key); if (old) players.push(old); return; }
+    // 03/12 (bug : chasse « 0 / 0 » après un Join) : la fiche est reprise, mais la ligne Dropamine du jour (chasse, journal,
+    // hauts faits, records, /played) vient toujours de data/uploads.json ; avant, une ligne envoyée après le 30/11 n'arrivait jamais sur le site
+    if (OFFLINE) { const old = prevPlayers.get(e.key) ?? srvByKey.get(e.key), up = uploads[e.key] ?? uploads[e.slug]; if (old) players.push(withUpload(old, up)); return; }
     // une erreur passagère de l'API (500, délai) ne fait plus échouer tout le relevé : on garde la dernière fiche,
     // ou le nouveau retourne dans la file pour le relevé suivant
     let c;
@@ -648,8 +662,7 @@ async function main() {
       // JcJ de l'armurerie (pour tous) ; le reste vient de la ligne Dropamine, groupe par groupe (cases de l'addon)
       ...(c.pvp ? { pvpArmory: { hk: c.pvp.honorable_kills ?? 0, rank: c.pvp.pvp_rank ?? 0 } } : {}),
       ...(() => { const l = newLoots(prevPlayers.get(e.key), up, today); return l.length ? { loots: l } : {}; })(),
-      // huntSite : liste d'objets recherchés modifiée sur le site (pas encore dans le jeu)
-      ...(up ? { dropamine: Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'huntSite', 'pvp', 'lc', 'version'].filter(k => up[k]).map(k => [k, up[k]])), dropamineAt: up.at ?? null } : {}),
+      ...upFields(up),
     });
     console.log(`✓ ${e.key} : ${s.total}${s.complete ? '' : ' (estimé)'}${e.preview ? ' [aperçu]' : ''}`);
   });
