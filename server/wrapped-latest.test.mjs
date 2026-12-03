@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { makeWrappedLatest, latestEntry, LATEST_MAX } from './wrapped-latest.mjs';
+import { makeWrappedLatest, latestEntry, LATEST_MAX, RENDER_RETRY_MS } from './wrapped-latest.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { bucketOf } from './ratelimit.mjs';
 
@@ -92,4 +92,57 @@ test('/hs/wrapped-latest : masqués par leur joueur exclus ; marche aussi relev�
 
 test('limiteur : /hs/wrapped-latest au compteur fréquent', () => {
   assert.equal(bucketOf('/hs/wrapped-latest', 'GET', new URLSearchParams()).bucket, 'f');
+});
+
+// 03/12 (bug : icône de classe alors que la fiche a un portrait 3D) : portrait complété après coup
+test('portrait : jamais remplacé par null ; pending et setRender (https seulement, essai espacé)', () => {
+  let t = 0; const L = makeWrappedLatest({ now: () => t });
+  L.seen('eu/a-x', W('eu/a-x', { render: null })); L.seen('eu/b-x', W('eu/b-x'));
+  assert.deepEqual(L.pending(), ['eu/a-x']);
+  assert.deepEqual(L.pending(), [], 'pas de nouvel essai tout de suite');
+  t += RENDER_RETRY_MS; assert.deepEqual(L.pending(), ['eu/a-x'], 'nouvel essai après le délai');
+  assert.equal(L.setRender('eu/a-x', 'http://evil.example/x.png'), false);
+  assert.equal(L.setRender('eu/zz-x', 'https://render.worldofwarcraft.com/z.png'), false, 'clé absente');
+  assert.equal(L.setRender('eu/a-x', 'https://render.worldofwarcraft.com/a.png'), true);
+  assert.equal(L.list('all', 100).find(x => x.key === 'eu/a-x').render, 'https://render.worldofwarcraft.com/a.png');
+  L.seen('eu/a-x', W('eu/a-x', { render: null }));
+  assert.equal(L.list()[0].render, 'https://render.worldofwarcraft.com/a.png', 'Wrapped en cache sans portrait : le portrait connu reste');
+  assert.deepEqual(L.pending(), []);
+});
+
+test('portrait : setRender réécrit le fichier', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wl-')), file = join(dir, 'l.json');
+  try {
+    const L = makeWrappedLatest({ file }); L.seen('eu/a-x', W('eu/a-x', { render: null })); await L.save();
+    assert.equal(await L.save(), 0);
+    L.setRender('eu/a-x', 'https://render.worldofwarcraft.com/a.png');
+    assert.equal(await L.save(), 1);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8'))[0].render, 'https://render.worldofwarcraft.com/a.png');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('/hs/wrapped-latest : portrait manquant lu dans la fiche en fond, sinon média demandé (seen) ; réponse jamais bloquée', async () => {
+  const R = 'https://render.worldofwarcraft.com/forever-eu/c-main-raw.png';
+  const chars = { 'eu/ana-fam': { ...W('eu/ana-fam'), render: null }, 'eu/bea-fam': { ...W('eu/bea-fam'), render: null } };
+  const fiche = { 'eu/ana-fam': { render: R }, 'eu/bea-fam': { render: null } };
+  const calls = []; let release; const gate = new Promise(r => { release = r; });
+  const crawl = { call: async (fn, k) => { calls.push(fn + ' ' + k); if (fn === 'wrapped') return chars[k] ?? null; if (fn === 'char') { await gate; return fiche[k]; } return null; } };
+  const send = (res, code, body) => { res.code = code; res.body = body; };
+  const route = hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'] });
+  const get = async path => {
+    const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } };
+    await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app' + path));
+    return { code: res.code, body: res.body ?? (res.raw != null ? JSON.parse(res.raw.toString()) : null) };
+  };
+  await get('/hs/wrapped?k=eu/ana-fam'); await get('/hs/wrapped?k=eu/bea-fam');
+  const r = await get('/hs/wrapped-latest?r=all');   // la fiche n'a pas encore répondu (gate) : la réponse part quand même
+  assert.equal(r.code, 200); assert.ok(r.body.items.every(x => x.render === null));
+  release(); await new Promise(r => setTimeout(r, 20));
+  assert.ok(calls.includes("char eu/ana-fam") && !calls.includes("char eu/bea-fam"), "un seul passage à la fois (bea arrivée pendant le premier)");
+  await get("/hs/wrapped-latest?r=us"); await new Promise(r => setTimeout(r, 20));   // passage suivant
+  assert.ok(calls.includes('char eu/ana-fam') && calls.includes('char eu/bea-fam'));
+  assert.ok(calls.includes('seen eu/bea-fam'), 'sans portrait dans la fiche : média demandé au relevé');
+  assert.ok(!calls.includes('seen eu/ana-fam'));
+  const after = (await get('/hs/wrapped?k=eu/ana-fam'), await get('/hs/wrapped-latest?r=eu'));   // nouvelle clé de cache : r=eu
+  assert.equal(after.body.items.find(x => x.key === 'eu/ana-fam').render, R);
 });

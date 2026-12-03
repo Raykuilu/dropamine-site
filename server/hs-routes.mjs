@@ -104,6 +104,26 @@ const hsCached = (key, ttl, fn, group = 'other') => HS.get(group, key, ttl, fn);
 // 03/12 (bloc « Derniers Wrapped ») : derniers Wrapped consultés (wrapped-latest.mjs), relus au démarrage, réécrits toutes les 10 min
 const LATEST = makeWrappedLatest({ file: latestFile, now });
 if (latestFile) { try { LATEST.load(); } catch (err) { console.warn('derniers Wrapped :', err.message); } setInterval(() => LATEST.save().catch(err => console.warn('derniers Wrapped :', err.message)), 10 * 60e3).unref?.(); }
+// 03/12 (bug : icône de classe malgré un portrait 3D) : entrées sans portrait complétées en tâche de fond, jamais pendant la réponse.
+// Le portrait est lu dans la fiche (render, cache média du relevé, celui de /w/ et de l'image d'aperçu) ; s'il manque, la fiche est
+// notée « vue » (crawl.seen : média demandé chez Blizzard dans les limites du relevé : débit, régions ouvertes, plafond par jour),
+// le portrait sera repris au passage suivant (RENDER_RETRY_MS). Un seul passage à la fois, 4 clés au plus.
+let filling = null;
+const fillRenders = () => {
+  const crawl = getCrawl();
+  if (filling || !crawl) return filling;
+  const keys = LATEST.pending(4);
+  if (!keys.length) return null;
+  filling = (async () => {
+    for (const k of keys) {
+      try {
+        const c = await crawl.call('char', k);
+        if (c?.render) LATEST.setRender(k, c.render); else if (c) crawl.call('seen', k).catch(() => {});
+      } catch { /* fil de lecture occupé : nouvel essai plus tard */ }
+    }
+  })().finally(() => { filling = null; });
+  return filling;
+};
 let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) : la dernière liste lue si le registre ne répond pas en 1 s
 const hiddenNow = async () => { if (!hiddenKeys) return null; const h = await within(Promise.resolve().then(hiddenKeys), 1e3, null).catch(() => null); if (h) hiddenLast = h; return hiddenLast; };
 const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char' })[path] ?? 'other';
@@ -143,7 +163,7 @@ return async function crawlRoute(req, res, url) {
   // 03/12 : GET /hs/wrapped-latest?r=eu|us|all : 12 derniers Wrapped consultés (instantanés en mémoire), 60 s ; ne lit pas le relevé
   if (url.pathname === '/hs/wrapped-latest') {
     const r = ['eu', 'us'].includes(url.searchParams.get('r')) ? url.searchParams.get('r') : 'all';
-    const v = await hsCached('wrapped-latest:' + r, 60, async () => ({ items: LATEST.list(r, LATEST_OUT, await hiddenNow()) }), 'other');
+    const v = await hsCached('wrapped-latest:' + r, 60, async () => { fillRenders(); return { items: LATEST.list(r, LATEST_OUT, await hiddenNow()) }; }, 'other');
     sendPublic(req, res, v.body, 60, v);
     return true;
   }
@@ -248,7 +268,7 @@ return async function crawlRoute(req, res, url) {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
       if (!validKey(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
       const w = await hsCached('wrapped:' + k, 3600, () => crawl.call('wrapped', k), 'other');
-      if (w.body) LATEST.seen(k, w.body);   // 03/12 : Wrapped consulté (l'image .png ne passe pas ici)
+      if (w.body) { LATEST.seen(k, w.body); if (!w.body.render) fillRenders(); }   // 03/12 : Wrapped consulté (l'image .png ne passe pas ici) ; portrait complété en fond
       w.body ? sendPublic(req, res, w.body, BROWSER_TTL.wrapped, w, BROWSER_TTL.wrapped) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/char') {

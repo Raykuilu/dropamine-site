@@ -14,15 +14,22 @@ export function latestEntry(key, w, at) {
   if (!w || !w.name || !(w.level >= LATEST_MIN_LEVEL)) return null;
   const fr = wrappedTitle(w, 'fr').title, en = wrappedTitle(w, 'en').title;
   return { key, name: w.name, surname: w.surname ?? null, classId: w.classId ?? null, raceId: w.raceId ?? null, level: w.level,
-    gender: w.gender ?? null, title: { fr, en }, render: typeof w.render === 'string' && /^https:\/\//.test(w.render) ? w.render : null, at };
+    gender: w.gender ?? null, title: { fr, en }, render: httpsOrNull(w.render), at };
 }
+
+const httpsOrNull = u => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
+export const RENDER_RETRY_MS = 10 * 60e3;
 
 export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.now } = {}) {
   let list = [], dirty = false;   // la plus récente en tête
+  const tried = new Map();   // 03/12 : clé → dernier essai pour compléter le portrait (pending)
   return {
     seen(key, w) {
       const e = latestEntry(key, w, now());
       const i = list.findIndex(x => x.key === key);
+      // 03/12 (bug : icône de classe malgré un portrait) : /hs/wrapped est gardé 1 h en cache, parfois d'avant la lecture du média ;
+      // un portrait déjà connu n'est jamais remplacé par null
+      if (e && !e.render && i >= 0 && list[i].render) e.render = list[i].render;
       if (i >= 0) list.splice(i, 1);
       if (e) list.unshift(e);
       if (list.length > max) list.length = max;
@@ -32,6 +39,24 @@ export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.no
     list(r = 'all', n = LATEST_OUT, hidden = null) {
       if (hidden?.size) { const before = list.length; list = list.filter(x => !hidden.has(x.key)); if (list.length !== before) dirty = true; }
       return list.filter(x => r === 'all' || regionOfKey(x.key) === r).slice(0, n);
+    },
+    // 03/12 : clés sans portrait, les plus récentes d'abord, au plus n ; une clé n'est reproposée qu'après RENDER_RETRY_MS
+    pending(n = 4) {
+      const t = now(), out = [];
+      for (const x of list) {
+        if (out.length >= n) break;
+        if (x.render || t - (tried.get(x.key) ?? -Infinity) < RENDER_RETRY_MS) continue;
+        tried.set(x.key, t); out.push(x.key);
+      }
+      if (tried.size > max * 4) for (const k of tried.keys()) { if (!list.some(x => x.key === k)) tried.delete(k); }
+      return out;
+    },
+    // 03/12 : portrait arrivé après l'entrée (cache média de la fiche) ; https seulement ; réécrit sur disque au prochain save
+    setRender(key, url) {
+      const u = httpsOrNull(url), x = list.find(y => y.key === key);
+      if (!u || !x || x.render === u) return false;
+      x.render = u; dirty = true; tried.delete(key);
+      return true;
     },
     size: () => list.length,
     async save(force = false) {
