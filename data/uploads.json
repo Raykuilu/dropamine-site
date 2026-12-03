@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 187,
-    "level": 38,
+    "defense": 188,
+    "level": 39,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 231
+        "rank": 234
       },
       {
         "id": "tailoring",
@@ -116,7 +116,7 @@
       },
       {
         "id": "fishing",
-        "rank": 140
+        "rank": 143
       },
       {
         "id": "firstaid",
@@ -127,13 +127,13 @@
         "rank": 0
       }
     ],
-    "version": "3.14.1",
-    "at": "2026-11-30",
-    "played": 570024,
+    "version": "3.16.3",
+    "at": "2026-12-03",
+    "played": 587965,
     "lc": "frFR",
     "collection": {
-      "x": 9,
-      "y": 1499,
+      "x": 12,
+      "y": 1511,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -172,7 +172,7 @@
       ]
     },
     "achievements": {
-      "n": 20,
+      "n": 22,
       "total": 38,
       "ids": [
         "goal1",
@@ -193,7 +193,9 @@
         "explorer",
         "run30",
         "run60",
+        "early",
         "night",
+        "fish5",
         "firstfind"
       ]
     },
@@ -202,9 +204,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 94,
+      "sessions": 100,
       "goalsHit": 5,
-      "playtime": 225481
+      "playtime": 242851
     },
     "hunt": [
       {
@@ -234,7 +236,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 100,
+        "tries": 141,
         "drops": 0
       },
       {
@@ -258,7 +260,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 100,
+        "tries": 141,
         "drops": 0
       },
       {
