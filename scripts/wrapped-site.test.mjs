@@ -22,6 +22,12 @@ test('wrapped : ouvert à tous (03/12) : bouton sur chaque fiche, ?w=1 pour tous
   assert.ok(mod.includes('if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }'), 'sans données : un message, jamais un écran vide');
 });
 
+test('wrapped : écran rang au Score global et top % seulement, plus aucun rang par compétence (03/12, user)', () => {
+  assert.ok(!/rankBest|wr-best|bestSub/.test(mod), 'ni « 34e en Minage, ton meilleur classement »');
+  assert.ok(mod.includes('fill(T.rankSub, { n: num(w.score.of) })') && mod.includes('fill(T.top, { n: Math.max(1, Math.ceil(100 * w.score.r / w.score.of)) })'));
+  assert.ok(!readFileSync(new URL('../site/style.css', import.meta.url), 'utf8').includes('.wr-best'));
+});
+
 test('wrapped : chaque statistique de /hs/wrapped a son nom (FR et EN), chaque classe son pluriel', () => {
   const NOUN = obj('NOUN'), PL = obj('CLASS_PL');
   for (const k of WRAP_STATS) assert.ok(NOUN[k]?.[0] && NOUN[k]?.[1], k);

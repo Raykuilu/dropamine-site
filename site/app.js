@@ -3032,7 +3032,7 @@ const HsImage = (() => {
 const Wrapped = (() => {
   const WT = {
     en: { tap: 'Tap to continue', rankK: 'Your place in {r}', top: 'Top {n}%', rankSub: 'in the Overall score, out of {n} ranked characters.',
-      best: '<b>{r}</b> in {s}', bestSub: 'your best ranking, out of {n}', totK: 'Total level', totOf: 'out of {n} possible.', totPct: '{n}% of the maximum',
+      totK: 'Total level', totOf: 'out of {n} possible.', totPct: '{n}% of the maximum',
       lvl: 'Level', combat: 'Combat', profs: 'Professions', fishK: 'By the water', fishL: 'Fishing', fishU: 'fish caught.', quests: 'quests completed', flights: 'flights taken',
       more: 'More than {p}% of {c}.', hlK: 'Your highlight', hlPre: 'More {s} than', hlPost: 'of {c}.', oneK: 'Your year in one number', oneU: 'quests completed.',
       oneT: 'No extreme record this year: a bit of everything, and a long road.', deathK: 'The price to pay', deathU: 'deaths.',
@@ -3048,7 +3048,7 @@ const Wrapped = (() => {
       hit: 'Chance on hit: die {d} times{f}.', hitF: ', including {n}', q: '“{t}”',
       reg: { eu: 'Europe', us: 'the Americas' } },
     fr: { tap: 'Touche pour avancer', rankK: 'Ta place en {r}', top: 'Top {n} %', rankSub: 'au Score global, sur {n} personnages classés.',
-      best: '<b>{r}</b> en {s}', bestSub: 'ton meilleur classement, sur {n}', totK: 'Niveau total', totOf: 'sur {n} possibles.', totPct: '{n} % du maximum',
+      totK: 'Niveau total', totOf: 'sur {n} possibles.', totPct: '{n} % du maximum',
       lvl: 'Niveau', combat: 'Combat', profs: 'Métiers', fishK: 'Au bord de l’eau', fishL: 'Pêche', fishU: 'poissons.', quests: 'quêtes rendues', flights: 'trajets en vol',
       more: 'Plus que {p} % des {c}.', hlK: 'Ton fait marquant', hlPre: 'Plus de {s} que', hlPost: 'des {c}.', oneK: 'Ton année en un chiffre', oneU: 'quêtes rendues.',
       oneT: 'Pas de record extrême cette année : un peu de tout, et beaucoup de chemin.', deathK: 'Le prix à payer', deathU: 'morts.',
@@ -3115,10 +3115,9 @@ const Wrapped = (() => {
     out.push(['ink', `<div class="wr-k">Forever Wrapped</div><div class="wr-n" style="--fs:150;margin-top:calc(20*var(--u))">${w.year || 2026}</div>
       <p class="wr-b2 wr-nm" style="margin-top:calc(22*var(--u))">${esc(ti.name)}</p><p class="wr-p" style="font-size:calc(17*var(--u))">${sub}</p>${portrait(p, 'big')}`]);
     if (w.score?.r && w.score.of) {
-      const reg = T.reg[(p?.region || w.key?.split('/')[0] || 'eu')] || 'Europe', rb = w.rankBest, sk = rb && skillById(rb.skill);
+      const reg = T.reg[(p?.region || w.key?.split('/')[0] || 'eu')] || 'Europe';   // rang au Score global seulement : aucun rang par compétence (03/12)
       out.push(['gold', `<div class="wr-k">${fill(T.rankK, { r: reg })}</div><div class="wr-n" style="--fs:112;margin-top:calc(80*var(--u))">${ordW(w.score.r)}</div>
-        <p class="wr-g1">${fill(T.top, { n: Math.max(1, Math.ceil(100 * w.score.r / w.score.of)) })}</p><p class="wr-g2">${fill(T.rankSub, { n: num(w.score.of) })}</p>
-        ${rb && sk && sk.id === rb.skill ? `<div class="wr-best">${sk.icon ? `<img class="wr-gi" src="${icon(sk.icon)}" alt="" referrerpolicy="no-referrer">` : ''}<p>${fill(T.best, { r: ordW(rb.r), s: esc(sk.label()) })}<br><span>${fill(T.bestSub, { n: num(rb.of) })}</span></p></div>` : ''}`]);
+        <p class="wr-g1">${fill(T.top, { n: Math.max(1, Math.ceil(100 * w.score.r / w.score.of)) })}</p><p class="wr-g2">${fill(T.rankSub, { n: num(w.score.of) })}</p>`]);
     }
     if (w.total) {
       const max = p?.max || 2460, pt = p?.parts;
