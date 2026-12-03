@@ -29,6 +29,32 @@ test('wrapped : écran rang au Score global et top % seulement, plus aucun rang 
   assert.ok(!readFileSync(new URL('../site/style.css', import.meta.url), 'utf8').includes('.wr-best'));
 });
 
+test('wrapped, lot B (admins d’abord) : équivalences exactes, rareté du titre (/hs/wrapped-agg), rang dans la guilde prêt sans écran', () => {
+  assert.ok(mod.includes("adm = preview();"), 'admins d’abord');
+  // équivalences : seulement des calculs exacts (temps de jeu déclaré, 10 s d’incantation de la pierre de foyer)
+  assert.ok(mod.includes("const every = (w, n) => (w.played?.seconds > 0 && n > 0 ? dur(w.played.seconds / n) : null);"));
+  assert.ok(mod.includes("hl.stat === 'hearth'") && mod.includes('dur(hl.v * 10)'));
+  assert.ok(!/griffon|gryphon/i.test(mod), 'pas de durée de vol inventée');
+  const WT = obj('WT');
+  for (const k of ['eqDeath', 'eqFish', 'eqHearth', 'rare', 'rareN']) assert.ok(WT.en[k] && WT.fr[k], k);
+  // rareté : clé de ligne de WRAPPED_TITLES (stat:dir ou default), « Seuls » sous 10 %
+  assert.ok(mod.includes("agg?.rarity?.titles?.[ti.stat ? `${ti.stat}:${ti.dir}` : 'default']"));
+  assert.ok(mod.includes("preview() ? Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null) : null"));
+  assert.ok(mod.includes('fill(ti.rare < 10 ? T.rare : T.rareN, { p: pctTxt(ti.rare) })'));
+  // guilde : /hs/wrapped guildRank normalisé (null sans guilde ou sans Score)
+  assert.ok(mod.includes('cur = { w, p, ti, guild: guildOf(w), list: screens(w, p, ti) };'));
+});
+
+test('wrapped : écran « Ta guilde » (maquette C · Écart), admins d’abord, sauté sans guildRank, fond sombre après le rang doré', () => {
+  assert.ok(mod.includes('const g = adm ? guildOf(w) : null;') && mod.includes('if (g && g.of > 1 && w.guild) {'), 'serveur pas déployé, sans guilde, seul classé : pas d’écran');
+  assert.ok(mod.includes("out.push(['gd',"), 'fond sombre (pas deux écrans dorés à la suite)');
+  assert.ok(mod.indexOf("out.push(['gd',") > mod.indexOf("out.push(['gold',") && mod.indexOf("out.push(['gd',") < mod.indexOf('if (w.total) {'), 'juste après le rang');
+  assert.ok(mod.includes('sc(Math.max(0, top.v - g.v))'), 'écart au n° 1, jamais négatif');
+  const WT = obj('WT');
+  for (const k of ['gK', 'gIn', 'gOf', 'gN1', 'gYou', 'gGap', 'gLead']) assert.ok(WT.en[k] && WT.fr[k], k);
+  assert.ok(readFileSync(new URL('../site/style.css', import.meta.url), 'utf8').includes('.wr-s.bg-gd{'));
+});
+
 test('wrapped : chaque statistique de /hs/wrapped a son nom (FR et EN), chaque classe son pluriel', () => {
   const NOUN = obj('NOUN'), PL = obj('CLASS_PL');
   for (const k of WRAP_STATS) assert.ok(NOUN[k]?.[0] && NOUN[k]?.[1], k);

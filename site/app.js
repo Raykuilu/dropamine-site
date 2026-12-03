@@ -3046,6 +3046,10 @@ const Wrapped = (() => {
       cTot: '{n} Total level', cHk: '{n} Honorable kills', equip: 'Equip: {r} in {reg} in the Overall score (top {p}%).',
       useFQ: 'Use: catches {f} fish and completes {q} quests.', useQ: 'Use: completes {q} quests.', useF: 'Use: catches {f} fish.',
       hit: 'Chance on hit: die {d} times{f}.', hitF: ', including {n}', q: '“{t}”',
+      eqDeath: 'One death every {t} of play time.', eqFish: 'One fish every {t} of play time.', eqHearth: '{n} × 10 s of casting: {t} watching the Hearthstone bar.',
+      gK: 'Your guild', gIn: 'In {g}, you finish', gOf: 'out of {n} ranked members, on overall score.', gN1: 'No. 1', gYou: 'You', gGap: 'points to go',
+      gLead: 'Nobody in the guild is ahead of you.',
+      rare: 'Only {p}% of players have this title.', rareN: '{p}% of players have this title.',
       reg: { eu: 'Europe', us: 'the Americas' } },
     fr: { tap: 'Touche pour avancer', rankK: 'Ta place en {r}', top: 'Top {n} %', rankSub: 'au Score global, sur {n} personnages classés.',
       totK: 'Niveau total', totOf: 'sur {n} possibles.', totPct: '{n} % du maximum',
@@ -3062,6 +3066,10 @@ const Wrapped = (() => {
       cTot: '{n} Niveau total', cHk: '{n} Victoires honorables', equip: 'Équipé : {r} {reg} au Score global (top {p} %).',
       useFQ: 'Utiliser : pêche {f} poissons et rend {q} quêtes.', useQ: 'Utiliser : rend {q} quêtes.', useF: 'Utiliser : pêche {f} poissons.',
       hit: 'Chance au toucher : mourir {d} fois{f}.', hitF: ', dont {n}', q: '« {t} »',
+      eqDeath: 'Une mort toutes les {t} de jeu.', eqFish: 'Un poisson toutes les {t} de jeu.', eqHearth: '{n} × 10 s d’incantation : {t} à regarder la barre de la pierre de foyer.',
+      gK: 'Ta guilde', gIn: 'Dans {g}, tu finis', gOf: 'sur {n} membres classés, au Score global.', gN1: 'N° 1', gYou: 'Toi', gGap: 'points d’écart',
+      gLead: 'Personne dans la guilde ne passe devant toi.',
+      rare: 'Seuls {p} % des joueurs ont ce titre.', rareN: '{p} % des joueurs ont ce titre.',
       reg: { eu: 'Europe', us: 'Amérique' }, regOf: { eu: 'd’Europe', us: 'd’Amérique' } },
   };
   // « Plus de <stat> que … » : le nom de chaque statistique de /hs/wrapped
@@ -3084,6 +3092,16 @@ const Wrapped = (() => {
   const noun = k => NOUN[k]?.[li()] || k;
   const ordW = n => fr() ? (n === 1 ? '1<sup>er</sup>' : `${num(n)}<sup>e</sup>`) : `${num(n)}<sup>${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}</sup>`;
   const ordTxt = n => ordW(n).replace(/<\/?sup>/g, '');
+  // lot B (03/12), admins d'abord : équivalences exactes (temps de jeu déclaré par l'addon, incantation de 10 s de la pierre de foyer),
+  // rareté du titre (part des personnages comptés par /hs/wrapped-agg), rang dans la guilde (écran « Ta guilde », maquette C)
+  const dur = sec => { sec = Math.round(sec); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60); return h ? `${num(h)} h${m ? ` ${m} min` : ''}` : m ? `${m} min` : `${sec} s`; };
+  const every = (w, n) => (w.played?.seconds > 0 && n > 0 ? dur(w.played.seconds / n) : null);
+  const pctTxt = p => (p < 1 ? Math.max(0.1, p) : Math.round(p)).toLocaleString(fr() ? 'fr-FR' : 'en-US', { maximumFractionDigits: 1 });
+  function rarityOf(agg, ti) {
+    const r = agg?.rarity?.titles?.[ti.stat ? `${ti.stat}:${ti.dir}` : 'default'];
+    return Number.isFinite(r?.pct) ? r.pct : null;
+  }
+  const guildOf = w => { const g = w.guildRank; return g?.r > 0 && g.of > 0 ? { r: g.r, of: g.of, v: g.v, top: g.top || null, first: g.r === 1 } : null; };
   let TITLES = null;
   const titles = () => TITLES ??= import('./wrapped-titles.mjs').catch(() => null);
   let dlg, cur = null, idx = 0, want = '', cards = {}, kind = 'sq';
@@ -3110,7 +3128,7 @@ const Wrapped = (() => {
 
   // les écrans de la séquence (ceux dont la donnée manque sautent) ; chacun : [fond, html sans barres ni pied]
   function screens(w, p, ti) {
-    const T = L(), st = w.stats || {}, out = [];
+    const T = L(), st = w.stats || {}, out = [], adm = preview();   // lot B : admins d'abord (03/12)
     const sub = [cap(CLASS[w.classId]?.[li()] || ''), w.guild].filter(Boolean).map(esc).join(' · ');
     out.push(['ink', `<div class="wr-k">Forever Wrapped</div><div class="wr-n" style="--fs:150;margin-top:calc(20*var(--u))">${w.year || 2026}</div>
       <p class="wr-b2 wr-nm" style="margin-top:calc(22*var(--u))">${esc(ti.name)}</p><p class="wr-p" style="font-size:calc(17*var(--u))">${sub}</p>${portrait(p, 'big')}`]);
@@ -3118,6 +3136,16 @@ const Wrapped = (() => {
       const reg = T.reg[(p?.region || w.key?.split('/')[0] || 'eu')] || 'Europe';   // rang au Score global seulement : aucun rang par compétence (03/12)
       out.push(['gold', `<div class="wr-k">${fill(T.rankK, { r: reg })}</div><div class="wr-n" style="--fs:112;margin-top:calc(80*var(--u))">${ordW(w.score.r)}</div>
         <p class="wr-g1">${fill(T.top, { n: Math.max(1, Math.ceil(100 * w.score.r / w.score.of)) })}</p><p class="wr-g2">${fill(T.rankSub, { n: num(w.score.of) })}</p>`]);
+    }
+    const g = adm ? guildOf(w) : null;   // guildRank absent (serveur pas encore déployé), sans guilde ou seul classé : pas d'écran
+    if (g && g.of > 1 && w.guild) {
+      const ci = id => (CLASS_ICON[id] ? icon('classicon_' + CLASS_ICON[id]) : ''), sc = v => num(Math.round(v));
+      const who = (k, nm, id, v, me) => `<div class="wr-gm${me ? ' me' : ''}">${ci(id) ? `<img class="wr-gi" src="${ci(id)}" alt="" referrerpolicy="no-referrer">` : ''}<span class="wr-k">${k}</span><b>${esc(nm)}</b><span class="wr-num">${sc(v)}</span></div>`;
+      const top = !g.first && g.top?.name && Number.isFinite(g.top.v) ? g.top : null;
+      out.push(['gd', `<div class="wr-k">${T.gK}</div><p class="wr-gin" style="margin-top:calc(60*var(--u))">${fill(esc(T.gIn), { g: `<span>${esc(w.guild)}</span>` })}</p>
+        <div class="wr-n" style="--fs:190;margin-top:calc(18*var(--u))">${ordW(g.r)}</div><p class="wr-p" style="margin-top:calc(12*var(--u))">${fill(T.gOf, { n: `<b class="wr-num">${num(g.of)}</b>` })}</p>
+        <div class="wr-gd">${top ? who(T.gN1, [top.name, top.surname].filter(Boolean).join(' '), top.classId, top.v) + `<div class="wr-gap"><b class="wr-num">${sc(Math.max(0, top.v - g.v))}</b>${T.gGap}</div>` : ''}${who(T.gYou, ti.name, w.classId, g.v, true)}</div>
+        ${top ? '' : `<p class="wr-p wr-c" style="margin-top:calc(20*var(--u));font-size:calc(16*var(--u))">${T.gLead}</p>`}`]);
     }
     if (w.total) {
       const max = p?.max || 2460, pt = p?.parts;
@@ -3131,23 +3159,25 @@ const Wrapped = (() => {
       out.push(['bg', `<div class="wr-k">${T.fishK}</div><div class="wr-ic"><img class="wr-gi" src="${icon('trade_fishing')}" alt="" referrerpolicy="no-referrer"><span class="wr-k">${T.fishL}</span></div>
         <div class="wr-n" style="--fs:170;margin-top:calc(22*var(--u))">${num(f.v)}</div><p class="wr-b2" style="margin-top:calc(10*var(--u))">${T.fishU}</p>
         ${pct != null ? `<p class="wr-p" style="margin-top:calc(16*var(--u))">${fill(T.more, { p: pc(pct), c })}</p>` : ''}
+        ${adm && every(w, f.v) ? `<p class="wr-p wr-eq">${fill(T.eqFish, { t: every(w, f.v) })}</p>` : ''}
         ${tiles.length ? `<div class="wr-tiles">${tiles.map(([v, l]) => `<div><b>${num(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''}`]);
     }
     // fait marquant : le plus haut centile de classe, hors pêche et morts (déjà leurs écrans) ; sinon une stat simple
     const hl = (w.highlights || []).find(h => !['fish', 'deaths'].includes(h.stat) && NOUN[h.stat]) || (w.highlights || [])[0];
     if (hl && NOUN[hl.stat]) out.push(['bg', `<div class="wr-k">${T.hlK}</div><p class="wr-b2" style="margin-top:calc(70*var(--u))">${fill(T.hlPre, { s: noun(hl.stat) })}</p>
         <div class="wr-n" style="--fs:190;margin-top:calc(14*var(--u))">${pc(hl.pctClass)}<span class="wr-pc">${fr() ? ' %' : '%'}</span></div><p class="wr-b2" style="margin-top:calc(10*var(--u))">${fill(T.hlPost, { c: clsPl(w.classId) })}</p>
-        <p class="wr-p" style="margin-top:calc(22*var(--u))"><span class="wr-num">${num(hl.v)}</span> ${noun(hl.stat)}.</p>`]);
+        <p class="wr-p" style="margin-top:calc(22*var(--u))"><span class="wr-num">${num(hl.v)}</span> ${noun(hl.stat)}.</p>${adm && hl.stat === 'hearth' ? `<p class="wr-p wr-eq">${fill(T.eqHearth, { n: num(hl.v), t: dur(hl.v * 10) })}</p>` : ''}`]);
     else if (st.quests?.v) out.push(['bg', `<div class="wr-k">${T.oneK}</div><div class="wr-n" style="--fs:150;margin-top:calc(80*var(--u))">${num(st.quests.v)}</div>
         <p class="wr-b2" style="margin-top:calc(12*var(--u))">${T.oneU}</p><p class="wr-p" style="margin-top:calc(22*var(--u))">${T.oneT}</p>`]);
     if (st.deaths) {
       const fd = st.fallDeaths?.v, kb = st.killingBlows?.v, hk = st.hk?.v;
       out.push(['p1', `<div class="wr-k">${T.deathK}</div><div class="wr-n" style="--fs:170;margin-top:calc(70*var(--u))">${num(st.deaths.v)}</div><p class="wr-b2" style="margin-top:calc(10*var(--u))">${T.deathU}</p>
         ${fd ? `<p class="wr-p" style="margin-top:calc(18*var(--u))">${fill(T.falls, { n: fd === 1 ? T.fall1 : fill(T.falln, { n: num(fd) }) })}</p>` : ''}
+        ${adm && every(w, st.deaths.v) ? `<p class="wr-p wr-eq">${fill(T.eqDeath, { t: every(w, st.deaths.v) })}</p>` : ''}
         ${kb != null ? `<div class="wr-kb"><div class="wr-num">${num(kb)}</div><p class="wr-p">${T.kb}${hk ? ' · ' + fill(T.hk, { n: num(hk) }) : ''}</p></div>` : ''}`]);
     }
     out.push(['ep', `<div class="wr-k wr-c">${T.titleK}</div>${portrait(p, 'mid')}<p class="wr-who">${esc(ti.name)},</p><p class="wr-ti">${esc(ti.title)}</p>
-      <p class="wr-p wr-c" style="margin-top:calc(16*var(--u))">${esc(ti.phrase)}</p>${ti.quip ? `<p class="wr-quip">${esc(ti.quip)}</p>` : ''}<button type="button" class="wr-btn" data-wrcard>${T.see}</button>`]);
+      <p class="wr-p wr-c" style="margin-top:calc(16*var(--u))">${esc(ti.phrase)}</p>${ti.quip ? `<p class="wr-quip">${esc(ti.quip)}</p>` : ''}${ti.rare != null ? `<p class="wr-p wr-c wr-rare">${fill(ti.rare < 10 ? T.rare : T.rareN, { p: pctTxt(ti.rare) })}</p>` : ''}<button type="button" class="wr-btn" data-wrcard>${T.see}</button>`]);
     return out;
   }
   function shareScreen() {
@@ -3327,13 +3357,14 @@ const Wrapped = (() => {
     cur = { msg: esc(L().load) }; idx = 0; cards = {}; kind = 'sq';
     document.documentElement.classList.add('wr-on'); if (!dlg.open) dlg.showModal(); paint();
     const pl = anyPlayer(k);
-    const [w, p, mod] = await Promise.all([
+    const [w, p, mod, agg] = await Promise.all([
       Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}`, 6 * 3600e3).catch(err => err === 404 ? null : undefined),
-      (pl ? loadDetail(pl) : loadServerChar(k)).catch(() => null), titles()]);
+      (pl ? loadDetail(pl) : loadServerChar(k)).catch(() => null), titles(),
+      preview() ? Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null) : null]);   // 503 avant le premier calcul : pas de rareté
     if (!dlg.open) return;
     if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }
-    const ti = titleOf(w, mod);
-    cur = { w, p, ti, list: screens(w, p, ti) };
+    const ti = titleOf(w, mod); ti.rare = rarityOf(agg, ti);
+    cur = { w, p, ti, guild: guildOf(w), list: screens(w, p, ti) };
     idx = Math.max(0, Math.min(cur.list.length, at));
     if (idx === cur.list.length) await makeCards();
     paint(); $('.wr-f', dlg).focus();
