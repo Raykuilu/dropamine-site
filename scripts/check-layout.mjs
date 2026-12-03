@@ -28,6 +28,8 @@ const SYNC_LUA = ['DropamineDB = {', '["export"] = {', '["Gue-Forever"] = {', '[
 // page Raids : attendre la page (ouverte ou d'attente), sinon window.__rdFail
 const rdWait = (sel = '#raids-panel .rd') => "js:new Promise(r => { const t0 = Date.now(); (function w() { if (document.querySelector('" + sel + "') || (Bnet.ready() && document.querySelector('.view.on')?.id !== 'raids') || Date.now() - t0 > 15e3) { window.__rdFail = !document.querySelector('#raids-panel .rd') && document.querySelector('.view.on')?.id === 'raids'; setTimeout(r, 400); } else setTimeout(w, 250); })(); })";
 const RD_WAIT = rdWait();
+// Wrapped (admins) : la séquence s'ouvre seule (?w=1) une fois la fiche et le compte lus ; attendue jusqu'à 20 s, absente = faute (admin seulement : body.pv est désormais pour tous)
+const WR_WAIT = "js:new Promise(r => { const t0 = Date.now(); (function w() { const ok = document.querySelector('dialog.wr[open] .wr-s:not(.wr-load)'); if (ok || (Bnet.ready() && !Bnet.admin()) || Date.now() - t0 > 20e3) { if (!ok && Bnet.admin()) window.__wrFail = 1; setTimeout(r, 900); } else setTimeout(w, 250); })(); })";
 const PAGES = {
   home: '/', rank: '/?p=rank', 'rank-total': '/?p=rank&s=total', 'rank-kd': '/?p=rank&s=kd',
   guilds: '/?p=guild', 'guilds-avg': '/?p=guild&gk=g.avg', 'guilds-total': '/?p=guild&gk=g.total', 'guilds-l60': '/?p=guild&gk=g.l60', 'guilds-hk': '/?p=guild&gk=g.hk',
@@ -61,6 +63,9 @@ const PAGES = {
   // page Raids (admins) : fausses données au format de DEV SERVEUR (raids ouverts ; « &wait=1 » : avant l'ouverture), région US, tout le butin
   raids: ['/?p=raids', RD_WAIT], 'raids-wait': ['/?p=raids', "js:(Raids.q('&wait=1'), " + rdWait('#raids-panel .rd-wait').slice(3) + ')'],
   'raids-more': ['/?p=raids&r=us', "js:" + RD_WAIT.slice(3) + ".then(() => { document.querySelectorAll('[data-rdmore]').forEach(b => b.click()); return new Promise(r => setTimeout(r, 600)); })"],
+  // Forever Wrapped 2026 (admins) : chaque écran de la séquence (ws=n), l'écran de partage (8) ; variante sans fait marquant (ray-kuilu)
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['wrapped-' + n, ['/?p=char&c=eu%2Fgue-rrier&w=1&ws=' + n, WR_WAIT]])),
+  ...Object.fromEntries([5, 7, 8].map(n => ['wrapped-plain-' + n, ['/?p=char&c=eu%2Fray-kuilu&w=1&ws=' + n, WR_WAIT]])),
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
 };
@@ -68,7 +73,7 @@ const pages = arg('pages') ? arg('pages').split(',') : Object.keys(PAGES);
 const MODES = (arg('modes') || 'visitor-fr,visitor-en,admin-fr,admin-en').split(',');   // aussi member-fr, member-en : connecté sans être admin
 
 // ---------- serveurs : site statique + API locale (admin / visiteur) ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.mjs': 'text/javascript' };
 const listen = srv => new Promise(r => srv.listen(0, () => r(srv.address().port)));   // « localhost » : le site n'accepte une API locale que sur ce nom
 const PRODDATA = new Map();   // --data=prod
 const site = createServer(async (req, res) => {
@@ -122,10 +127,24 @@ const api = admin => createServer(async (req, res) => {
       if (url.searchParams.get('r') === 'all' && j.population && j.detail) { const T = j.population.total, S = j.detail.sample;   // Amérique sous-représentée (chiffres inventés)
         j.population.byRegion = { eu: { total: Math.round(T * .8), l60: 0 }, us: { total: T - Math.round(T * .8), l60: 0 } }; j.detail.byRegion = { eu: { sample: Math.round(S * .95), lvl60: 0 }, us: { sample: S - Math.round(S * .95), lvl60: 0 } }; }
       res.writeHead(200, { ...cors, 'Content-Type': r.ct }); return res.end(JSON.stringify(j)); } catch { /* tel quel */ } }
+    // Forever Wrapped : route pas encore servie en production (404) → simulée à partir de la fiche, centiles inventés
+    if (url.pathname === '/hs/wrapped' && r.st !== 200) { const k2 = url.searchParams.get('k'), c = await fetch(PROD + '/hs/char?k=' + encodeURIComponent(k2) + '&ranks=1').then(x => x.ok ? x.json() : null).catch(() => null);
+      if (c) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeWrapped(c))); } }
     res.writeHead(r.st, { ...cors, 'Content-Type': r.ct }); res.end(r.b);
   } catch { res.writeHead(502, cors); res.end(); }
 });
 
+// Forever Wrapped simulé (format de server/wrapped-lib.mjs) : centiles inventés, hauts pour gue-rrier (titre « Fléau des Lapins »),
+// moyens pour les autres (aucun fait marquant : titre par défaut, écran « Ton année en un chiffre »)
+function fakeWrapped(c) {
+  const hi = c.slug === 'gue-rrier', st = c.stats || {}, stats = {};
+  for (const [k, v] of Object.entries(st)) { const p = hi ? (k === 'critters' ? 93 : k === 'fish' ? 88 : k === 'deaths' ? 60 : 70) : 50; stats[k] = { v, pctClass: p, pctAll: p }; }
+  const highlights = Object.entries(stats).filter(([, s]) => s.v > 0 && s.pctClass >= 75).sort((a, b) => b[1].pctClass - a[1].pctClass).map(([stat, s]) => ({ stat, v: s.v, pctClass: s.pctClass, classId: c.classId }));
+  let rankBest = null; for (const [skill, r] of Object.entries(c.ranks || {})) { if (skill === 'score' || skill === 'level' || !(r?.r > 0) || !(r?.of > 0)) continue; if (!rankBest || r.r / r.of < rankBest.r / rankBest.of) rankBest = { skill, r: r.r, of: r.of }; }
+  const R = c.ranks?.score;
+  return { year: 2026, key: c.key, name: c.name, surname: c.surname, classId: c.classId, raceId: c.raceId, faction: c.faction, gender: c.gender, level: c.level, guild: c.guild?.name ?? null,
+    rs: c.rulesetId, total: c.total, score: R ? { v: Math.round(R.v * 100) / 100, r: R.r, of: R.of } : null, rankBest, stats, highlights, reached60: null, firstSeen: null, sample: { all: 80000, cls: 9000 } };
+}
 // Codex en deux couches simulé : population (×9 des fiches lues), 30 jours d'historique, bloc detail ; rien de réel
 // ---------- page Raids : fausses données (cohérentes : 4 boss tués sur 10, aucune guilde au-delà des boss découverts) ----------
 const RD_OPEN = 1796770800;   // 9/12/2026 00:00 heure de Paris (8/12 23:00 UTC)
@@ -212,7 +231,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- contrôle dans la page ----------
 const CHECK = `(() => {
-  const CARDS = '.wk-p,.wk-card,.raidb,.dhero,.dtop,.cx-card,.rk-band,.rk-kpi,.rk-pod,.dcard,.panel,.rel-card,.lempty,.pv-keep section,.empty,.chv,.gpv-head,.mini,.feature,.wrap,.nav .tools,.tabbar,.board>div,.skills';
+  const CARDS = '.wk-p,.wk-card,.raidb,.dhero,.dtop,.cx-card,.rk-band,.rk-kpi,.rk-pod,.dcard,.panel,.rel-card,.lempty,.pv-keep section,.empty,.chv,.gpv-head,.mini,.feature,.wrap,.nav .tools,.tabbar,.board>div,.skills,.wr-s';
   const W = document.documentElement.clientWidth, out = [];
   const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase()) + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
   const path = e => { const p = []; for (let x = e; x && x !== document.body && p.length < 4; x = x.parentElement) p.unshift(name(x)); return p.join(' > '); };
@@ -220,7 +239,7 @@ const CHECK = `(() => {
   const scrolls = cs => /auto|scroll/.test(cs.overflowX);
   if (document.documentElement.scrollWidth > W + 1) out.push({ kind: 'défilement horizontal', el: 'page', detail: document.documentElement.scrollWidth + ' > ' + W + ' · ' + [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.right > W + 1 && r.width > 0 && getComputedStyle(e).position !== 'fixed' && !e.closest('[hidden]'); }).slice(-3).map(e => path(e) + ' (' + Math.round(e.getBoundingClientRect().right) + ')').join(' | '), rect: null });
   const view = document.querySelector('.view.on') || document.body;
-  const all = [...view.querySelectorAll('*'), ...document.querySelectorAll('.nav *, .tabbar *')];
+  const all = [...view.querySelectorAll('*'), ...document.querySelectorAll('.nav *, .tabbar *, dialog.wr[open] *')];   // Wrapped : la séquence plein écran aussi
   const seen = new Set(), rep = new Set();
   for (const e of all) {
     if (e.closest('[hidden], .sr, .qt, .fsheet, .suggest, svg defs, #qpop, .gtip, dialog:not([open])')) continue;
@@ -268,9 +287,12 @@ const CHECK = `(() => {
       const txt = R[i].e.matches('h1, p') || R[j].e.matches('h1, p'), lim = txt ? -8 : 2;
       if (ox > lim && oy > 2 && !R[i].e.contains(R[j].e) && !R[j].e.contains(R[i].e)) out.push({ kind: ox > 2 ? 'en-tête : chevauchement' : 'en-tête : titre collé à un contrôle', el: path(R[i].e) + ' / ' + path(R[j].e), detail: Math.round(ox) + '×' + Math.round(oy) + ' px', rect: [Math.min(a.left, b2.left), Math.min(a.top, b2.top) + scrollY, Math.max(a.right, b2.right) - Math.min(a.left, b2.left), Math.max(a.bottom, b2.bottom) - Math.min(a.top, b2.top)] }); }
   }
+  // Forever Wrapped : un écran (390 × 844 mis à l'échelle) ne déborde jamais par le bas (le cadre masque ce qui dépasse)
+  for (const s of document.querySelectorAll('dialog.wr[open] .wr-s')) if (s.scrollHeight > s.clientHeight + 1) { const r = s.getBoundingClientRect(); out.push({ kind: 'Wrapped : écran trop haut', el: path(s), detail: s.scrollHeight + ' > ' + s.clientHeight + ' px', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)
   for (const nav of document.querySelectorAll('.view.on .secnav')) { const on = nav.querySelectorAll('.on'); const r = nav.getBoundingClientRect(); if (on.length !== 1 || on[0].getAttribute('aria-current') !== 'true') out.push({ kind: 'onglet actif', el: path(nav), detail: on.length + ' onglet(s) actif(s)', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   if (window.__rdFail) out.push({ kind: 'Raids pas affichés', el: '#raids-panel', detail: 'ni page ouverte ni page d’attente', rect: null });
+  if (window.__wrFail) out.push({ kind: 'Wrapped pas ouvert', el: 'dialog.wr', detail: 'la séquence ne s’est pas ouverte (admin, ?w=1)', rect: null });
   if (window.__tabsFail?.length) out.push({ kind: 'onglet cliqué pas actif', el: 'secnav', detail: window.__tabsFail.join(', '), rect: null });
   // barres du Score global (fiche) : au moins 40 % de la largeur de leur carte (une barre collée à la note laisse un grand vide)
   if (W >= 1000) for (const q of document.querySelectorAll('ul.chv-sc .qbar')) {
@@ -338,6 +360,12 @@ for (const mode of MODES) {
     await c.send('Page.navigate', { url: `http://localhost:${sitePort}${pUrl}` });
     await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500));   // données de l'API (production) et rendu
     if (pClick) { await c.send('Runtime.evaluate', { expression: pClick.startsWith('js:') ? pClick.slice(3) : `document.querySelector('${pClick}')?.click()`, awaitPromise: true }); await sleep(1200); }   // action asynchrone (char-tabs) : finie avant de changer de largeur
+    // --cards=<dossier> : les deux cartes Wrapped (1080 × 1350 et 1080 × 1920) de l'écran de partage, enregistrées en PNG
+    if (arg('cards') && /^wrapped(-plain)?-8$/.test(pg) && who === 'admin') {
+      const { result: cr } = await c.send('Runtime.evaluate', { expression: "(async () => { const o = {}; for (const k of ['sq', 'story']) { document.querySelector('[data-wrkind=' + k + ']')?.click(); await new Promise(r => setTimeout(r, 400)); o[k] = document.querySelector('.wr-prev img')?.src || ''; } document.querySelector('[data-wrkind=sq]')?.click(); return o; })()", awaitPromise: true, returnByValue: true });
+      await mkdir(arg('cards'), { recursive: true });
+      for (const [k, u] of Object.entries(cr.value || {})) if (u.startsWith('data:image/png')) await writeFile(join(arg('cards'), `${pg}-${mode}-${k}.png`), Buffer.from(u.split(',')[1], 'base64'));
+    }
     for (const w of WIDTHS) {
       await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 768 });
       await sleep(450);

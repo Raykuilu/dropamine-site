@@ -2821,12 +2821,13 @@ function charPv(p, peers, { picker, desc, hist }) {
   const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
   const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>${armLink('character', p.region, p.slug || pkey(p).split('/')[1])}`;
   const rfBtn = preview() ? (Refresh.peek(pkey(p)), Refresh.button(pkey(p))) : '';
+  const wrBtn = preview() ? (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p))) : '';   // Forever Wrapped 2026 : admins jusqu'au lancement
   const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${full(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
-      <div class="chv-act">${seal}${weekBadges(p)}${btns}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
+      <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${d > 0 ? ' pend' : ''}" data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}</span></div>
     ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
@@ -3016,6 +3017,334 @@ const HsImage = (() => {
     const pl = anyPlayer(b.dataset.hsimg); if (pl) { Tip.hide(); open(pl); }   // aussi un personnage lu à part (pas dans home.json)
   });
   return { open };
+})();
+
+/* ---------- Forever Wrapped 2026 (02/12, admins jusqu'au lancement, vers le 15/12) ---------- */
+// Séquence B (affiche) : 7 écrans au plus, un grand chiffre chacun, une stat absente fait sauter son écran ; puis la carte C
+// (infobulle d'objet épique, le titre de personnalité en nom d'objet) en 1080×1350 et 1080×1920, dessinée ici sur un canvas.
+// Maquettes du GRAPHIC DESIGNER (wrapped-2026/final). Données : /hs/wrapped?k= (centiles par classe), rendu 3D et parties du
+// niveau total : la fiche (/hs/char). Titre : wrapped-titles.mjs, partagé avec le serveur (copié à la racine du site par le
+// relevé). Français et anglais seulement : les autres langues ont l'anglais. L'image d'aperçu 1200×630 est rendue par le serveur.
+const Wrapped = (() => {
+  const WT = {
+    en: { tap: 'Tap to continue', rankK: 'Your place in {r}', top: 'Top {n}%', rankSub: 'in the Overall score, out of {n} ranked characters.',
+      best: '<b>{r}</b> in {s}', bestSub: 'your best ranking, out of {n}', totK: 'Total level', totOf: 'out of {n} possible.', totPct: '{n}% of the maximum',
+      lvl: 'Level', combat: 'Combat', profs: 'Professions', fishK: 'By the water', fishL: 'Fishing', fishU: 'fish caught.', quests: 'quests completed', flights: 'flights taken',
+      more: 'More than {p}% of {c}.', hlK: 'Your highlight', hlPre: 'More {s} than', hlPost: 'of {c}.', oneK: 'Your year in one number', oneU: 'quests completed.',
+      oneT: 'No extreme record this year: a bit of everything, and a long road.', deathK: 'The price to pay', deathU: 'deaths.',
+      falls: 'Including <b>{n}</b>. Gravity never forgives.', fall1: '1 fall', falln: '{n} falls', kb: 'killing blows dealt in return', hk: '{n} honorable kills',
+      titleK: 'Your title of the year', see: 'See my card', waits: 'Your card awaits', dflt: 'A full year, nothing excessive.', ready: 'Your card is ready',
+      share: 'Share', save: 'Save', sq: 'Square', story: 'Story', close: 'Close', load: 'Preparing your year…', none: 'No Wrapped for this character yet.',
+      err: 'The server is not answering. Try again in a moment.', players: 'players', btn: 'Wrapped 2026',
+      phUp: 'More {s} than {p}% of {c}.', phDown: 'Fewer {s} than {p}% of {c}.',
+      link: 'Link with preview', copy: 'Copy link', copied: 'Link copied', shareLink: 'Share link',
+      item: 'Item of the year · Forever 2026', bound: 'Bound to {g}', boundNone: 'Binds when picked up', cLvl: 'Level {n} · Forever {R}{rs}',
+      cTot: '{n} Total level', cHk: '{n} Honorable kills', equip: 'Equip: {r} in {reg} in the Overall score (top {p}%).',
+      useFQ: 'Use: catches {f} fish and completes {q} quests.', useQ: 'Use: completes {q} quests.', useF: 'Use: catches {f} fish.',
+      hit: 'Chance on hit: die {d} times{f}.', hitF: ', including {n}', q: '“{t}”',
+      reg: { eu: 'Europe', us: 'the Americas' } },
+    fr: { tap: 'Touche pour avancer', rankK: 'Ta place en {r}', top: 'Top {n} %', rankSub: 'au Score global, sur {n} personnages classés.',
+      best: '<b>{r}</b> en {s}', bestSub: 'ton meilleur classement, sur {n}', totK: 'Niveau total', totOf: 'sur {n} possibles.', totPct: '{n} % du maximum',
+      lvl: 'Niveau', combat: 'Combat', profs: 'Métiers', fishK: 'Au bord de l’eau', fishL: 'Pêche', fishU: 'poissons.', quests: 'quêtes rendues', flights: 'trajets en vol',
+      more: 'Plus que {p} % des {c}.', hlK: 'Ton fait marquant', hlPre: 'Plus de {s} que', hlPost: 'des {c}.', oneK: 'Ton année en un chiffre', oneU: 'quêtes rendues.',
+      oneT: 'Pas de record extrême cette année : un peu de tout, et beaucoup de chemin.', deathK: 'Le prix à payer', deathU: 'morts.',
+      falls: 'Dont <b>{n}</b>. La gravité ne pardonne pas.', fall1: '1 chute', falln: '{n} chutes', kb: 'coups fatals donnés en retour', hk: '{n} victoires honorables',
+      titleK: 'Ton titre de l’année', see: 'Voir ma carte', waits: 'Ta carte t’attend', dflt: 'Une année bien remplie, sans excès.', ready: 'Ta carte est prête',
+      share: 'Partager', save: 'Enregistrer', sq: 'Carré', story: 'Story', close: 'Fermer', load: 'Ton année se prépare…', none: 'Pas encore de Wrapped pour ce personnage.',
+      err: 'Le serveur ne répond pas. Réessaie dans un instant.', players: 'joueurs', btn: 'Wrapped 2026',
+      phUp: 'Plus de {s} que {p} % des {c}.', phDown: 'Moins de {s} que {p} % des {c}.',
+      link: 'Lien avec aperçu', copy: 'Copier le lien', copied: 'Lien copié', shareLink: 'Partager le lien',
+      item: 'Objet de l’année · Forever 2026', bound: 'Lié à {g}', boundNone: 'Lié quand ramassé', cLvl: 'Niveau {n} · Forever {R}{rs}',
+      cTot: '{n} Niveau total', cHk: '{n} Victoires honorables', equip: 'Équipé : {r} {reg} au Score global (top {p} %).',
+      useFQ: 'Utiliser : pêche {f} poissons et rend {q} quêtes.', useQ: 'Utiliser : rend {q} quêtes.', useF: 'Utiliser : pêche {f} poissons.',
+      hit: 'Chance au toucher : mourir {d} fois{f}.', hitF: ', dont {n}', q: '« {t} »',
+      reg: { eu: 'Europe', us: 'Amérique' }, regOf: { eu: 'd’Europe', us: 'd’Amérique' } },
+  };
+  // « Plus de <stat> que … » : le nom de chaque statistique de /hs/wrapped
+  const NOUN = { kills: ['creatures killed', 'créatures tuées'], killingBlows: ['killing blows', 'coups fatals'], quests: ['quests completed', 'quêtes rendues'],
+    questsAbandoned: ['quests abandoned', 'quêtes abandonnées'], deaths: ['deaths', 'morts'], fallDeaths: ['deadly falls', 'chutes mortelles'],
+    fatigueDeaths: ['deaths from fatigue', 'morts d’épuisement'], dungeonDeaths: ['dungeon deaths', 'morts en donjon'], pvpDeaths: ['deaths to players', 'morts face aux joueurs'],
+    factionDeaths: ['deaths to the other faction', 'morts face à l’autre faction'], dungeons: ['dungeons', 'donjons'], bosses: ['bosses defeated', 'boss vaincus'],
+    bossKills: ['boss kills', 'boss tués'], hk: ['honorable kills', 'victoires honorables'], duelsWon: ['duels won', 'duels gagnés'], duelsLost: ['duels lost', 'duels perdus'],
+    flights: ['flights taken', 'trajets en vol'], hearth: ['hearthstone uses', 'pierres de foyer utilisées'], fish: ['fish caught', 'poissons'], critters: ['critters', 'bestioles'],
+    food: ['meals', 'repas'], drinks: ['drinks', 'boissons'], healthPotions: ['healing potions', 'potions de soins'], manaPotions: ['mana potions', 'potions de mana'],
+    mounts: ['mounts', 'montures'], cheers: ['cheers', 'acclamations'] };
+  const CLASS_PL = { 1: ['Warriors', 'Guerriers'], 2: ['Paladins', 'Paladins'], 3: ['Hunters', 'Chasseurs'], 4: ['Rogues', 'Voleurs'], 5: ['Priests', 'Prêtres'],
+    7: ['Shamans', 'Chamans'], 8: ['Mages', 'Mages'], 9: ['Warlocks', 'Démonistes'], 11: ['Druids', 'Druides'] };
+  const fr = () => LANG === 'fr', L = () => WT[fr() ? 'fr' : 'en'], li = () => (fr() ? 1 : 0);
+  const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
+  const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  const pc = n => Math.min(99, Math.max(0, Math.round(n)));   // « plus que 100 % » est impossible : on s'arrête à 99
+  const num = n => fmt(n);
+  const clsPl = id => CLASS_PL[id]?.[li()] || L().players;
+  const noun = k => NOUN[k]?.[li()] || k;
+  const ordW = n => fr() ? (n === 1 ? '1<sup>er</sup>' : `${num(n)}<sup>e</sup>`) : `${num(n)}<sup>${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}</sup>`;
+  const ordTxt = n => ordW(n).replace(/<\/?sup>/g, '');
+  let TITLES = null;
+  const titles = () => TITLES ??= import('./wrapped-titles.mjs').catch(() => null);
+  let dlg, cur = null, idx = 0, want = '', cards = {}, kind = 'sq';
+
+  // titre et phrase : la règle partagée (sinon, module introuvable : le titre par défaut, jamais de page cassée)
+  function titleOf(w, mod) {
+    const lang = fr() ? 'fr' : 'en', fem = w.gender === 'FEMALE';
+    const ti = mod?.wrappedTitle ? mod.wrappedTitle(w, lang) : { title: lang === 'en' ? 'the Adventurer' : fem ? 'l’Aventurière' : 'l’Aventurier', stat: null };
+    const name = [w.name, w.surname].filter(Boolean).join(' ');
+    let phrase = L().dflt, quip = null;
+    if (ti.stat) {
+      // sens bas (« Moins de morts que 96 % des … ») : 100 − centile, comme l'image d'aperçu du serveur ; puis la chute (WRAPPED_QUIPS)
+      const s = w.stats?.[ti.stat], c = s?.pctClass != null ? clsPl(w.classId) : L().players;
+      phrase = fill(ti.dir === 'down' ? L().phDown : L().phUp, { s: noun(ti.stat), p: pc(ti.dir === 'down' ? 100 - ti.pct : ti.pct), c });
+      quip = mod?.wrappedQuip?.(ti.stat, ti.dir, lang) || null;
+    }
+    return { ...ti, title: ti.title.replace(/'/g, '’'), name, phrase, quip };
+  }
+  // portrait : le rendu 3D recadré sur le personnage (x 500→965, y 295→980 d'une image 1600 × 1200), sinon l'emblème de la classe
+  const portrait = (p, cls) => p?.render
+    ? `<div class="wr-pt ${cls}" style="background-image:url('${esc(p.render)}')" role="img" aria-label="${esc(full(p))}"></div>`
+    : `<div class="wr-pt ${cls} none">${clsIcon(p || {}) ? `<img src="${esc(clsIcon(p))}" alt="" referrerpolicy="no-referrer">` : ''}</div>`;
+  const foot = (i, n, txt) => `<div class="wr-foot"><span>${txt ?? L().tap}</span><span>${i} / ${n}</span></div>`;
+
+  // les écrans de la séquence (ceux dont la donnée manque sautent) ; chacun : [fond, html sans barres ni pied]
+  function screens(w, p, ti) {
+    const T = L(), st = w.stats || {}, out = [];
+    const sub = [cap(CLASS[w.classId]?.[li()] || ''), w.guild].filter(Boolean).map(esc).join(' · ');
+    out.push(['ink', `<div class="wr-k">Forever Wrapped</div><div class="wr-n" style="--fs:150;margin-top:calc(20*var(--u))">${w.year || 2026}</div>
+      <p class="wr-b2 wr-nm" style="margin-top:calc(22*var(--u))">${esc(ti.name)}</p><p class="wr-p" style="font-size:calc(17*var(--u))">${sub}</p>${portrait(p, 'big')}`]);
+    if (w.score?.r && w.score.of) {
+      const reg = T.reg[(p?.region || w.key?.split('/')[0] || 'eu')] || 'Europe', rb = w.rankBest, sk = rb && skillById(rb.skill);
+      out.push(['gold', `<div class="wr-k">${fill(T.rankK, { r: reg })}</div><div class="wr-n" style="--fs:112;margin-top:calc(80*var(--u))">${ordW(w.score.r)}</div>
+        <p class="wr-g1">${fill(T.top, { n: Math.max(1, Math.ceil(100 * w.score.r / w.score.of)) })}</p><p class="wr-g2">${fill(T.rankSub, { n: num(w.score.of) })}</p>
+        ${rb && sk && sk.id === rb.skill ? `<div class="wr-best">${sk.icon ? `<img class="wr-gi" src="${icon(sk.icon)}" alt="" referrerpolicy="no-referrer">` : ''}<p>${fill(T.best, { r: ordW(rb.r), s: esc(sk.label()) })}<br><span>${fill(T.bestSub, { n: num(rb.of) })}</span></p></div>` : ''}`]);
+    }
+    if (w.total) {
+      const max = p?.max || 2460, pt = p?.parts;
+      out.push(['bg', `<div class="wr-k">${T.totK}</div><div class="wr-n" style="--fs:150;margin-top:calc(64*var(--u))">${num(w.total)}</div><p class="wr-b2" style="margin-top:calc(14*var(--u))">${fill(T.totOf, { n: num(max) })}</p>
+        <div class="wr-bar"><i style="width:${Math.min(100, 100 * w.total / max).toFixed(1)}%"></i></div><p class="wr-p" style="margin-top:calc(8*var(--u));font-size:calc(16*var(--u))">${fill(T.totPct, { n: Math.round(100 * w.total / max) })}</p>
+        ${pt ? `<div class="wr-rows">${[[T.lvl, pt.level], [T.combat, pt.combat], [T.profs, pt.professions]].filter(([, v]) => v != null).map(([l, v]) => `<div><span>${l}</span><b>${num(v)}</b></div>`).join('')}</div>` : ''}`]);
+    }
+    if (st.fish) {
+      const f = st.fish, c = f.pctClass != null ? clsPl(w.classId) : T.players, pct = f.pctClass ?? f.pctAll;
+      const tiles = [[st.quests?.v, T.quests], [st.flights?.v, T.flights]].filter(([v]) => v != null);
+      out.push(['bg', `<div class="wr-k">${T.fishK}</div><div class="wr-ic"><img class="wr-gi" src="${icon('trade_fishing')}" alt="" referrerpolicy="no-referrer"><span class="wr-k">${T.fishL}</span></div>
+        <div class="wr-n" style="--fs:170;margin-top:calc(22*var(--u))">${num(f.v)}</div><p class="wr-b2" style="margin-top:calc(10*var(--u))">${T.fishU}</p>
+        ${pct != null ? `<p class="wr-p" style="margin-top:calc(16*var(--u))">${fill(T.more, { p: pc(pct), c })}</p>` : ''}
+        ${tiles.length ? `<div class="wr-tiles">${tiles.map(([v, l]) => `<div><b>${num(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''}`]);
+    }
+    // fait marquant : le plus haut centile de classe, hors pêche et morts (déjà leurs écrans) ; sinon une stat simple
+    const hl = (w.highlights || []).find(h => !['fish', 'deaths'].includes(h.stat) && NOUN[h.stat]) || (w.highlights || [])[0];
+    if (hl && NOUN[hl.stat]) out.push(['bg', `<div class="wr-k">${T.hlK}</div><p class="wr-b2" style="margin-top:calc(70*var(--u))">${fill(T.hlPre, { s: noun(hl.stat) })}</p>
+        <div class="wr-n" style="--fs:190;margin-top:calc(14*var(--u))">${pc(hl.pctClass)}<span class="wr-pc">${fr() ? ' %' : '%'}</span></div><p class="wr-b2" style="margin-top:calc(10*var(--u))">${fill(T.hlPost, { c: clsPl(w.classId) })}</p>
+        <p class="wr-p" style="margin-top:calc(22*var(--u))"><span class="wr-num">${num(hl.v)}</span> ${noun(hl.stat)}.</p>`]);
+    else if (st.quests?.v) out.push(['bg', `<div class="wr-k">${T.oneK}</div><div class="wr-n" style="--fs:150;margin-top:calc(80*var(--u))">${num(st.quests.v)}</div>
+        <p class="wr-b2" style="margin-top:calc(12*var(--u))">${T.oneU}</p><p class="wr-p" style="margin-top:calc(22*var(--u))">${T.oneT}</p>`]);
+    if (st.deaths) {
+      const fd = st.fallDeaths?.v, kb = st.killingBlows?.v, hk = st.hk?.v;
+      out.push(['p1', `<div class="wr-k">${T.deathK}</div><div class="wr-n" style="--fs:170;margin-top:calc(70*var(--u))">${num(st.deaths.v)}</div><p class="wr-b2" style="margin-top:calc(10*var(--u))">${T.deathU}</p>
+        ${fd ? `<p class="wr-p" style="margin-top:calc(18*var(--u))">${fill(T.falls, { n: fd === 1 ? T.fall1 : fill(T.falln, { n: num(fd) }) })}</p>` : ''}
+        ${kb != null ? `<div class="wr-kb"><div class="wr-num">${num(kb)}</div><p class="wr-p">${T.kb}${hk ? ' · ' + fill(T.hk, { n: num(hk) }) : ''}</p></div>` : ''}`]);
+    }
+    out.push(['ep', `<div class="wr-k wr-c">${T.titleK}</div>${portrait(p, 'mid')}<p class="wr-who">${esc(ti.name)},</p><p class="wr-ti">${esc(ti.title)}</p>
+      <p class="wr-p wr-c" style="margin-top:calc(16*var(--u))">${esc(ti.phrase)}</p>${ti.quip ? `<p class="wr-quip">${esc(ti.quip)}</p>` : ''}<button type="button" class="wr-btn" data-wrcard>${T.see}</button>`]);
+    return out;
+  }
+  function shareScreen() {
+    const T = L();
+    return `<section class="wr-s bg-ink wr-share"><div class="wr-k wr-c">${T.ready}</div><div class="wr-prev ${kind}">${cards[kind] ? `<img src="${cards[kind].url}" alt="">` : ''}</div>
+      <div class="wr-chips" role="group"><button type="button" data-wrkind="sq" aria-pressed="${kind === 'sq'}">${T.sq} · 1080 × 1350</button><button type="button" data-wrkind="story" aria-pressed="${kind === 'story'}">${T.story} · 1080 × 1920</button></div>
+      <div class="wr-acts">${canShare() ? `<button type="button" class="wr-btn" data-wrshare>${T.share}</button>` : ''}<button type="button" class="wr-btn ghost" data-wrsave>${T.save}</button></div>
+      ${cur?.w?.key ? `<div class="wr-link"><span class="wr-k">${T.link}</span><a href="${esc(shareUrl())}" target="_blank" rel="noopener">${esc(shareUrl().replace(/^https:\/\//, ''))}</a>
+        <button type="button" class="wr-btn ghost" data-wrlink>${navigator.share && matchMedia('(pointer:coarse)').matches ? T.shareLink : T.copy}</button></div>` : ''}</section>`;
+  }
+  // lien de partage (02/12, DEV SERVEUR) : aperçu image dans X, Discord, WhatsApp, puis la fiche avec la séquence (?w=1)
+  const WR_PUB = 'https://api.dropamine.app';
+  const shareUrl = () => { const k = cur.w.key, i = k.indexOf('/'); return `${WR_PUB}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr() ? '' : '?l=en'}`; };
+  let shareOk = null;
+  const canShare = () => shareOk ??= (() => { try { return !!navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
+
+  function paint() {
+    if (!cur) return;
+    const f = $('.wr-in', dlg);
+    if (cur.msg) { f.innerHTML = `<section class="wr-s bg-ink wr-load"><div class="wr-k">Forever Wrapped</div><p class="wr-b2 wr-msg">${cur.msg}</p></section>`; return; }
+    const n = cur.list.length;
+    if (idx >= n) { f.innerHTML = shareScreen(); fitNums(f); return; }
+    const [bg, html] = cur.list[idx];
+    f.innerHTML = `<section class="wr-s bg-${bg}" data-wri="${idx}"><div class="wr-bars">${cur.list.map((_, i) => `<i${i <= idx ? ' class="on"' : ''}></i>`).join('')}</div>${html}${foot(idx + 1, n, idx === n - 1 ? L().waits : null)}</section>`;
+    fitNums(f);
+  }
+  // grand chiffre : taille de la maquette (--fs, en px pour 390 de large), réduite s'il déborde (un rang à 6 chiffres)
+  function fitNums(root) {
+    $$('.wr-n', root).forEach(el => {
+      el.style.fontSize = ''; const box = el.parentNode.clientWidth;
+      if (el.scrollWidth > box && box > 0) el.style.fontSize = `calc(${(+getComputedStyle(el).getPropertyValue('--fs') || 150) * box / el.scrollWidth * .98} * var(--u))`;
+    });
+  }
+  function step(d) {
+    if (!cur || cur.msg) return;
+    const n = cur.list.length;
+    idx = Math.max(0, Math.min(n, idx + d));
+    if (idx === n) makeCards().then(paint); else paint();
+  }
+
+  // ---------- la carte (canvas) : 1080 × 1350 (carré, X et Discord) ou 1080 × 1920 (story) ----------
+  const IMG = {};
+  const img = src => src ? (IMG[src] ??= new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.referrerPolicy = 'no-referrer'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; })) : Promise.resolve(null);
+  const FONTS = ['600 53px "Cormorant Garamond"', 'italic 600 28px "Cormorant Garamond"', '600 22px "Cormorant SC"', '700 22px "Cormorant SC"', '400 28px "EB Garamond"'];
+  function wrapTxt(ctx, text, max) {
+    const out = [];
+    for (const para of String(text).split('\n')) {
+      let line = '';
+      for (const word of para.split(' ')) { const t2 = line ? line + ' ' + word : word; if (line && ctx.measureText(t2).width > max) { out.push(line); line = word; } else line = t2; }
+      out.push(line);
+    }
+    return out;
+  }
+  function cardLines(w, p, ti) {
+    const T = L(), st = w.stats || {}, i = li(), reg = (p?.region || w.key?.split('/')[0] || 'eu');
+    const rs = (RULESETS.find(([id]) => id === w.rs) || [])[1]?.[i];
+    const fd = st.fallDeaths?.v, fallTxt = fd ? fill(T.hitF, { n: fd === 1 ? T.fall1 : fill(T.falln, { n: num(fd) }) }) : '';
+    const green = [];
+    if (w.score?.r && w.score.of) green.push(fill(T.equip, { r: ordTxt(w.score.r), reg: fr() ? T.regOf[reg] || T.regOf.eu : T.reg[reg] || T.reg.eu, p: Math.max(1, Math.ceil(100 * w.score.r / w.score.of)) }));
+    const f = st.fish?.v, q = st.quests?.v;
+    if (f && q) green.push(fill(T.useFQ, { f: num(f), q: num(q) })); else if (q) green.push(fill(T.useQ, { q: num(q) })); else if (f) green.push(fill(T.useF, { f: num(f) }));
+    if (st.deaths?.v) green.push(fill(T.hit, { d: num(st.deaths.v), f: fallTxt }));
+    return {
+      name: `${ti.name},\n${ti.title}`, bound: w.guild ? fill(T.bound, { g: w.guild }) : T.boundNone,
+      cls: cap(CLASS[w.classId]?.[i] || ''), race: cap(RACE[w.raceId]?.[i] || ''),
+      lvl: w.level ? fill(T.cLvl, { n: w.level, R: reg.toUpperCase(), rs: rs ? ' · ' + rs : '' }) : '',
+      stats: [w.total ? fill(T.cTot, { n: '+' + num(w.total) }) : '', st.hk?.v ? fill(T.cHk, { n: '+' + num(st.hk.v) }) : ''].filter(Boolean),
+      green, quote: fill(T.q, { t: ti.quip ? ti.phrase + ' ' + ti.quip : ti.phrase }),
+    };
+  }
+  async function drawCard(cv, k, w, p, ti) {
+    const S = k === 'story'
+      ? { W: 1080, H: 1920, hd: 150, hs: 26, pw: 475, ph: 700, pt: 210, x: 90, top: 900, py: 48, px: 56, f: 33, ti: 63, sub: 26, ft: 140, div: 18 }
+      : { W: 1080, H: 1350, hd: 64, hs: 22, pw: 319, ph: 470, pt: 104, x: 100, top: 560, py: 40, px: 50, f: 28, ti: 53, sub: 22, ft: 48, div: 15 };
+    cv.width = S.W; cv.height = S.H;
+    const ctx = cv.getContext('2d'), C = { bg: '#110d09', gold: '#e8c88a', rim: '#c49a5c', cream: '#efe2c6', mu: '#a8946f', ep: '#b464f0', up: '#94d07a', l1: '#2e2418', l2: '#3c2f1e' };
+    const sp = em => { if ('letterSpacing' in ctx) ctx.letterSpacing = em; };
+    const D = cardLines(w, p, ti);
+    // fond : halo chaud elliptique (radial-gradient 70 % × 50 % de la maquette)
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, S.W, S.H);
+    const cx = S.W / 2, cy = S.H * (k === 'story' ? .30 : .34), rx = S.W * (k === 'story' ? .8 : .7), ry = S.H * (k === 'story' ? .45 : .5);
+    ctx.save(); ctx.setTransform(rx, 0, 0, ry, cx, cy);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, '#241a10'); g.addColorStop(1, C.bg);
+    ctx.fillStyle = g; ctx.fillRect(-cx / rx, -cy / ry, S.W / rx, S.H / ry); ctx.restore();
+    // en-tête
+    ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = C.rim; ctx.font = `700 ${S.hs}px "Cormorant SC"`; sp(`${.34 * S.hs}px`);
+    ctx.fillText('Forever Wrapped · 2026', cx, S.hd); sp('0px'); ctx.textAlign = 'left';
+    // portrait
+    const [rimg, cimg, logo] = await Promise.all([img(p?.render), p?.render ? null : img(clsIcon(p || {})), img('img/dropamine-logo.svg')]);
+    if (rimg) { const s = rimg.naturalWidth / 1600; ctx.drawImage(rimg, 500 * s, 295 * s, 465 * s, 685 * s, cx - S.pw / 2, S.pt, S.pw, S.ph); }
+    else if (cimg) { const z = S.pw * .5; ctx.save(); ctx.strokeStyle = C.rim; ctx.lineWidth = 3; ctx.drawImage(cimg, cx - z / 2, S.pt + S.ph / 2 - z / 2, z, z); ctx.strokeRect(cx - z / 2, S.pt + S.ph / 2 - z / 2, z, z); ctx.restore(); }
+    // infobulle : lignes mesurées, hauteur calculée, remontée si elle toucherait le pied
+    const inner = S.W - 2 * S.x - 2 * S.px, body = `400 ${S.f}px "EB Garamond"`, lh = S.f * 1.42, rows = [];
+    ctx.font = `600 ${S.ti}px "Cormorant Garamond"`;
+    for (const t2 of wrapTxt(ctx, D.name, inner)) rows.push({ t: t2, font: ctx.font, c: C.ep, h: S.ti * 1.05 });
+    rows.push({ t: L().item, font: `600 ${S.sub}px "Cormorant SC"`, c: C.gold, h: S.sub * 1.3, mt: 8, ls: .14 * S.sub });
+    rows.push({ t: D.bound, font: body, c: C.cream, h: lh, mt: 6 });
+    if (D.cls || D.race) rows.push({ t: D.cls, r: D.race, font: body, c: C.cream, h: lh });
+    if (D.lvl) rows.push({ t: D.lvl, font: body, c: C.cream, h: lh });
+    for (const s of D.stats) rows.push({ t: s, font: body, c: C.cream, h: lh });
+    rows.push({ div: true, h: 1, mt: S.div, mb: S.div });
+    ctx.font = body;
+    for (const gl of D.green) for (const t2 of wrapTxt(ctx, gl, inner)) rows.push({ t: t2, font: body, c: C.up, h: lh });
+    ctx.font = `italic 600 ${S.f}px "Cormorant Garamond"`;
+    wrapTxt(ctx, D.quote, inner).forEach((t2, j) => rows.push({ t: t2, font: ctx.font, c: C.gold, h: lh, mt: j ? 0 : 13 }));
+    const h = rows.reduce((a, r) => a + (r.mt || 0) + r.h + (r.mb || 0), 0) + 2 * S.py;
+    const footY = S.H - S.ft - 34, top = Math.min(S.top, footY - 30 - h);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14; ctx.fillStyle = 'rgba(16,11,7,.96)';
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(S.x, top, S.W - 2 * S.x, h, 10) : ctx.rect(S.x, top, S.W - 2 * S.x, h); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = C.l2; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(S.x, top, S.W - 2 * S.x, h, 10) : ctx.rect(S.x, top, S.W - 2 * S.x, h); ctx.stroke();
+    let y = top + S.py; const x0 = S.x + S.px;
+    for (const r of rows) {
+      y += r.mt || 0;
+      if (r.div) { ctx.fillStyle = C.l1; ctx.fillRect(x0, y, inner, 2); y += r.h + (r.mb || 0); continue; }
+      ctx.font = r.font; ctx.fillStyle = r.c; sp(r.ls ? `${r.ls}px` : '0px');
+      const off = (r.h - parseFloat(r.font.match(/(\d+)px/)[1])) / 2;
+      ctx.fillText(r.t, x0, y + off);
+      if (r.r) { ctx.textAlign = 'right'; ctx.fillText(r.r, x0 + inner, y + off); ctx.textAlign = 'left'; }
+      y += r.h;
+    }
+    sp('0px');
+    // pied : logo et adresse
+    ctx.textBaseline = 'middle'; const fy = S.H - S.ft - 17;
+    if (logo) ctx.drawImage(logo, S.x, fy - 17, 34, 34);
+    ctx.font = '700 22px "Cormorant SC"'; ctx.fillStyle = C.gold; sp('1.1px'); ctx.fillText('Dropamine', S.x + (logo ? 44 : 0), fy);
+    ctx.font = '600 22px "Cormorant SC"'; ctx.fillStyle = C.mu; sp('3px'); ctx.textAlign = 'right'; ctx.fillText('dropamine.app', S.W - S.x, fy);
+    sp('0px'); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  }
+  async function makeCards() {
+    if (cards.sq && cards.story) return;
+    await Promise.all(FONTS.map(f => document.fonts?.load(f).catch(() => null)));
+    for (const k of ['sq', 'story']) {
+      if (cards[k]) continue;
+      const cv = document.createElement('canvas');
+      await drawCard(cv, k, cur.w, cur.p, cur.ti);
+      let url = ''; try { url = cv.toDataURL('image/png'); } catch { /* image d'une autre origine sans CORS : aperçu seulement */ }
+      cards[k] = { cv, url };
+    }
+  }
+  const blob = k => new Promise(r => cards[k].cv.toBlob(r, 'image/png'));
+  const fileName = k => `forever-wrapped-2026-${(cur?.w?.key || 'carte').split('/').pop()}-${k === 'story' ? '1080x1920' : '1080x1350'}.png`;
+
+  function build() {
+    dlg = document.createElement('dialog'); dlg.className = 'wr';
+    dlg.innerHTML = `<div class="wr-f" tabindex="-1"><div class="wr-in"></div><button type="button" class="wr-x" aria-label="${esc(L().close)}">×</button></div>`;
+    document.body.append(dlg);
+    dlg.addEventListener('close', () => document.documentElement.classList.remove('wr-on'));
+    dlg.addEventListener('click', async e => {
+      if (e.target.closest('.wr-x')) return dlg.close();
+      if (e.target.closest('[data-wrcard]')) return step(1);
+      const kb = e.target.closest('[data-wrkind]'); if (kb) { kind = kb.dataset.wrkind; return paint(); }
+      if (e.target.closest('[data-wrsave]')) { const a = document.createElement('a'); a.download = fileName(kind); a.href = URL.createObjectURL(await blob(kind)); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4e3); return; }
+      if (e.target.closest('[data-wrshare]')) {
+        try { await navigator.share({ files: [new File([await blob(kind)], fileName(kind), { type: 'image/png' })], title: `${cur.ti.name}, ${cur.ti.title} · Forever Wrapped 2026` }); } catch { /* partage annulé */ }
+        return;
+      }
+      const lb = e.target.closest('[data-wrlink]');
+      if (lb) {
+        const url = shareUrl(), title = `${cur.ti.name}, ${cur.ti.title} · Forever Wrapped 2026`;
+        if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title, url }); } catch { /* partage annulé */ } return; }
+        try { await navigator.clipboard.writeText(url); lb.textContent = L().copied; setTimeout(() => { if (lb.isConnected) lb.textContent = L().copy; }, 2e3); } catch { /* presse-papiers refusé : le lien reste affiché */ }
+        return;
+      }
+      const s = e.target.closest('.wr-s'); if (!s || s.classList.contains('wr-share') || e.target.closest('button,a')) return;
+      const r = s.getBoundingClientRect();
+      step(e.clientX - r.left < r.width / 3 ? -1 : 1);   // tiers gauche : retour ; le reste : avancer
+    });
+    dlg.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); step(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    });
+    addEventListener('resize', () => dlg.open && fitNums(dlg));
+  }
+  async function open(k, at = 0) {
+    if (!dlg) build();
+    $('.wr-x', dlg).setAttribute('aria-label', L().close);
+    cur = { msg: esc(L().load) }; idx = 0; cards = {}; kind = 'sq';
+    document.documentElement.classList.add('wr-on'); if (!dlg.open) dlg.showModal(); paint();
+    const pl = anyPlayer(k);
+    const [w, p, mod] = await Promise.all([
+      Hs.get(`/hs/wrapped?k=${encodeURIComponent(k)}`, 6 * 3600e3).catch(err => err === 404 ? null : undefined),
+      (pl ? loadDetail(pl) : loadServerChar(k)).catch(() => null), titles()]);
+    if (!dlg.open) return;
+    if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }
+    const ti = titleOf(w, mod);
+    cur = { w, p, ti, list: screens(w, p, ti) };
+    idx = Math.max(0, Math.min(cur.list.length, at));
+    if (idx === cur.list.length) await makeCards();
+    paint(); $('.wr-f', dlg).focus();
+  }
+  // bouton de la fiche (admins) ; ?w=1 dans l'adresse de la fiche : la séquence s'ouvre seule une fois (ws=n : écran n, pour les essais)
+  const button = k => `<button class="share wr-open" type="button" data-wrapped="${esc(k)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>${L().btn}</span></button>`;
+  (() => { const q = new URLSearchParams(location.search); if (q.get('w') === '1' && q.get('c')) want = q.get('c') + '|' + (+q.get('ws') || 0); })();
+  function peek(k) {
+    if (!want || want.split('|')[0] !== k) return;
+    const at = +want.split('|')[1] || 0; want = '';
+    setTimeout(() => open(k, Math.max(0, at - 1)), 0);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-wrapped]'); if (b) { Tip.hide(); open(b.dataset.wrapped); } });
+  return { open, button, peek };
 })();
 
 // ---------- Fiche par catégories : Compétences · Aventure · JcJ · Réputations · Carnet ----------
