@@ -67,7 +67,8 @@ test('branchement : calculs dans le fil des statistiques, écriture dans le rele
   for (const j of ['counts', 'guilds', 'scores', 'pending']) assert.match(sw, new RegExp(`job\\('${j}'`), j);
   assert.match(srv, /m\.type === 'job'/); assert.match(srv, /crawlCall = call;/);
   for (const f of ['applyCounts', 'applyScores', 'applyPending', 'applyGuilds']) assert.ok(cr.includes(f), f);
-  assert.match(cr, /if \(Date\.now\(\) - jobsAt\.scores < 45 \* 60e3\) return;/, 'repli : ancien calcul si le fil des statistiques se tait');
+  assert.match(cr, /const fallbackDue = at => !statsJobs \|\| Date\.now\(\) - at > SLOTS\.STALE_MS;/, 'repli : statsCompute = 0, ou fil des statistiques muet depuis plus de 7 h (03/12)');
+  assert.match(cr, /function scores\(\) \{ if \(!fallbackDue\(jobsAt\.scores\)\) return;/); assert.match(cr, /function guildsAgg\(\) \{ if \(!fallbackDue\(jobsAt\.guilds\)\) return null;/);
   assert.match(cr, /ROSTER_BATCH/, 'listes de guilde par lots');
 });
 
@@ -91,4 +92,43 @@ test('historique : r = 1 pour une lecture complète (jamais écrasé par une lec
   assert.deepEqual(JSON.parse(gunzipSync(buildExportGz(db, {}, 0)).toString()).players[0].history.map(x => x.r ?? 0), [1, 0, 1], 'export aussi');
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /saveChar\(db, same, dayOf\(\), Date\.now\(\), \{ full: false \}\)/, 'la lecture légère écrit r = 0');
+});
+
+test('classements toutes les 6 h (03/12, décision du user) : créneaux fixes UTC, ménage décalé de 3 h, hors publications (xx:41, 05:17)', async () => {
+  const { SLOTS, nextSlot, onSlots } = await import('./crawl-lib.mjs');
+  const D = Date.parse('2026-12-03T00:00:00Z'), at = iso => Date.parse(`2026-12-03T${iso}:00Z`);
+  assert.equal(nextSlot(at('10:55'), SLOTS.RANKS_AT_MS), at('12:50'));
+  assert.equal(nextSlot(at('12:50'), SLOTS.RANKS_AT_MS), at('18:50'), 'strictement après');
+  assert.equal(nextSlot(D, SLOTS.RANKS_AT_MS), at('00:50'));
+  assert.equal(nextSlot(at('10:55'), SLOTS.PURGE_AT_MS), at('15:50'));
+  const ranks = [0, 1, 2, 3].map(i => SLOTS.RANKS_AT_MS + i * SLOTS.EVERY_MS), purge = ranks.map(t => t + 3 * 3600e3);
+  for (const t of [...ranks, ...purge]) { const m = (t / 60e3) % 60, hm = t / 60e3; assert.notEqual(m, 41, 'pas sur une publication horaire'); assert.ok(Math.abs(hm - (5 * 60 + 17)) > 20, 'loin de la publication de 05:17'); }
+  // onSlots : une fois par créneau, jamais deux fois le même (minuterie en avance), arrêt propre
+  let now = at('12:49'), pending = null; const fired = [];
+  const s = onSlots(x => fired.push(x), SLOTS.RANKS_AT_MS, { now: () => now, setTimer: (fn, ms) => (pending = { fn, ms }), clearTimer: () => { pending = null; } });
+  assert.equal(pending.ms, 60e3);
+  now = at('12:50') - 1; pending.fn();   // minuterie en avance d'1 ms
+  assert.deepEqual(fired, [at('12:50')]); assert.equal(pending.ms, at('18:50') - now, 'créneau suivant, pas le même');
+  s.stop(); assert.equal(pending, null);
+  assert.ok(SLOTS.STALE_MS > SLOTS.EVERY_MS, 'repli : seulement si un créneau a été manqué');
+});
+
+test('créneaux branchés : fil des statistiques (guildes + scores), repli du relevé, ménage, plus de minuteries de 10/30 min', () => {
+  const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(sw, /onSlots\(jobRanks, SLOTS\.RANKS_AT_MS\)/); assert.doesNotMatch(sw, /setInterval\(job(Guilds|Scores)/);
+  assert.match(sw, /if \(age != null && age > SLOTS\.STALE_MS\) jobRanks\(\);/, 'au démarrage : seulement si le dernier classement est en retard');
+  assert.match(cr, /onSlots\(\(\) => \{ guildsAgg\(\); scores\(\); \}, SLOTS\.RANKS_AT_MS\), onSlots\(\(\) => \{ purgeJob\(\); \}, SLOTS\.PURGE_AT_MS\)/);
+  assert.doesNotMatch(cr, /setInterval\((guildsAgg|scores|purgeJob),/);
+  assert.match(cr, /jobsAt\.scores = Date\.now\(\); metaStamp\(db, 'ranksAt'\);/); assert.match(cr, /jobsAt\.guilds = Date\.now\(\); metaStamp\(db, 'guildsAt'\);/);
+});
+
+test('/hs/status : « classement mis à jour à » (meta ranksAt), âge lisible par le fil des statistiques', async () => {
+  const { openCrawlDb, metaAge, metaStamp } = await import('./crawl.mjs');
+  const db = openCrawlDb(':memory:');
+  assert.equal(metaAge(db, 'ranksAt'), null, 'jamais écrit');
+  metaStamp(db, 'ranksAt', Date.parse('2026-12-03T06:58:00Z'));
+  assert.equal(db.prepare("SELECT v FROM meta WHERE k = 'ranksAt'").get().v, '2026-12-03T06:58:00.000Z');
+  assert.equal(metaAge(db, 'ranksAt', Date.parse('2026-12-03T07:58:00Z')), 3600e3);
+  const cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(cr, /ranks: \{ at: db\.prepare\("SELECT v FROM meta WHERE k = 'ranksAt'"\)\.get\(\)\?\.v \?\? null/);
 });

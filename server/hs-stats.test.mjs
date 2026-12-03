@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCrawlDb, saveChar, purgeOld } from './crawl.mjs';
 import { rankList } from './hs-index.mjs';
-import { buildExtras, fromExtras, capsOf, backfillCaps, wall, weekSkill, weekSkillOf, WEEK_SKILLS, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList } from './hs-stats.mjs';
+import { buildExtras, fromExtras, capsOf, backfillCaps, wall, weekSkill, weekSkillOf, WEEK_SKILLS, quantiles, compare, computeScores, scoreParts, refreshPending, pendingList, pendingCountsClear } from './hs-stats.mjs';
 import { addChars, addGuild } from './crawl.mjs';
 import { refreshGuilds } from './hs-index.mjs';
 import { indexChar, ranksOf } from './hs-index.mjs';
@@ -127,6 +127,8 @@ test('en attente d\'armurerie : connus par la guilde, jamais lus, rangés par ni
   assert.deepEqual(pendingList(db, { region: 'eu', rs: 1, q: 'ij' }).rows.map(r => r.key), ['eu/ij-kl']);
   // une fois lu, il quitte la catégorie
   saveChar(db, P('eu/ef-gh', { rulesetId: 1, guild: { name: 'Fer', slug: 'fer' } }), today);
+  assert.equal(pendingList(db, { region: 'eu', rs: 1 }).total, 3, '03/12 : comptes gardés 5 min');
+  pendingCountsClear(db);
   assert.equal(pendingList(db, { region: 'eu', rs: 1 }).total, 2);
 });
 

@@ -11,7 +11,9 @@
 // Les types de royaume ne sont jamais mélangés : chaque liste est filtrée par région ET type.
 import { isoDay } from './crawl-lib.mjs';
 import { readFileSync, statSync } from 'node:fs';
-import { txSliced } from './slices.mjs';
+import { holdCheckpoint, checkpointNow } from './slices.mjs';
+import { skFor, withScore } from './score-db.mjs';
+import { guildColumns, guildRanksOf } from './wrapped-lib.mjs';
 import { gainPoints, dayPair, weekBase } from '../scripts/gain-points.mjs';
 
 export const RULESETS = [1, 2, 3, 15];
@@ -272,17 +274,46 @@ export async function guildsComputeSliced(db, { page = 2000, slicer } = {}) {
   }
   return out;
 }
-// 02/12 : écriture par tranches, pour le repli du fil du relevé : la nouvelle liste est préparée dans gagg_new (lots courts),
-// puis échangée avec gagg en une seule transaction très brève (les visiteurs ne voient jamais une liste vide ou à moitié faite)
-export async function guildsApplySliced(db, list, { batch = 2000, slicer } = {}) {
-  db.exec('DROP TABLE IF EXISTS gagg_new');
-  db.exec(`CREATE TABLE gagg_new (key TEXT NOT NULL, region TEXT NOT NULL, rs INTEGER NOT NULL, slug TEXT, name TEXT, faction TEXT,
-      n INTEGER, l60 INTEGER, total INTEGER, hk INTEGER, prof INTEGER, g7 INTEGER, nf TEXT, PRIMARY KEY (key, rs))`);
-  const ins = db.prepare('INSERT INTO gagg_new (key, region, rs, slug, name, faction, n, l60, total, hk, prof, g7, nf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  await txSliced(db, list, r => ins.run(...r), { batch, slicer, label: 'guildes : écriture' });
-  db.exec('BEGIN');
-  try { db.exec('DELETE FROM gagg; INSERT INTO gagg SELECT * FROM gagg_new; DROP TABLE gagg_new'); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
-  await slicer.tick('guildes : échange');
+// 02/12 : écriture par tranches, pour le repli du fil du relevé (avant le 03/12 : liste refaite dans gagg_new puis échangée d'un bloc).
+// 03/12 (gels pendant « guildes (écriture) ») : comme scoreApply : guildes prises par ordre de clé, `batch` à la fois, comparées à
+// gagg pour leur plage de clés ; seules les lignes qui changent sont réécrites (INSERT OR REPLACE sur (key, rs)), celles de la plage
+// qui ne sont plus dans la liste sont retirées dans le même lot. Jamais de liste vide ; vraie pause entre deux lots écrits ; pas de
+// checkpoint automatique pendant l'écriture, un seul à la fin. info (facultatif) : lignes écrites, inchangées, retirées, checkpoint.
+const GAGG = ['key', 'region', 'rs', 'slug', 'name', 'faction', 'n', 'l60', 'total', 'hk', 'prof', 'g7', 'nf'];
+export async function guildsApplySliced(db, list, { batch = 250, pause = 50, slicer, info = {} } = {}) {
+  db.exec('DROP TABLE IF EXISTS gagg_new');   // reste de l'ancienne écriture (avant le 03/12)
+  const ins = db.prepare(`INSERT OR REPLACE INTO gagg (${GAGG.join(', ')}) VALUES (${GAGG.map(() => '?').join(', ')})`);
+  const del = db.prepare('DELETE FROM gagg WHERE key = ? AND rs = ?');
+  const inRange = db.prepare(`SELECT ${GAGG.join(', ')} FROM gagg WHERE key > ? AND key <= ?`), tail = db.prepare(`SELECT ${GAGG.join(', ')} FROM gagg WHERE key > ?`);
+  const id = (k, rs) => k + '#' + rs;
+  const rows = list.map(r => r.map(x => x ?? null)).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[2] - b[2]));
+  const keep = new Set(rows.map(r => id(r[0], r[2])));
+  Object.assign(info, { written: 0, removed: 0, same: 0 });
+  const release = holdCheckpoint(db);
+  try {
+    for (let i = 0, lo = '';; i += batch) {
+      // une guilde (toutes ses lignes de type) jamais coupée entre deux plages : la borne haute avance jusqu'à sa dernière ligne
+      let j = Math.min(rows.length, i + batch); while (j < rows.length && j > i && rows[j][0] === rows[j - 1][0]) j++;
+      const chunk = rows.slice(i, j), last = j >= rows.length, hi = last ? null : chunk.at(-1)[0];
+      slicer?.note?.('guildes : comparaison');
+      const old = new Map((hi == null ? tail.all(lo) : inRange.all(lo, hi)).map(o => [id(o.key, o.rs), o]));
+      const ops = [];
+      for (const r of chunk) {
+        const o = old.get(id(r[0], r[2]));
+        if (o && GAGG.every((c, k) => (o[c] ?? null) === r[k])) info.same++;
+        else { ops.push(() => ins.run(...r)); info.written++; }
+      }
+      for (const [k, o] of old) if (!keep.has(k)) { ops.push(() => del.run(o.key, o.rs)); info.removed++; }
+      if (ops.length) {
+        slicer?.note?.('guildes : écriture'); db.exec('BEGIN');
+        try { for (const f of ops) f(); slicer?.note?.('guildes : écriture (commit)'); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; }
+        if (slicer?.rest) await slicer.rest('guildes : écriture', pause); else await slicer?.tick?.('guildes : écriture');
+      } else await slicer?.tick?.('guildes : comparaison');
+      if (last) break;
+      lo = hi; i = j - batch;   // reprend à j
+    }
+  } finally { release(); }
+  if (info.written + info.removed) Object.assign(info, checkpointNow(db, slicer, 'guildes : checkpoint'));
   return list.length;
 }
 export function guildsApply(db, list) {
@@ -326,7 +357,7 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
   rs = pickRs(db, region, rs);
   const sk = est ? '~' + skill : skill, by = sort === 'g1' || sort === 'g7' ? sort : null;
   const lowF = low ? ' AND key IN (SELECT key FROM chars WHERE level < 60 AND data IS NOT NULL)' : '';
-  const from = `FROM sk WHERE region = ? AND rs = ? AND skill = ?${clsFilter(cls)}${facFilter(fac)}${by ? ` AND ${by} > 0` : ''}${lowF}`;
+  const from = `FROM ${skFor(db, sk)} WHERE region = ? AND rs = ? AND skill = ?${clsFilter(cls)}${facFilter(fac)}${by ? ` AND ${by} > 0` : ''}${lowF}`;
   const order = by ? `${by} DESC, v DESC, key` : 'v DESC, at, key';
   const args = [region, rs, sk];
   const total = st(db, `SELECT COUNT(*) AS n ${from}`).get(...args).n;
@@ -355,14 +386,49 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
 export function ranksOf(db, key, skills = null) {
   const c = st(db, 'SELECT region, rs FROM chars WHERE key = ? AND data IS NOT NULL').get(key); if (!c) return {};
   const out = {};
-  skills ??= st(db, "SELECT skill FROM sk WHERE key = ? AND skill NOT LIKE '~%'").all(key).map(r => r.skill);
+  // 03/12 : le Score se lit dans le fichier à part quand il est attaché (score-db.mjs), les autres compétences dans sk
+  skills ??= withScore(db, st(db, "SELECT skill FROM sk WHERE key = ? AND skill NOT LIKE '~%'").all(key).map(r => r.skill), () => true);
   for (const sk of skills) {
-    const mine = st(db, 'SELECT v, at, pre FROM sk WHERE region = ? AND rs = ? AND skill = ? AND key = ?').get(c.region, c.rs, sk, key);
+    const T = skFor(db, sk);
+    const mine = st(db, `SELECT v, at, pre FROM ${T} WHERE region = ? AND rs = ? AND skill = ? AND key = ?`).get(c.region, c.rs, sk, key);
     if (!mine) continue;
-    const n = st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ? AND (v > ? OR (v = ? AND at < ?))').get(c.region, c.rs, sk, mine.v, mine.v, mine.at).n;   // valeur, puis arrivée
-    out[sk] = { r: n + 1, v: mine.v, of: st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ?').get(c.region, c.rs, sk).n, ...atOut(mine) };
+    const n = st(db, `SELECT COUNT(*) AS n FROM ${T} WHERE region = ? AND rs = ? AND skill = ? AND (v > ? OR (v = ? AND at < ?))`).get(c.region, c.rs, sk, mine.v, mine.v, mine.at).n;   // valeur, puis arrivée
+    out[sk] = { r: n + 1, v: mine.v, of: st(db, `SELECT COUNT(*) AS n FROM ${T} WHERE region = ? AND rs = ? AND skill = ?`).get(c.region, c.rs, sk).n, ...atOut(mine) };
   }
   return out;
+}
+
+// 03/12 (lot Wrapped, GO du user) : écran guilde du Wrapped. Rang du personnage dans sa guilde au Score global (même type de royaume,
+// fiches lues avec un Score), nombre de membres classés, et le n° 1. Index chars_guild ; null sans guilde ou sans Score.
+export function guildScoreRank(db, key) {
+  const c = st(db, 'SELECT guild, rs FROM chars WHERE key = ? AND data IS NOT NULL').get(key);
+  if (!c?.guild) return null;
+  const rows = st(db, `SELECT c.key, c.name, c.surname, c.cls, s.v FROM chars c
+      JOIN ${skFor(db, 'score')} s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs
+      WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY s.v DESC, c.key`).all(c.guild, c.rs);
+  const i = rows.findIndex(r => r.key === key);
+  if (i < 0) return null;
+  const t = rows[0], sc = v => Math.round(v * 100) / 100;
+  return { key: c.guild, r: rows.filter(x => x.v > rows[i].v).length + 1, of: rows.length, v: sc(rows[i].v),   // égalité : même rang
+    top: { key: t.key, name: t.name ?? null, surname: t.surname ?? null, classId: t.cls ?? null, v: sc(t.v) } };
+}
+
+// 03/12 (Wrapped, « 1er de la guilde en boissons ») : rangs du personnage dans sa guilde, stat par stat et ratio par ratio.
+// Colonnes de la guilde (fiches lues du même type de royaume, index chars_guild) gardées 1 h, 200 guildes au plus.
+const GCOLS = new Map(), GCOLS_TTL = 3600e3, GCOLS_MAX = 200;
+export function guildStatRanks(db, key, now = Date.now()) {
+  const c = st(db, `SELECT guild, rs, json_extract(data, '$.stats') AS s FROM chars WHERE key = ? AND data IS NOT NULL`).get(key);
+  if (!c?.guild || !c.s) return null;
+  const ck = `${c.guild}|${c.rs}`;
+  let g = GCOLS.get(ck);
+  if (!g || now - g.at > GCOLS_TTL) {
+    const rows = st(db, `SELECT json_extract(data, '$.stats') AS s FROM chars INDEXED BY chars_guild WHERE guild = ? AND rs = ? AND data IS NOT NULL`).all(c.guild, c.rs);
+    g = { at: now, ...guildColumns(rows.map(r => { try { return r.s ? JSON.parse(r.s) : null; } catch { return null; } })) };
+    GCOLS.delete(ck); GCOLS.set(ck, g);
+    while (GCOLS.size > GCOLS_MAX) GCOLS.delete(GCOLS.keys().next().value);
+  }
+  let mine; try { mine = JSON.parse(c.s); } catch { return null; }
+  return guildRanksOf(mine, g);
 }
 
 export const GUILD_MODES = { total: 'total', avg: 'CASE WHEN n >= 3 THEN CAST(total AS REAL) / n END', l60: 'l60', hk: 'hk', prof: 'prof', members: 'n', g7: 'g7' };
@@ -423,7 +489,7 @@ export function guildFull(db, gkey) {
   if (!g) return { rs: null, rank: null, of: null, players: [] };
   // score (30/11) : le Score global sur 100, même valeur que /hs/rank?skill=score (sk, skill = 'score') ; null s'il n'est pas encore calculé
   const players = st(db, `SELECT c.key, c.data, c.fetched, c.g1, c.g7, s.v AS score FROM chars c
-      LEFT JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs
+      LEFT JOIN ${skFor(db, 'score')} s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs
       WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY c.total DESC, c.key`).all(gkey, g.rs)
     .map(r => { const p = rowOut(db, r)?.p; if (p) p.score = r.score ?? null; return p; }).filter(Boolean);
   const rank = st(db, 'SELECT COUNT(*) AS n FROM gagg WHERE region = ? AND rs = ? AND (total > ? OR (total = ? AND key < ?))').get(g.region, g.rs, g.total, g.total, g.key).n + 1;
@@ -437,13 +503,14 @@ export function guildFull(db, gkey) {
 export const RANK_MARKS = [10, 100, 1000, 10000];   // 02/12 : + 10 000 (demande de DEV SITE)
 export function rankMarks(db, { region, rs }) {
   rs = pickRs(db, region, rs);
-  const skills = st(db, 'SELECT DISTINCT skill FROM sk WHERE region = ? AND rs = ?').all(region, rs).map(r => r.skill).filter(s => !s.startsWith('~'));
-  const at = st(db, 'SELECT v FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC, at, key LIMIT 1 OFFSET ?');
-  const count = st(db, 'SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = ?');
+  const skills = withScore(db, st(db, 'SELECT DISTINCT skill FROM sk WHERE region = ? AND rs = ?').all(region, rs).map(r => r.skill).filter(s => !s.startsWith('~')),
+    () => !!st(db, "SELECT 1 FROM sc.sk WHERE region = ? AND rs = ? AND skill = 'score' LIMIT 1").get(region, rs));
+  const at = T => st(db, `SELECT v FROM ${T} WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC, at, key LIMIT 1 OFFSET ?`);
+  const count = T => st(db, `SELECT COUNT(*) AS n FROM ${T} WHERE region = ? AND rs = ? AND skill = ?`);
   const out = {};
   for (const sk of skills.sort()) {
-    const m = { of: count.get(region, rs, sk).n };
-    for (const n of RANK_MARKS) m[n] = n <= m.of ? at.get(region, rs, sk, n - 1)?.v ?? null : null;
+    const T = skFor(db, sk), m = { of: count(T).get(region, rs, sk).n };
+    for (const n of RANK_MARKS) m[n] = n <= m.of ? at(T).get(region, rs, sk, n - 1)?.v ?? null : null;
     out[sk] = m;
   }
   return { region, rs, marks: RANK_MARKS, skills: out };
@@ -469,7 +536,7 @@ export function meDash(db, keys, hydrate) {
       const mates = db.prepare('SELECT key, total, data, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(c.guild, c.rs);
       // scoreRank (30/11, rang officiel = Score global) : place parmi les membres de la guilde classés au Score global (sans score : à la fin) ;
       // null si le personnage n'a pas encore de Score global. rank (au total) gardé tel quel.
-      const byScore = db.prepare("SELECT c.key, s.v FROM chars c LEFT JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY s.v IS NULL, s.v DESC, c.key").all(c.guild, c.rs);
+      const byScore = db.prepare(`SELECT c.key, s.v FROM chars c LEFT JOIN ${skFor(db, 'score')} s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY s.v IS NULL, s.v DESC, c.key`).all(c.guild, c.rs);
       const si = byScore.findIndex(m => m.key === key);
       guild = { ...(g ?? { key: c.guild, name: p.guild?.name ?? null }), rank: mates.findIndex(m => m.key === key) + 1, members: mates.length,
         scoreRank: si >= 0 && byScore[si].v != null ? si + 1 : null, scored: byScore.filter(m => m.v != null).length,

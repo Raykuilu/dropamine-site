@@ -32,7 +32,8 @@ test('carte : stats avec centile de classe et global, faits marquants, meilleur 
   assert.equal(w.year, 2026); assert.equal(w.key, 'eu/p-95');
   assert.ok(Math.abs(w.stats.deaths.pctClass - 95) <= 1, String(w.stats.deaths.pctClass)); assert.equal(w.stats.deaths.v, 95);   // table de 101 valeurs : à 1 point près
   assert.deepEqual(w.score, { v: 87.46, r: 4, of: 1000 });
-  assert.deepEqual(w.rankBest, { skill: 'p356', r: 3, of: 900 }, 'Score global à part');
+  assert.ok(!('rankBest' in w), '03/12 : plus de rang par compétence (« uniquement score global »)'); assert.equal(w.guildRank, null);
+  assert.deepEqual(wrappedOf(me, ranks, t, { guildRank: { key: 'eu/g', r: 2, of: 9, v: 80, top: { key: 'eu/x' } } }).guildRank.of, 9, 'écran guilde transmis');
   assert.ok(w.highlights.length && w.highlights.length <= 5 && w.highlights.every(h => h.pctClass >= 75));
   assert.ok(w.highlights.some(h => h.stat === 'deaths'), 'morts parmi les faits marquants');
   assert.ok(!w.highlights.some(h => h.stat === 'fish'), 'poissons (centile moyen) : pas un fait marquant');
@@ -44,8 +45,8 @@ test('carte : stats avec centile de classe et global, faits marquants, meilleur 
 });
 
 test('câblage : tables dans le fil des statistiques, route /hs/wrapped en cache, calcul dans le fil principal', () => {
-  const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), rt = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /pct\[x \+ '\/' \+ t\] = pctTables\(part\)/); assert.match(sw, /return \{ at: Date\.now\(\), by, codex, pct \};/, 'tables à part, jamais dans /hs/stats ni /hs/codex');
+  const sw = readFileSync(new URL('./stats-build.mjs', import.meta.url), 'utf8'), rt = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(sw, /pct\[x \+ '\/' \+ t\] = pctTables\(part\)/); assert.match(sw, /stats: \{ at: Date\.now\(\), by, codex, pct \}/, 'tables à part, jamais dans /hs/stats ni /hs/codex');
   assert.match(rt, /p === '\/hs\/wrapped'/);
   assert.match(srv, /if \(fn === 'wrapped'\)/);
 });

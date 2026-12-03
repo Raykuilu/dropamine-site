@@ -24,7 +24,8 @@ import { hsRoutes } from './hs-routes.mjs';
 import { EXTRA_FNS, fromExtras } from './hs-stats.mjs';
 import { codexOf } from './codex-lib.mjs';
 import { wrappedOf } from './wrapped-lib.mjs';
-import { createLimiter } from './ratelimit.mjs';
+import { jobCall } from './job-msg.mjs';
+import { createLimiter, clientIp, setClientIpHook, SECURITY_HEADERS, readBody } from './ratelimit.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
@@ -279,6 +280,8 @@ const updateUploads = (fn, message) => updateFile('data/uploads.json', {}, fn, m
 const STATE_DIR = fileURLToPath(new URL('./.state/', import.meta.url));
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
+// 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
+setClientIpHook(m => { const msg = `adresse du client : mode « ${m.mode} » (avant « ${m.was} ») ; ${m.multi} requêtes sur ${m.n} avec plusieurs entrées publiques`; console.warn(msg); ERRORS.record('warn', 'http', msg); });
 process.on('uncaughtExceptionMonitor', (err, origin) => ERRORS.record('fatal', 'process', err, { origin }));
 // 30/11 : journal des arrêts et de la mémoire (.state/exits.jsonl, .state/mem.json) — raison et mémoire au moment de l'arrêt
 const EXITS = makeExitLog(STATE_DIR), MEM_LIMIT = memLimit(), MEM = { stats: null, reader: null, crawl: null };
@@ -313,7 +316,7 @@ function passkeyLimited(ip) {
   if (list.length >= PASSKEY.perMin) { PK_TRIES.set(ip, list); return true; }
   list.push(now); PK_TRIES.set(ip, list); if (PK_TRIES.size > 2000) PK_TRIES.delete(PK_TRIES.keys().next().value); return false;
 }
-const ipOf = req => req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+const ipOf = req => clientIp(req);
 const RUNS_FILE = STATE_DIR + 'runs.json';
 let RUNS = null, runsDirty = false, runsQueue = Promise.resolve();
 async function runsLoad() {
@@ -584,11 +587,7 @@ function send(res, status, body, headers = {}) {
   res.end(json ? JSON.stringify(body) : body);
 }
 const cors = { 'Access-Control-Allow-Origin': CFG.siteUrl, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin, Accept-Encoding' };
-async function readBody(req, max = 16e3) {   // max : 16 Ko par défaut ; la ligne Scout a droit à plus
-  let size = 0; const chunks = [];
-  for await (const c of req) { size += c.length; if (size > max) throw new Error('requête trop grosse'); chunks.push(c); }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-}
+// readBody : ratelimit.mjs (03/12 : 400 / 413 au lieu de 500)
 // retour de connexion : vers l'origine portée par le state OAuth scellé (30/11 ; avant : cookie dto, écrasé par une autre connexion)
 const loginBack = (url, outcome, opts = {}) => loginReturn(loginStateRead(url.searchParams.get('state'), unseal).to, outcome, { siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl, ...opts });
 
@@ -611,6 +610,10 @@ function setStatsCompute(on) {
   console.warn(`calculs lourds : ${on ? 'fil des statistiques' : 'relevé (ancien calcul)'}`);
 }
 SETTINGS.get().then(s => setStatsCompute(s?.statsCompute !== 0)).catch(() => {});
+// 03/12 : réglage scoreDb (1 par défaut) : Score global dans un fichier à part (score-db.mjs) ; à 0, retour au Score dans sk
+let SCORE_DB = true;
+function setScoreDb(on) { on = !!on; if (on === SCORE_DB) return; SCORE_DB = on; statsW?.postMessage({ type: 'config', scoreDb: on }); console.warn(`Score global : ${on ? 'fichier à part' : 'dans sk'}`); }
+SETTINGS.get().then(s => setScoreDb(s?.scoreDb !== 0)).catch(() => {});
 setInterval(() => { if (reader) reader.call('mem').then(h => { MEM.reader = h; }, () => {}); }, 60e3).unref();
 let crawlStartedAt = null;
 let crawlCall = async () => { throw new Error('relevé absent'); };   // 30/11 : délai de grâce du chien de garde au démarrage du fil
@@ -653,13 +656,19 @@ function startCrawlWorker() {
       if (fn === 'codex') return codexOf(STATS, ...args);   // Codex : tout en une réponse, depuis le même cache
       // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
       if (fn === 'wrapped') {
-        const k = args[0], c = await (reader ? reader.call('char', k) : call('char', k)).catch(() => null);
+        // 03/12 : un délai dépassé du fil de lecture remonte en erreur (page « réessaie », 503), jamais « pas de Wrapped »
+        const k = args[0], c = await (reader ? reader.call('char', k) : call('char', k));
         if (!c) return null;
-        const r = await (reader ? reader.call('ranks', k) : call('ranks', k)).catch(() => null);
-        return wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null);
+        // 03/12 (lot Wrapped) : Score global et niveau seulement (plus de rang par compétence), et rang dans la guilde au Score global
+        // 03/12 (« tous mes potes sont aventurier ») : rangs dans la guilde stat par stat, en plus (facultatif : null si erreur)
+        const [r, g, gs] = await Promise.all([(reader ? reader.call('ranks', k, ['score', 'level']) : call('ranks', k)).catch(() => null),
+          reader ? reader.call('guildRank', k).catch(() => null) : null,
+          reader && c.guild?.name ? reader.call('guildStats', k).catch(() => null) : null]);
+        // 03/12 : render (portrait déjà connu de la fiche, jamais lu chez Blizzard ici) pour le bloc « Derniers Wrapped »
+        return { ...wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null, { guildRank: g, guildStats: gs }), render: c.render ?? null };
       }
       if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } return r; }   // 30/11 : mémoire du processus et de chaque fil
-      if (fn === 'allGz') { if (!statsW) throw new Error('export indisponible (fil des statistiques arrêté)'); return await exportGz(); }   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go)
+      if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
       if (reader && READ_FNS.has(fn)) {
@@ -692,11 +701,15 @@ const exportCalls = new Map(); let exportN = 0;
 async function exportGz() {
   const status = await crawl.call('status');
   return new Promise((res, rej) => {
-    const w = statsW; if (!w) return rej(new Error('statistiques indisponibles'));
+    const w = statsW; if (!w) return rej(new Error('export indisponible (fil des statistiques arrêté)'));
     const id = ++exportN, t = setTimeout(() => { exportCalls.delete(id); rej(new Error('délai dépassé')); }, 280e3);
     exportCalls.set(id, { res, rej, t }); w.postMessage({ type: 'export', id, status });
   });
 }
+// 03/12 (CHEF) : pendant un long calcul du fil des statistiques (Score global, plusieurs minutes), /hs/all.gz attendait son tour et
+// la publication horaire abandonnait. Le dernier export est gardé ici : frais (10 min, = EXPORT_TTL du fil) servi tout de suite ;
+// plus ancien : 2 s d'attente au plus pour le nouveau, sinon l'ancien (le nouveau se construit en fond). Seul le premier export attend.
+const EXPORT = makeStaleCache(exportGz, { ttl: 10 * 60e3, wait: 2000 });
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
 const STATS_HEAP_MB = 600;   // 30/11 (nuit) : 450 → 600 : à 450 le premier calcul débordait (arrêts 20:45 et 21:09, rss ≈ 1,13–1,2 Go au moment de l'arrêt) ; avec le calcul par région, pic attendu ≤ ≈ 1,35 Go   // 30/11 (soir) : 700 → 450   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
@@ -708,12 +721,12 @@ function startStats() {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
     else if (m.type === 'mem') MEM.stats = m.heap;
     else if (m.type === 'job' && !STATS_COMPUTE && m.job !== 'counts' && m.job !== 'pop') { /* interrupteur à 0 : gros calculs ignorés ; les comptes et la population passent toujours */ }
-    else if (m.type === 'job') { const fn = { counts: 'applyCounts', scores: 'applyScores', pending: 'applyPending', guilds: 'applyGuilds', pop: 'applyPop' }[m.job]; if (fn && crawlWorker) crawlCall(fn, m.data).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }
+    else if (m.type === 'job') { const c = jobCall(m); if (c && crawlWorker) crawlCall(...c).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }   // 03/12 : gros calculs en { file }, voir job-msg.mjs
     else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
   });
   w.on('error', err => { console.warn('statistiques (fil) :', err.message); EXITS.record('erreur du fil', { thread: 'statistiques', message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); });
   w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); const wait = code || STATS_TRIPPED ? 15 * 60e3 : 30e3; STATS_TRIPPED = false; console.warn(`statistiques : fil arrêté (${code}), relance dans ${wait / 1000} s`); setTimeout(startStats, wait).unref(); });
-  w.postMessage({ type: 'config', compute: STATS_COMPUTE });
+  w.postMessage({ type: 'config', compute: STATS_COMPUTE, scoreDb: SCORE_DB });
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
 function startHelper(file, label, set) {
@@ -731,7 +744,7 @@ function startHelper(file, label, set) {
   set({
     call: (fn, ...args) => new Promise((res, rej) => {
       const id = ++n, t = setTimeout(() => { calls.delete(id); rej(new Error('délai dépassé')); }, 30e3);
-      calls.set(id, { res, rej, t }); w.postMessage({ type: 'call', id, fn, args });
+      calls.set(id, { res, rej, t }); w.postMessage({ type: 'call', id, fn, args, until: Date.now() + 30e3 });   // 03/12 : sauté par le fil s'il arrive après
     }),
   });
 }
@@ -747,22 +760,25 @@ const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, rende
   sitemapDir: fileURLToPath(new URL('./.state/sitemap', import.meta.url)),
   aggFile: fileURLToPath(new URL('./.state/wrapped-agg.json', import.meta.url)),   // 03/12 : /hs/wrapped-agg   // 03/12 (SEO) : robots.txt et plan du site des pages /w/
   logo: (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })() });
-const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS });
+const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS, ranksFile: STATE_DIR + 'ranks.gz', cacheFile: STATE_DIR + 'hs-cache.txt',
+  // 03/12 (bloc « Derniers Wrapped ») : liste gardée sur disque ; personnages retirés par leur joueur (optout du registre) exclus
+  latestFile: STATE_DIR + 'wrapped-latest.json', hiddenKeys: async () => { const got = await readRegistry(); return got?.registry ? new Set((got.registry.optout ?? []).map(k => String(k).toLowerCase())) : null; } });   // 03/12 : /hs/ranks.gz ; dernières réponses gardées au redémarrage
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
+  for (const [k, v] of SECURITY_HEADERS) res.setHeader(k, v);   // 03/12 (revue de sécurité) : sur toutes les réponses ; une route peut les remplacer
   res.on('finish', () => { if (res.statusCode >= 500) ERRORS.record(res.statusCode === 503 ? 'warn' : 'error', 'http', `${req.method} ${url.pathname} → ${res.statusCode}`, { route: url.pathname, status: res.statusCode }); });
   if ((url.pathname === '/me' || url.pathname === '/health') && deviceFamily(req.headers['user-agent'] || '') !== 'ordinateur') {
     const t0 = Date.now();
     res.on('close', () => {
       if (!reqDiag.ok()) return;
-      const xff = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+      const xff = clientIp(req);
       const end = res.writableFinished ? res.statusCode : `abandonné (${res.headersSent ? res.statusCode : 'avant réponse'})`;
       AUDIT.log('req-diag', '', `${req.method} ${url.pathname} → ${end} · ${Date.now() - t0} ms · cookie ${String(req.headers.cookie || '').length} o · ${ipFamily(xff)} · ${deviceOf(req.headers['user-agent'] || '')}`);
     });
   }
   try {
-    const lim = LIMITER.hit(req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?', url.pathname, req.method);
+    const lim = LIMITER.hit(clientIp(req), url.pathname, req.method, url.searchParams);
     if (lim.limited) {
       // journal : une ligne au plus par adresse, compteur et minute (l'adresse elle-même n'est pas écrite)
       if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, top: lim.top });   // top : chemins de la minute (02/12)
@@ -793,7 +809,7 @@ const server = createServer(async (req, res) => {
 
     // clés d'accès de l'admin (WebAuthn) : enregistrement depuis une session admin, connexion sans Battle.net (mode appli)
     if (url.pathname.startsWith('/auth/passkey/') && req.method === 'POST') {
-      const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?';
+      const ip = clientIp(req);
       const nc = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
       if (passkeyLimited(ip)) return send(res, 429, { error: 'trop d’essais, réessaie dans une minute' }, { ...nc, 'Retry-After': '60' });
       const s = session(req);
@@ -1108,6 +1124,7 @@ const server = createServer(async (req, res) => {
           if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite
           if (r.changed) crawlWorker?.postMessage({ type: 'call', id: 0, fn: 'reloadSettings', args: [] });   // relevé : tout de suite aussi
           if ('statsCompute' in body) setStatsCompute(out.registry.statsCompute !== 0);   // interrupteur des calculs du fil des statistiques
+          if ('scoreDb' in body) setScoreDb(out.registry.scoreDb !== 0);   // 03/12 : Score global dans un fichier à part (score-db.mjs)
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
         }
         if (url.pathname === '/admin/guild') {
@@ -1181,6 +1198,8 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 404, { error: 'introuvable' });
   } catch (err) {
+    // 03/12 (revue de sécurité) : corps illisible ou trop gros (readBody) : erreur du client, jamais une erreur du service
+    if ((err.status === 400 || err.status === 413) && !res.headersSent) return send(res, err.status, { error: err.message }, cors);
     console.error(new Date().toISOString(), req.method, url.pathname, err.message);
     ERRORS.record('error', 'http', err, { route: url.pathname, method: req.method });
     // Blizzard refuse (403, 429, réseau, relais en pause) : message dédié, sur le site ou sur /admin selon l'origine du login

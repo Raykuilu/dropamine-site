@@ -35,7 +35,7 @@ test('branchement : interrupteur statsCompute, mémoire dans le statut, envois p
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(srv, /if \('statsCompute' in body\) setStatsCompute\(/, 'appliqué à l’enregistrement, sans redémarrage');
   assert.match(srv, /m\.type === 'job' && !STATS_COMPUTE/); assert.match(srv, /crawlCall\('setStatsJobs', on\)/);
-  assert.match(cr, /setStatsJobs\(on\) \{ const t = on \? Date\.now\(\) : 0; jobsAt\.scores = t; jobsAt\.guilds = t; return !!on; \}/, 'à 0 : le relevé reprend les gros calculs tout de suite, pas les comptes');
+  assert.match(cr, /setStatsJobs\(on\) \{ const t = on \? Date\.now\(\) : 0; statsJobs = !!on; jobsAt\.scores = t; jobsAt\.guilds = t; return !!on; \}/, 'à 0 : le relevé reprend les gros calculs au prochain créneau de 6 h (03/12), pas les comptes');
   assert.match(sw, /if \(!COMPUTE && BIG\.has\(name\)\) return;/, 'comptes toujours calculés par le fil des statistiques');
   assert.match(srv, /m\.type === 'job' && !STATS_COMPUTE && m\.job !== 'counts'/);
   assert.match(srv, /if \(fn === 'status'\) \{ const r = await call\(fn, \.\.\.args\); if \(r\) \{ MEM\.crawl = r\.heap \?\? null; r\.mem = memNow\(\); \}/);
@@ -56,8 +56,8 @@ test('mémoire : statistiques sans historique, export fiche par fiche (même tex
   assert.ok(allPlayers(db, { history: false }).every(p => p.history === undefined && p.fetched === 20800), 'statistiques : sans historique');
   const before = JSON.stringify({ at: new Date(0).toISOString(), status: { a: 1 }, players: allPlayers(db) });
   assert.equal(gunzipSync(buildExportGz(db, { a: 1 }, 0)).toString(), before, 'export : exactement le même texte');
-  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true, region: x \}\)/);
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), sb = readFileSync(new URL('./stats-build.mjs', import.meta.url), 'utf8');
+  assert.match(sb, /spans\[x\] = loadRegion\(d, store, x, av\)/); assert.match(sw, /buildStats\(base\(\), \{ popx: POPX \}\)/);
   assert.match(srv, /if \(fn === 'stats'\) return statsOf\(\.\.\.args\);/, '/hs/stats : jamais calculé dans le relevé, servi même fil des statistiques arrêté');
 });
 
@@ -79,7 +79,7 @@ test('marge mémoire : statistiques identiques avec les fiches allégées ; cach
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
   assert.match(cr, /PRAGMA cache_size = -16384;/); assert.match(rd, /PRAGMA cache_size = -16384;/);
   assert.match(srv, /const STATS_HEAP_MB = 600;/); assert.match(srv, /maxYoungGenerationSizeMb: 16/);
-  assert.match(sw, /allPlayers\(d, \{ history: false, trim: true, region: x \}\)/);
+  assert.match(sw, /buildStats\(base\(\), \{ popx: POPX \}\)/);
 });
 
 test('garde-fou rss : au-delà de 1 400 Mo, le fil des statistiques est arrêté et l’événement noté (rss simulé)', async () => {

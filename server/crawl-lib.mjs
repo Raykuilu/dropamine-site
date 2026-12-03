@@ -16,6 +16,7 @@ export const CRAWL = {
   REFRESH_ACTIVE_60: 3, // actifs niveau 60
   REFRESH_ACTIVE: 7,    // autres actifs
   REFRESH_IDLE: 14,     // inactifs (bien avant les 30 jours de Blizzard)
+  // 03/12 (CHEF) : relecture adaptative (2 j / 2 sem. / 3 sem.) retirée de ce lot, en attente du choix du user : règles du 30/11 inchangées
   TOP: 1000,            // « top » : les TOP premiers de chaque classement (région, type, compétence)
   SEEN_DAYS: 14,        // « vu sur le site » : fiche ouverte ces 14 derniers jours
   SEEN_DAY_MAX: 5000,   // au plus 5 000 nouveaux « vus » par jour (un robot ne peut pas faire tout relire chaque jour)
@@ -47,6 +48,26 @@ export function nextVisit(today, activeDay, first = false, it = {}) {
   const active = first || (activeDay != null && today - activeDay <= CRAWL.ACTIVE_DAYS);
   if (!active) return today + CRAWL.REFRESH_IDLE;
   return today + ((it.level ?? 0) >= 60 ? CRAWL.REFRESH_ACTIVE_60 : CRAWL.REFRESH_ACTIVE);
+}
+
+// 03/12 (décision du user) : classements (Score global, guildes, « en attente ») recalculés toutes les 6 h à heures fixes (UTC),
+// plus en continu. Publications du site à xx:41 (chaque heure) et 05:17 (quotidienne) : créneaux à 00:50, 06:50, 12:50, 18:50,
+// juste après une publication ; ménage décalé de 3 h (03:50, 09:50, 15:50, 21:50), jamais en même temps.
+// STALE_MS : au-delà, le classement est jugé en retard (fil des statistiques arrêté, ou serveur resté éteint) → recalculé tout de suite.
+export const SLOTS = { EVERY_MS: 6 * 3600e3, RANKS_AT_MS: 50 * 60e3, PURGE_AT_MS: (3 * 60 + 50) * 60e3, STALE_MS: 7 * 3600e3 };
+// prochain créneau strictement après t (offset : décalage depuis minuit UTC)
+export const nextSlot = (t, offsetMs, everyMs = SLOTS.EVERY_MS) => t - (((t - offsetMs) % everyMs) + everyMs) % everyMs + everyMs;
+// fn(créneau) à chaque créneau ; jamais deux fois le même (minuterie en avance d'1 ms), minuterie relâchée (unref)
+export function onSlots(fn, offsetMs, { everyMs = SLOTS.EVERY_MS, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let timer = null, last = -Infinity, stopped = false;
+  const arm = () => {
+    if (stopped) return;
+    const at = nextSlot(Math.max(now(), last), offsetMs, everyMs);
+    timer = setTimer(() => { last = at; try { fn(at); } finally { arm(); } }, Math.max(0, at - now()));
+    timer?.unref?.();
+  };
+  arm();
+  return { stop() { stopped = true; clearTimer(timer); }, next: () => nextSlot(Math.max(now(), last), offsetMs, everyMs) };
 }
 
 // liste d'une guilde → personnages à découvrir (niveau 10+)

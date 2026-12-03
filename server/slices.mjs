@@ -7,8 +7,12 @@ import { performance } from 'node:perf_hooks';
 export const SLICE_MS = 40;
 export const nextTurn = () => new Promise(r => setImmediate(r));
 
-export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () => performance.now(), onTick = null } = {}) {
-  let start = now();
+// 03/12 (CHEF) : onSlow(étape, ms) quand plus de slowMs s'écoulent entre deux marques (note / tick) sans rendre la main :
+// le journal dit quelle étape a figé le fil (une écriture, son commit, une page lue), pas seulement la tranche la plus longue.
+export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () => performance.now(), onTick = null, onSlow = null, slowMs = 250 } = {}) {
+  let start = now(), markL = 'début', markT = start;
+  const seen = l => { const t = now(); if (onSlow && t - markT > slowMs) onSlow(markL + ' → ' + l, Math.round(t - markT)); markL = l; markT = t; };
+  const tickOrig = onTick; onTick = l => { seen(l); tickOrig?.(l); };
   const stats = { slices: 0, max: 0, total: 0, maxAt: null, by: {} };   // by : par étape (journal : où passe le temps)
   const close = label => {
     const d = now() - start, k = label ?? 'autre', b = stats.by[k] ??= { n: 0, max: 0, total: 0 };
@@ -26,7 +30,9 @@ export function makeSlicer({ budgetMs = SLICE_MS, yieldFn = nextTurn, now = () =
     pager: (name, max = 2000) => pagers.get(name) ?? pagers.set(name, makePager({ max, targetMs: budgetMs, now })).get(name),
     // 02/12 (soir) : marque l'étape en cours sans rendre la main (détecteur de gel : le commit d'un lot nommé à part)
     note(label) { onTick?.(label); },
-    async tick(label) { onTick?.(label); if (now() - start < budgetMs) return; close(label); await yieldFn(); start = now(); },
+    async tick(label) { onTick?.(label); if (now() - start < budgetMs) return; close(label); await yieldFn(); start = markT = now(); },   // la main rendue ne compte pas comme un gel
+    // 03/12 (écriture des scores) : vraie pause entre deux lots (le disque et les lecteurs respirent) ; ne compte pas comme un gel
+    async rest(label, ms, sleep = t => new Promise(r => setTimeout(r, t))) { onTick?.(label); close(label); await sleep(ms); start = markT = now(); },
     done() {
       close('fin'); stats.max = Math.round(stats.max * 10) / 10; stats.total = Math.round(stats.total);
       for (const b of Object.values(stats.by)) { b.max = Math.round(b.max); b.total = Math.round(b.total); }
@@ -62,4 +68,36 @@ export function makePager({ max = 2000, min = 50, targetMs = SLICE_MS, now = () 
       return r;
     },
   };
+}
+
+// 03/12 (gels de 15 s pendant l'écriture des scores) : le checkpoint automatique recopiait d'un coup tout le WAL dans la base, au
+// milieu d'un commit du fil du relevé. Pendant une grosse écriture par lots, il est coupé sur cette connexion (compteur : scores et
+// guildes peuvent s'écrire en même temps ; le réglage d'origine revient quand la dernière a fini), puis checkpointNow une fois à la fin.
+const HOLDS = new WeakMap();
+export function holdCheckpoint(db) {
+  let h = HOLDS.get(db);
+  if (!h) {
+    let prev = 1000;
+    try { const v = Object.values(db.prepare('PRAGMA wal_autocheckpoint').get() ?? {})[0]; if (Number.isInteger(v)) prev = v; } catch { /* rien */ }
+    HOLDS.set(db, h = { n: 0, prev });
+    db.exec('PRAGMA wal_autocheckpoint = 0');
+  }
+  h.n++;
+  let done = false;
+  return () => {
+    if (done) return; done = true;
+    if (--h.n > 0) return;
+    HOLDS.delete(db);
+    db.exec(`PRAGMA wal_autocheckpoint = ${h.prev}`);
+  };
+}
+// checkpoint PASSIVE (n'attend personne) ; { ckMs, ckPages (taille du WAL, en pages), ckDone (pages recopiées) }
+export function checkpointNow(db, slicer = null, label = 'checkpoint') {
+  if (HOLDS.has(db)) return { ckMs: 0, ckPages: null, ckDone: null, ckLater: true };   // une autre écriture est en cours : elle le fera
+  slicer?.note?.(label);
+  const a = performance.now();
+  try {
+    const r = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get() ?? {};
+    return { ckMs: Math.round(performance.now() - a), ckPages: r.log ?? null, ckDone: r.checkpointed ?? null };
+  } catch { return { ckMs: Math.round(performance.now() - a), ckPages: null, ckDone: null }; }
 }

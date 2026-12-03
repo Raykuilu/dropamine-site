@@ -8,14 +8,51 @@
 // OPTIONS (pré-vols CORS, sans travail) ne sont pas comptés non plus. Au premier refus, les chemins les plus demandés de la
 // minute sont rendus (journal), pour savoir ce qui a rempli le compteur.
 const FREQUENT = new Set(['/runs', '/hs/search', '/hs/feed', '/hit', '/hs/rank', '/hs/guilds', '/hs/movers', '/hs/me-dash', '/hs/rsinfo', '/hs/char',
-  '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending']);
+  '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending', '/hs/wrapped-latest']);
 const ADMIN = new Set(['/me', '/hs/status', '/hs/stats', '/hs/codex']);
-export const LIMITS = { f: 120, a: 120, n: 40 };
+// 03/12 (revue de sécurité) : « coûteux » (60 / min) : lectures lentes du fil de lecture ou rendu d'image, une par adresse et par
+// paramètres différents (le cache ne protège pas d'une boucle sur des clés variées) : page guilde complète, Wrapped, fiche avec
+// rangs, en attente d'armurerie, recherche chez Blizzard, image d'aperçu
+export const LIMITS = { f: 120, a: 120, n: 40, h: 60 };   // h : 60 (CHEF : amis derrière une même box ou un NAT mobile)
+const heavy = (path, search) => path === '/hs/wrapped' || path === '/hs/pending' || path === '/hs/lookup' || /^\/wrapped\/(eu|us|tw)\/[^/]+\.png$/.test(path)
+  || (path === '/hs/guild' && search?.get?.('full') === '1') || (path === '/hs/char' && search?.get?.('ranks') === '1');
 
-// null : pas compté ; sinon { bucket, max }
-export function bucketOf(path, method = 'GET') {
+// 03/12 (revue de sécurité : 45 requêtes à adresses inventées passaient toutes, plafond 40) : la 1re entrée de X-Forwarded-For vient
+// du client et peut être inventée ; la bonne est celle ajoutée par le proxy d'Infomaniak, à droite. Adresses privées (sauts internes)
+// sautées. Faute de pouvoir lire l'en-tête complet en prod avant le déploiement (CHEF : « si le dernier est un proxy, tout le site
+// tombe en 429 »), le choix se fait sur le trafic réel : un visiteur ordinaire n'envoie pas l'en-tête, donc une seule entrée
+// publique ; si presque toutes les requêtes (≥ 90 %) en ont deux ou plus, le proxy ajoute un saut public à lui → on prend celle
+// d'avant. Un attaquant ne peut pas fausser cette part (elle porte sur tout le trafic). Avant les SAMPLE premières requêtes : la 1re
+// entrée, comme avant (jamais pire qu'aujourd'hui). Recalculé sur chaque fenêtre de WINDOW requêtes ; onMode à chaque changement.
+const PRIVATE = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:|::ffff:(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.))/i;
+export function makeClientIp({ sample = 50, window = 1000, share = 0.9, onMode = null } = {}) {
+  let mode = 'first', n = 0, multi = 0, decided = false;
+  const ip = req => {
+    const parts = String(req?.headers?.['x-forwarded-for'] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    const pub = parts.filter(p => !PRIVATE.test(p));
+    n++; if (pub.length >= 2) multi++;
+    if ((!decided && n >= sample) || n >= window) {
+      const next = multi / n >= share ? 'hop' : 'last', was = mode;
+      mode = next; decided = true;
+      if (next !== was) onMode?.({ mode: next, was, n, multi });
+      n = 0; multi = 0;
+    }
+    const pick = !pub.length ? null : mode === 'first' ? pub[0] : mode === 'hop' && pub.length >= 2 ? pub[pub.length - 2] : mode === 'hop' ? pub[0] : pub[pub.length - 1];
+    return (pick ?? parts[0])?.slice(0, 64) || req?.socket?.remoteAddress || '?';
+  };
+  ip.mode = () => mode;
+  return ip;
+}
+// instance du service (server.mjs, hs-routes.mjs) ; server.mjs règle onMode (journal)
+let onModeHook = null;
+export const setClientIpHook = fn => { onModeHook = fn; };
+export const clientIp = makeClientIp({ onMode: m => onModeHook?.(m) });
+
+// null : pas compté ; sinon { bucket, max } ; search : URLSearchParams (compteur « coûteux »)
+export function bucketOf(path, method = 'GET', search = null) {
   if (method === 'OPTIONS' || path === '/health' || /^\/admin\/(bundle\.js|sw\.js|app\.webmanifest)$/.test(path)) return null;
   if (path === '/admin' || path === '/admin/' || path === '/admin/admin.js' || /^\/admin\/m\/[a-z0-9-]{1,40}\.js$/.test(path)) return null;
+  if (heavy(path, search)) return { bucket: 'h', max: LIMITS.h };
   if (FREQUENT.has(path)) return { bucket: 'f', max: LIMITS.f };
   if (ADMIN.has(path) || path.startsWith('/admin/')) return { bucket: 'a', max: LIMITS.a };
   return { bucket: 'n', max: LIMITS.n };
@@ -24,8 +61,8 @@ export function bucketOf(path, method = 'GET') {
 // compteur : hit(ip, path) → { limited, first } ; first = premier refus de cette minute pour ce compteur (pour le journal)
 export function createLimiter({ now = () => Date.now() } = {}) {
   const hits = new Map();
-  const hit = (ip, path, method = 'GET') => {
-    const b = bucketOf(path, method);
+  const hit = (ip, path, method = 'GET', search = null) => {
+    const b = bucketOf(path, method, search);
     if (!b) return { limited: false, first: false, bucket: null };
     const k = ip + '|' + b.bucket, t = now(), h = hits.get(k) ?? { n: 0, t, logged: false };
     if (t - h.t > 60e3) { h.n = 0; h.t = t; h.logged = false; h.paths = null; }
@@ -37,4 +74,17 @@ export function createLimiter({ now = () => Date.now() } = {}) {
     return { limited, first, bucket: b.bucket, max: b.max, ...(first ? { top } : {}) };
   };
   return { hit, clear: () => hits.clear(), size: () => hits.size };
+}
+
+// 03/12 (revue de sécurité) : en-têtes de base sur toutes les réponses de l'API (types MIME non devinés, pas d'affichage dans un
+// cadre d'un autre site, HTTPS imposé, référent réduit) ; l'admin (private/) pose les siens, plus stricts
+export const SECURITY_HEADERS = [['X-Content-Type-Options', 'nosniff'], ['X-Frame-Options', 'SAMEORIGIN'], ['Referrer-Policy', 'strict-origin-when-cross-origin'],
+  ['Strict-Transport-Security', 'max-age=31536000']];
+
+// 03/12 (revue de sécurité) : corps JSON d'une requête ; trop gros → 413, illisible → 400 (avant : 500 noté comme erreur du service,
+// déclenchable sans compte sur les routes de connexion par clé d'accès)
+export async function readBody(req, max = 16e3) {   // max : 16 Ko par défaut ; la ligne Scout a droit à plus
+  let size = 0; const chunks = [];
+  for await (const c of req) { size += c.length; if (size > max) throw Object.assign(new Error('requête trop grosse'), { status: 413 }); chunks.push(c); }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('requête illisible'), { status: 400 }); }
 }

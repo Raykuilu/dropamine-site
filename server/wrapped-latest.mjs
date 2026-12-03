@@ -1,0 +1,53 @@
+// 03/12 (bloc « Derniers Wrapped » de /wrapped/, maquette A validée par le user) : derniers Wrapped consultés.
+// Une entrée par réponse réussie de /hs/wrapped (jamais l'image .png, demandée par les robots d'aperçu) ; 50 au plus, sans doublon
+// (une clé revue remonte en tête). Chaque entrée est un instantané pris à la consultation (nom, classe, titre…) : la lecture
+// ne fait ni appel Blizzard ni lecture du relevé. Aucune adresse, aucun compte. Fichier JSON réécrit toutes les 10 min s'il y a du neuf.
+import { readFileSync } from 'node:fs';
+import { writeFile, rename } from 'node:fs/promises';
+import { wrappedTitle } from '../scripts/wrapped-titles.mjs';
+
+export const LATEST_MAX = 50, LATEST_OUT = 12, LATEST_MIN_LEVEL = 10;
+const regionOfKey = k => String(k).split('/')[0];
+
+// w : réponse de /hs/wrapped (wrappedOf), avec render (portrait de la fiche) ajouté par le service ; null si à exclure
+export function latestEntry(key, w, at) {
+  if (!w || !w.name || !(w.level >= LATEST_MIN_LEVEL)) return null;
+  const fr = wrappedTitle(w, 'fr').title, en = wrappedTitle(w, 'en').title;
+  return { key, name: w.name, surname: w.surname ?? null, classId: w.classId ?? null, raceId: w.raceId ?? null, level: w.level,
+    gender: w.gender ?? null, title: { fr, en }, render: typeof w.render === 'string' && /^https:\/\//.test(w.render) ? w.render : null, at };
+}
+
+export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.now } = {}) {
+  let list = [], dirty = false;   // la plus récente en tête
+  return {
+    seen(key, w) {
+      const e = latestEntry(key, w, now());
+      const i = list.findIndex(x => x.key === key);
+      if (i >= 0) list.splice(i, 1);
+      if (e) list.unshift(e);
+      if (list.length > max) list.length = max;
+      if (e || i >= 0) dirty = true;
+    },
+    // r : 'eu' | 'us' | 'all' ; hidden : clés masquées par leur joueur (registre, optout), retirées pour de bon
+    list(r = 'all', n = LATEST_OUT, hidden = null) {
+      if (hidden?.size) { const before = list.length; list = list.filter(x => !hidden.has(x.key)); if (list.length !== before) dirty = true; }
+      return list.filter(x => r === 'all' || regionOfKey(x.key) === r).slice(0, n);
+    },
+    size: () => list.length,
+    async save(force = false) {
+      if (!file || (!dirty && !force)) return 0;
+      dirty = false;
+      await writeFile(file + '.tmp', JSON.stringify(list)); await rename(file + '.tmp', file);
+      return list.length;
+    },
+    load() {
+      if (!file) return 0;
+      let a; try { a = JSON.parse(readFileSync(file, 'utf8')); } catch { return 0; }
+      if (!Array.isArray(a)) return 0;
+      const seen = new Set();
+      list = a.filter(x => x && typeof x.key === 'string' && x.name && x.level >= LATEST_MIN_LEVEL && !seen.has(x.key) && seen.add(x.key)).slice(0, max);
+      dirty = false;
+      return list.length;
+    },
+  };
+}

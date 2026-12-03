@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { wrappedTitle, wrappedQuip } from '../scripts/wrapped-titles.mjs';
 import { wPageUrl, robotsTxt } from './wrapped-seo.mjs';
+import { siteHeader, siteFooter, siteTabbar, wrShareRow } from './site-chrome.mjs';   // 03/12 : en-tête, menu et pied du site (DEV SITE, copie telle quelle)
 
 export const OG_W = 1200, OG_H = 630;
 const C = { bg: '#110d09', glow: '#241a10', tip: '#100b07', l1: '#2e2418', l2: '#3c2f1e', gold: '#e8c88a', rim: '#c49a5c', cream: '#efe2c6', mu: '#a8946f', up: '#94d07a', ep: '#b464f0' };
@@ -66,17 +67,24 @@ export function ogSvg(w, { lang = 'fr', portrait = null, logo = null, demo = fal
   const green = txt => { for (const l of wrap(txt, maxCh)) { line(esc(l), { fill: C.up, gap: firstGreen ? 36 : 30 }); firstGreen = false; } };
   if (w?.score?.r && w?.score?.of) {
     const top = Math.max(1, Math.ceil((w.score.r / w.score.of) * 100)), reg = REGION[region] ?? ['', ''];
-    green(en ? `Equip: ${ord(w.score.r, 'en')} ${reg[1]} for total level (top ${top}%).` : `Équipé : ${fmt(w.score.r, 'fr')}e ${reg[0]} au niveau total (top ${top} %).`);
+    green(en ? `Equip: ${ord(w.score.r, 'en')} ${reg[1]} in Overall Score (top ${top}%).` : `Équipé : ${fmt(w.score.r, 'fr')}e ${reg[0]} au Score global (top ${top} %).`);   // 03/12 : c'est le rang au Score global (le libellé disait « niveau total »)
   }
   const uses = USES.filter(([k]) => w?.stats?.[k]?.v > 0).slice(0, 2).map(([k, fr, enT]) => (en ? enT : fr).replace('{n}', fmt(w.stats[k].v, lang)));
   if (uses.length) green((en ? 'Use: ' : 'Utiliser : ') + uses.join(en ? ' and ' : ' et ') + '.');
   // citation : la stat du titre (sens bas : « Moins de … que 100 − pct % ») et sa chute ; sans titre : highlights[0], sans chute
-  const h = tt.stat ? { stat: tt.stat, dir: tt.dir, pct: Math.round(tt.dir === 'down' ? 100 - tt.pct : tt.pct) }
+  // 03/12 (titres.md) : titres N (ratio, rang 1 de guilde) : la chute remplie seule ; secours sur un rang 2-3 : « 2e de <guilde> en <stat> »
+  const special = tt.kind === 'ratio' || tt.kind === 'guild' ? tt.quip
+    : tt.kind === 'fallback' && tt.rank && NOUNS[tt.stat] ? (en ? `${ord(tt.rank, 'en')} in ${w?.guildStats?.name ?? w?.guild} for ${NOUNS[tt.stat][1]}.` : `${tt.rank}e de ${w?.guildStats?.name ?? w?.guild} en ${NOUNS[tt.stat][0]}.`) : null;
+  const h = special ? null : tt.stat && Number.isFinite(tt.pct) ? { stat: tt.stat, dir: tt.dir, pct: Math.round(tt.dir === 'down' ? 100 - tt.pct : tt.pct) }
     : w?.highlights?.[0] ? { stat: w.highlights[0].stat, dir: null, pct: w.highlights[0].pctClass } : null;
+  if (special) { const maxIt = Math.floor((tipW - 64) / 8); for (const [i, l] of wrap(en ? `“${special}”` : `« ${special} »`, maxIt).entries()) line(esc(l), { fill: C.gold, italic: true, gap: i ? 30 : 38 }); }
   if (h && NOUNS[h.stat] && cls) {
-    const quip = h.dir ? wrappedQuip(h.stat, h.dir, lang) : null, less = h.dir === 'down';
-    const q = en ? `“${less ? 'Fewer' : 'More'} ${NOUNS[h.stat][1]} than ${h.pct}% of ${cls[1][1]}.${quip ? ' ' + quip : ''}”`
-      : `« ${less ? 'Moins' : 'Plus'} de ${NOUNS[h.stat][0]} que ${h.pct} % des ${cls[0][2]}.${quip ? ' ' + quip : ''} »`;
+    const quip = h.dir && tt.kind !== 'fallback' ? wrappedQuip(h.stat, h.dir, lang) : null, less = h.dir === 'down';   // titre de secours : sans chute
+    // 03/12 : centile de la tranche de niveau : « des Guerriers de niveau 20-39 » (« des personnages » si la classe y est trop petite)
+    const lv = h.dir && tt.src === 'lvl' && w?.lvlBand?.id ? w.lvlBand : null, allCls = lv?.scope === 'all';
+    const whoEn = (allCls ? 'players' : cls[1][1]) + (lv ? ` (level ${lv.id})` : ''), whoFr = (allCls ? 'personnages' : cls[0][2]) + (lv ? ` de niveau ${lv.id}` : '');
+    const q = en ? `“${less ? 'Fewer' : 'More'} ${NOUNS[h.stat][1]} than ${h.pct}% of ${whoEn}.${quip ? ' ' + quip : ''}”`
+      : `« ${less ? 'Moins' : 'Plus'} ${/^[aeiouéè]/.test(NOUNS[h.stat][0]) ? 'd’' : 'de '}${NOUNS[h.stat][0]} que ${h.pct} % des ${whoFr}.${quip ? ' ' + quip : ''} »`;
     // italique plus étroite (≈ 8 px par caractère) ; trop long : la chute passe seule sur la ligne suivante
     const maxIt = Math.floor((tipW - 64) / 8), cut = q.indexOf('. ') + 1;
     const lines = q.length <= maxIt || !quip ? wrap(q, maxIt) : [...wrap(q.slice(0, cut), maxIt), ...wrap(q.slice(cut + 1), maxIt)];
@@ -155,7 +163,30 @@ export function wrappedFacts(w, lang = 'en') {
   }
   return out;
 }
-export function sharePage(w, { key, lang = 'en', siteUrl, publicUrl }) {
+// 03/12 (le user : « c'est un autre site ») : /w/ habillée comme dropamine.app — feuille du site (style.css), en-tête, menu, pied et
+// barre du bas du site (site-chrome.mjs de DEV SITE) ; contenu en classes wl- (jamais celles du site). Lisible sans JS.
+const W_CSS = `.wl-main{padding:clamp(24px,4vw,48px) 0 64px;min-height:0}.wl-in{width:min(860px,100% - 32px);margin-inline:auto}
+.wl-kick{font-family:var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--rim);font-size:14px;margin:0 0 10px}
+.wl-main h1{font-size:clamp(26px,4vw,42px);line-height:1.08;letter-spacing:.03em;overflow-wrap:anywhere}
+.wl-who{color:var(--muted);font-size:18px;margin:10px 0 22px}
+.wl-img{margin:0 0 26px;border:1px solid var(--line-2);border-radius:var(--radius);overflow:hidden;background:var(--ink);box-shadow:0 18px 40px -20px #000}
+.wl-img img{display:block;width:100%;height:auto}
+.wl-facts{list-style:none;padding:0;margin:0 0 28px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.wl-facts li{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line-2);border-left:3px solid var(--rim);border-radius:var(--radius);padding:14px 16px;font-size:17px;line-height:1.4;color:var(--cream)}
+.wl-none{color:var(--muted);font-size:18px}
+.wl-cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin:0 0 18px}
+.wl-btn{display:inline-flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;letter-spacing:.08em;font-size:clamp(17px,2vw,20px);padding:14px 30px;border-radius:999px;color:#1a120a;background:linear-gradient(180deg,#f1d79f,#d9b56f);box-shadow:0 8px 22px -8px rgba(232,200,138,.6);text-decoration:none}
+.wl-btn:hover{transform:translateY(-1px)}.wl-cf,.wl-lang a{color:var(--gold)}.wl-lang{margin:0;font-size:15px}
+@media(max-width:560px){.wl-btn{width:100%}}
+/* 03/12 : rangée de partage (wrShareRow de site-chrome), en px : la page /w/ n'a pas l'unité --u du Wrapped animé */
+.wl-in .wr-soc{display:flex;flex-wrap:wrap;gap:8px;margin:-8px 0 26px}
+.wl-in .wr-sb{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;padding:0 10px;border:1px solid #5a4320;border-radius:999px;background:rgba(0,0,0,.25);color:#e8c88a;font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
+.wl-in .wr-sb svg{width:18px;height:18px;flex:none}
+.wl-in .wr-sb:hover,.wl-in .wr-sb:focus-visible{border-color:#e8c88a;background:rgba(232,200,138,.1)}
+.wl-in .wr-sb.ok{border-color:#7fb069;color:#bfe3a8}
+.wl-in .wr-sb-n,.wl-in .wr-sb-c{padding:0 14px}
+.wl-in .wr-sb[hidden]{display:none}`;
+export function sharePage(w, { key, lang = 'en', siteUrl, publicUrl, retry = false }) {
   const en = lang !== 'fr', L = en ? 'en' : 'fr', slug = key.slice(key.indexOf('/') + 1), region = key.slice(0, key.indexOf('/'));
   const self = wPageUrl(publicUrl, key, L), base = wPageUrl(publicUrl, key, 'en'), frUrl = wPageUrl(publicUrl, key, 'fr');
   const card = `${siteUrl}/?p=char&c=${encodeURIComponent(key)}&w=1${en ? '' : '&l=fr'}`, img = `${publicUrl}/wrapped/${region}/${encodeURIComponent(slug)}.png${en ? '?l=en' : ''}`;
@@ -166,27 +197,37 @@ export function sharePage(w, { key, lang = 'en', siteUrl, publicUrl }) {
     w.level ? (en ? 'level ' : 'niveau ') + w.level : null, w.guild ? '<' + w.guild + '>' : null].filter(Boolean).join(' · ') : '';
   const facts = w ? wrappedFacts(w, L) : [];
   const desc = w ? (`${name} · ${who}. ${facts.slice(0, 2).join(' ')}`).slice(0, 300)
-    : (en ? 'Forever Wrapped 2026: the year of a World of Warcraft Classic Forever character, on Dropamine.' : 'Forever Wrapped 2026 : l’année d’un personnage de World of Warcraft Classic Forever, sur Dropamine.');
-  const T = en ? { see: 'See the animated card on Dropamine', get: 'Get the Dropamine addon on CurseForge', none: 'This character has no Wrapped yet.' }
-    : { see: 'Voir la carte animée sur Dropamine', get: 'Installer l’addon Dropamine sur CurseForge', none: 'Ce personnage n’a pas encore de Wrapped.' };
-  return `<!doctype html><html lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    : (en ? 'Forever Wrapped 2026: the year of a WoW Forever character, on Dropamine.' : 'Forever Wrapped 2026 : l’année d’un personnage de WoW Forever, sur Dropamine.');   // 03/12 : plus « Classic » (user)
+  const T = en ? { see: 'See the animated Wrapped', get: 'Get the Dropamine addon on CurseForge', none: 'This character has no Wrapped yet.', wait: 'The server is busy for a moment. Retrying in a few seconds…', again: 'Retry now' }
+    : { see: 'Voir le Wrapped animé', get: 'Installer l’addon Dropamine sur CurseForge', none: 'Ce personnage n’a pas encore de Wrapped.', wait: 'Un instant, le serveur est occupé. Nouvel essai dans quelques secondes…', again: 'Réessayer maintenant' };
+  return `<!doctype html><html lang="${L}" data-lang="${L}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${w ? esc(name) + ' · ' : ''}Forever Wrapped 2026</title><meta name="description" content="${attr(desc)}">
-${w ? '' : '<meta name="robots" content="noindex">\n'}<link rel="canonical" href="${attr(self)}"><link rel="alternate" hreflang="en" href="${attr(base)}"><link rel="alternate" hreflang="fr" href="${attr(frUrl)}"><link rel="alternate" hreflang="x-default" href="${attr(base)}">
+${w ? '' : '<meta name="robots" content="noindex">\n'}${retry ? '<meta http-equiv="refresh" content="10">\n' : ''}<link rel="canonical" href="${attr(self)}"><link rel="alternate" hreflang="en" href="${attr(base)}"><link rel="alternate" hreflang="fr" href="${attr(frUrl)}"><link rel="alternate" hreflang="x-default" href="${attr(base)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Dropamine"><meta property="og:url" content="${attr(self)}"><meta property="og:locale" content="${en ? 'en_US' : 'fr_FR'}">
 <meta property="og:title" content="${attr((w ? name + ' · ' : '') + 'Forever Wrapped 2026')}"><meta property="og:description" content="${attr(desc)}">
 ${w ? `<meta property="og:image" content="${attr(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="${attr(name)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${attr(img)}">` : '<meta name="twitter:card" content="summary">'}
-<style>body{background:#110d09;color:#efe2c6;font-family:Georgia,serif;max-width:720px;margin:2rem auto;padding:0 1rem;line-height:1.5}h1{color:#b464f0;font-size:1.6rem}a{color:#e8c88a}.who{color:#a8946f}img{max-width:100%;height:auto;border-radius:8px}</style></head>
-<body><main><h1>${w ? esc(name) + ' · ' : ''}Forever Wrapped 2026</h1>
-${w ? `<p class="who">${esc(who)}</p>
-<img src="${attr(img)}" width="1200" height="630" alt="${attr(name)}">
-${facts.length ? `<ul>${facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}` : `<p>${esc(T.none)}</p>`}
-<p><a href="${attr(card)}">${esc(T.see)}</a> · <a href="${CURSEFORGE}">${esc(T.get)}</a></p>
-<p><a href="${attr(en ? frUrl : base)}" hreflang="${en ? 'fr' : 'en'}">${en ? 'Version française' : 'English version'}</a></p></main></body></html>`;
+<link rel="preconnect" href="${attr(siteUrl)}"><link rel="stylesheet" href="${attr(siteUrl)}/style.css">
+<style>${W_CSS}</style></head>
+<body>${siteHeader({ lang: L, alt: en ? frUrl : base, base: siteUrl, active: 'wrapped' })}
+<main class="wl-main"><div class="wl-in">
+<p class="wl-kick">Forever Wrapped 2026</p>
+<h1>${w ? esc(name) + ' · ' : ''}Forever Wrapped 2026</h1>
+${w ? `<p class="wl-who">${esc(who)}</p>
+<figure class="wl-img"><img src="${attr(img)}" width="1200" height="630" alt="${attr(name)}" decoding="async"></figure>
+${wrShareRow({ region, slug, name: full, title: wrappedTitle(w, L).title, lang: L })}
+${facts.length ? `<ul class="wl-facts">${facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}` : retry ? `<p class="wl-none">${esc(T.wait)} <a href="${attr(self)}">${esc(T.again)}</a></p>` : `<p class="wl-none">${esc(T.none)}</p>`}
+<div class="wl-cta"><a class="wl-btn" href="${attr(card)}">${esc(T.see)}</a><a class="wl-cf" href="${CURSEFORGE}" rel="noopener">${esc(T.get)}</a></div>
+<p class="wl-lang"><a href="${attr(en ? frUrl : base)}" hreflang="${en ? 'fr' : 'en'}">${en ? 'Version française' : 'English version'}</a></p>
+</div></main>
+${siteFooter({ lang: L, base: siteUrl })}
+${siteTabbar({ lang: L, base: siteUrl })}
+</body></html>`;
 }
 export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir, logo = null, fetchImpl = fetch, now = Date.now, fs, siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app', sitemapDir = null, aggFile = null }) {
   let chain = Promise.resolve(), hour = 0, n = 0;
-  const fileOf = (k, lang) => `${cacheDir}/${k.replace(/[^a-z0-9-]/g, '_')}.${lang}.png`;
+  // 03/12 : .v2 : les images écrites avant (logo au lieu du portrait pendant la saturation de 12:07) ne sont plus relues, toutes regénérées
+  const fileOf = (k, lang) => `${cacheDir}/${k.replace(/[^a-z0-9-]/g, '_')}.${lang}.v2.png`;
   const portraitOf = async url => {
     if (!url || !portraitAllowed(url)) return null;
     try {
@@ -196,7 +237,7 @@ export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir
       return b.length < 3e6 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'data:image/png;base64,' + b.toString('base64') : null;
     } catch { return null; }
   };
-  const sendPng = (res, buf) => { res.writeHead(200, { ...cors, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=21600', 'Content-Length': buf.length }); res.end(buf); };
+  const sendPng = (res, buf, age = 21600) => { res.writeHead(200, { ...cors, 'Content-Type': 'image/png', 'Cache-Control': `public, max-age=${age}`, 'Content-Length': buf.length }); res.end(buf); };
   return async function ogRoute(req, res, url) {
     // 03/12 (SEO) : robots.txt (seules les pages /w/ et leurs images sont ouvertes aux moteurs) et plan du site (fichiers du fil des statistiques)
     if (req.method === 'GET' || req.method === 'HEAD') {
@@ -224,9 +265,14 @@ export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir
     const wp = /^\/w\/(eu|us|tw)\/([^/]{3,70})\/?$/.exec(url.pathname);
     if (wp && (req.method === 'GET' || req.method === 'HEAD')) {
       const key = `${wp[1]}/${decodeURIComponent(wp[2]).toLowerCase()}`, lang = url.searchParams.get('l') === 'fr' ? 'fr' : 'en';   // 03/12 : anglais par défaut
-      const crawl = getCrawl(), w = validKey(key) && crawl ? await crawl.call('wrapped', key).catch(() => null) : null;
-      res.writeHead(w ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-      res.end(sharePage(w, { key, lang, siteUrl, publicUrl }));
+      // 03/12 (CHEF : lien d'un ami « no Wrapped yet » pendant la saturation du fil de lecture) : un délai dépassé ou un relevé absent
+      // n'est jamais « pas de Wrapped » : page « réessaie dans un instant » (503, nouvel essai automatique, jamais en cache) ;
+      // « pas de Wrapped » (404) ne reste que 5 min en cache, le personnage pouvant être lu ensuite
+      const crawl = getCrawl(); let w = null, retry = false;
+      if (validKey(key)) { if (!crawl) retry = true; else { try { w = await crawl.call('wrapped', key); } catch { retry = true; } } }
+      res.writeHead(w ? 200 : retry ? 503 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': w ? 'public, max-age=3600' : retry ? 'no-store' : 'public, max-age=300',
+        ...(retry ? { 'Retry-After': '10' } : {}) });
+      res.end(req.method === 'HEAD' ? undefined : sharePage(w, { key, lang, siteUrl, publicUrl, retry }));
       return true;
     }
     const m = /^\/wrapped\/(eu|us|tw)\/([^/]{3,70})\.png$/.exec(url.pathname);
@@ -239,17 +285,24 @@ export function makeOgRoute({ getCrawl, send, cors, validKey, renderer, cacheDir
     if (n >= OG_HOUR_MAX) { if (old) sendPng(res, old); else send(res, 503, { error: 'réessaie plus tard' }, { ...cors, 'Retry-After': '600' }); return true; }
     const crawl = getCrawl();
     if (!crawl) { if (old) sendPng(res, old); else send(res, 503, { error: 'relevé indisponible' }, cors); return true; }
+    // 03/12 (user : logo de chaman au lieu du portrait 3D) : le portrait est le rendu déjà connu de la fiche (render, celui du site),
+    // jamais un appel à l'API Blizzard. Le logo de classe n'est qu'un secours : sans rendu connu (sous le niveau 10, pas d'armurerie),
+    // l'image est gardée 6 h ; si la fiche a un rendu mais qu'il n'a pas pu être lu (délai du fil de lecture, image injoignable),
+    // l'image au logo est servie 5 min sans être écrite sur disque, la suivante retentera le portrait
     const job = chain.then(async () => {
-      const [w, c] = await Promise.all([crawl.call('wrapped', key), crawl.call('char', key).catch(() => null)]);
+      const [w, c] = await Promise.all([crawl.call('wrapped', key), crawl.call('char', key).then(x => ({ c: x }), () => null)]);
       if (!w) return null;
       n++;
-      const png = await renderer.png(ogSvg(w, { lang, portrait: await portraitOf(c?.render), logo }));
-      try { fs.writeFileSync(file + '.tmp', png); fs.renameSync(file + '.tmp', file); } catch { /* disque */ }
-      return png;
+      const portrait = c ? await portraitOf(c.c?.render) : null, full = !!c && (!c.c?.render || !portraitAllowed(c.c.render) || !!portrait);
+      const png = await renderer.png(ogSvg(w, { lang, portrait, logo }));
+      if (full) { try { fs.writeFileSync(file + '.tmp', png); fs.renameSync(file + '.tmp', file); } catch { /* disque */ } }
+      return { png, full };
     });
     chain = job.catch(() => null);
-    const png = await job.catch(() => null);
-    if (png) sendPng(res, png); else if (old) sendPng(res, old); else send(res, 404, { error: 'inconnu' }, cors);
+    let failed = false; const out = await job.catch(() => { failed = true; return null; });
+    if (out && (out.full || !old)) sendPng(res, out.png, out.full ? 21600 : 300); else if (old) sendPng(res, old);
+    else if (failed) send(res, 503, { error: 'réessaie dans un instant' }, { ...cors, 'Retry-After': '10' });   // délai du fil de lecture : jamais « inconnu »
+    else send(res, 404, { error: 'inconnu' }, cors);
     return true;
   };
 }

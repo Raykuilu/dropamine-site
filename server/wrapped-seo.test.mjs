@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sharePage, wrappedFacts, makeOgRoute, CURSEFORGE } from './wrapped-og.mjs';
+import { CHROME_JS } from './site-chrome.mjs';
 import { robotsTxt, sitemapEntry, sitemapFiles, writeSitemap, wPageUrl, SITEMAP_MAX } from './wrapped-seo.mjs';
 
 const PUB = 'https://api.dropamine.app', SITE = 'https://dropamine.app';
@@ -14,17 +15,18 @@ const w = { key: 'eu/everlook-gue-rrier', name: 'Gue', surname: 'Rrier', classId
 
 test('page /w/ : anglais par défaut, H1, texte sans JS, hreflang, canonical sur elle-même, liens carte et CurseForge', () => {
   const h = sharePage(w, { key: w.key, siteUrl: SITE, publicUrl: PUB });
-  assert.ok(h.startsWith('<!doctype html><html lang="en">'));
+  assert.ok(h.startsWith('<!doctype html><html lang="en" data-lang="en">'));
   assert.ok(h.includes('<h1>Gue Rrier, Bane of Bunnies · Forever Wrapped 2026</h1>'));
   assert.ok(h.includes('Warrior · Night Elf · level 60 · &lt;BRO&gt;'));
   assert.ok(h.includes('<li>221 critters: more than 93% of Warriors.</li>') && h.includes('<li>32,905 kills.</li>'));
   assert.ok(h.includes('12th of 92,415 in Europe (top 1%)'));
   assert.ok(h.includes(`<link rel="canonical" href="${PUB}/w/eu/everlook-gue-rrier">`));
   for (const [l, u] of [['en', ''], ['fr', '?l=fr'], ['x-default', '']]) assert.ok(h.includes(`hreflang="${l}" href="${PUB}/w/eu/everlook-gue-rrier${u}"`), l);
-  assert.ok(h.includes(`href="${CURSEFORGE}"`) && h.includes('See the animated card on Dropamine'));
-  assert.ok(!h.includes('refresh') && !h.includes('<script') && !h.includes('noindex'));
+  assert.ok(h.includes(`href="${CURSEFORGE}"`) && h.includes('See the animated Wrapped'));
+  // 03/12 : un seul script, fixe (en-tête du site de DEV SITE : réglages, recherche) ; le texte reste lisible sans JS
+  assert.ok(!h.includes('refresh') && h.split('<script').length === 3 && h.includes('<script>(function wrShareJs') && h.includes(`<script>${CHROME_JS}</script>`) && !h.includes('noindex'));
   const fr = sharePage(w, { key: w.key, lang: 'fr', siteUrl: SITE, publicUrl: PUB });
-  assert.ok(fr.includes('<html lang="fr">') && fr.includes(`<link rel="canonical" href="${PUB}/w/eu/everlook-gue-rrier?l=fr">`));
+  assert.ok(fr.includes('<html lang="fr" data-lang="fr">') && fr.includes(`<link rel="canonical" href="${PUB}/w/eu/everlook-gue-rrier?l=fr">`));
   assert.ok(fr.includes('<li>221 bestioles : plus que 93 % des Guerriers.</li>') && fr.includes('Fléau des Lapins'));
   const none = sharePage(null, { key: 'eu/x-y', siteUrl: SITE, publicUrl: PUB });
   assert.ok(none.includes('noindex') && none.includes('<title>Forever Wrapped 2026</title>'));
@@ -73,4 +75,23 @@ test('routes : robots.txt, plan du site (503 avant le premier calcul, puis fichi
   assert.equal(await route({ method: 'GET' }, res(), new URL('http://x/sitemap-w-0.xml')), false);
   writeSitemap(fs, sitemapDir, sitemapFiles([], PUB)); assert.deepEqual(fs.readdirSync(sitemapDir).sort(), ['index.xml', 'w-1.xml']);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// 03/12 (le user : « c'est un autre site ») : habillage du site — feuille, en-tête, menu, pied, barre du bas
+test('page /w/ : habillée comme dropamine.app, sans JS, contenu en classes wl-', () => {
+  const h = sharePage(w, { key: w.key, siteUrl: SITE, publicUrl: PUB }), fr = sharePage(w, { key: w.key, lang: 'fr', siteUrl: SITE, publicUrl: PUB });
+  assert.ok(h.includes(`<link rel="stylesheet" href="${SITE}/style.css">`));
+  assert.ok(h.includes('<header class="hero">') && h.includes('<nav class="nav"') && h.includes('<footer>') && h.includes('<nav class="tabbar"'));
+  assert.ok(h.includes(`<a href="${SITE}/?p=rank">`) && !h.includes('aria-current="page"'), 'menu du site (03/12 : plus d’onglet Wrapped, toast sur le site)');
+  assert.ok(h.includes(`data-base="${SITE}" data-alt="${PUB}/w/eu/everlook-gue-rrier?l=fr"`) && h.includes('<select class="region lang-sel" id="lang"'), 'langue dans l’en-tête (sélecteur du site, 03/12)');
+  const nav0 = h.slice(h.indexOf('<nav class="nav"'), h.indexOf('</nav>', h.indexOf('<nav class="nav"')));
+  const nav = nav0.includes('id="acct-menu"') ? nav0.slice(0, nav0.indexOf('id="acct-menu"')) : nav0;   // 03/12 : Nouveautés dans le menu du compte (site-chrome 7f9b4c16), pas dans la barre
+  assert.ok(h.includes('id="q" type="search"') && !nav.includes('?p=news'), 'recherche du site ; Nouveautés plus dans la barre (pied de page)');
+  assert.ok(fr.includes('Classements') && fr.includes('Voir le Wrapped animé') && fr.includes('Se connecter'));
+  assert.ok(h.includes('<a class="wl-btn" href="https://dropamine.app/?p=char&amp;c=eu%2Feverlook-gue-rrier&amp;w=1">See the animated Wrapped</a>'));
+  const main = h.slice(h.indexOf('<main'), h.indexOf('</main>'));
+  assert.ok(!/class="(hero|nav|card|btn|chip|brand|top|tabs|tools)\b/.test(main), 'pas de classe du site dans le contenu');
+  assert.equal(h.split('<script').length, 3, 'seuls le script de l’en-tête du site et celui du partage (03/12)');
+  let t = performance.now(); for (let i = 0; i < 200; i++) sharePage(w, { key: w.key, siteUrl: SITE, publicUrl: PUB }); t = (performance.now() - t) / 200;
+  assert.ok(t < 1, `rendu ${t.toFixed(3)} ms`);
 });

@@ -5,7 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { charByKey, searchChars, guildMembers, rankPage } from './crawl.mjs';
-import { syncRulesetsFile, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks } from './hs-index.mjs';
+import { syncRulesetsFile, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { wall, weekSkill, quantiles, compare, scoreParts, pendingList } from './hs-stats.mjs';
 
@@ -24,6 +24,7 @@ function base() {
 }
 
 import { heapInfo } from './mem-watch.mjs';
+import { handleCall } from './reader-call.mjs';
 export const READS = {
   mem: () => heapInfo(),   // 30/11 : tas de ce fil (statut)
   search: (q, limit, rs) => searchChars(base(), q, limit, rs),
@@ -40,7 +41,9 @@ export const READS = {
   movers: o => movers(base(), { ...o, today: dayOf() }),
   marks: o => rankMarks(base(), o),
   meDash: keys => meDash(base(), keys, k => charByKey(base(), k)),
-  ranks: k => ranksOf(base(), k),
+  ranks: (k, skills) => ranksOf(base(), k, skills),   // 03/12 : skills facultatif (Wrapped : score et level seulement)
+  guildRank: k => guildScoreRank(base(), k),         // 03/12 : écran guilde du Wrapped
+  guildStats: k => guildStatRanks(base(), k),        // 03/12 : rangs du Wrapped dans la guilde, stat par stat (colonnes en cache 1 h)
   guildFull: k => guildFull(base(), k),
   char: k => charByKey(base(), k),
   charLocal: k => charByKey(base(), k),   // jamais de lecture chez Blizzard (blocage)          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
@@ -48,8 +51,4 @@ export const READS = {
   rank: (r, pg, per) => rankPage(base(), r, pg, per),
 };
 
-parentPort.on('message', m => {
-  if (m.type !== 'call') return;
-  try { parentPort.postMessage({ type: 'res', id: m.id, r: READS[m.fn](...(m.args ?? [])) }); }
-  catch (err) { parentPort.postMessage({ type: 'res', id: m.id, err: err.message }); }
-});
+parentPort?.on('message', m => handleCall(m, READS, r => parentPort.postMessage(r)));

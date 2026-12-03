@@ -6,6 +6,7 @@ import { openCrawlDb, saveChar, addChars, refreshKeen, refreshKeenSliced } from 
 import { scoreCompute, scoreComputeSliced, pendingCompute, pendingComputeSliced, skTypes, skSkills } from './hs-stats.mjs';
 import { refreshGuilds, guildsCompute, guildsComputeSliced, guildsApply, guildsApplySliced } from './hs-index.mjs';
 import { makeSlicer } from './slices.mjs';
+import { readFileSync } from 'node:fs';
 
 const MON = 20789;
 let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
@@ -73,4 +74,14 @@ test('tranches : pendant le calcul, d’autres tâches du fil passent (aucune at
   await scoreComputeSliced(db, { page: 5, slicer: makeSlicer({ budgetMs: 1 }) });
   clearInterval(iv);
   assert.ok(ticks > 0, 'les minuteries du fil ont tourné pendant le calcul');
+});
+
+// 03/12 (CHEF) : étape lente au journal (temps entre deux marques sans rendre la main), la main rendue ne compte pas
+test('tranches lentes : étape et durée signalées, attente du yield exclue', async () => {
+  let t = 0; const slow = [];
+  const s = makeSlicer({ budgetMs: 40, now: () => t, yieldFn: async () => { t += 5000; }, onSlow: (step, ms) => slow.push([step, ms]), slowMs: 250 });
+  s.note('écriture'); t += 300; s.note('écriture (commit)'); t += 10; await s.tick('écriture');   // 300 ms d'écriture : signalée ; puis yield (5 s)
+  s.note('écriture'); t += 20; s.note('écriture (commit)');                                          // après le yield : rien
+  assert.deepEqual(slow, [['écriture → écriture (commit)', 300]]);
+  assert.match(readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), /onSlow: \(step, ms\) => log\.info\?\.\(`\$\{name\} : tranche lente/);
 });

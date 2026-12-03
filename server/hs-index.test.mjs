@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCrawlDb, saveChar, goneChar, purgeOld, charByKey, searchChars } from './crawl.mjs';
-import { skillValues, gains, loadOverlay, indexChar, refreshGuilds, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, reindexAll, indexStale, ranksOf } from './hs-index.mjs';
+import { skillValues, gains, loadOverlay, indexChar, refreshGuilds, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, reindexAll, indexStale, ranksOf, guildScoreRank } from './hs-index.mjs';
 
 const P = (key, o = {}) => ({ key, region: key.split('/')[0], slug: key.split('/')[1], name: key.split('/')[1].split('-')[0], surname: 'zed', classId: 1, raceId: 1,
   faction: 'ALLIANCE', guild: { name: 'Les Gens', slug: 'les-gens' }, rulesetId: 1, level: 60, total: 1000, defense: 300,
@@ -188,4 +188,24 @@ test('guildes, moyenne par membre : valeur exacte et ordre exact (plus de divisi
   ins.run('eu/b', 'eu', 'b', 'B', 'HORDE', 3, 4502, 'b');        // 1500,67 — meilleure moyenne
   const r = guildList(db, { region: 'eu', rs: 1, m: 'avg' });
   assert.deepEqual(r.rows.map(g => [g.key, g.r, g.avg]), [['eu/b', 1, 1500.666667], ['eu/a', 2, 1500.1]]);
+});
+
+// 03/12 (lot Wrapped) : écran guilde — rang au Score global dans la guilde (même type de royaume), membres classés, n° 1
+test('Wrapped, écran guilde : rang au Score global, membres classés, n° 1', () => {
+  const db = openCrawlDb(':memory:'), today = 20785;
+  for (const k of ['eu/a-b', 'eu/c-d', 'eu/e-f', 'eu/g-h']) saveChar(db, P(k), today);
+  saveChar(db, P('eu/i-j', { rulesetId: 2 }), today);                                   // autre type de royaume : jamais compté
+  saveChar(db, P('eu/k-l', { guild: { name: 'Autre', slug: 'autre' } }), today);      // autre guilde
+  saveChar(db, P('eu/m-n', { guild: null }), today);                                    // sans guilde
+  const ins = db.prepare("INSERT INTO sk (region, rs, skill, v, key, cls, fac, g1, g7) VALUES ('eu', ?, 'score', ?, ?, NULL, NULL, 0, 0)");
+  ins.run(1, 70.5, 'eu/a-b'); ins.run(1, 82.126, 'eu/c-d'); ins.run(1, 70.5, 'eu/e-f'); ins.run(2, 99, 'eu/i-j'); ins.run(1, 99, 'eu/k-l'); ins.run(1, 50, 'eu/m-n');
+  const r = guildScoreRank(db, 'eu/a-b');
+  assert.deepEqual(r, { key: 'eu/les-gens', r: 2, of: 3, v: 70.5, top: { key: 'eu/c-d', name: 'c', surname: 'zed', classId: 1, v: 82.13 } });
+  assert.equal(guildScoreRank(db, 'eu/e-f').r, 2, 'égalité : même rang');
+  assert.equal(guildScoreRank(db, 'eu/c-d').r, 1);
+  assert.equal(guildScoreRank(db, 'eu/g-h'), null, 'sans Score');
+  assert.equal(guildScoreRank(db, 'eu/m-n'), null, 'sans guilde');
+  assert.equal(guildScoreRank(db, 'eu/zz'), null, 'inconnu');
+  const plan = db.prepare("EXPLAIN QUERY PLAN SELECT c.key FROM chars c JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL").all('eu/les-gens', 1).map(x => x.detail).join(' | ');
+  assert.match(plan, /chars_guild|chars_gagg/, plan); assert.doesNotMatch(plan, /SCAN c\b/, plan);
 });

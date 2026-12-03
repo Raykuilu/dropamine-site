@@ -1,0 +1,95 @@
+// 03/12 : derniers Wrapped consultés (wrapped-latest.mjs) et route /hs/wrapped-latest
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { makeWrappedLatest, latestEntry, LATEST_MAX } from './wrapped-latest.mjs';
+import { hsRoutes } from './hs-routes.mjs';
+import { bucketOf } from './ratelimit.mjs';
+
+const W = (key, o = {}) => ({ key, name: key.split('/')[1].split('-')[0], surname: 'Fam', classId: 1, raceId: 2, gender: 'MALE', level: 40, stats: {}, render: 'https://render.worldofwarcraft.com/eu/x-main-raw.png', ...o });
+
+test('entrée : champs publics seulement ; sous le niveau 10, sans nom ou inconnu : exclu', () => {
+  const e = latestEntry('eu/ana-fam', W('eu/ana-fam', { gender: 'FEMALE', guild: 'G', total: 5, facts: [1] }), 1000);
+  assert.deepEqual(Object.keys(e).sort(), ['at', 'classId', 'gender', 'key', 'level', 'name', 'raceId', 'render', 'surname', 'title'].sort());
+  assert.ok(e.title.fr && e.title.en, 'titre FR et EN');
+  assert.equal(e.at, 1000);
+  assert.equal(latestEntry('eu/a-b', W('eu/a-b', { level: 9 }), 1), null);
+  assert.equal(latestEntry('eu/a-b', W('eu/a-b', { name: null }), 1), null);
+  assert.equal(latestEntry('eu/a-b', null, 1), null);
+  assert.equal(latestEntry('eu/a-b', W('eu/a-b', { render: 'http://evil.example/x.png' }), 1).render, null, 'portrait en https seulement');
+  assert.equal(latestEntry('eu/a-b', W('eu/a-b', { render: undefined }), 1).render, null);
+});
+
+test('50 au plus, sans doublon, une clé revue remonte en tête ; région et masqués filtrés', () => {
+  let t = 0; const L = makeWrappedLatest({ now: () => ++t });
+  for (let i = 0; i < 60; i++) L.seen(`${i % 2 ? 'us' : 'eu'}/p${i}-x`, W(`eu/p${i}-x`));
+  assert.equal(L.size(), LATEST_MAX);
+  assert.equal(L.list('all', 100).at(-1).key, 'eu/p10-x', 'les plus anciennes sortent');
+  L.seen('eu/p20-x', W('eu/p20-x'));
+  assert.equal(L.list()[0].key, 'eu/p20-x'); assert.equal(L.size(), LATEST_MAX, 'pas de doublon');
+  assert.equal(L.list().length, 12);
+  assert.ok(L.list('us').every(x => x.key.startsWith('us/')) && L.list('us').length === 12);
+  assert.ok(L.list('eu').every(x => x.key.startsWith('eu/')));
+  const hid = L.list('all', 100, new Set(['eu/p20-x']));
+  assert.ok(!hid.some(x => x.key === 'eu/p20-x')); assert.equal(L.size(), LATEST_MAX - 1, 'masqué : retiré pour de bon');
+  L.seen('eu/p22-x', W('eu/p22-x', { level: 5 }));
+  assert.ok(!L.list('all', 100).some(x => x.key === 'eu/p22-x'), 'repassé sous le niveau 10 : retiré');
+});
+
+test('disque : save si nouveau, load au démarrage (lignes abîmées et doublons ignorés)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wl-')), file = join(dir, 'l.json');
+  try {
+    const L = makeWrappedLatest({ file });
+    assert.equal(await L.save(), 0, 'rien de neuf');
+    L.seen('eu/a-x', W('eu/a-x')); L.seen('us/b-x', W('us/b-x'));
+    assert.equal(await L.save(), 2); assert.equal(await L.save(), 0);
+    const M = makeWrappedLatest({ file }); assert.equal(M.load(), 2); assert.equal(M.list()[0].key, 'us/b-x');
+    const a = JSON.parse(readFileSync(file, 'utf8')); writeFileSync(file, JSON.stringify([...a, a[0], { key: 'eu/c-x', name: 'C', level: 3 }, null, 7]));
+    assert.equal(makeWrappedLatest({ file }).load(), 2);
+    writeFileSync(file, '{abîmé'); assert.equal(makeWrappedLatest({ file }).load(), 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+function app({ hidden = null, crawlUp = true } = {}) {
+  const chars = { 'eu/ana-fam': W('eu/ana-fam'), 'us/bob-fam': W('us/bob-fam'), 'eu/low-fam': W('eu/low-fam', { level: 4 }) };
+  const calls = [];
+  const crawl = { call: async (fn, k) => { calls.push(fn); if (fn === 'wrapped') return chars[k] ?? null; return null; } };
+  const send = (res, code, body) => { res.code = code; res.body = body; };
+  const route = hsRoutes({ getCrawl: () => (crawlUp ? crawl : null), send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'], hiddenKeys: hidden });
+  const get = async path => {
+    const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } };
+    await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app' + path));
+    return { code: res.code, body: res.body ?? (res.raw != null ? JSON.parse(res.raw.toString()) : null), headers: res.headers };
+  };
+  return { get, calls };
+}
+
+test('/hs/wrapped enregistre, /hs/wrapped-latest renvoie ; inconnu et bas niveau exclus ; aucun appel au relevé', async () => {
+  const { get, calls } = app();
+  assert.equal((await get('/hs/wrapped?k=eu/ana-fam')).code, 200);
+  assert.equal((await get('/hs/wrapped?k=us/bob-fam')).code, 200);
+  assert.equal((await get('/hs/wrapped?k=eu/low-fam')).code, 200);
+  assert.equal((await get('/hs/wrapped?k=eu/nobody-x')).code, 404);
+  const n = calls.length;
+  const r = await get('/hs/wrapped-latest?r=all');
+  assert.equal(r.code, 200); assert.equal(calls.length, n, 'lecture sans le relevé');
+  assert.deepEqual(r.body.items.map(x => x.key), ['us/bob-fam', 'eu/ana-fam']);
+  assert.match(r.headers['Cache-Control'], /max-age=60\b/);
+  assert.ok(!JSON.stringify(r.body).match(/\d+\.\d+\.\d+\.\d+|battletag|owner/i), 'ni adresse ni compte');
+  assert.deepEqual((await get('/hs/wrapped-latest?r=eu')).body.items.map(x => x.key), ['eu/ana-fam']);
+  assert.deepEqual((await get('/hs/wrapped-latest?r=zz')).body.items.length, 2, 'région inconnue : all');
+});
+
+test('/hs/wrapped-latest : masqués par leur joueur exclus ; marche aussi relevé arrêté', async () => {
+  const { get } = app({ hidden: async () => new Set(['eu/ana-fam']) });
+  await get('/hs/wrapped?k=eu/ana-fam'); await get('/hs/wrapped?k=us/bob-fam');
+  assert.deepEqual((await get('/hs/wrapped-latest')).body.items.map(x => x.key), ['us/bob-fam']);
+  const down = app({ crawlUp: false });
+  const r = await down.get('/hs/wrapped-latest'); assert.equal(r.code, 200); assert.deepEqual(r.body.items, []);
+});
+
+test('limiteur : /hs/wrapped-latest au compteur fréquent', () => {
+  assert.equal(bucketOf('/hs/wrapped-latest', 'GET', new URLSearchParams()).bucket, 'f');
+});

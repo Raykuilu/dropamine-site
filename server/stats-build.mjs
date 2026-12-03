@@ -1,0 +1,221 @@
+// Grands chiffres du fil des statistiques (/hs/stats, Codex, centiles du Wrapped, plan du site, agrégats du Wrapped), sortis
+// de stats-worker.mjs le 03/12 (allègement du serveur, mémoire) : mêmes calculs, mêmes résultats, sans garder les fiches en objets.
+//
+// Avant : toutes les fiches d'une région en objets complets (≈ 2,5 Ko de tas chacune), plus une copie réduite de toutes les
+// fiches pour le Monde : ≈ 900 Mo au pic pour 217 000 fiches, le fil débordait son tas. Maintenant : une seule lecture de la
+// base, les champs lus par les calculs rangés en colonnes (tableaux d'entiers 32 bits pour les statistiques et les métiers,
+// chaînes et guildes partagées) ; chaque calcul parcourt une « collection » qui recrée à la volée, une par une, des fiches de
+// même forme que worldSlim (stats-lib.mjs). Les fonctions de calcul ne changent pas ; ordre des fiches identique (ordre de la
+// table, une région après l'autre), donc mêmes égalités et mêmes tops.
+import { knownCounts } from './crawl.mjs';
+import { computeStats } from './stats-lib.mjs';
+import { RULESETS } from './hs-index.mjs';
+import { skFor } from './score-db.mjs';
+import { levelCounts, knownAgg } from './codex-lib.mjs';
+import { popView, popFactionsByRs, popGuilds, ALL } from './pop-lib.mjs';
+import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
+import { pctTables } from './wrapped-lib.mjs';
+import { sitemapEntry } from './wrapped-seo.mjs';
+import { makeWrappedAgg } from './wrapped-agg.mjs';
+
+export const REGIONS = ['eu', 'us'];
+const OTHER = -2147483648;   // case « valeur à part » d'une colonne d'entiers (null, décimal, texte…) : gardée telle quelle dans une Map
+
+// colonne d'entiers 32 bits qui grandit ; toute autre valeur (ou absence) est gardée exacte à part
+class IntCol {
+  constructor(n = 4096) { this.a = new Int32Array(n); this.o = new Map(); }
+  set(i, v) {
+    if (i >= this.a.length) { const b = new Int32Array(Math.max(i + 1, this.a.length * 2)); b.set(this.a); this.a = b; }
+    if (typeof v === 'number' && (v | 0) === v && v !== OTHER && !Object.is(v, -0)) this.a[i] = v; else { this.a[i] = OTHER; this.o.set(i, v); }
+  }
+  get(i) { const x = this.a[i]; return x === OTHER ? this.o.get(i) : x; }
+  fit(n) { if (this.a.length > n) this.a = this.a.slice(0, n); }   // fin du chargement : taille exacte
+}
+// colonne de nombres décimaux (dernière connexion en ms) ; NaN : valeur à part (JSON ne donne jamais NaN)
+class NumCol {
+  constructor(n = 4096) { this.a = new Float64Array(n); this.o = new Map(); }
+  set(i, v) {
+    if (i >= this.a.length) { const b = new Float64Array(Math.max(i + 1, this.a.length * 2)); b.set(this.a); this.a = b; }
+    if (typeof v === 'number' && !Number.isNaN(v)) this.a[i] = v; else { this.a[i] = NaN; this.o.set(i, v); }
+  }
+  get(i) { const x = this.a[i]; return Number.isNaN(x) ? this.o.get(i) : x; }
+  fit(n) { if (this.a.length > n) this.a = this.a.slice(0, n); }
+}
+// avatars : préfixe commun (adresse du rendu de l'armurerie) gardé une fois
+const AV = /^(.*\/)([^/]*)$/;
+const INTS = ['classId', 'raceId', 'level', 'rulesetId', 'total', 'defense', 'fetched'];
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// fiches lues, en colonnes ; view(i) rend une fiche de la forme de worldSlim (plus fetched, lu par le plan du site)
+export class PlayerStore {
+  constructor() {
+    this.n = 0; this.ints = {};
+    for (const f of ['key', 'region', 'name', 'surname', 'gender', 'faction', 'avatar', 'defenseEst']) this[f] = [];
+    for (const f of INTS) this.ints[f] = new IntCol();
+    this.last = new NumCol();
+    this.avPre = new Int32Array(4096); this.avPres = []; this.avIx = new Map();   // avatar : -1 pas une adresse, sinon préfixe + fin (avatar[i])
+    this.guild = new Int32Array(4096); this.guilds = []; this.guildIx = new Map();   // guildes partagées : { name, slug }
+    this.shape = new Int32Array(4096); this.shapes = []; this.shapeIx = new Map(); this.statCols = new Map();   // clés des stats, dans leur ordre
+    this.eq = new Int32Array(4096); this.eqs = []; this.eqIx = new Map();           // armes équipées : listes partagées
+    this.pStart = new Int32Array(4096); this.pCount = new Int32Array(4096); this.pN = 0;
+    this.pId = new IntCol(16384); this.pSkill = new IntCol(16384); this.pRecipes = new IntCol(16384);
+    this.other = new Map();   // valeurs de forme inattendue (stats, métiers, guilde ou armes qui ne sont pas des objets/listes)
+    this.intern = new Map();  // chaînes répétées (région, genre, faction)
+  }
+  #grow(i) {
+    if (i < this.guild.length) return;
+    const n = this.guild.length * 2, g = a => { const b = new Int32Array(n); b.set(a); return b; };
+    this.avPre = g(this.avPre); this.guild = g(this.guild); this.shape = g(this.shape); this.eq = g(this.eq); this.pStart = g(this.pStart); this.pCount = g(this.pCount);
+  }
+  #str(s) { if (typeof s !== 'string') return s; const x = this.intern.get(s); if (x !== undefined) return x; this.intern.set(s, s); return s; }
+  // p : fiche lue (JSON de chars.data) ; fetched : colonne chars.fetched
+  add(p, fetched) {
+    const i = this.n++; this.#grow(i);
+    this.key[i] = p.key; this.region[i] = this.#str(p.region); this.name[i] = p.name; this.surname[i] = p.surname;
+    this.gender[i] = this.#str(p.gender); this.faction[i] = this.#str(p.faction);
+    for (const f of INTS) this.ints[f].set(i, f === 'fetched' ? fetched : p[f]);
+    this.defenseEst[i] = p.defenseEst; this.last.set(i, p.lastLogin);
+    const m = typeof p.avatar === 'string' ? AV.exec(p.avatar) : null;
+    if (m) { let k = this.avIx.get(m[1]); if (k === undefined) { k = this.avPres.push(m[1]) - 1; this.avIx.set(m[1], k); } this.avPre[i] = k; this.avatar[i] = m[2]; }
+    else { this.avPre[i] = -1; this.avatar[i] = p.avatar; }
+    const o = {};
+    // guilde : -1 absente, -2 null, -3 autre ; sinon { name, slug } partagée
+    const g = p.guild;
+    if (g === undefined) this.guild[i] = -1; else if (g === null) this.guild[i] = -2;
+    else if (typeof g !== 'object') { this.guild[i] = -3; o.guild = g; }
+    else { const k = JSON.stringify([g.name, g.slug]); let gi = this.guildIx.get(k); if (gi === undefined) { gi = this.guilds.push({ name: g.name, slug: g.slug }) - 1; this.guildIx.set(k, gi); } this.guild[i] = gi; }
+    // stats : forme (liste des clés, dans l'ordre) partagée, valeurs en colonnes
+    const st = p.stats;
+    if (isObj(st)) {
+      const keys = Object.keys(st), sk = keys.join('\u0000'); let si = this.shapeIx.get(sk);
+      if (si === undefined) { si = this.shapes.push(keys) - 1; this.shapeIx.set(sk, si); }
+      this.shape[i] = si;
+      for (const k of keys) { let c = this.statCols.get(k); if (!c) this.statCols.set(k, c = new IntCol(this.guild.length)); c.set(i, st[k]); }
+    } else { this.shape[i] = -1; o.stats = st; }
+    // métiers : { id, skill, recipes } (slimProf) à plat
+    const pr = p.professions;
+    if (Array.isArray(pr) && pr.every(isObj)) {
+      this.pStart[i] = this.pN; this.pCount[i] = pr.length;
+      for (const x of pr) { const j = this.pN++; this.pId.set(j, x.id); this.pSkill.set(j, x.skill); this.pRecipes.set(j, x.recipes); }
+    } else { this.pCount[i] = -1; o.professions = Array.isArray(pr) ? pr.map(x => (isObj(x) ? { id: x.id, skill: x.skill, recipes: x.recipes } : x)) : pr; }
+    // armes équipées : listes de textes partagées
+    const eq = p.equipped;
+    if (Array.isArray(eq) && eq.every(x => typeof x === 'string')) {
+      const k = eq.join('\u0000') + '\u0001' + eq.length; let ei = this.eqIx.get(k);
+      if (ei === undefined) { ei = this.eqs.push(eq.slice()) - 1; this.eqIx.set(k, ei); }
+      this.eq[i] = ei;
+    } else { this.eq[i] = -1; o.equipped = eq; }
+    if (Object.keys(o).length) this.other.set(i, o);
+    return i;
+  }
+  view(i) {
+    const o = this.other.get(i), gi = this.guild[i], si = this.shape[i], pc = this.pCount[i], ei = this.eq[i];
+    let stats;
+    if (si >= 0) { stats = {}; for (const k of this.shapes[si]) stats[k] = this.statCols.get(k).get(i); } else stats = o.stats;
+    let professions;
+    if (pc >= 0) { professions = new Array(pc); for (let j = 0, s = this.pStart[i]; j < pc; j++) professions[j] = { id: this.pId.get(s + j), skill: this.pSkill.get(s + j), recipes: this.pRecipes.get(s + j) }; }
+    else professions = o.professions;
+    const I = this.ints, ap = this.avPre[i];
+    return {
+      key: this.key[i], region: this.region[i], name: this.name[i], surname: this.surname[i], classId: I.classId.get(i), raceId: I.raceId.get(i), gender: this.gender[i],
+      faction: this.faction[i], level: I.level.get(i), rulesetId: I.rulesetId.get(i), total: I.total.get(i),
+      guild: gi >= 0 ? this.guilds[gi] : gi === -1 ? undefined : gi === -2 ? null : o.guild, avatar: ap >= 0 ? this.avPres[ap] + this.avatar[i] : this.avatar[i],
+      stats, professions, equipped: ei >= 0 ? this.eqs[ei] : o.equipped,
+      defenseEst: this.defenseEst[i], defense: I.defense.get(i), lastLogin: this.last.get(i), fetched: I.fetched.get(i),
+    };
+  }
+  // fin du chargement : colonnes à leur taille exacte (le doublement laisse jusqu'à moitié de place vide)
+  fit() {
+    const n = this.n, f = a => (a.length > n ? a.slice(0, n) : a);
+    this.avPre = f(this.avPre); this.guild = f(this.guild); this.shape = f(this.shape); this.eq = f(this.eq); this.pStart = f(this.pStart); this.pCount = f(this.pCount);
+    for (const c of [...Object.values(this.ints), this.last, ...this.statCols.values()]) c.fit(n);
+    for (const c of [this.pId, this.pSkill, this.pRecipes]) c.fit(this.pN);
+    return this;
+  }
+  range(a, b) { const ix = new Int32Array(b - a); for (let j = 0; j < ix.length; j++) ix[j] = a + j; return new Players(this, ix); }
+  select(ix) { return new Players(this, Int32Array.from(ix)); }
+}
+
+// liste de fiches pour les fonctions de calcul (for…of, length, filter) : chaque fiche est recréée à la lecture
+export class Players {
+  constructor(store, ix) { this.store = store; this.ix = ix; }
+  get length() { return this.ix.length; }
+  [Symbol.iterator]() {
+    const { store, ix } = this; let j = 0;
+    return { next: () => (j < ix.length ? { value: store.view(ix[j++]), done: false } : { value: undefined, done: true }), [Symbol.iterator]() { return this; } };
+  }
+  filter(fn) { const out = []; let j = 0; for (const p of this) { if (fn(p, j, this)) out.push(this.ix[j]); j++; } return new Players(this.store, Int32Array.from(out)); }
+  where(fn) { const out = []; for (const i of this.ix) if (fn(i)) out.push(i); return new Players(this.store, Int32Array.from(out)); }
+}
+
+// fiches lues d'une région, dans l'ordre de la table (même requête qu'allPlayers), avatars des inscrits (ov) quand l'armurerie n'en a pas
+export function loadRegion(db, store, region, av = overlayAvatars(db)) {
+  const a = store.n;
+  for (const r of db.prepare("SELECT key, data, fetched FROM chars WHERE data IS NOT NULL AND COALESCE(json_extract(data, '$.region'), 'eu') = ?").iterate(region)) {
+    const p = JSON.parse(r.data);
+    if (!p.avatar && av.has(p.key)) p.avatar = av.get(p.key);   // addOverlayAvatars
+    store.add(p, r.fetched);
+  }
+  return [a, store.n];
+}
+export function overlayAvatars(db) {
+  try { return new Map(db.prepare("SELECT key, json_extract(data, '$.avatar') AS a FROM ov WHERE json_extract(data, '$.avatar') IS NOT NULL").all().map(r => [r.key, r.a])); }
+  catch { return new Map(); }
+}
+
+// 03/12 : résultat d'un gros calcul (job-scores.json : 52 Mo de texte pour 217 000 fiches) écrit par morceaux de 1 Mo au lieu d'un
+// seul JSON.stringify (le texte entier, plus sa construction, restaient en mémoire) ; chaque élément écrit est lâché aussitôt.
+// Même texte, caractère pour caractère, que JSON.stringify(data) (test) : le lecteur (crawl.mjs, jobData) ne change pas.
+export function writeJsonChunked(fs, file, data, chunk = 2 ** 20) {
+  const fd = fs.openSync(file, 'w'); let buf = '';
+  const put = s => { buf += s; if (buf.length >= chunk) { fs.writeSync(fd, buf); buf = ''; } };
+  const el = v => { const s = JSON.stringify(v); return s === undefined ? 'null' : s; };
+  try {
+    if (data === null || typeof data !== 'object' || Array.isArray(data) || typeof data.toJSON === 'function') put(JSON.stringify(data) ?? '');
+    else {
+      put('{'); let first = true;
+      for (const k of Object.keys(data)) {
+        const v = data[k];
+        if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+        put((first ? '' : ',') + JSON.stringify(k) + ':'); first = false;
+        if (!Array.isArray(v)) { put(JSON.stringify(v)); continue; }
+        put('['); for (let i = 0; i < v.length; i++) { put((i ? ',' : '') + el(v[i])); v[i] = undefined; } put(']');
+      }
+      put('}');
+    }
+    if (buf) fs.writeSync(fd, buf);
+  } finally { fs.closeSync(fd); }
+}
+
+// par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés), puis le Monde (toutes les régions)
+// popx : population et noms de famille (POPX du fil des statistiques). Renvoie aussi le plan du site et les agrégats du Wrapped.
+export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
+  const by = {}, codex = {}, pct = {}, sitemap = [], agg = makeWrappedAgg();
+  const store = new PlayerStore(), av = overlayAvatars(d), spans = {};
+  for (const x of regions) spans[x] = loadRegion(d, store, x, av);
+  store.fit();
+  for (const x of regions) {
+    const all = store.range(...spans[x]);
+    by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
+    codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };
+    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: popx?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
+    by[x].detail = { ...detailExtras(all), weapons: weaponSkills(d, x, ALL), timeTo60: timeTo60(d, x, ALL) };
+    for (const t of RULESETS) {
+      const part = all.where(i => (store.region[i] || 'eu') === x && store.ints.rulesetId.get(i) === t);
+      if (part.length) {
+        by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } }; pct[x + '/' + t] = pctTables(part);
+        const sc = new Map(); for (const r of d.prepare(`SELECT key, v FROM ${skFor(d, 'score')} WHERE region = ? AND rs = ? AND skill = 'score'`).iterate(x, t)) sc.set(r.key, r.v);
+        for (const p of part) agg.add(p, pct[x + '/' + t], sc.get(p.key) ?? null);
+      }
+    }
+    for (const p of all) { const e = sitemapEntry(p); if (e) sitemap.push(e); }
+  }
+  const world = store.range(0, store.n);   // une région après l'autre, comme avant
+  by[ALL] = { ...computeStats(world, ALL), rs: ALL, known: null, detail: { ...detailExtras(world), weapons: weaponSkills(d, ALL, ALL), timeTo60: timeTo60(d, ALL, ALL) } };
+  for (const t of RULESETS) {
+    const part = world.where(i => store.ints.rulesetId.get(i) === t);
+    if (part.length) by[ALL + '/' + t] = { ...computeStats(part, ALL), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, ALL, t), timeTo60: timeTo60(d, ALL, t) } };
+  }
+  codex[ALL] = { pop: { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, ALL, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, ALL), surnames: popx?.surnames?.[ALL] ?? null, guilds: popGuilds(d, ALL) } };
+  return { stats: { at: Date.now(), by, codex, pct }, sitemap, agg };
+}

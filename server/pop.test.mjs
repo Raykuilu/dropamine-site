@@ -111,7 +111,7 @@ test('Codex : réponse en deux couches (population, history, detail avec sample 
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(sw, /job\('pop', \(\) => \{ const day = dayOf\(\), rows = popRows\(base\(\), day\)/);
   assert.match(srv, /m\.job !== 'counts' && m\.job !== 'pop'/, 'population calculée même avec statsCompute = 0');
-  assert.match(srv, /pop: 'applyPop'/);
+  assert.match(readFileSync(new URL('./job-msg.mjs', import.meta.url), 'utf8'), /pop: 'applyPop'/);   // 03/12 : table déplacée dans job-msg.mjs
   assert.match(cr, /applyPop\(v\) \{/); assert.match(cr, /openPop\(db\);/);
   assert.ok(!/'lastLogin'/.test(cr.match(/STATS_DROP = \[[^\]]*\]/)[0]), 'dernière connexion gardée pour la couche détail');
 });
@@ -176,7 +176,7 @@ test('Codex « Monde » (01/12) : r=all et rs=all par sommes (population, guilde
   assert.deepEqual(wa.population.byRegion, { eu: { total: 70, l60: 7 }, us: { total: 30, l60: 3 } });
   assert.deepEqual(wa.detail.byRegion, { eu: { sample: 7, lvl60: 3 }, us: { sample: 2, lvl60: 1 } });
   assert.deepEqual(w1c.population.byRegion, { eu: { total: 60, l60: 6 }, us: { total: 0, l60: 0 } });
-  const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(src, /url\.searchParams\.get\('r'\) === 'all' \? 'all' : regionOf\(url\), rsq === '0' \? 0 : rsq === 'all' \? 'all' : rsParam\(url\)/);
+  const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-build.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const reg = url\.searchParams\.get\('r'\) === 'all' \? 'all' : regionOf\(url\), rs = rsq === '0' \? 0 : rsq === 'all' \? 'all' : rsParam\(url\)/);
   assert.match(sw, /by\[ALL\] = \{ \.\.\.computeStats\(world, ALL\)/); assert.match(sw, /codex\[ALL\] = \{ pop:/);
 });

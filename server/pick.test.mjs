@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { makeStaleCache } from './lib.mjs';
 import { openCrawlDb, pickWork, buildExportGz, EXPORT_TTL, loopSnapshot } from './crawl.mjs';
 
 const today = 20800, now = today * 864e5;
@@ -75,7 +76,9 @@ test('export /hs/all.gz : même contenu { at, status, players }, construit par l
   assert.deepEqual(Object.keys(j), ['at', 'status', 'players']); assert.equal(j.at, '2026-11-30T16:00:00.000Z'); assert.deepEqual(j.status, { known: 3 }); assert.deepEqual(j.players, []);
   assert.equal(EXPORT_TTL, 10 * 60e3);
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(srv, /if \(fn === 'allGz'\) \{ if \(!statsW\) throw new Error\('export indisponible/, 'export : fil des statistiques seulement, jamais de repli dans le relevé');
+  assert.match(srv, /if \(fn === 'allGz'\) return await EXPORT\.get\(\);/, 'export : dernier export gardé (03/12)');
+  assert.match(srv, /const w = statsW; if \(!w\) return rej\(new Error\('export indisponible/, 'export : fil des statistiques seulement, jamais de repli dans le relevé');
+  assert.match(srv, /const EXPORT = makeStaleCache\(exportGz, \{ ttl: 10 \* 60e3, wait: 2000 \}\);/, 'export : 10 min frais (= EXPORT_TTL), 2 s d’attente au plus ensuite');
   assert.match(srv, /resourceLimits: \{ maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 \}/, 'tas du fil des statistiques plafonné');
   assert.match(sw, /Math\.max\(cache \? FIRST : 5e3, BOOT_DELAY\)/, 'premier calcul après le démarrage du relevé');
   assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null\)/);
@@ -198,4 +201,20 @@ test('raids (02/12) : statistiques de boss lues (id, nom, victoires, dernier kil
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(achStats\) sync\('boss \(historique\)', \(\) => saveBossLog\(db, w\.key, bossStats\(achStats\)\)\)/);
   assert.match(src, /if \(isoDay\(d\) >= RAID_OPEN && raidWatch\.n < raidWatchDay && sched\.needsFill\('p2'\)\)/, 'raideurs en p2 à partir du 9/12, plafond par jour');
+});
+
+test('/hs/all.gz (03/12) : fil des statistiques occupé → l’ancien export est servi en 2 s au plus, le nouveau le remplace ensuite', async () => {
+  let t = 0, n = 0, hold = null;
+  const build = () => { n++; return n === 1 ? 'gz1' : new Promise(r => { hold = r; }); };   // 2e export : fil occupé (calcul long)
+  const c = makeStaleCache(build, { ttl: 10 * 60e3, wait: 20, now: () => t });
+  assert.equal(await c.get(), 'gz1'); assert.equal(n, 1);
+  t = 5 * 60e3; assert.equal(await c.get(), 'gz1'); assert.equal(n, 1, 'frais : aucun nouvel export');
+  t = 11 * 60e3; const a0 = Date.now(); assert.equal(await c.get(), 'gz1', 'périmé, fil occupé : ancien export'); assert.ok(Date.now() - a0 < 1000);
+  assert.equal(await c.get(), 'gz1'); assert.equal(n, 2, 'un seul nouvel export à la fois');
+  hold('gz2'); await new Promise(r => setImmediate(r));
+  assert.equal(await c.get(), 'gz2', 'le nouveau remplace l’ancien');
+  const f = makeStaleCache(() => Promise.reject(new Error('export indisponible')), { ttl: 1, wait: 20, now: () => t, initial: 'gz0' });
+  t += 10; assert.equal(await f.get(), 'gz0', 'fil arrêté : ancien export plutôt qu’une erreur');
+  const g = makeStaleCache(() => Promise.reject(new Error('export indisponible')), { wait: 20 });
+  await assert.rejects(g.get(), /export indisponible/, 'aucun export encore : l’erreur remonte (503 comme avant)');
 });

@@ -8,20 +8,19 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { heapInfo } from './mem-watch.mjs';
-import { allPlayers, knownCounts, buildExportGz, EXPORT_TTL, crawlCounts } from './crawl.mjs';
+import { buildExportGz, EXPORT_TTL, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
-import { computeStats, worldSlim } from './stats-lib.mjs';
-import { RULESETS, syncRulesetsFile } from './hs-index.mjs';
+import { buildStats, writeJsonChunked } from './stats-build.mjs';
+import { syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
-import { dayOf } from './crawl-lib.mjs';
-import { levelCounts, addOverlayAvatars, knownAgg, enrichCompare } from './codex-lib.mjs';
-import { popRows, popView, popFactionsByRs, surnameStats, popGuilds, ALL } from './pop-lib.mjs';
-import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
-import { pctTables } from './wrapped-lib.mjs';
-import { sitemapEntry, sitemapFiles, writeSitemap } from './wrapped-seo.mjs';
-import { makeWrappedAgg } from './wrapped-agg.mjs';
+import { dayOf, SLOTS, onSlots } from './crawl-lib.mjs';
+import { enrichCompare } from './codex-lib.mjs';
+import { popRows, surnameStats, ALL } from './pop-lib.mjs';
+import { sitemapFiles, writeSitemap } from './wrapped-seo.mjs';
 import * as nodeFs from 'node:fs';
+import { writeRanksGz } from './ranks-export.mjs';
+import { buildScoreDb, dropScorePointer, syncScoreDb } from './score-db.mjs';
 
 const REGIONS = ['eu', 'us'];
 // 03/12 : stats-cache.json (avant : stats.json, nom aussi écrit par le relevé quotidien de l'admin : le cache était perdu à chaque redémarrage)
@@ -44,48 +43,15 @@ let db = null, cache = null, busy = false;
 const publish = () => { if (cache) parentPort.postMessage({ type: 'stats', cache }); };
 const base = () => db ??= new DatabaseSync(FILE, { readOnly: true });
 
-// par région (ancien format, pour l'admin) et par région × type de royaume (jamais mélangés)
-export function buildStats(d) {
-  const by = {}, codex = {}, world = [], pct = {}; SITEMAP = []; AGG = makeWrappedAgg();   // 01/12 : Codex « Monde » (toutes les régions) : fiches des deux régions, gardées pour un calcul de plus
-  // pct (02/12, Forever Wrapped) : tables de centiles par type, à part (jamais dans /hs/stats ni /hs/codex), calculées sur les fiches complètes (avant worldSlim)
-  // 02/12 : copies réduites (worldSlim) : 90 Mo au lieu de 248 Mo pour 100 000 fiches, le fil débordait son tas (600 Mo) à 15:36
-  // 30/11 (nuit) : une région à la fois (le fil débordait son tas de 450 Mo avec les deux régions ensemble : Codex et /hs/stats vides).
-  // Chaque calcul ne regarde que sa région : résultat identique. Sans historique (≈ 1 Go de moins).
-  for (const x of REGIONS) {
-    let all = allPlayers(d, { history: false, trim: true, region: x });
-    addOverlayAvatars(d, all);   // records : avatar de la fiche d'inscrit quand l'armurerie n'en a pas
-    by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
-    codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };   // Codex : niveaux 1 à 60 et personnages connus par type
-    // 01/12 : Codex en deux couches — population (pop_day, listes de guilde) par type, faction par type, noms de famille
-    codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: POPX?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
-    by[x].detail = { ...detailExtras(all), weapons: weaponSkills(d, x, ALL), timeTo60: timeTo60(d, x, ALL) };   // 01/12 : tous les types de la région
-    for (const t of RULESETS) {
-      const part = all.filter(p => (p.region || 'eu') === x && p.rulesetId === t);
-      // 01/12 : couche détail (échantillon des fiches lues) : connectés dans la semaine, niveaux de métier, armes, temps pour le 60
-      if (part.length) { by[x + '/' + t] = { ...computeStats(part, x), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, x, t), timeTo60: timeTo60(d, x, t) } }; pct[x + '/' + t] = pctTables(part);
-        const sc = new Map(); for (const r of d.prepare("SELECT key, v FROM sk WHERE region = ? AND rs = ? AND skill = 'score'").iterate(x, t)) sc.set(r.key, r.v);
-        for (const p of part) AGG.add(p, pct[x + '/' + t], sc.get(p.key) ?? null); }
-    }
-    for (const p of all) { world.push(worldSlim(p)); const e = sitemapEntry(p); if (e) SITEMAP.push(e); }
-    all = null;   // libéré avant la région suivante (seules les copies réduites restent dans world)
-  }
-  // 01/12 : Monde (toutes les régions) : mêmes calculs sur les deux régions ensemble, population par sommes de pop_day
-  by[ALL] = { ...computeStats(world, ALL), rs: ALL, known: null, detail: { ...detailExtras(world), weapons: weaponSkills(d, ALL, ALL), timeTo60: timeTo60(d, ALL, ALL) } };
-  for (const t of RULESETS) {
-    const part = world.filter(p => p.rulesetId === t);
-    if (part.length) by[ALL + '/' + t] = { ...computeStats(part, ALL), rs: t, known: null, detail: { ...detailExtras(part), weapons: weaponSkills(d, ALL, t), timeTo60: timeTo60(d, ALL, t) } };
-  }
-  world.length = 0;
-  codex[ALL] = { pop: { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, ALL, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, ALL), surnames: POPX?.surnames?.[ALL] ?? null, guilds: popGuilds(d, ALL) } };
-  return { at: Date.now(), by, codex, pct };
-}
+// grands chiffres : stats-build.mjs (03/12, en colonnes, une seule lecture de la base ; pic de mémoire divisé)
 function rebuild() {
   if (busy) return; busy = true;
   try {
     // page Stats (mur, semaine, centiles, face-à-face) : quelques secondes, envoyée d'abord ; puis les grands chiffres (≈ 1 min)
     const x = buildExtras(base(), { regions: REGIONS, today: dayOf() });
     cache = cache ? { ...cache, x } : null; publish();
-    cache = { ...buildStats(base()), x }; enrichCompare(cache); publish();
+    const r = buildStats(base(), { popx: POPX }); SITEMAP = r.sitemap; AGG = r.agg;
+    cache = { ...r.stats, x }; enrichCompare(cache); publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
     if (SITEMAP) { try { writeSitemap(nodeFs, SITEMAP_DIR, sitemapFiles(SITEMAP, PUBLIC_URL)); } catch (err) { console.warn('plan du site :', err.message); } SITEMAP = null; }
     if (AGG) { try { writeFileSync(AGG_FILE + '.tmp', JSON.stringify(AGG.result())); renameSync(AGG_FILE + '.tmp', AGG_FILE); } catch (err) { console.warn('agrégats Wrapped :', err.message); } AGG = null; }
@@ -103,7 +69,7 @@ setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, Math.max
 let exp = null;
 // 30/11 : calculs lourds sortis du fil du relevé (status.tasks : Score global 59 s, comptes 4 à 14 s, en attente 9 s, guildes 3 s).
 // Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
-const JOBS = { counts: 5 * 60e3, guilds: 10 * 60e3, scores: 30 * 60e3, pop: 3 * 3600e3 };
+const JOBS = { counts: 5 * 60e3, pop: 3 * 3600e3 };   // 03/12 : guildes et scores aux créneaux de 6 h (SLOTS), voir plus bas
 // 01/12 : population du jour (pop_day, écrite par le relevé) et noms de famille (gardés ici pour le Codex), toutes les 3 h
 let POPX = null;
 let pendingAll = true;
@@ -115,7 +81,7 @@ const job = (name, fn) => {
   if (!COMPUTE && BIG.has(name)) return;   // l'interrupteur ne coupe que les gros calculs ; les comptes (légers) continuent toujours
   try {
     const t = Date.now(), data = fn();
-    if (BIG.has(name)) { const file = join(workerData.stateDir, `job-${name}.json`); writeFileSync(file + '.tmp', JSON.stringify(data)); renameSync(file + '.tmp', file); parentPort.postMessage({ type: 'job', job: name, file, ms: Date.now() - t }); }
+    if (BIG.has(name)) { const file = join(workerData.stateDir, `job-${name}.json`); writeJsonChunked(nodeFs, file + '.tmp', data); renameSync(file + '.tmp', file); parentPort.postMessage({ type: 'job', job: name, file, ms: Date.now() - t }); }
     else parentPort.postMessage({ type: 'job', job: name, data, ms: Date.now() - t });
   } catch (err) { console.warn(`calcul ${name} :`, err.message); }
 };
@@ -140,14 +106,51 @@ export function walCheckpoint(file = FILE, log = console.log) {
 setTimeout(() => { walCheckpoint(); setInterval(() => walCheckpoint(), 5 * 60e3).unref?.(); }, 45e3).unref?.();
 const jobCounts = () => job('counts', () => ({ ...crawlCounts(base()), hcSums: base().prepare("SELECT SUM(hc) AS hc, SUM(hc_state = 'alive') AS alive, SUM(hc_state = 'dead') AS dead FROM chars WHERE hc = 1").get() }));
 const jobGuilds = () => job('guilds', () => guildsCompute(base()));
-const jobScores = () => { job('scores', () => scoreCompute(base())); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
+// 03/12 (score-db.mjs, réglage scoreDb, 1 par défaut) : le Score est écrit ici dans un fichier à part, d'un bloc, puis le pointeur change ;
+// le relevé ne reçoit que { scoreFile }. En cas d'échec, ou à scoreDb = 0, il reçoit les lignes et les écrit dans sk comme avant.
+let SCORE_DB = workerData.scoreDb !== false, scoreConfigured = false;
+const scoreJob = () => {
+  const r = scoreCompute(base());
+  if (!SCORE_DB) return r;
+  try { const f = buildScoreDb(workerData.stateDir, r); syncScoreDb(base(), { force: true }); console.log(`Score : ${f.file}, ${f.n} personnages en ${f.ms} ms`); return { scoreFile: f.file, n: f.n, ms: f.ms }; }
+  catch (err) { console.warn('Score (fichier à part) :', err.message); return r; }
+};
+const jobScores = () => { job('scores', scoreJob); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
 const jobPop = () => job('pop', () => { const day = dayOf(), rows = popRows(base(), day); POPX = { at: Date.now(), surnames: Object.fromEntries([...REGIONS, ALL].map(r => [r, surnameStats(base(), r, { today: day })])) }; return { day, rows }; });
 setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }, 20e3).unref?.();
 setTimeout(() => { jobPop(); setInterval(jobPop, JOBS.pop).unref?.(); }, 4 * 60e3).unref?.();
-setTimeout(() => { jobGuilds(); setInterval(jobGuilds, JOBS.guilds).unref?.(); }, 90e3).unref?.();
-setTimeout(() => { jobScores(); setInterval(jobScores, JOBS.scores).unref?.(); }, 150e3).unref?.();
+// 03/12 (décision du user) : guildes, Score global et « en attente » toutes les 6 h aux créneaux fixes (SLOTS.RANKS_AT_MS), plus en
+// continu (avant : 10 et 30 min). Au démarrage, rien (les classements sont en base) sauf si le dernier (meta ranksAt, écrit par le
+// relevé) a plus de SLOTS.STALE_MS : serveur resté éteint, ou fil arrêté. Absent (premier démarrage) : on attend le créneau.
+const jobRanks = () => { jobGuilds(); jobScores(); };
+setTimeout(() => { const age = metaAge(base(), 'ranksAt'); if (age != null && age > SLOTS.STALE_MS) jobRanks(); onSlots(jobRanks, SLOTS.RANKS_AT_MS); }, 150e3).unref?.();
+// 03/12 (GO du user) : /hs/ranks.gz, écrit ici quand le relevé a fini d'écrire un nouveau classement (meta ranksAt changée) ; jamais au
+// démarrage si le fichier correspond déjà (ranks.gz.at) ; coupé avec les gros calculs (statsCompute = 0). Vérifié toutes les 2 min.
+const RANKS_FILE = join(workerData.stateDir, 'ranks.gz'), RANKS_AT = RANKS_FILE + '.at';
+let ranksBuilt = (() => { try { return readFileSync(RANKS_AT, 'utf8').trim() || null; } catch { return null; } })(), ranksBusy = false;
+async function ranksTick() {
+  if (ranksBusy || busy || !COMPUTE) return;
+  let at = null; try { at = base().prepare("SELECT v FROM meta WHERE k = 'ranksAt'").get()?.v ?? null; } catch { return; }
+  if (!at || at === ranksBuilt) return;
+  ranksBusy = true;
+  try {
+    const r = await writeRanksGz(base(), RANKS_FILE);
+    ranksBuilt = r.at; writeFileSync(RANKS_AT, String(r.at ?? ''));
+    console.log(`ranks.gz : ${r.lists} classements, ${Math.round(r.bytes / 1e6)} Mo avant compression, ${Math.round(r.ms / 1e3)} s`);
+  } catch (err) { console.warn('ranks.gz :', err.message); } finally { ranksBusy = false; }
+}
+setTimeout(() => { ranksTick(); setInterval(ranksTick, 2 * 60e3).unref?.(); }, workerData.ranksDelay ?? 10 * 60e3).unref?.();
 parentPort.on('message', m => {
-  if (m?.type === 'config') { COMPUTE = m.compute !== false; return; }
+  if (m?.type === 'config') {
+    if ('compute' in m) COMPUTE = m.compute !== false;
+    if ('scoreDb' in m && (m.scoreDb !== false) !== SCORE_DB) {   // 03/12 : retour arrière sans redémarrage : pointeur retiré, Score réécrit dans sk
+      SCORE_DB = m.scoreDb !== false;
+      if (!SCORE_DB) { dropScorePointer(workerData.stateDir); console.warn('Score : fichier à part coupé (scoreDb = 0), lu dans sk'); }
+      if (scoreConfigured) jobScores();   // au démarrage (premier réglage reçu) : rien de lourd, le prochain créneau suffit
+    }
+    if ('scoreDb' in m) scoreConfigured = true;
+    return;
+  }
   if (m?.type !== 'export') return;
   try {
     if (!exp || Date.now() - exp.at > EXPORT_TTL) exp = { at: Date.now(), gz: buildExportGz(base(), m.status ?? null) };

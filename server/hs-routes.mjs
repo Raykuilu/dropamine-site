@@ -1,13 +1,89 @@
 // Routes publiques /hs/* (lectures du relevé : classements, guildes, gains, fiches, stats, recherche).
 // Partagées par le service (server.mjs) et l'API locale de développement (dev-api.mjs).
 import { gzipSync } from 'node:zlib';
+import { statSync, createReadStream, readFileSync } from 'node:fs';
+import { writeFile, rename } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { within } from './session-store.mjs';
+import { clientIp } from './ratelimit.mjs';
+import { makeWrappedLatest, LATEST_OUT } from './wrapped-latest.mjs';
 
 // 02/12 (/hs/status muet pendant les calculs d'un bloc du relevé, 14:59 et 15:35) : statusWaitMs au plus, sinon le dernier état connu
 // (stale: true, staleAt), sinon 503 ; le relevé occupé ne fait plus attendre la page d'état.
 export const STATUS_WAIT_MS = 5e3;
-export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS }) {
+
+// 03/12 (user : « prévoir une version cache et si ça rafraîchit pas on affiche la dernière ») : pendant une grosse écriture du relevé,
+// le fil de lecture répondait en 12 à 30 s (503 pour la recherche). Chaque réponse est gardée :
+// - fraîche (moins de ttl s) : servie telle quelle ;
+// - plus ancienne : un nouveau calcul part (un seul à la fois par requête) ; sans réponse en SWR_WAIT_MS, la dernière réponse est servie
+//   et le calcul continue en fond (il la remplace) ; s'il échoue, l'ancienne reste ;
+// - jamais vue : on attend le calcul, comme avant.
+// Mémoire : plafond par groupe (octets du texte et du gzip gardés), les moins récemment servies sortent d'abord. Au plus ≈ 70 Mo.
+export const SWR_WAIT_MS = 1500;
+export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char: 16e6, other: 16e6 };
+// 03/12 (CHEF : « Données indisponibles » sur ?p=guild après le redémarrage) : sans réponse connue, le premier visiteur attendait le calcul
+// complet (7 à 13 s pour les guildes). Les groupes PERSIST sont recopiés dans `file` (toutes les 10 min, s'il y a du neuf) et relus au
+// démarrage, avec leur heure d'origine : périmées, elles sont servies après `wait` pendant que la réponse fraîche se calcule.
+export const HS_PERSIST = ['rank', 'guilds', 'guild'], HS_PERSIST_MAX_MS = 24 * 3600e3;
+export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, now = Date.now, file = null, persist = HS_PERSIST, maxAge = HS_PERSIST_MAX_MS } = {}) {
+  const groups = new Map();
+  let dirty = false;
+  const grp = name => groups.get(name) ?? groups.set(name, { name, map: new Map(), pending: new Map(), bytes: 0, cap: caps[name] ?? caps.other }).get(name);
+  const pack = body => { const text = JSON.stringify(body) ?? 'null'; return { body, text, etag: '"' + createHash('sha1').update(text).digest('base64url').slice(0, 20) + '"', gz: gzipSync(text) }; };
+  function store(G, key, val) {
+    const old = G.map.get(key); if (old) { G.bytes -= old.size; G.map.delete(key); }
+    if (val.body == null) return;   // « inconnu » jamais gardé (une fiche lue ensuite doit apparaître tout de suite)
+    const size = val.text.length + val.gz.length;
+    G.map.set(key, { at: now(), val, size }); G.bytes += size; if (persist.includes(G.name)) dirty = true;
+    for (const [k, e] of G.map) { if (G.bytes <= G.cap || G.map.size <= 1) break; G.map.delete(k); G.bytes -= e.size; }
+  }
+  return {
+    get(group, key, ttl, fn) {
+      const G = grp(group), e = G.map.get(key);
+      if (e && now() - e.at < ttl * 1000) { G.map.delete(key); G.map.set(key, e); return Promise.resolve(e.val); }
+      let p = G.pending.get(key);
+      if (!p) {
+        p = Promise.resolve().then(fn).then(body => { const v = pack(body); store(G, key, v); return v; });
+        G.pending.set(key, p); p.then(() => G.pending.delete(key), () => G.pending.delete(key));
+      }
+      if (!e) return p;
+      G.map.delete(key); G.map.set(key, e);   // servie : reste parmi les récentes
+      return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, wait, e.val); t.unref?.(); })]);
+    },
+    stats: () => Object.fromEntries([...groups].map(([k, G]) => [k, { n: G.map.size, mo: Math.round(G.bytes / 1e5) / 10, pending: G.pending.size }])),
+    // une ligne par réponse : groupe, clé, heure, texte JSON (sans saut de ligne) ; fichier temporaire puis renommage
+    async save(force = false) {
+      if (!file || (!dirty && !force)) return 0;
+      dirty = false;
+      const out = [];
+      for (const g of persist) for (const [k, e] of groups.get(g)?.map ?? []) if (!/[\t\n]/.test(k)) out.push(`${g}\t${k}\t${e.at}\t${e.val.text}\n`);
+      await writeFile(file + '.tmp', out.join('')); await rename(file + '.tmp', file);
+      return out.length;
+    },
+    load() {
+      if (!file) return 0;
+      let txt; try { txt = readFileSync(file, 'utf8'); } catch { return 0; }
+      let n = 0;
+      for (const line of txt.split('\n')) {
+        const a = line.indexOf('\t'), b = line.indexOf('\t', a + 1), c = line.indexOf('\t', b + 1);
+        if (c < 0) continue;
+        const g = line.slice(0, a), k = line.slice(a + 1, b), at = +line.slice(b + 1, c), text = line.slice(c + 1);
+        if (!persist.includes(g) || !(now() - at < maxAge)) continue;
+        try { const v = pack(JSON.parse(text)); const G = grp(g); store(G, k, v); G.map.get(k).at = at; n++; } catch { /* ligne abîmée : ignorée */ }
+      }
+      dirty = false;
+      return n;
+    },
+  };
+}
+// 03/12 (revue de sécurité) : clé du cache faite des seuls paramètres lus par les routes (avant : tous ; un paramètre inventé,
+// &x=1, &x=2…, contournait le cache et relançait chaque fois une lecture du fil de lecture), valeurs coupées à 80 caractères.
+// Même forme qu'avant (noms triés, k=v joints par &) : les réponses gardées sur disque (hs-cache.txt) restent valables au redémarrage.
+// 03/12 (revue de sécurité) : en attente d'armurerie : 200 pages au plus (OFFSET profond = lecture de tout l'index du type)
+export const PENDING_MAX_PAGE = 200;
+export const HS_PARAMS = new Set(['r', 'rs', 'skill', 'k', 'cls', 'fac', 'pg', 'per', 'sort', 'est', 'low', 'm', 'q', 'full', 'n', 'ranks']);
+export const hsKey = url => url.pathname + '?' + [...url.searchParams].filter(([k]) => HS_PARAMS.has(k)).sort().map(([k, v]) => k + '=' + String(v).slice(0, 80)).join('&');
+export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now }) {
   let lastStatus = null;
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
@@ -21,25 +97,23 @@ function sendPublic(req, res, body, maxAge = 60, pre = null, swr = 0) {
   res.writeHead(200, h); res.end(text);
 }
 const etagOf = text => '"' + createHash('sha1').update(text).digest('base64url').slice(0, 20) + '"';
-// cache des réponses les plus demandées (classements, guildes, gains) : 500 entrées au plus, durée courte (≤ 10 min),
-// donc jamais plus vieux que les règles Blizzard ; une même requête en cours n'est jamais relancée
-const HS_CACHE = new Map(), HS_MAX = 500;
-function hsCached(key, ttl, fn) {
-  const hit = HS_CACHE.get(key);
-  if (hit && Date.now() - hit.at < ttl * 1000) { HS_CACHE.delete(key); HS_CACHE.set(key, hit); return hit.p; }
-  const p = Promise.resolve().then(fn).then(body => { const text = JSON.stringify(body); return { body, text, etag: etagOf(text), gz: gzipSync(text) }; });
-  HS_CACHE.set(key, { at: Date.now(), p });
-  p.catch(() => HS_CACHE.delete(key));
-  while (HS_CACHE.size > HS_MAX) HS_CACHE.delete(HS_CACHE.keys().next().value);
-  return p;
-}
+// cache des réponses du relevé (classements, guildes, recherche, fiches…) : voir makeHsCache
+const HS = makeHsCache({ file: cacheFile });
+if (cacheFile) { try { const n = HS.load(); if (n) console.log(`cache des réponses : ${n} relues du disque`); } catch (err) { console.warn('cache des réponses :', err.message); } setInterval(() => HS.save().catch(err => console.warn('cache des réponses :', err.message)), 10 * 60e3).unref?.(); }
+const hsCached = (key, ttl, fn, group = 'other') => HS.get(group, key, ttl, fn);
+// 03/12 (bloc « Derniers Wrapped ») : derniers Wrapped consultés (wrapped-latest.mjs), relus au démarrage, réécrits toutes les 10 min
+const LATEST = makeWrappedLatest({ file: latestFile, now });
+if (latestFile) { try { LATEST.load(); } catch (err) { console.warn('derniers Wrapped :', err.message); } setInterval(() => LATEST.save().catch(err => console.warn('derniers Wrapped :', err.message)), 10 * 60e3).unref?.(); }
+let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) : la dernière liste lue si le registre ne répond pas en 1 s
+const hiddenNow = async () => { if (!hiddenKeys) return null; const h = await within(Promise.resolve().then(hiddenKeys), 1e3, null).catch(() => null); if (h) hiddenLast = h; return hiddenLast; };
+const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char' })[path] ?? 'other';
 const intParam = (url, k, def, min, max) => { const v = Math.floor(+url.searchParams.get(k)); return url.searchParams.has(k) && Number.isFinite(v) && v >= min ? Math.min(v, max) : def; };
 const rsParam = url => { const v = +url.searchParams.get('rs'); return [1, 2, 3, 15].includes(v) ? v : null; };
 const facParam = url => { const f = url.searchParams.get('fac'); return f === 'ALLIANCE' || f === 'HORDE' ? f : null; };
 const SKILL_RE = /^(score|total|level|defense|hk|kd|duels|hpk|pvprank|killingBlows|kills|quests|dungeons|flights|clog|ach|played|rsession|rday|rhour|rcombo|w[a-z0-9]{2,12}|p\d{2,4})$/;
 // browser : durée de cache du navigateur (BROWSER_TTL) ; sans elle, au plus 120 s comme avant. ttl : cache interne (HS_CACHE), inchangé
 async function sendHs(req, res, url, ttl, fn, browser = 0) {
-  const r = await hsCached(url.pathname + '?' + [...url.searchParams].sort().map(([k, v]) => k + '=' + v).join('&'), ttl, fn);
+  const r = await hsCached(hsKey(url), ttl, fn, groupOf(url.pathname));
   sendPublic(req, res, r.body, browser || Math.min(ttl, 120), r, browser);
 }
 const lookups = { hour: 0, n: 0, by: new Map() };   // quotas de la recherche directe chez Blizzard
@@ -51,7 +125,7 @@ return async function crawlRoute(req, res, url) {
     if (!crawl) { send(res, 503, { state: 'unavailable' }, cors); return true; }
     const k = String(url.searchParams.get('k') || '').toLowerCase();
     if (!validKey(k)) { send(res, 400, { state: 'notfound', error: 'clé' }, cors); return true; }
-    const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket?.remoteAddress || '?';
+    const ip = clientIp(req);
     const r = await crawl.call('refresh', k, ip).catch(() => ({ state: 'unavailable' }));   // limite par adresse et par jour : dans le relevé (réglable dans l'admin)
     if (r) delete r.added;
     send(res, r?.state === 'busy' || r?.state === 'full' ? 429 : r?.state === 'unavailable' ? 503 : 200, r ?? { state: 'unavailable' }, { ...cors, 'Cache-Control': 'no-store' });
@@ -66,6 +140,13 @@ return async function crawlRoute(req, res, url) {
     return true;
   }
   if (!url.pathname.startsWith('/hs/') || req.method !== 'GET') return false;
+  // 03/12 : GET /hs/wrapped-latest?r=eu|us|all : 12 derniers Wrapped consultés (instantanés en mémoire), 60 s ; ne lit pas le relevé
+  if (url.pathname === '/hs/wrapped-latest') {
+    const r = ['eu', 'us'].includes(url.searchParams.get('r')) ? url.searchParams.get('r') : 'all';
+    const v = await hsCached('wrapped-latest:' + r, 60, async () => ({ items: LATEST.list(r, LATEST_OUT, await hiddenNow()) }), 'other');
+    sendPublic(req, res, v.body, 60, v);
+    return true;
+  }
   const crawl = getCrawl();
   if (!crawl) { send(res, 503, { error: 'relevé indisponible' }, cors); return true; }
   const p = url.pathname;
@@ -83,6 +164,17 @@ return async function crawlRoute(req, res, url) {
       const gz = Buffer.from(await crawl.call('allGz'));
       res.writeHead(200, { ...cors, 'Content-Type': 'application/gzip', 'Content-Length': gz.length, 'Cache-Control': 'public, max-age=300' }); res.end(gz);
     }
+    else if (p === '/hs/ranks.gz') {
+      // 03/12 (GO du user) : les 1 000 premiers de chaque classement, fichier écrit par le fil des statistiques après chaque recalcul
+      // de 6 h (ranks-export.mjs), servi tel quel ; absent (avant le premier recalcul) : 404, le site lit alors l'API
+      let s = null; try { s = ranksFile ? statSync(ranksFile) : null; } catch { s = null; }
+      if (!s) send(res, 404, { error: 'pas encore de fichier' }, { ...cors, 'Cache-Control': 'no-store' });
+      else {
+        const etag = `"r${s.size.toString(36)}-${Math.floor(s.mtimeMs).toString(36)}"`;
+        if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ...cors, ETag: etag }); res.end(); }
+        else { res.writeHead(200, { ...cors, 'Content-Type': 'application/gzip', 'Content-Length': s.size, 'Cache-Control': 'public, max-age=300', ETag: etag }); createReadStream(ranksFile).on('error', () => res.destroy()).pipe(res); }
+      }
+    }
     else if (p === '/hs/stats') {
       const s = await crawl.call('stats', regionOf(url), rsParam(url));
       // null : premier calcul pas encore fini (quelques minutes après un premier démarrage)
@@ -93,10 +185,13 @@ return async function crawlRoute(req, res, url) {
       // 01/12 : rs=0 (type « inconnu » : guilde pas encore sondée) servi tel quel, pour le Codex seulement
       // 01/12 (Codex « Monde ») : r=all (toutes les régions) et rs=all (tous les types), sommes du même cache
       const rsq = url.searchParams.get('rs');
-      const c = await crawl.call('codex', url.searchParams.get('r') === 'all' ? 'all' : regionOf(url), rsq === '0' ? 0 : rsq === 'all' ? 'all' : rsParam(url));
-      c ? sendPublic(req, res, c, BROWSER_TTL.codex, null, BROWSER_TTL.codex) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
+      // 03/12 (revue de sécurité : Codex Monde ouvert aux visiteurs) : réponse assemblée et compressée une fois par minute et par
+      // (région, type), plus à chaque appel (160 à 230 Ko de JSON) ; seules les valeurs reconnues font une clé
+      const reg = url.searchParams.get('r') === 'all' ? 'all' : regionOf(url), rs = rsq === '0' ? 0 : rsq === 'all' ? 'all' : rsParam(url);
+      const c = await hsCached(`codex:${reg}:${rs}`, 60, () => crawl.call('codex', reg, rs), 'other');
+      c.body ? sendPublic(req, res, c.body, BROWSER_TTL.codex, c, BROWSER_TTL.codex) : send(res, 503, { error: 'statistiques en préparation' }, { ...cors, 'Retry-After': '120' });
     }
-    else if (p === '/hs/search') sendPublic(req, res, { results: await crawl.call('search', String(url.searchParams.get('q') || '').slice(0, 40), 20, rsParam(url)) }, 60);
+    else if (p === '/hs/search') await sendHs(req, res, url, 60, async () => ({ results: await crawl.call('search', String(url.searchParams.get('q') || '').slice(0, 40), 20, rsParam(url)) }));
     else if (p === '/hs/rsinfo') await sendHs(req, res, url, 600, () => crawl.call('rsinfo', regionOf(url)));
     else if (p === '/hs/rank' && ['skill', 'rs', 'k', 'cls', 'fac', 'per', 'sort', 'est', 'low'].some(x => url.searchParams.has(x))) {
       // classement complet par compétence, région et type de royaume (pagination, ou page d'un personnage avec k=)
@@ -131,7 +226,7 @@ return async function crawlRoute(req, res, url) {
     else if (p === '/hs/quantiles') await sendHs(req, res, url, 600, () => crawl.call('quantiles', { region: regionOf(url), rs: rsParam(url) }));
     // en attente d'armurerie : connus par les listes de guilde, jamais lus en détail (par niveau, par type de royaume)
     else if (p === '/hs/pending') await sendHs(req, res, url, 300, () => crawl.call('pending', { region: regionOf(url), rs: rsParam(url), cls: intParam(url, 'cls', null, 1, 20), fac: facParam(url),
-      q: String(url.searchParams.get('q') || '').slice(0, 40), page: intParam(url, 'pg', 1, 1, 100000), per: intParam(url, 'per', 50, 10, 100) }), BROWSER_TTL.pending);
+      q: String(url.searchParams.get('q') || '').slice(0, 40), page: intParam(url, 'pg', 1, 1, PENDING_MAX_PAGE), per: intParam(url, 'per', 50, 10, 100) }), BROWSER_TTL.pending);
     else if (p === '/hs/compare') await sendHs(req, res, url, 600, () => crawl.call('compare', { region: regionOf(url) }));
     // 02/12 (accueil 2.0) : valeur du 10e, du 100e et du 1 000e par compétence ; 10 min en cache interne, 3 h dans le navigateur
     else if (p === '/hs/marks') await sendHs(req, res, url, 600, () => crawl.call('marks', { region: regionOf(url), rs: rsParam(url) }), BROWSER_TTL.rank);
@@ -146,25 +241,31 @@ return async function crawlRoute(req, res, url) {
       if (!/^(eu|us|tw)\/[\p{L}\p{N}' -]{1,60}$/u.test(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
       // full=1 : fiches complètes des membres lus (onglets Membres, Stats et Semaine de la page guilde) et rang de la guilde
       if (url.searchParams.get('full') === '1') await sendHs(req, res, url, 120, async () => ({ ...(await crawl.call('guild', k)), ...(await crawl.call('guildFull', k)) }));
-      else sendPublic(req, res, await crawl.call('guild', k), 300);
+      else { const g = await hsCached('/hs/guild?' + k, 300, () => crawl.call('guild', k), 'guild'); sendPublic(req, res, g.body, 300, g); }
     }
     // 02/12 (Forever Wrapped 2026) : carte de l'année d'un personnage ; 1 h en cache interne, 6 h dans le navigateur ; aucun appel Blizzard
     else if (p === '/hs/wrapped') {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
       if (!validKey(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
-      const w = await hsCached('wrapped:' + k, 3600, () => crawl.call('wrapped', k));
+      const w = await hsCached('wrapped:' + k, 3600, () => crawl.call('wrapped', k), 'other');
+      if (w.body) LATEST.seen(k, w.body);   // 03/12 : Wrapped consulté (l'image .png ne passe pas ici)
       w.body ? sendPublic(req, res, w.body, BROWSER_TTL.wrapped, w, BROWSER_TTL.wrapped) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/char') {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
-      const c = validKey(k) ? await crawl.call('char', k) : null;
-      if (c && url.searchParams.get('ranks') === '1') { c.ranks = await crawl.call('ranks', k); c.scoreParts = await crawl.call('scoreParts', k); }   // + détail du Score global   // rang dans chaque classement, dans son type
-      if (c) crawl.call('seen', k).catch(() => {});   // 30/11 : fiche vue sur le site → relue chaque jour (sans attendre)
-      c ? sendPublic(req, res, c, 300) : send(res, 404, { error: 'inconnu' }, cors);
+      const ranks = url.searchParams.get('ranks') === '1';
+      // 03/12 : ttl 0 : toujours relue (fraîche dès que le fil de lecture répond en 1,5 s), la dernière servie sinon
+      const r = validKey(k) ? await hsCached('/hs/char?' + k + (ranks ? '&ranks=1' : ''), 0, async () => {
+        const c = await crawl.call('char', k);
+        if (c && ranks) { c.ranks = await crawl.call('ranks', k); c.scoreParts = await crawl.call('scoreParts', k); }   // + détail du Score global   // rang dans chaque classement, dans son type
+        return c;
+      }, 'char') : null;
+      if (r?.body) crawl.call('seen', k).catch(() => {});   // 30/11 : fiche vue sur le site → relue chaque jour (sans attendre)
+      r?.body ? sendPublic(req, res, r.body, 300, r) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/lookup') {
       // recherche directe chez Blizzard (5 appels) : 10 par heure et par adresse, 300 par heure en tout
-      const ip = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress || '?', hour = Math.floor(Date.now() / 3600e3);
+      const ip = clientIp(req), hour = Math.floor(Date.now() / 3600e3);
       if (lookups.hour !== hour) { lookups.hour = hour; lookups.n = 0; lookups.by.clear(); }
       if (lookups.n >= 300 || (lookups.by.get(ip) || 0) >= 10) { send(res, 429, { error: 'trop de recherches, réessaie dans une heure' }, cors); return true; }
       const name = String(url.searchParams.get('n') || '').slice(0, 40);
@@ -174,7 +275,8 @@ return async function crawlRoute(req, res, url) {
     }
     else if (p === '/hs/rank') {
       const pg = Math.max(1, Math.min(10000, Math.floor(+url.searchParams.get('pg') || 1)));
-      sendPublic(req, res, await crawl.call('rank', regionOf(url), pg, 50), BROWSER_TTL.rank, null, BROWSER_TTL.rank);
+      const r = await hsCached('/hs/rank?' + regionOf(url) + '&' + pg, 60, () => crawl.call('rank', regionOf(url), pg, 50), 'rank');
+      sendPublic(req, res, r.body, BROWSER_TTL.rank, r, BROWSER_TTL.rank);
     }
     else send(res, 404, { error: 'inconnu' }, cors);
   } catch (err) { send(res, 503, { error: 'relevé indisponible' }, cors); }
