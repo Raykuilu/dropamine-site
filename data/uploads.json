@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 716,
+    "weapons": 717,
     "weaponList": [
       {
         "id": "axes",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 191
+        "rank": 192
       },
       {
         "id": "bows",
@@ -71,7 +71,7 @@
         "rank": 0
       }
     ],
-    "defense": 190,
+    "defense": 191,
     "level": 39,
     "professions": [
       {
@@ -129,7 +129,7 @@
     ],
     "version": "3.16.4",
     "at": "2026-12-03",
-    "played": 637451,
+    "played": 638976,
     "lc": "frFR",
     "collection": {
       "x": 12,
@@ -206,7 +206,7 @@
       "longestCombo": 41,
       "sessions": 104,
       "goalsHit": 5,
-      "playtime": 249608
+      "playtime": 251090
     },
     "hunt": [
       {
@@ -236,7 +236,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 150,
+        "tries": 151,
         "drops": 0
       },
       {
@@ -260,7 +260,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 150,
+        "tries": 151,
         "drops": 0
       },
       {
