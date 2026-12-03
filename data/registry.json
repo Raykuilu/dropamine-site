@@ -16,7 +16,8 @@
     "us/obbsi-spartano",
     "us/hermaguito-croos",
     "us/gunter-croos",
-    "us/galarian-croos"
+    "us/galarian-croos",
+    "eu/voljaeya-spiritward"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -39,6 +40,7 @@
     "us/obbsi-spartano": "v1:Ko7K25vqhAD51kO8gJpfVJqL-o-nlI4WYpssHgV3a6Fx9AABQXlTTjyMN8s9PnCjIQ",
     "us/hermaguito-croos": "v1:cyO_FoSgmCC5T52bJenv6t8daEkIxtUUM1TFukW3kGU-cvHtCrHqZa18wtyrNFuPsw",
     "us/gunter-croos": "v1:0miOMiNcsjtWqJ_2jI9rWCC1qzYFTHjtnjw2y-mJHkYz5w06y8W6F4ZzDfCZXlb8ew",
-    "us/galarian-croos": "v1:pFWn0cuoQIVjcbOQMOmDxz16hNHYQH2Qv6fsoZpQZ_u6Po8q5mjCzFtdr1jiiaBc1g"
+    "us/galarian-croos": "v1:pFWn0cuoQIVjcbOQMOmDxz16hNHYQH2Qv6fsoZpQZ_u6Po8q5mjCzFtdr1jiiaBc1g",
+    "eu/voljaeya-spiritward": "v1:YPUzfXUtXGoQsZh9KmzLO2WTWzpGlSk9JQxtscWfjSy3PXWUMSB1ATb8TJCtMvFPoQ"
   }
 }
