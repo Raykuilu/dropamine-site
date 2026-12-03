@@ -47,7 +47,7 @@ const T = {
     card: 'A card to share · Story, square and link preview. One link per character, ready for Discord, X or your guild.',
     byClass: 'Wrapped by class', byClassS: 'Top highlights and most common titles for each class.', byRegion: 'By region', cw: c => `${c} Wrapped`,
     faqT: 'Questions', cfT: 'Get the Dropamine addon', cfS: 'Free on CurseForge. Adds time played and keeps your Wrapped up to date.', cfGo: 'Download on CurseForge',
-    foot: 'Dropamine is a fan project. Not affiliated with Blizzard Entertainment.', lang: 'Français', nav: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups', "What's new"], tb: ['Home', 'Hiscores', 'Groups', 'Codex', 'Me'],
+    foot: 'Dropamine is a fan project. Not affiliated with Blizzard Entertainment.', lang: 'Français', nav: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups', "What's new"], tb: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'],
     soon: 'The figures for this page are being computed. Come back in a few minutes.', tot: 'Together, they have', titles: 'Most common titles', top: n => `Top ${n} by overall score`,
     count: n => `${n} characters with a Wrapped`, lvl: 'level' },
   fr: { sub: 'Ton année dans World of Warcraft Classic', lede: 'Cherche n’importe quel personnage de WoW Forever et découvre son bilan 2026 : son classement, les stats où il domine sa classe, un titre de personnalité et une carte à partager.',
@@ -59,7 +59,7 @@ const T = {
     card: 'Une carte à partager · Story, carré et aperçu de lien. Un lien par personnage, prêt pour Discord, X ou ta guilde.',
     byClass: 'Wrapped par classe', byClassS: 'Les faits marquants et les titres les plus fréquents de chaque classe.', byRegion: 'Par région', cw: c => `Wrapped ${c}`,
     faqT: 'Questions', cfT: 'Installe l’addon Dropamine', cfS: 'Gratuit sur CurseForge. Ajoute ton temps de jeu et garde ton Wrapped à jour.', cfGo: 'Télécharger sur CurseForge',
-    foot: 'Dropamine est un projet de fan, sans lien avec Blizzard Entertainment.', lang: 'English', nav: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes', 'Nouveautés'], tb: ['Accueil', ['Classements', 'Scores'], 'Groupes', 'Codex', 'Moi'],
+    foot: 'Dropamine est un projet de fan, sans lien avec Blizzard Entertainment.', lang: 'English', nav: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes', 'Nouveautés'], tb: ['Accueil', ['Classements', 'Scores'], 'Raids', 'Groupes', 'Codex'],
     soon: 'Les chiffres de cette page sont en cours de calcul. Reviens dans quelques minutes.', tot: 'Ensemble, ils comptent', titles: 'Titres les plus portés', top: n => `Les ${n} premiers au Score global`,
     count: n => `${n} personnages avec un Wrapped`, lvl: 'niveau' },
 };
@@ -84,7 +84,7 @@ const crumbs = items => ({ '@context': 'https://schema.org', '@type': 'Breadcrum
 // Navigation : la même que le site (site/index.html), mêmes liens, ordre, icônes et libellés (I18N tab.*, rdTitle, tb.*).
 // « Mon personnage » n'y est pas : le site ne l'affiche qu'une fois connecté. Aucun onglet actif : Wrapped n'est pas dans la barre du site.
 export const NAV = [['/', 'i-drop'], ['/?p=rank', 'i-trophy'], ['/?p=stats', 'i-codex'], ['/?p=raids', 'i-swords'], ['/?p=runs', 'i-group'], ['/?p=news', 'i-scroll']];
-export const TABBAR = [['/', 'i-drop'], ['/?p=rank', 'i-trophy'], ['/?p=runs', 'i-group'], ['/?p=stats', 'i-codex'], ['/?p=join', 'i-user']];
+export const TABBAR = [['/', 'i-drop'], ['/?p=rank', 'i-trophy'], ['/?p=raids', 'i-raid'], ['/?p=runs', 'i-group'], ['/?p=stats', 'i-codex']];
 const ICONS = {
   'i-drop': '<path d="M12 2.8c3.6 4.4 6.2 8 6.2 11.2a6.2 6.2 0 0 1-12.4 0c0-3.2 2.6-6.8 6.2-11.2z"/><path d="M6.6 13.2c1.8-.9 3.6.9 5.4 0s3.6-.9 5.4 0"/><path d="M6.4 16.2c1.9-.8 3.7.8 5.6 0s3.7-.8 5.6 0"/>',
   'i-trophy': '<path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H5a2.5 2.5 0 0 0 2.6 3.6"/><path d="M16.5 5.5H19a2.5 2.5 0 0 1-2.6 3.6"/><path d="M12 13v3.5"/><path d="M8.5 20h7l-.8-3.5H9.3z"/>',
@@ -92,6 +92,7 @@ const ICONS = {
   'i-swords': '<path d="M4 4l9.5 9.5"/><path d="M4 4h3.2L15 11.8"/><path d="M20 4l-9.5 9.5"/><path d="M20 4h-3.2L9 11.8"/><path d="M6.2 15.8l2 2M15.8 17.8l2-2"/><path d="M5 19l2.2-2.2M19 19l-2.2-2.2"/>',
   'i-group': '<circle cx="12" cy="7.6" r="3"/><path d="M6.4 19c.9-3.2 3-4.9 5.6-4.9s4.7 1.7 5.6 4.9"/><circle cx="5.4" cy="9.6" r="2.2"/><path d="M1.8 17.6c.6-2.2 1.9-3.4 3.6-3.5"/><circle cx="18.6" cy="9.6" r="2.2"/><path d="M22.2 17.6c-.6-2.2-1.9-3.4-3.6-3.5"/>',
   'i-scroll': '<path d="M7 4h10.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H7z"/><path d="M7 16V6"/><path d="M10 9h4.5M10 12h4.5"/>',
+  'i-raid': '<path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/>',
   'i-user': '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/>'
 };
 const SPRITE = '<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">' + Object.entries(ICONS).map(([id, p]) => '<symbol id="' + id + '" viewBox="0 0 24 24">' + p + '</symbol>').join('') + '</svg>';

@@ -16,7 +16,7 @@ test('raids : page ouverte à tous (onglet visible, visiteur gardé ; lien de la
   assert.ok(!app.includes('rt.hidden = !preview()'), 'onglet jamais caché');
   assert.ok(!mod.includes('preview()'), 'aucune restriction admin dans la page');
   // le lien « Raids → » n'existe que dans dash2 (accueil 2.0), lui-même réservé aux admins tant qu'il n'est pas public
-  assert.equal(app.split('href="?p=raids"').length, 2);
+  assert.equal(app.split('href="?p=raids"').length, 3, 'tuile Raids de l’accueil 2.0 et lien « Progression raid → » de Classements (option E)');
   const d2 = app.indexOf('function dash2(');
   assert.ok(d2 > 0 && app.slice(d2, app.indexOf('\nfunction ', d2 + 10)).includes('href="?p=raids"'), 'lien dans dash2');
   assert.ok(!app.includes('if (preview()) { box.innerHTML = chooser + dash2('), 'accueil 2.0 ouvert à tous (03/12) : la tuile Raids et son lien aussi');

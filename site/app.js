@@ -278,7 +278,7 @@ const I18N = {
   hsSaved: ['Saved: your list is on the site now. Copy it for the game to keep both the same.', 'Enregistré : ta liste est sur le site. Copie-la pour le jeu pour garder les deux pareilles.'],
   hsRemoved: ['Removed on the site. Also remove it in game (Hunt tab), or your next /drop hiscores brings it back.', 'Retiré sur le site. Retire-le aussi en jeu (onglet Chasse), sinon ton prochain /drop hiscores le remettra.'],
   hsErr: ['Could not save, try again in a moment.', 'Enregistrement impossible, réessaie dans un instant.'], hsFull: ['Your list is full (20 items).', 'Ta liste est pleine (20 objets).'],
-  hsSiteNote: ['List changed on the site on {d}, not in the game yet.', 'Liste modifiée sur le site le {d}, pas encore dans le jeu.'], hsCodeHow: ['In game: paste it in the chat box and press Enter.', 'En jeu : colle-la dans le chat et valide.'], 'tb.home': ['Home', 'Accueil'], 'tb.hunt': ['Groups', 'Groupes'], 'tb.me': ['Me', 'Moi'],
+  hsSiteNote: ['List changed on the site on {d}, not in the game yet.', 'Liste modifiée sur le site le {d}, pas encore dans le jeu.'], hsCodeHow: ['In game: paste it in the chat box and press Enter.', 'En jeu : colle-la dans le chat et valide.'], 'tb.home': ['Home', 'Accueil'], 'tb.hunt': ['LFG', 'Groupes'], 'tb.me': ['Me', 'Moi'],
   lvTitle: ['Right now on Forever', 'En ce moment sur Forever'], lvSub: ['the last 7 days', 'les 7 derniers jours'],
   lvUp: ['<b>{n}</b> +{d} {s} <em>→ {v}</em>', '<b>{n}</b> +{d} {s} <em>→ {v}</em>'],
   lvFound: ['<b>{n}</b> got <em>{i}</em>', '<b>{n}</b> a obtenu <em>{i}</em>'], lvLoots: ['Latest loot', 'Derniers loots'], lvLootsSub: ['what players got, dated by their export', 'ce que les joueurs ont obtenu, daté par leur export'],
@@ -2496,6 +2496,7 @@ function renderRank() {
   const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
   box.innerHTML = `
     ${pv ? band : `<div class="head"><h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>`}
+    <p class="rk-raidl"><a href="?p=raids">${t('rkRaidL')}</a></p>
     ${fbar}
     ${state.dg || state.dw ? `<span class="dgon" ${state.dw ? 'data-dw' : 'data-dg'} role="button" tabindex="0" title="${t(state.dw ? 'dwTip' : 'dgTip')}">▲ ${t(state.dw ? 'dwSort' : 'dgSort')} <i aria-hidden="true">✕</i></span>` : ''}
     <div class="chips rk-rs" role="group">${rsChips}</div>
@@ -5633,11 +5634,30 @@ const TITLES = { raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 't
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.view === nv && (b.dataset.view !== 'char' || Bnet.isMine(state.c))));
-  const meView = (state.view === 'char' && Bnet.isMine(state.c)) || state.view === 'join';
-  $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'me' ? meView : b.dataset.go === nv && !(state.view === 'char')));
+  // barre du bas (option E, 03/12) : Accueil · Classements · Raids · Groupes · Codex ; « Moi » est passé dans l'en-tête (avatar)
+  $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === nv && state.view !== 'char'));
+  if (state.view === 'raids') try { localStorage.setItem('rdSeen', '1'); } catch { /* rien */ }
+  let seen = true; try { seen = !!localStorage.getItem('rdSeen'); } catch { /* stockage refusé : pas de pastille */ }
+  $('.tabbar [data-go="raids"]')?.classList.toggle('dot', !seen);   // pastille jusqu'à la première visite de la page Raids
   $$('.view').forEach(v => v.classList.toggle('on', v.id === state.view));
   hsSubTabs();
+  fitTabbar();
 }
+// libellés de la barre du bas : jamais coupés ni collés au bord de leur case (« Classements », « Clasificaciones »…) : le texte
+// rétrécit jusqu'à 10 px, puis le libellé court de la langue (tb.rankS) ; refait à chaque page, changement de taille et de langue
+function fitTabbar() {
+  const bar = $('.tabbar'); if (!bar || !bar.offsetWidth) return;
+  for (const b of $$('button', bar)) {
+    const s = $('span', b); if (!s) continue;
+    const k = s.dataset.t; if (k === 'tab.rank' || k === 'tb.rankS') { s.dataset.t = 'tab.rank'; s.textContent = t('tab.rank'); }
+    s.style.fontSize = '';
+    const room = () => b.clientWidth - 8, fs0 = parseFloat(getComputedStyle(s).fontSize) || 12;
+    for (let fs = fs0; s.scrollWidth > room() && fs > 10; ) { fs = Math.max(10, fs - .5); s.style.fontSize = fs + 'px'; }
+    if (s.scrollWidth > room() && s.dataset.t === 'tab.rank') { s.dataset.t = 'tb.rankS'; s.textContent = t('tb.rankS'); s.style.fontSize = ''; for (let fs = fs0; s.scrollWidth > room() && fs > 10; ) { fs = Math.max(10, fs - .5); s.style.fontSize = fs + 'px'; } }
+  }
+}
+addEventListener('resize', () => fitTabbar());
+document.fonts?.ready.then(() => fitTabbar());
 // Hiscores : sous-onglets « Personnages | Guildes », pour tout le monde. Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).
 function hsSubTabs() {
   const cur = state.view === 'guild' ? 'guild' : 'rank';
@@ -5748,19 +5768,51 @@ function fitNav() {
   const need = tabs.scrollWidth + kids.reduce((n, e) => n + (e.classList.contains('search') ? 130 : e.offsetWidth), 0) + 8 * kids.length + 10;
   nav.classList.toggle('rows2', need > wrap.clientWidth);
 }
-// Téléphone (≤ 560 px) : menu du compte (connecté) et rangée du haut qui se cache en descendant
+// Téléphone (≤ 560 px), option E validée par le user (03/12) : « Moi » passe dans l'en-tête. Connecté : l'avatar (icône de classe)
+// ouvre le menu du compte (ma fiche, mes personnages, mon Wrapped, réglages, déconnexion) ; visiteur : bouton « Connexion »
+// (page Rejoindre). La rangée du haut se cache en descendant.
+Object.assign(I18N, {
+  'tb.raids': ['Raids', 'Raids'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
+  mnFiche: ['My profile', 'Ma fiche'], mnChars: ['My characters', 'Mes personnages'], mnWrapped: ['My Wrapped 2026', 'Mon Wrapped 2026'], mnPrefs: ['Settings', 'Réglages'],
+});
 const phoneMq = matchMedia('(max-width: 560px)');
+const AM_SVG = { wrapped: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>', install: '<path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/>',
+  out: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8l-4 4 4 4M6 12h9"/>' };
+function acctMenuHtml() {
+  const bk = Bnet.best(), p = bk ? DATA.players.find(x => pkey(x) === bk) : null, n = (Bnet.chars?.() || []).length;
+  const use = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>`, raw = k => `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true">${AM_SVG[k]}</svg>`;
+  const item = (k, ic, label, extra = '') => `<button type="button" role="menuitem" data-am="${k}">${ic}<span>${label}</span>${extra}</button>`;
+  const ci = p && clsIcon(p);
+  return (p ? `<div class="am-who">${ci ? `<img src="${esc(ci)}" alt="" width="40" height="40" referrerpolicy="no-referrer">` : ''}<div><b>${esc([p.name, p.surname].filter(Boolean).join(' '))}</b><small>${esc([p.guild?.name, (p.region || 'eu').toUpperCase()].filter(Boolean).join(' · '))}</small></div></div>` : '')
+    + (bk ? item('fiche', use('i-user'), t('mnFiche'), p?.total ? `<small class="num">${fmt(p.total)} / ${fmt(p.max || 2460)}</small>` : '') : '')
+    + item('chars', use('i-group'), t('mnChars'), n ? `<small class="num">${n}</small>` : '')
+    + (bk ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')   // Wrapped : ouvert à tous depuis le 03/12
+    + item('prefs', use('i-sliders'), t('mnPrefs'))
+    + ($('#install') && !$('#install').hidden ? item('install', raw('install'), t('install')) : '')   // seulement si le navigateur le propose
+    + '<hr>' + item('out', raw('out'), t('acct.out'));
+}
+const closeAcctMenu = () => { const m = $('#acct-menu'); if (m && !m.hidden) { m.hidden = true; $('#acct')?.setAttribute('aria-expanded', 'false'); } };
 document.addEventListener('click', e => {
   const m = $('#acct-menu'); if (!m) return;
   const a = e.target.closest('#acct');
   if (a && Bnet.logged?.() && phoneMq.matches) {
     e.preventDefault(); e.stopImmediatePropagation();
-    const ins = $('#acct-menu-install'); if (ins) ins.hidden = !!$('#install')?.hidden;   // « Installer l'appli » seulement si le navigateur le propose
+    if (m.hidden) m.innerHTML = acctMenuHtml();
     m.hidden = !m.hidden; a.setAttribute('aria-expanded', String(!m.hidden)); return;
   }
-  if (e.target.closest('#acct-menu-install')) { m.hidden = true; $('#install')?.click(); return; }
-  if (e.target.closest('#acct-menu-out')) { m.hidden = true; $('#acct-out')?.click(); return; }
-  if (!m.hidden && (!e.target.closest('#acct-menu') || e.target.closest('a'))) { m.hidden = true; $('#acct')?.setAttribute('aria-expanded', 'false'); }
+  const it = e.target.closest('#acct-menu [data-am]');
+  if (it) {
+    e.preventDefault(); e.stopImmediatePropagation(); closeAcctMenu();
+    const k = it.dataset.am, bk = Bnet.best();
+    if (k === 'fiche' && bk) go({ view: 'char', c: bk });
+    else if (k === 'chars') go({ view: 'join' });
+    else if (k === 'wrapped' && bk) Wrapped.open(bk);
+    else if (k === 'prefs') setTimeout(() => $('#prefs-btn')?.click(), 0);   // après ce clic : le panneau ne se refermerait pas aussitôt
+    else if (k === 'install') $('#install')?.click();
+    else if (k === 'out') $('#acct-out')?.click();
+    return;
+  }
+  if (!m.hidden && !e.target.closest('#acct-menu')) closeAcctMenu();
 }, true);
 document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key === 'Escape' && m && !m.hidden) { m.hidden = true; $('#acct')?.focus(); } });
 (() => {
@@ -5831,9 +5883,8 @@ function setLang(l) {
   loadLang(l).then(() => { if (LANG === l) { render(false); Ribbon.swell(.6); } });
 }
 tabs.forEach(b => b.addEventListener('click', () => go(b.dataset.view === 'char' ? { view: 'char', c: Bnet.best() } : { view: b.dataset.view })));
-// barre du bas : « Moi » = ma fiche si connecté, sinon la page d'inscription
-$$('.tabbar [data-go]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.go;
-  go(v === 'me' ? (Bnet.best() ? { view: 'char', c: Bnet.best() } : { view: 'join' }) : { view: v }); }));
+// barre du bas : chaque entrée, sa page (« Moi » est dans l'en-tête depuis le 03/12)
+$$('.tabbar [data-go]').forEach(b => b.addEventListener('click', () => go({ view: b.dataset.go })));
 $('#region').addEventListener('change', e => { go({ region: e.target.value, cls: 0, g: '' }); loadRsInfo(state.region).then(rsSelect); });
 $('#rs').addEventListener('change', e => { const rs = +e.target.value; try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs, cls: 0, gpg: 1, pg: 1 }); });
 $('#lang').addEventListener('change', e => setLang(e.target.value));

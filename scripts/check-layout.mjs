@@ -278,6 +278,17 @@ const CHECK = `(() => {
       out.push({ kind: 'texte coupé sans …', el: path(e), detail: JSON.stringify(e.textContent.trim().slice(0, 40)), rect: [r.left, r.top + scrollY, r.width, r.height] });
     }
   }
+  // barre du bas, bouton « Connexion » et menu du compte (option E, 03/12, demande du user) : chaque libellé tient entier dans sa case,
+  // à 2 px au moins de ses bords, sans « … » (un libellé trop long doit rétrécir ou passer au libellé court de sa langue)
+  for (const b of document.querySelectorAll('.tabbar button, .nav .tools .acct, #acct-menu:not([hidden]) [data-am]')) {
+    const br = b.getBoundingClientRect(); if (!br.width) continue;
+    for (const s of b.querySelectorAll(':scope > span')) {
+      if (!s.getClientRects().length || !s.textContent.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(s); const tr = rg.getBoundingClientRect();
+      if (tr.left < br.left + 2 || tr.right > br.right - 2 || s.scrollWidth > s.clientWidth + 1)
+        out.push({ kind: 'libellé de menu coupé ou collé au bord', el: path(s), detail: JSON.stringify(s.textContent.trim().slice(0, 30)) + ' : ' + Math.round(tr.width) + ' px dans une case de ' + Math.round(br.width) + ' px', rect: [br.left, br.top + scrollY, br.width, br.height] });
+    }
+  }
   // en-tête (ordinateur) : logo, titre et sous-titre, sélecteurs, recherche, compte, « Télécharger » : aucun ne chevauche un autre ni ne sort de l'écran
   if (W >= 900) {
     const hd = [...document.querySelectorAll('.hero .brand-logo, .hero .brand h1, .hero .brand p, .hero .tag')];

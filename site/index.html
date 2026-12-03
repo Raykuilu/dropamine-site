@@ -83,6 +83,7 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></symbol>
   <symbol id="i-codex" viewBox="0 0 24 24"><path d="M12 6.6C10 5.1 7.2 4.6 3.4 4.9v12.9c3.8-.3 6.6.2 8.6 1.7 2-1.5 4.8-2 8.6-1.7V4.9C16.8 4.6 14 5.1 12 6.6z"/><path d="M12 6.6v12.9"/><path d="M6 9.4h3.4M6 12.2h3.4"/><path d="M15 15v-2.6M17.8 15V9.6"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-raid" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/></symbol>
 </svg>
 <nav class="nav" aria-label="Navigation">
@@ -112,9 +113,9 @@
         <div class="suggest" id="suggest" role="listbox"></div>
       </div>
       <button class="acct install" id="install" type="button" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span data-t="install">Install the app</span></button>
-      <a class="acct" id="acct" href="?p=join" data-view-link="join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-t="acct.in">Sign in</span></a>
+      <a class="acct" id="acct" href="?p=join" data-view-link="join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-t="acct.in">Sign in</span><span class="acct-sh" data-t="acct.short">Sign in</span></a>
       <button class="acct-out" id="acct-out" type="button" data-t-title="acct.out"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg></button>
-      <div class="acct-menu" id="acct-menu" hidden><a href="?p=join" data-view-link="join" data-t="acctMine">My account</a><button type="button" id="acct-menu-install" data-t="install" hidden>Install the app</button><button type="button" id="acct-menu-out" data-t="acct.out">Sign out</button></div>
+      <div class="acct-menu" id="acct-menu" role="menu" hidden></div>
       <a class="btn gold" href="?p=get" data-view-link="get" data-t="btn.download">Download</a>
     </div>
   </div>
@@ -124,9 +125,9 @@
 <nav class="tabbar" aria-label="Navigation">
   <button data-go="home"><svg class="ti" aria-hidden="true"><use href="#i-drop"/></svg><span data-t="tb.home">Home</span></button>
   <button data-go="rank"><svg class="ti" aria-hidden="true"><use href="#i-trophy"/></svg><span data-t="tab.rank">Hiscores</span></button>
-  <button data-go="runs"><svg class="ti" aria-hidden="true"><use href="#i-group"/></svg><span data-t="tb.hunt">Groups</span></button>
+  <button data-go="raids"><svg class="ti" aria-hidden="true"><use href="#i-raid"/></svg><span data-t="tb.raids">Raids</span></button>
+  <button data-go="runs"><svg class="ti" aria-hidden="true"><use href="#i-group"/></svg><span data-t="tb.hunt">LFG</span></button>
   <button data-go="stats"><svg class="ti" aria-hidden="true"><use href="#i-codex"/></svg><span data-t="tab.stats">Codex</span></button>
-  <button data-go="me"><svg class="ti" aria-hidden="true"><use href="#i-user"/></svg><span data-t="tb.me">Me</span></button>
 </nav>
 <main class="wrap">
 <div id="bootsk" class="pskel pk-boot" aria-hidden="true"><i class="sk" style="height:56px"></i><i class="sk" style="height:220px"></i><i class="sk" style="height:140px"></i><i class="sk" style="height:140px"></i></div>
