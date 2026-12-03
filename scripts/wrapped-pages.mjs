@@ -37,9 +37,9 @@ export const regionPath = (r, lang = 'en') => `${pre(lang)}/wrapped/${r}/`;
 export const charUrl = (k, lang = 'en') => { const i = k.indexOf('/'); return `${API}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr(lang) ? '?l=fr' : ''}`; };
 const other = lang => (fr(lang) ? 'en' : 'fr');
 
-// ---- textes (maquette B, notes wrapped-2026/seo-landing)
+// ---- textes (maquette B, notes wrapped-2026/seo-landing) ; « World of Warcraft Classic » seulement dans <title> et les descriptions (03/12, user)
 const T = {
-  en: { sub: 'Your year in World of Warcraft Classic', lede: 'Look up any WoW Forever character and get its 2026 recap: where it ranks, the stats where it beats its class, a personality title and a card to share.',
+  en: { sub: 'Your year in World of Warcraft Forever', lede: 'Look up any WoW Forever character and get its 2026 recap: where it ranks, the stats where it beats its class, a personality title and a card to share.',
     region: 'Region', name: 'Character name', ph: 'e.g. Gue Rrier', go: 'See my Wrapped', trust: ['Free', 'Official armory data', 'No addon required'], browse: 'Or browse a class',
     ex: 'Example: Gue Rrier, Night Elf Warrior', ann: ['Personality title', 'Your class percentile', 'Your highlights'], disc: 'What you discover',
     d: [['A personality title', 'Bane of Bunnies, the Undying, the Glorious Loser… One of 25 titles, picked from your rarest stat.'],
@@ -51,7 +51,7 @@ const T = {
     foot: 'Dropamine is a fan project. Not affiliated with Blizzard Entertainment.', lang: 'Français',
     soon: 'The figures for this page are being computed. Come back in a few minutes.', tot: 'Together, they have', titles: 'Most common titles', top: n => `Top ${n} by overall score`,
     count: n => `${n} characters with a Wrapped`, lvl: 'level' },
-  fr: { sub: 'Ton année dans World of Warcraft Classic', lede: 'Cherche n’importe quel personnage de WoW Forever et découvre son bilan 2026 : son classement, les stats où il domine sa classe, un titre de personnalité et une carte à partager.',
+  fr: { sub: 'Ton année dans World of Warcraft Forever', lede: 'Cherche n’importe quel personnage de WoW Forever et découvre son bilan 2026 : son classement, les stats où il domine sa classe, un titre de personnalité et une carte à partager.',
     region: 'Région', name: 'Nom du personnage', ph: 'ex. Gue Rrier', go: 'Voir mon Wrapped', trust: ['Gratuit', 'Données de l’armurerie officielle', 'Sans addon'], browse: 'Ou parcours une classe',
     ex: 'Exemple : Gue Rrier, Guerrier elfe de la nuit', ann: ['Titre de personnalité', 'Ton centile de classe', 'Tes faits marquants'], disc: 'Ce que tu découvres',
     d: [['Un titre de personnalité', 'Fléau des Lapins, l’Immortel, le Perdant magnifique… Un titre parmi 25, choisi d’après ta stat la plus rare.'],
@@ -65,12 +65,12 @@ const T = {
     count: n => `${n} personnages avec un Wrapped`, lvl: 'niveau' },
 };
 export const FAQ = {
-  en: [['What is WoW Forever Wrapped?', 'A yearly recap of your WoW Forever character, the World of Warcraft Classic realms: your ranks, your best stats compared with your class, a personality title and a shareable card. It is made by Dropamine.'],
+  en: [['What is WoW Forever Wrapped?', 'A yearly recap of your WoW Forever character: your ranks, your best stats compared with your class, a personality title and a shareable card. It is made by Dropamine.'],
     ['Is it free?', 'Yes. Search any character by region and name, and open its Wrapped for free.'],
     ['Where does the data come from?', 'From the official WoW Forever armory, read by Dropamine. Percentiles compare you with the characters of your class that Dropamine tracks.'],
     ['How do I share my Wrapped?', 'Each Wrapped has its own link. The share button gives you the card in three formats: story, square and link preview.'],
     ['Do I need the addon?', 'No. The Wrapped works from the armory alone. The free Dropamine addon adds what the armory doesn’t show, such as time played, and keeps your profile up to date.']],
-  fr: [['C’est quoi, WoW Forever Wrapped ?', 'Le bilan annuel de ton personnage sur WoW Forever, les royaumes World of Warcraft Classic : tes classements, tes meilleures stats comparées à ta classe, un titre de personnalité et une carte à partager. C’est fait par Dropamine.'],
+  fr: [['C’est quoi, WoW Forever Wrapped ?', 'Le bilan annuel de ton personnage sur WoW Forever : tes classements, tes meilleures stats comparées à ta classe, un titre de personnalité et une carte à partager. C’est fait par Dropamine.'],
     ['C’est gratuit ?', 'Oui. Cherche n’importe quel personnage par région et par nom, et ouvre son Wrapped gratuitement.'],
     ['D’où viennent les données ?', 'De l’armurerie officielle de WoW Forever, lue par Dropamine. Les centiles te comparent aux personnages de ta classe suivis par Dropamine.'],
     ['Comment partager mon Wrapped ?', 'Chaque Wrapped a son propre lien. Le bouton Partager te donne la carte en trois formats : story, carré et aperçu de lien.'],

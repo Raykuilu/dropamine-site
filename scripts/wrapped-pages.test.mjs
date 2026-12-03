@@ -17,7 +17,9 @@ test('accueil (maquette B) : H1, sous-titre, recherche région + nom, 9 classes,
   for (const lang of ['en', 'fr']) {
     const h = landingPage(lang);
     assert.match(h, /<h1>WoW Forever Wrapped 2026<span>/);
-    assert.ok(h.includes(lang === 'fr' ? 'Ton année dans World of Warcraft Classic' : 'Your year in World of Warcraft Classic'));
+    assert.ok(h.includes(lang === 'fr' ? '<span>Ton année dans World of Warcraft Forever</span>' : '<span>Your year in World of Warcraft Forever</span>'));
+    // « World of Warcraft Classic » : plus dans le texte affiché (03/12, user), seulement dans <head> (title, descriptions, JSON-LD)
+    assert.ok(!h.slice(h.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, '').includes('Warcraft Classic'), 'texte affiché');
     assert.ok(h.includes('<form class="wl-sf" role="search"') && h.includes('name="r" value="eu" checked') && h.includes('name="r" value="us"') && h.includes('name="n" type="search"'));
     for (const c of Object.keys(CLASSES)) assert.ok(h.includes(`href="${classPath(c, lang)}"`), c);
     assert.ok(h.includes(`href="${lang === 'fr' ? '/fr' : ''}/wrapped/eu/"`) && h.includes(`href="${lang === 'fr' ? '/fr' : ''}/wrapped/us/"`));
