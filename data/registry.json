@@ -11,7 +11,8 @@
     "eu/urganon-stoneskin",
     "eu/alaea-moonchild",
     "eu/evelia-summers",
-    "eu/alliondin-silverleaf"
+    "eu/alliondin-silverleaf",
+    "us/alortur-picaron"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -29,6 +30,7 @@
     "eu/urganon-stoneskin": "v1:NInwP4tCiNEVxYaCgjwLoj5mSyJoxB1Egt_JBjG7gxXd0_aGuIJwc3UaLss2crUTXA",
     "eu/alaea-moonchild": "v1:4ewy8YGTJtkH4ehJU-Zlo4xw70NCl2x9cMHv87yqFpLgKr_y7ywRXwnStDgWwyIYgg",
     "eu/evelia-summers": "v1:6tce0Q6EIjWjo6OXR5Y79PAwKAJGCW2bJRBC6_fAdz70pzTm8FaBOnvLuZAnIdwXLw",
-    "eu/alliondin-silverleaf": "v1:_byCOdOB6YRFeytg-pciqKonAQDpAmuQNZoT5GiSTLF5nolwmfpQqavm619RW-DcdQ"
+    "eu/alliondin-silverleaf": "v1:_byCOdOB6YRFeytg-pciqKonAQDpAmuQNZoT5GiSTLF5nolwmfpQqavm619RW-DcdQ",
+    "us/alortur-picaron": "v1:xogyIv7RLa0o43kDxu5F7y73CjC1AyIrzKOEz5nSK-pCs8GpVoYjal5wJrjBpAQY1g"
   }
 }
