@@ -2771,3 +2771,11 @@ html.static .wr-s{animation:none}
 .wr-link .wr-k{grid-column:1 / -1;font-size:calc(11*var(--u));letter-spacing:.22em}
 .wr-link a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(15*var(--u));color:#efe2c6;text-decoration:underline;text-decoration-color:#5a4320;text-underline-offset:3px}
 .wr-link .wr-btn{min-height:calc(38*var(--u));margin:0;font-size:calc(13*var(--u))}
+/* boutons de partage (03/12) : emblèmes monochromes dorés, ronds ; Partager (téléphone) et Copier le lien avec leur texte */
+.wr-soc{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:calc(8*var(--u));margin-top:calc(8*var(--u))}
+.wr-sb{display:inline-flex;align-items:center;justify-content:center;gap:calc(6*var(--u));min-width:calc(40*var(--u));height:calc(40*var(--u));padding:0 calc(10*var(--u));border:1px solid #5a4320;border-radius:999px;background:rgba(0,0,0,.25);color:#e8c88a;font:inherit;font-size:calc(13*var(--u));cursor:pointer;text-decoration:none;transition:border-color .15s,background .15s}
+.wr-sb svg{width:calc(18*var(--u));height:calc(18*var(--u));flex:none}
+.wr-sb:hover,.wr-sb:focus-visible{border-color:#e8c88a;background:rgba(232,200,138,.1)}
+.wr-sb.ok{border-color:#7fb069;color:#bfe3a8}
+.wr-sb-n,.wr-sb-c{padding:0 calc(14*var(--u))}
+.wsoc{--u:1px;justify-content:center}   /* page /w/ (hors du dialogue Wrapped) */

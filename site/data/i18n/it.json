@@ -1147,7 +1147,7 @@
   "lookupBtn": "Cerca «{q}» nell'armeria",
   "lookupWait": "Ricerca nell'armeria…",
   "lookupNone": "Non trovato nell'armeria (controlla l'ortografia e la regione)",
-  "lookupLimit": "Troppe ricerche, riprova tra un'ora",
+  "lookupLimit": "Troppe ricerche, riprova entro un'ora",
   "lvlH": "LIVELLO",
   "tab.stats": "Codex",
   "gt.members": "Membri",

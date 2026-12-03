@@ -102,5 +102,5 @@ test('wrapped : « Partager » propose le lien /w/<région>/<slug> (?l=en en ang
   assert.ok(mod.includes("const WR_PUB = 'https://api.dropamine.app';"));
   assert.ok(mod.includes("`${WR_PUB}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr() ? '' : '?l=en'}`"));
   assert.ok(mod.includes('data-wrlink') && mod.includes('data-wrshare') && mod.includes('data-wrsave'), 'lien, image partagée, image enregistrée');
-  assert.ok(mod.includes('navigator.clipboard.writeText(url)'));
+  assert.ok(mod.includes('navigator.clipboard.writeText(shareUrl())'));   // « Copier le lien » de la rangée de partage (03/12)
 });
