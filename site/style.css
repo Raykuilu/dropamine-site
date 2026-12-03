@@ -2462,6 +2462,12 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .a2-guild h4{margin:14px 0 6px;font:600 12px var(--display);letter-spacing:.16em;color:var(--rim);text-transform:none}
 .a2-guild .dg{margin:0;font:500 17px var(--serif);color:var(--cream)}.a2-guild .dlist b{font:500 16px var(--serif);letter-spacing:0;color:var(--cream)}.a2-guild .dlist .up{font:600 15px var(--num)}
 .a2-sync{order:4}.a2-hero,.a2-raid,.a2-hunt{order:0}.a2-runs{order:1}
+/* 03/12 : « Voir ma fiche » sous les chiffres du héros ; tuile Forever Wrapped 2026 (pleine largeur, teinte de l'écran du titre) */
+.a2-act{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+.a2-wr{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;background:radial-gradient(90% 160% at 15% 50%,#2a1a30,#0b0806);border-color:#4a2f55}
+.a2-wr>div{min-width:0;flex:1 1 320px}.a2-wr h2{margin:6px 0 4px;font:600 28px/1.15 var(--serif);color:var(--cream)}.a2-wr p{margin:0;color:var(--muted);font-size:16px}
+.a2-wr .a2-eb{color:#c9a0e8}.a2-wr .btn{flex:none}
+@media (max-width:760px){.a2-act{justify-content:center}.a2-wr{text-align:center;justify-content:center}.a2-wr .a2-eb{justify-content:center}.a2-wr .btn{width:100%}}
 /* Squelettes de page (admins, 02/12) : la structure tout de suite, mêmes dimensions que le contenu, scintillement des .sk */
 .pskel{display:grid;gap:14px;animation:enter .25s ease-out both}.pskel .sk{flex:none}
 .pskel .a2-t{display:flex;flex-direction:column;gap:12px}.pk-in{display:flex;gap:24px;align-items:flex-start}.pk-col{flex:1;display:grid;gap:10px;min-width:0}

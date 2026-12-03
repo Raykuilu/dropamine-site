@@ -6,9 +6,9 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
 const mod = app.slice(app.indexOf('const Refresh = (() => {'), app.indexOf('})();', app.indexOf('const Refresh = (() => {')));
 
-test('Rafraîchir : réservé aux admins, sur la fiche et sur une fiche introuvable', () => {
-  assert.ok(app.includes("const rfBtn = preview() ? (Refresh.peek(pkey(p)), Refresh.button(pkey(p))) : '';"));
-  assert.ok(app.includes("preview() && want && want.includes('/') ? `<p class=\"rf-find\">${Refresh.button(want, 'find')}</p>`"));
+test('Rafraîchir : ouvert à tous (03/12), sur la fiche et sur une fiche introuvable', () => {
+  assert.ok(app.includes("const rfBtn = (Refresh.peek(pkey(p)), Refresh.button(pkey(p)));"));
+  assert.ok(app.includes("${want && want.includes('/') ? `<p class=\"rf-find\">${Refresh.button(want, 'find')}</p>`"));
 });
 
 test('Rafraîchir : tous les états du serveur, suivi toutes les 4 s, fiche relue sans cache', () => {

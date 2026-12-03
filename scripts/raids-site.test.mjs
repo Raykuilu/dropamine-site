@@ -19,7 +19,7 @@ test('raids : page ouverte à tous (onglet visible, visiteur gardé ; lien de la
   assert.equal(app.split('href="?p=raids"').length, 2);
   const d2 = app.indexOf('function dash2(');
   assert.ok(d2 > 0 && app.slice(d2, app.indexOf('\nfunction ', d2 + 10)).includes('href="?p=raids"'), 'lien dans dash2');
-  assert.ok(app.includes('if (preview()) { box.innerHTML = chooser + dash2('));
+  assert.ok(!app.includes('if (preview()) { box.innerHTML = chooser + dash2('), 'accueil 2.0 ouvert à tous (03/12) : la tuile Raids et son lien aussi');
   assert.ok(app.includes("'about', 'raids'];") && app.includes("raids: renderRaids") && app.includes("raids: '#raids-panel'"));
 });
 

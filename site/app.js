@@ -462,7 +462,7 @@ const loadingBox = (n = 6) => `<div class="skel" role="status" aria-busy="true">
 // Squelettes de page (02/12, validé par le user ; admins d'abord) : la structure de chaque page dessinée tout de suite, en gris
 // charte avec le scintillement des .sk (arrêté si l'appareil demande moins d'animations), aux mêmes dimensions que le contenu,
 // remplacée en place à l'arrivée des données. Admins repérés par leur dernière visite (dropAdm) : on le sait dès le démarrage.
-const SK_ON = (() => { try { return localStorage.getItem('dropAdm') === '1'; } catch { return false; } })();
+const SK_ON = true;   // ouverts à tous le 03/12 (« oui open ») ; avant : admins seulement (dropAdm)
 const skB = (h, w = '100%', r = 6) => `<i class="sk" style="height:${h}px;width:${w};border-radius:${r}px"></i>`;
 const skLines = (n, w = [92, 78, 64, 85, 70]) => Array.from({ length: n }, (_, i) => skB(12, w[i % w.length] + '%', 4)).join('');
 const skWrap = (cls, html) => `<div class="pskel ${cls}" role="status" aria-busy="true"><span class="sr">${t('loading')}</span>${html}</div>`;
@@ -490,7 +490,7 @@ const SKEL = {
   // Nouveautés : titres et paragraphes
   news: () => skWrap('pk-news', Array.from({ length: 3 }, () => `${skB(24, '40%')}${skLines(5)}`).join('<br>')),
 };
-// squelette de la page (admins) ; sinon les lignes fantômes habituelles
+// squelette de la page (tous, depuis le 03/12) ; sinon les lignes fantômes habituelles
 const pageSkel = (view = state.view, n) => SK_ON && SKEL[view] ? SKEL[view]() : loadingBox(n);
 const LOCALES = { en: 'en-GB', fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', ru: 'ru-RU' };
 const locale = () => LOCALES[LANG] || 'en-GB';
@@ -1143,7 +1143,7 @@ document.addEventListener('click', e => {
   if (b.dataset.retry.startsWith('char:')) { const k = b.dataset.retry.slice(5); SERVER_CHARS.delete(k); SERVER_FAIL.delete(k); }
   render(false);
 });
-// ---------- Accueil 2.0 (admins) : mosaïque du joueur connecté, d'après la maquette du GRAPHIC DESIGNER (02/12) ----------
+// ---------- Accueil 2.0 (ouvert à tous le 03/12) : mosaïque du joueur connecté, d'après la maquette du GRAPHIC DESIGNER (02/12) ----------
 // Moi et prochaines actions (en grand) · Raids · Groupes à mon niveau · Fil du serveur · Ma chasse (malchance) · Collection log ·
 // Ma guilde · Synchro. Seulement des données déjà là ; donnée absente : tuile vide propre. Visiteurs et non-admins : inchangé.
 const D2_ASKED = new Set();
@@ -1181,6 +1181,9 @@ function a2Goals(p, R, LT, runs, M) {
     out.push({ txt: t('a2GoRun', { d: esc(dd?.name || runs[0].dungeon), w: esc(relWhen(new Date(runs[0].at))) }), href: `?p=runs&run=${encodeURIComponent(runs[0].id)}`, run: runs[0].id }); }
   return out.slice(0, 3);
 }
+// accueil connecté (03/12) : « Voir ma fiche » bien visible (la fiche n'est plus dans la barre du bas), tuile Wrapped
+Object.assign(I18N, { a2Sheet: ['See my profile', 'Voir ma fiche'], a2WrT: ['Your year on Forever', 'Ton année sur Forever'],
+  a2WrS: ['Seven screens, your title of the year and a card to share.', 'Sept écrans, ton titre de l’année et une carte à partager.'], a2WrGo: ['See my Wrapped', 'Voir mon Wrapped'] });
 function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const d = p.dropamine || {}, pc = Math.min(1, p.total / (p.max || 2460)), Cc = 2 * Math.PI * 74;
   // bandeau : seulement si l'addon du joueur est en retard sur la dernière version publiée
@@ -1207,7 +1210,8 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
       <div class="a2-figs">${sc?.r ? `<div><span class="num a2-big">${fmt(sc.r)}<sup>${ord(sc.r).replace(/^[\d\s  .,]+/, '')}</sup></span><span class="a2-lb">${t('scoreT')} · ${SCORE_SK.show(sc.v)} / 100</span></div>` : ''}
         <div><span class="num">${fmt(p.total)}<small> / ${fmt(p.max || 2460)}</small></span><span class="a2-lb">${t('total')}</span></div>
         <div><span class="num a2-up">${d7 > 0 ? '+' + fmt(d7) : '0'}</span><span class="a2-lb">${t('d2Week7')}</span></div>
-        ${h30.length > 1 ? `<div class="a2-spark" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div></div>
+        ${h30.length > 1 ? `<div class="a2-spark" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
+      <div class="a2-act"><a class="btn gold" href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${t('a2Sheet')}</a></div></div>
     ${goals.length ? `<div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
       ${goals.length > 1 ? `<div class="a2-dots" role="tablist">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div>` : ''}
   </div></section>`;
@@ -1259,7 +1263,10 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   // 7) Ma guilde : la tuile actuelle remise en forme ; sans guilde, tuile vide propre
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
-  return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
+  // Forever Wrapped 2026 (ouvert à tous le 03/12) : la tuile ouvre la séquence du personnage affiché
+  const wr = `<section class="a2-t a2-wr"><div><span class="a2-eb">Forever Wrapped 2026</span><h2>${t('a2WrT')}</h2><p>${t('a2WrS')}</p></div>
+    <button type="button" class="btn gold" data-wrapped="${esc(pkey(p))}">${t('a2WrGo')}</button></section>`;
+  return `${banner}<div class="a2">${hero}${raid}${wr}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
 function a2Show(i) { const g = $$('.a2-goal'), dts = $$('.a2-dots button'); if (!g.length) return; D2_GOAL = (i + g.length) % g.length;
@@ -1362,13 +1369,10 @@ function renderDashNow(box) {
     const plain = li.replace(/<[^>]+>/g, ''), first = (plain.match(/^.*?[.!?](\s|$)/)?.[0] || plain).trim();
     const short = first.length > 170 ? first.slice(0, 169).replace(/\s+\S*$/, '') + '…' : first;
     const verCard = v0 ? `<section class="dcard dpv-ver"><h3><span class="ver-pill">${esc(v0.version)}</span>${v0.title ? `<b class="rel-t">${v0.title}</b>` : ''} ${t('dashLastVer')}</h3><p>${esc(short)}</p><a class="btn ghost" href="?p=news" data-view-link="news">${t('tab.news')}</a></section>` : '';
-    // accueil 2.0 (02/12, maquette validée par le user) : réservé aux admins ; les autres gardent le tableau de bord actuel
-    if (preview()) { box.innerHTML = chooser + dash2(p, { md, d7, h30, g30, guildCard, sync: syncCard(p, myRuns), LT, mineKeys, R, sc }); return true; }
-    box.innerHTML = `${chooser}${band}${raidBanner()}
-      <div class="dgrid d3">${progCard}${guildCard}${runsCard}</div>
-      ${verCard}
-      <div class="dgrid d3">${huntCard}${colCard}${stepCard}${syncCard(p, myRuns)}${start}</div>
-      <p class="dash-more"><a class="lnk" data-dash-intro>${t('dashAbout')}</a></p>`;
+    // accueil 2.0 (02/12, maquette validée par le user) : ouvert à tous le 03/12 (« oui open ») ; l'ancien tableau de bord
+    // (band, cartes ci-dessus) n'est plus dessiné
+    void band, verCard, huntCard, colCard, stepCard, start, runsCard;
+    box.innerHTML = chooser + dash2(p, { md, d7, h30, g30, guildCard, sync: syncCard(p, myRuns), LT, mineKeys, R, sc });
     return true;
   }
 }
@@ -2820,8 +2824,8 @@ function charPv(p, peers, { picker, desc, hist }) {
     st.flights != null ? kpi(fmt(st.flights), t('flights')) : ''].join('');
   const seal = p.preview ? `<span class="seal pv">${t('sealPreview')}</span>` : p.complete ? `<span class="seal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>${t('sealOk')}</span>` : `<span class="seal est">${t('sealEst')}</span>`;
   const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>${armLink('character', p.region, p.slug || pkey(p).split('/')[1])}`;
-  const rfBtn = preview() ? (Refresh.peek(pkey(p)), Refresh.button(pkey(p))) : '';
-  const wrBtn = preview() ? (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p))) : '';   // Forever Wrapped 2026 : admins jusqu'au lancement
+  const rfBtn = (Refresh.peek(pkey(p)), Refresh.button(pkey(p)));   // ouvert à tous le 03/12
+  const wrBtn = (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p)));   // Forever Wrapped 2026 : ouvert à tous le 03/12 (?w=1 aussi : le lien /w/ y mène)
   const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
@@ -2874,7 +2878,7 @@ function renderChar() {
   }
   if (!p && !want) { const bk = Bnet.best(); p = bk ? DATA.players.find(x => pkey(x) === bk) : undefined; }
   // introuvable : les admins peuvent le chercher sur l'armurerie (même file que « Rafraîchir »)
-  if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}${preview() && want && want.includes('/') ? `<p class="rf-find">${Refresh.button(want, 'find')}</p>` : ''}</div>`; return; }
+  if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}${want && want.includes('/') ? `<p class="rf-find">${Refresh.button(want, 'find')}</p>` : ''}</div>`; return; }
   state.c = pkey(p);
   if (!p._full) {
     $('#char-panel').innerHTML = pageSkel('char');
@@ -3335,7 +3339,7 @@ const Wrapped = (() => {
     if (idx === cur.list.length) await makeCards();
     paint(); $('.wr-f', dlg).focus();
   }
-  // bouton de la fiche (admins) ; ?w=1 dans l'adresse de la fiche : la séquence s'ouvre seule une fois (ws=n : écran n, pour les essais)
+  // bouton de la fiche (tous, depuis le 03/12) ; ?w=1 dans l'adresse de la fiche : la séquence s'ouvre seule une fois (ws=n : écran n, pour les essais)
   const button = k => `<button class="share wr-open" type="button" data-wrapped="${esc(k)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>${L().btn}</span></button>`;
   (() => { const q = new URLSearchParams(location.search); if (q.get('w') === '1' && q.get('c')) want = q.get('c') + '|' + (+q.get('ws') || 0); })();
   function peek(k) {
@@ -5136,7 +5140,7 @@ const Bnet = (() => {
       retDone = true;
       me = r.ok ? await r.json() : null;
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
-      try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); if (!me?.admin) localStorage.removeItem('dropHomeC'); } catch { /* rien */ }
+      try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
       saveMe(me);
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
@@ -5346,7 +5350,7 @@ function setMeta() {
   setTag('meta[name="description"]', 'content', desc); setTag('meta[property="og:description"]', 'content', desc);
   setTag('meta[property="og:title"]', 'content', title);
 }
-// SOFT : données fraîches qui remplacent celles du cache (admins) : rien ne repart de zéro, pas de saut
+// SOFT : données fraîches qui remplacent celles du cache (tous, depuis le 03/12) : rien ne repart de zéro, pas de saut
 let SOFT = false;
 function animate(view) {
   setMeta();

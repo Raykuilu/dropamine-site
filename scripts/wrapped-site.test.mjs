@@ -16,9 +16,10 @@ test('wrapped : le titre vient du module partagé, copié tel quel dans le site 
   assert.ok(!/Fléau des Lapins|Bane of Bunnies/.test(mod), 'aucun titre recopié dans app.js');
 });
 
-test('wrapped : réservé aux admins jusqu\'au lancement (bouton de la fiche, ouverture par ?w=1)', () => {
-  assert.ok(app.includes("const wrBtn = preview() ? (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p))) : '';"));
-  assert.equal((app.match(/Wrapped\.(peek|button|open)\(/g) || []).length, 2, 'aucune autre entrée');
+test('wrapped : ouvert à tous (03/12) : bouton sur chaque fiche, ?w=1 pour tous (le lien /w/ y mène), message propre sans données', () => {
+  assert.ok(app.includes("const wrBtn = (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p)));"));
+  assert.equal((app.match(/Wrapped\.(peek|button|open)\(/g) || []).length, 2, 'fiche : bouton et ?w=1');
+  assert.ok(mod.includes('if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }'), 'sans données : un message, jamais un écran vide');
 });
 
 test('wrapped : chaque statistique de /hs/wrapped a son nom (FR et EN), chaque classe son pluriel', () => {
