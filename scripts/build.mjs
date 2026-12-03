@@ -306,6 +306,18 @@ export function serverMode(srv) {
   const st = srv?.status;
   return st && st.target > 0 && Array.isArray(srv.players) ? 'all' : 'off';
 }
+// export du relevé serveur (/hs/all.gz) : sa première construction après un redémarrage peut prendre ~55 s, et le proxy peut
+// répondre une erreur avant (03/12) : 120 s par essai, puis 2 nouveaux essais espacés de 30 s avant de conclure « export absent »
+export const EXPORT_TRY = { timeout: 120e3, retries: 2, wait: 30e3 };
+export async function fetchExport({ fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, url = 'https://api.dropamine.app/hs/all.gz' } = {}) {
+  for (let i = 0; i <= EXPORT_TRY.retries; i++) {
+    if (i) { log(`export du serveur pas encore prêt : nouvel essai dans ${EXPORT_TRY.wait / 1e3} s (${i}/${EXPORT_TRY.retries})`); await sleep(EXPORT_TRY.wait); }
+    const j = await fetchImpl(url, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) })
+      .then(async r => (r.ok ? JSON.parse(gunzipSync(Buffer.from(await r.arrayBuffer())).toString('utf8')) : null)).catch(() => null);
+    if (j) return j;
+  }
+  return null;
+}
 // Garde-fou de publication (incident du 01/12, 13:22 UTC : l'export /hs/all.gz manquait, la mise à jour est passée en mode
 // « off » et a publié un home.json de 14 joueurs). On ne publie jamais sans l'export du serveur, ni quand le nombre de joueurs
 // chute de plus de 20 % par rapport à la version en ligne : la mise à jour échoue avant d'écrire, la publication (update.yml,
@@ -542,8 +554,7 @@ async function main() {
   // relevé du serveur (api.dropamine.app, server/crawl.mjs) : quand il tourne, c'est lui qui lit les aperçus chez Blizzard,
   // la mise à jour ne relit plus que les inscrits (la limite Blizzard de 36 000 appels / h est partagée)
   // export déjà compressé (/hs/all.gz : ≈ 200 octets par personnage au lieu de 1,3 Ko)
-  const srv = await fetch('https://api.dropamine.app/hs/all.gz', { signal: AbortSignal.timeout(300e3) })
-    .then(async r => r.ok ? JSON.parse(gunzipSync(Buffer.from(await r.arrayBuffer())).toString('utf8')) : null).catch(() => null);
+  const srv = await fetchExport();
   const mode = serverMode(srv), force = publishForced();
   console.log(`relevé serveur : ${mode}${srv?.status ? ` (${srv.status.read} lus, ${srv.status.active} actifs, ${srv.status.waiting} à découvrir)` : ''}`);
   // garde-fou : sans l'export du serveur, on s'arrête ici, avant toute écriture
