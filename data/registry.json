@@ -2,11 +2,13 @@
   "_comment": "Personnages inscrits, « région/prénom-nom » en minuscules. owners : compte GitHub, ou « bnet:… » = empreinte anonyme du compte Battle.net (jamais le numéro de compte). optout : personnages masqués (aperçu de guilde).",
   "characters": [
     "eu/ray-kuilu",
-    "eu/dé-monique"
+    "eu/dé-monique",
+    "eu/ax-pirine"
   ],
   "owners": {},
   "ownersEnc": {
     "eu/ray-kuilu": "v1:NbS4qLSSjxPEAV5lnhaf2HiwRK-4ZshchGuWHUPf4Clj1xTLa2wKOmXqemH3oIMsrg",
-    "eu/dé-monique": "v1:CjzsIw8l8yz_5JTeOc6_mEGCsPqYzriu6jwHKPxC34Xpg3HgcavAY8_Q7Wq8SdVbDQ"
+    "eu/dé-monique": "v1:CjzsIw8l8yz_5JTeOc6_mEGCsPqYzriu6jwHKPxC34Xpg3HgcavAY8_Q7Wq8SdVbDQ",
+    "eu/ax-pirine": "v1:o4HQO1uj79_xJgAgjpMtbfHcAQG1fJrdsw-7DK3SEpXjTW1WhgKsxJyyTLAXf_IAPQ"
   }
 }
