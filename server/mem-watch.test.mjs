@@ -58,7 +58,7 @@ test('mémoire : statistiques sans historique, export fiche par fiche (même tex
   assert.equal(gunzipSync(buildExportGz(db, { a: 1 }, 0)).toString(), before, 'export : exactement le même texte');
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
   assert.match(sw, /allPlayers\(d, \{ history: false, trim: true, region: x \}\)/);
-  assert.match(srv, /if \(fn === 'stats'\) return statsW \? statsOf\(\.\.\.args\) : null;/, '/hs/stats : jamais calculé dans le relevé');
+  assert.match(srv, /if \(fn === 'stats'\) return statsOf\(\.\.\.args\);/, '/hs/stats : jamais calculé dans le relevé, servi même fil des statistiques arrêté');
 });
 
 test('marge mémoire : statistiques identiques avec les fiches allégées ; caches SQLite et tas des statistiques réduits', async () => {

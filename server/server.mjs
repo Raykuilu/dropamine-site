@@ -648,8 +648,9 @@ function startCrawlWorker() {
     // lectures du site : fil de lecture séparé (hs-reader.mjs), sinon le relevé lui-même
     call: async (fn, ...args) => {
       // statistiques : toujours la dernière version calculée en tâche de fond (jamais de calcul pendant une requête)
-      if (fn === 'stats') return statsW ? statsOf(...args) : null;   // 30/11 (soir) : jamais de repli dans le relevé (tout l'historique en mémoire)
-      if (fn === 'codex') return statsW ? codexOf(STATS, ...args) : null;   // Codex : tout en une réponse, depuis le même cache
+      // 03/12 : servis depuis la dernière version reçue même si le fil des statistiques est arrêté (débordement mémoire à 09:01 : 503 pendant 15 min)
+      if (fn === 'stats') return statsOf(...args);   // 30/11 (soir) : jamais de repli dans le relevé (tout l'historique en mémoire)
+      if (fn === 'codex') return codexOf(STATS, ...args);   // Codex : tout en une réponse, depuis le même cache
       // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
       if (fn === 'wrapped') {
         const k = args[0], c = await (reader ? reader.call('char', k) : call('char', k)).catch(() => null);
