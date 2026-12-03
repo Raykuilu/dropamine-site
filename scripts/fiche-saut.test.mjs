@@ -52,3 +52,13 @@ test('en-tête : bouton du compte gardé tout de suite, outils replacés quand l
 test('compteur du total : jamais négatif (horloge de requestAnimationFrame antérieure à t0)', () => {
   assert.match(body('animate'), /const k = Math\.min\(1, Math\.max\(0, \(now - t0\) \/ 900\)\)/);
 });
+
+test('accueil connecté : total avec la ligne en attente, comme la fiche (même chiffre, style « en attente », infobulle avec l\'officiel)', () => {
+  assert.match(app, /const pendTot = p => \{ const d = pendDelta\(p\); return \{ d, shown: p\.total \+ d, cls: d > 0 \? ' pend' : '', tip: d > 0 \? ` title="\$\{esc\(t\('pendTotal2', \{ o: fmt\(p\.total\), n: fmt\(d\) \}\)\)\}"` : '' \}; \};/);
+  const dash = body('dash2'), fiche = body('charPv');
+  assert.match(dash, /const T = pendTot\(p\), d = p\.dropamine \|\| \{\}, pc = Math\.min\(1, T\.shown \/ \(p\.max \|\| 2460\)\)/);
+  assert.match(dash, /<span class="num\$\{T\.cls\}"\$\{T\.tip\}>\$\{fmt\(T\.shown\)\}<small>/);
+  assert.doesNotMatch(dash, /fmt\(p\.total\)/);
+  assert.match(fiche, /const \{ d, shown, cls: pcls, tip: ptip \} = pendTot\(p\)/);
+  assert.match(fiche, /<b class="n\$\{pcls\}"\$\{ptip\} data-n="\$\{shown\}">/);
+});

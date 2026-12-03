@@ -1196,7 +1196,7 @@ function a2Goals(p, R, LT, runs, M) {
 Object.assign(I18N, { a2Sheet: ['See my profile', 'Voir ma fiche'], a2WrT: ['Your year on Forever', 'Ton année sur Forever'],
   a2WrS: ['Seven screens, your title of the year and a card to share.', 'Sept écrans, ton titre de l’année et une carte à partager.'], a2WrGo: ['See my Wrapped', 'Voir mon Wrapped'] });
 function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
-  const d = p.dropamine || {}, pc = Math.min(1, p.total / (p.max || 2460)), Cc = 2 * Math.PI * 74;
+  const T = pendTot(p), d = p.dropamine || {}, pc = Math.min(1, T.shown / (p.max || 2460)), Cc = 2 * Math.PI * 74;   // total avec la ligne en attente, comme la fiche (04/12)
   // bandeau : seulement si l'addon du joueur est en retard sur la dernière version publiée
   const av = d.version, late = av && LATEST_VER && newerVersion(LATEST_VER, av) !== av;
   const banner = late && !wrFlag('updX:' + LATEST_VER) ? `<p class="a2-old"><span>${t('a2Old', { v: esc(av), l: esc(LATEST_VER) })} <a href="https://www.curseforge.com/wow/addons/dropamine" target="_blank" rel="noopener noreferrer">CurseForge ›</a></span><button type="button" class="a2-x" data-a2x aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></p>` : '';   // ✕ : fermé pour cette version, revient à la suivante (03/12)
@@ -1219,7 +1219,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
       <h1><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></h1>
       <p class="a2-mt">${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}</p>
       <div class="a2-figs">${sc?.r ? `<div><span class="num a2-big">${fmt(sc.r)}<sup>${ord(sc.r).replace(/^[\d\s  .,]+/, '')}</sup></span><span class="a2-lb">${t('scoreT')} · ${SCORE_SK.show(sc.v)} / 100</span></div>` : ''}
-        <div><span class="num">${fmt(p.total)}<small> / ${fmt(p.max || 2460)}</small></span><span class="a2-lb">${t('total')}</span></div>
+        <div><span class="num${T.cls}"${T.tip}>${fmt(T.shown)}<small> / ${fmt(p.max || 2460)}</small></span><span class="a2-lb">${t('total')}</span></div>
         <div><span class="num a2-up">${d7 > 0 ? '+' + fmt(d7) : '0'}</span><span class="a2-lb">${t('d2Week7')}</span></div>
         ${h30.length > 1 ? `<div class="a2-spark" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
       <div class="a2-act"><a class="btn gold" href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${t('a2Sheet')}</a></div></div>
@@ -2651,6 +2651,8 @@ function pendDelta(p) {
   return skillItems(p, []).filter(it => it.pend && !it.spare).reduce((n, it) => n + it.pend - it.rank, 0);
 }
 // Total affiché : simulé et discret s'il y a une ligne en attente
+// (fiche et carte « Bon retour » de l'accueil, 04/12 user : même chiffre, même style « en attente », même infobulle avec le total officiel)
+const pendTot = p => { const d = pendDelta(p); return { d, shown: p.total + d, cls: d > 0 ? ' pend' : '', tip: d > 0 ? ` title="${esc(t('pendTotal2', { o: fmt(p.total), n: fmt(d) }))}"` : '' }; };
 function skillItems0(p, peers) {
   const place = sk => p.ranks ? p.ranks[sk.id]?.r || null : DATA.partial ? null : rankBy(sk, peers).find(x => x.p === p)?.r;
   const items = [{ key: 'level', ava: p.avatar, cls: clsIcon(p), cc: CLASS_COL[p.classId], name: t('level'), rank: p.level, max: 60, group: 'lvl', r: place(skillById('level')) }];
@@ -2852,13 +2854,13 @@ function charPv(p, peers, { picker, desc, hist }) {
   const btns = `<button class="share" type="button" data-share="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span>${t('share')}</span></button><button class="share hsb" type="button" data-hsimg="${esc(pkey(p))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/></svg><span>${t('hsBtn')}</span></button>${armLink('character', p.region, p.slug || pkey(p).split('/')[1])}`;
   const rfBtn = (Refresh.peek(pkey(p)), Refresh.button(pkey(p)));   // ouvert à tous le 03/12
   const wrBtn = (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p)));   // Forever Wrapped 2026 : ouvert à tous le 03/12 (?w=1 aussi : le lien /w/ y mène)
-  const d = pendDelta(p), shown = p.total + d, of = R.total?.of;
+  const { d, shown, cls: pcls, tip: ptip } = pendTot(p), of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${full(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
       <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
-    <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${d > 0 ? ' pend' : ''}" data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
+    <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${pcls}"${ptip} data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}</span></div>
     ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
   // Niveau total : barre 3 couleurs et sa légende
