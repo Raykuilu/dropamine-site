@@ -138,13 +138,14 @@ function wlLatest(L) {
   var region = function () { var r = document.querySelector('form.wl-sf [name=r]:checked'); return r ? r.value : 'eu'; };
   var ago = function (at) { var t = typeof at === 'number' ? at : Date.parse(at); if (!t) return ''; var m = Math.max(0, Math.round((Date.now() - t) / 6e4));
     return m < 1 ? L.now : m < 60 ? L.ago(m, L.u[0]) : m < 1440 ? L.ago(Math.round(m / 60), L.u[1]) : L.ago(Math.round(m / 1440), L.u[2]); };
+  var tt = function (x) { var t = x.title; return t && typeof t === 'object' ? t[L.lang] || t.en || '' : t || ''; };   // titre accordé au genre, dans la langue de la page
   var card = function (x) {
     var c = CC[x.classId] || '#c49a5c', nm = [x.name, x.surname].filter(Boolean).join(' ');
     var art = x.render && /^https:\/\//.test(x.render) ? '<span class="wl-lw-r" style="background-image:url(&quot;' + h(x.render) + '&quot;)"></span>'
       : (CI[x.classId] ? '<img class="wl-gi" src="https://render.worldofwarcraft.com/eu/icons/56/classicon_' + CI[x.classId] + '.jpg" width="64" height="64" alt="" loading="lazy" referrerpolicy="no-referrer">' : '');
     return '<a class="wl-lw-c" href="/?p=char&amp;c=' + encodeURIComponent(x.key) + '&amp;w=1" data-k="' + h(x.key) + '" style="--glow:' + c + '33">'
       + '<span class="wl-lw-a">' + art + '<span class="wl-lw-ag" data-at="' + h(x.at) + '">' + h(ago(x.at)) + '</span></span>'
-      + '<span class="wl-lw-b"><b class="wl-lw-n">' + h(nm) + '</b>' + (x.title ? '<i class="wl-lw-ti">' + h(x.title) + '</i>' : '')
+      + '<span class="wl-lw-b"><b class="wl-lw-n">' + h(nm) + '</b>' + (tt(x) ? '<i class="wl-lw-ti">' + h(tt(x)) + '</i>' : '')
       + '<span class="wl-lw-m"><span style="color:' + c + '">' + h(L.cls[x.classId] || '') + '</span>' + (L.race[x.raceId] ? ' · ' + h(L.race[x.raceId]) : '') + (x.level ? ' · ' + h(x.level) : '') + '</span></span></a>';
   };
   // bande en boucle : la liste deux fois ; arrivé à la moitié, on revient d'autant (invisible)
@@ -154,7 +155,8 @@ function wlLatest(L) {
     var r = region(), my = ++ask, ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 10e3);
     fetch(api + '/hs/wrapped-latest?r=' + encodeURIComponent(r), ctl ? { signal: ctl.signal } : {}).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
       clearTimeout(tm); if (my !== ask) return;
-      var list = ((j && (j.results || j.list || j)) || []); list = Array.isArray(list) ? list.filter(function (x) { return x && x.key && x.name; }).slice(0, 24) : [];
+      // format de DEV SERVEUR (03/12) : { items: [{ key, name, surname, classId, raceId, level, gender, title: { fr, en }, render, at (ms) }] }, 12 au plus
+      var list = ((j && (j.items || j.results || j)) || []); list = Array.isArray(list) ? list.filter(function (x) { return x && x.key && x.name && (x.level || 0) >= 10; }).slice(0, 24) : [];
       if (list.length < 4) { if (first || !shown.length) fallback(); return; }
       var had = {}; shown.forEach(function (x) { had[x.key] = 1; });
       var fresh = first ? [] : list.filter(function (x) { return !had[x.key]; });
@@ -187,7 +189,7 @@ function wlLatest(L) {
   if (!still) raf = requestAnimationFrame(tick);
 }
 const LATEST_JS = lang => '(' + wlLatest.toString() + ')(' + latestCfg(lang) + ');';
-const latestCfg = lang => { const L = LW[fr(lang) ? 'fr' : 'en']; return '{k:' + JSON.stringify(L.k) + ',now:' + JSON.stringify(L.now) + ',u:' + JSON.stringify(L.u) + ',ago:' + L.ago.toString() + ',cls:' + JSON.stringify(L.cls) + ',race:' + JSON.stringify(L.race) + '}'; };
+const latestCfg = lang => { const L = LW[fr(lang) ? 'fr' : 'en']; return '{lang:' + JSON.stringify(fr(lang) ? 'fr' : 'en') + ',k:' + JSON.stringify(L.k) + ',now:' + JSON.stringify(L.now) + ',u:' + JSON.stringify(L.u) + ',ago:' + L.ago.toString() + ',cls:' + JSON.stringify(L.cls) + ',race:' + JSON.stringify(L.race) + '}'; };
 const ME_JS = lang => '(' + wlMe.toString() + ')(' + JSON.stringify(lang === 'fr' ? { go: 'Mon Wrapped', chars: 'Mes personnages' } : { go: 'My Wrapped', chars: 'My characters' }) + ');';
 const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
 <fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>

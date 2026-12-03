@@ -215,7 +215,9 @@ test('Derniers Wrapped (03/12, maquette A) : sur /wrapped/ seulement, à la plac
   assert.ok(src.includes("fetch(api + '/hs/wrapped-latest?r=' + encodeURIComponent(r)"));
   assert.ok(src.includes('if (list.length < 4) { if (first || !shown.length) fallback(); return; }'));
   assert.ok(src.includes(`<b class="wl-lw-n">' + h(nm) + '</b>`), 'nom échappé');
-  assert.ok(src.includes("'<i class=\"wl-lw-ti\">' + h(x.title) + '</i>'"), 'titre échappé');
+  assert.ok(src.includes("'<i class=\"wl-lw-ti\">' + h(tt(x)) + '</i>'"), 'titre échappé');
+  assert.ok(src.includes('var list = ((j && (j.items || j.results || j)) || []);'), 'format { items } de DEV SERVEUR');
+  assert.ok(src.includes("return t && typeof t === 'object' ? t[L.lang] || t.en || '' : t || '';"), 'titre { fr, en }');
   assert.ok(src.includes("href=\"/?p=char&amp;c=' + encodeURIComponent(x.key) + '&amp;w=1\""), 'clic : le Wrapped');
   // animation : continue, pause survol/toucher, onglet caché, mouvement réduit (bande fixe), rafraîchie toutes les 60 s
   assert.ok(src.includes("if (still || hov || Date.now() < paused || document.hidden || box.hidden) return;"));
