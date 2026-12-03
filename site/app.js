@@ -380,6 +380,7 @@ const I18N = {
   registered: ['{n} registered', '{n} inscrit{s}'], previewN: ['{n} in preview', '{n} en aperçu'],
   legend: ['Weapons estimated, waiting for the Dropamine file', 'Armes estimées, en attente du fichier Dropamine'], weaponsDef: ['Weapons & Defense', 'Armes et Défense'], professions: ['Professions', 'Métiers'],
   ldSlow: ['Taking longer than usual…', 'Chargement plus long que d’habitude…'],
+  limT: ['Too many requests', 'Trop de requêtes'], lim: ['Too many requests from your connection. Try again in a minute.', 'Trop de requêtes depuis ta connexion. Réessaie dans une minute.'],
   failedT: ['Data unavailable', 'Données indisponibles'], failed: ["The Hiscores couldn't be loaded. Try again in a moment.", "Le classement n'a pas pu être chargé. Réessaie dans un instant."],
   nobodyT: ['Nobody yet', "Personne pour l'instant"], nobody: ['No character in this region yet.', 'Aucun personnage dans cette région pour le moment.'], registerYours: ['Register yours', 'Inscris le tien'],
   rfGo: ['Refresh', 'Rafraîchir'], rfFind: ['Search the armory', 'Chercher sur l’armurerie'], rfSend: ['Sending…', 'Envoi…'],
@@ -756,7 +757,7 @@ function rankBy(skill, list) {
   return list.map(p => ({ p, v: skill.get(p) })).filter(x => x.v != null && x.v > 0 && !(skill.est && skill.est(x.p)))
     .sort((a, b) => b.v - a.v || pkey(a.p).localeCompare(pkey(b.p))).map((x, i) => ({ ...x, r: i + 1 }));
 }
-const failed = (retry = false) => `<div class="empty"><b>${t('failedT')}</b>${t('failed')}${retry ? `<button class="btn ghost" type="button" data-retry="list">${t('retry')}</button>` : ''}</div>`;
+const failed = (retry = false) => `<div class="empty"><b>${t(limited() ? 'limT' : 'failedT')}</b>${t(limited() ? 'lim' : 'failed')}${retry ? `<button class="btn ghost" type="button" data-retry="list">${t('retry')}</button>` : ''}</div>`;
 // chargement long (03/12, user) : après 3 s, une ligne sous le squelette, tant que la liste n'est pas arrivée
 function slowNote(box) {
   if (box._slowT) return;   // une seule attente par boîte (le squelette peut déjà être là, posé par le premier dessin)
@@ -1141,7 +1142,7 @@ function renderDash() {
   }
 }
 // message clair à la place d'une page vide ou d'un chargement sans fin ; « Réessayer » relance la page
-const oops = (what, k = 'oopsD') => `<div class="empty oops" role="alert"><b>${t(k === 'apiSlow' ? 'srvT' : 'oopsT')}</b>${t(k)}<button class="btn ghost" type="button" data-retry="${esc(what)}">${t('retry')}</button></div>`;
+const oops = (what, k = 'oopsD') => `<div class="empty oops" role="alert"><b>${t(limited() ? 'limT' : k === 'apiSlow' ? 'srvT' : 'oopsT')}</b>${t(limited() ? 'lim' : k)}<button class="btn ghost" type="button" data-retry="${esc(what)}">${t('retry')}</button></div>`;
 // fiche ou compte pas encore lus par le relevé : « Lecture en cours… », réessayer dans quelques minutes
 const notRead = (what = '') => `<div class="empty oops" role="status"><b>${t('readingT')}</b>${t('readingD')}${what ? `<button class="btn ghost" type="button" data-retry="${esc(what)}">${t('retry')}</button>` : ''}</div>`;
 document.addEventListener('click', e => {
@@ -2529,7 +2530,8 @@ function renderRank() {
 // ---------- En attente d'armurerie (aperçu admin) ----------
 const PEND = new Map();   // clé → ce que la liste sait d'un personnage (pour sa fiche)
 const pendPath = pg => `/hs/pending?r=${state.region}${state.rs ? '&rs=' + state.rs : ''}${state.cls ? '&cls=' + state.cls : ''}${state.pfac ? '&fac=' + state.pfac : ''}`
-  + `${(state.pq || '').trim().length >= 2 ? '&q=' + encodeURIComponent(state.pq.trim()) : ''}&pg=${pg}&per=${RANK_PER}`;
+  + `${(state.pq || '').trim().length >= 2 ? '&q=' + encodeURIComponent(state.pq.trim()) : ''}&pg=${Math.min(PEND_MAX, pg)}&per=${RANK_PER}`;
+const PEND_MAX = 200;   // le serveur s'arrête à 200 pages (03/12) : rien au-delà, ni demandé ni proposé
 const facTag = f => f ? `<span class="gfac ${f === 'HORDE' ? 'h' : 'a'}">${f === 'HORDE' ? 'Horde' : 'Alliance'}</span>` : '';
 const pendGuild = x => { const g = x.gkey ? String(x.gkey).split('/').pop() : ''; return x.guild ? (g ? `<a href="?p=guild&g=${esc(g)}" data-g="${esc(g)}">${esc(x.guild)}</a>` : esc(x.guild)) : ''; };
 function renderPending(sk) {
@@ -2564,7 +2566,7 @@ function renderPending(sk) {
           <div class="row th" role="row"><span>${t('rank')}</span><span>${t('character')}</span><span class="lv">${t('lvlH')}</span><span class="c3"></span><span style="text-align:right">${t('pendFac')}</span></div>
           ${rows || `<div class="empty">${t('pendNone')}</div>`}
         </div>
-        ${pagerNav('rank', j.page, j.pages, j.total)}
+        ${pagerNav('rank', Math.min(PEND_MAX, j.page), Math.min(PEND_MAX, j.pages), j.total)}
       </div>
     </div></div>`;
   if (focused) { const i = box.querySelector('[data-pq]'); if (i) { i.focus(); try { i.setSelectionRange(caret, caret); } catch {} } }
@@ -3437,7 +3439,7 @@ const Wrapped = (() => {
       (pl ? loadDetail(pl) : loadServerChar(k)).catch(() => null), titles(),
       Hs.get('/hs/wrapped-agg', 6 * 3600e3).catch(() => null)]);   // 503 avant le premier calcul : pas de rareté
     if (!dlg.open) return;
-    if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }
+    if (!w) { cur = { msg: esc(w === null ? L().none : limited() ? t('lim') : L().err) }; return paint(); }
     const ti = titleOf(w, mod); ti.rare = rarityOf(agg, ti);
     cur = { w, p, ti, guild: guildOf(w), list: screens(w, p, ti) };
     idx = Math.max(0, Math.min(cur.list.length, at));
@@ -5132,6 +5134,10 @@ function rkUpd(j) {
   const h = d.toLocaleString(locale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return `<span class="rk-upd">${esc(t('rkUpd', { h }))}</span>`;
 }
+// limite par adresse (lot serveur du 03/12 : 120/min « fréquent », 30/min « coûteux » : guilde complète, Wrapped, fiche avec rangs,
+// liste d'attente, images, lookup) : un 429 reçu fait dire « Trop de requêtes, réessaie dans une minute » aux messages d'échec
+let HS_429 = 0;
+const limited = () => Date.now() - HS_429 < 90e3;
 const Hs = (() => {
   const mem = new Map(), TTL = 5 * 60e3;
   function get(path, ttl = TTL) {
@@ -5140,8 +5146,8 @@ const Hs = (() => {
     const e = { pending: true, at: 0, data: hit?.data };
     // classements, guildes et page d'une guilde (03/12) : l'API a mis jusqu'à 30 s (mesuré le 03/12) ; 40 s d'attente et un second essai
     // avant de renoncer ; erreur du serveur (503 « relevé indisponible », 429) : 3 s de pause avant le second essai
-    const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status));
-    const api = () => once().catch(err => (!long || (typeof err === 'number' && err < 500 && err !== 429) ? Promise.reject(err)
+    const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)));
+    const api = () => once().catch(err => (!long || (typeof err === 'number' && err < 500) ? Promise.reject(err)   // 429 : pas de second essai
       : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : 0)).then(once)));
     e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
       .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })

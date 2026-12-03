@@ -20,7 +20,7 @@ test('wrapped : ouvert à tous (03/12) : bouton sur chaque fiche, ?w=1 pour tous
   assert.ok(app.includes("const wrBtn = (Wrapped.peek(pkey(p)), Wrapped.button(pkey(p)));"));
   assert.equal((app.match(/Wrapped\.(peek|button|open)\(/g) || []).length, 3, 'la fiche (bouton, ?w=1) et le menu du compte ; l’encart de l’accueil mène toujours à /wrapped/ (03/12)');
   assert.ok(app.includes("(bk && wrKey() ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')"), 'menu du compte : « Mon Wrapped » pour qui a un personnage de niveau 10');
-  assert.ok(mod.includes('if (!w) { cur = { msg: esc(w === null ? L().none : L().err) }; return paint(); }'), 'sans données : un message, jamais un écran vide');
+  assert.ok(mod.includes("if (!w) { cur = { msg: esc(w === null ? L().none : limited() ? t('lim') : L().err) }; return paint(); }"), 'sans données : un message (trop de requêtes : dit), jamais un écran vide');
 });
 
 test('wrapped : écran rang au Score global et top % seulement, plus aucun rang par compétence (03/12, user)', () => {

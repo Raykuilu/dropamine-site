@@ -32,3 +32,15 @@ test('sécurité : aucun secret ni adresse d\'API changeable hors localhost dans
   }
   assert.match(app, /const API = \(location\.hostname === 'localhost' &&/);
 });
+
+test('limite par adresse (429) : dite clairement, jamais réessayée en boucle ; liste d\'attente : 200 pages au plus', () => {
+  assert.match(app, /const limited = \(\) => Date\.now\(\) - HS_429 < 90e3;/);
+  assert.match(app, /Promise\.reject\(\(r\.status === 429 && \(HS_429 = Date\.now\(\)\), r\.status\)\)/);
+  assert.match(app, /typeof err === 'number' && err < 500\) \? Promise\.reject\(err\)/);
+  assert.match(app, /const failed = [^\n]*t\(limited\(\) \? 'limT' : 'failedT'\)/);
+  assert.match(app, /const oops = [^\n]*t\(limited\(\) \? 'limT'/);
+  assert.match(app, /lim: \['Too many requests from your connection\. Try again in a minute\.', 'Trop de requêtes depuis ta connexion\. Réessaie dans une minute\.'\]/);
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) { const ui = JSON.parse(readFileSync(join(root, 'site', 'data', 'i18n', l + '.json'), 'utf8')).ui; assert.ok(ui.lim && ui.limT, l); }
+  assert.match(app, /&pg=\$\{Math\.min\(PEND_MAX, pg\)\}/);
+  assert.match(app, /pagerNav\('rank', Math\.min\(PEND_MAX, j\.page\), Math\.min\(PEND_MAX, j\.pages\), j\.total\)/);
+});

@@ -951,6 +951,8 @@
   "weaponsDef": "Armas y Defensa",
   "professions": "Profesiones",
   "ldSlow": "La carga está tardando más de lo habitual…",
+  "limT": "Demasiadas solicitudes",
+  "lim": "Demasiadas solicitudes desde tu conexión. Vuelve a intentarlo en un minuto.",
   "failedT": "Datos no disponibles",
   "failed": "No se ha podido cargar la clasificación. Vuelve a intentarlo en un momento.",
   "nobodyT": "Nadie todavía",

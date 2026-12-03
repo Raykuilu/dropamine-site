@@ -951,6 +951,8 @@
   "weaponsDef": "Armas e Defesa",
   "professions": "Profissões",
   "ldSlow": "O carregamento está demorando mais que o normal…",
+  "limT": "Pedidos a mais",
+  "lim": "Demasiados pedidos a partir da tua ligação. Tenta de novo dentro de um minuto.",
   "failedT": "Dados indisponíveis",
   "failed": "Não foi possível carregar os Hiscores. Tente de novo daqui a pouco.",
   "nobodyT": "Ninguém ainda",

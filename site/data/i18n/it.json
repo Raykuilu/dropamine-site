@@ -951,6 +951,8 @@
   "weaponsDef": "Armi e Difesa",
   "professions": "Professioni",
   "ldSlow": "Il caricamento richiede più tempo del solito…",
+  "limT": "Troppe richieste",
+  "lim": "Troppe richieste dalla tua connessione. Riprova tra un minuto.",
   "failedT": "Dati non disponibili",
   "failed": "Non è stato possibile caricare gli Hiscores. Riprova tra un momento.",
   "nobodyT": "Ancora nessuno",
