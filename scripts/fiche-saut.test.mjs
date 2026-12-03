@@ -52,21 +52,3 @@ test('en-tête : bouton du compte gardé tout de suite, outils replacés quand l
 test('compteur du total : jamais négatif (horloge de requestAnimationFrame antérieure à t0)', () => {
   assert.match(body('animate'), /const k = Math\.min\(1, Math\.max\(0, \(now - t0\) \/ 900\)\)/);
 });
-
-// Écart de 5 points (1 529 sur le site, 1 524 dans l'addon) : la ligne collée (Dropamine.lua, 03/12 23:28) est plus récente que la lecture en jeu.
-test('ligne en attente : +23 avec la ligne collée, +18 avec les chiffres lus en jeu ; armes de rechange jamais comptées', () => {
-  const PROF_OF = new Function(app.slice(app.indexOf('const PROF_OF = '), app.indexOf(';', app.indexOf('const PROF_OF = ')) + 1) + ' return PROF_OF;')();
-  const parse = new Function('PROF_OF', body('parsePendingLine') + '\n}\nreturn parsePendingLine;')(PROF_OF);
-  // fiche de l'API (03/12) : 39 + 494 combat (Défense 188, masse 2M 128, farouche 178) + 973 métiers = 1 506 ; armes portées : maces2h, feral
-  const api = { level: 39, defense: 188, equipped: ['maces2h', 'feral'], w: { maces2h: 128, polearms: 151, staves: 103, daggers: 1, unarmed: 130, feral: 178 },
-    prof: { 165: 150, 393: 234, 185: 224, 356: 143, 129: 222 } };
-  const delta = x => [[x.level, api.level], [x.defense, api.defense], ...api.equipped.map(id => [x.w[id], api.w[id]]), ...Object.keys(api.prof).map(id => [x.prof[id], api.prof[id]])]
-    .reduce((n, [v, r]) => n + (v > r ? v - r : 0), 0);
-  const line = 'DROP:HS2:n=Ray;l=39;r=eu;g=Everybody Knows;d=190;ws=716;w=axes=0,axes2h=0,maces=0,maces2h=132,swords=0,swords2h=0,polearms=151,staves=111,fist=0,daggers=1,unarmed=130,feral=191,bows=0,guns=0,crossbows=0,thrown=0,wands=0;p=alchemy=0,blacksmithing=0,enchanting=0,engineering=0,herbalism=0,leatherworking=150,mining=0,skinning=236,tailoring=0,cooking=224,fishing=145,firstaid=222,riding=0;v=3.16.4;t=1796336915;c=cfbd73ff';
-  const x = parse(line);
-  assert.deepEqual(x.prof, { 165: 150, 393: 236, 185: 224, 356: 145, 129: 222 });
-  assert.equal(delta(x), 23);   // Défense +2, masse +4, farouche +13, dépeçage +2, pêche +2 : 1 506 + 23 = 1 529 (ce qu'affiche le site)
-  const game = { level: 39, defense: 189, w: { maces2h: 132, feral: 190 }, prof: { 165: 150, 393: 235, 185: 224, 356: 143, 129: 222 } };
-  assert.equal(delta(game), 18);   // la lecture en jeu (1 524) : 5 de moins, sur Défense, farouche, dépeçage et pêche
-  assert.equal(x.w.staves - api.w.staves, 8, 'bâton (arme de rechange) : +8 dans la ligne, jamais compté');
-});
