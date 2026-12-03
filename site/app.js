@@ -2980,7 +2980,7 @@ const HsImage = (() => {
   const png = () => final().then(cv => new Promise(r => cv.toBlob(r, 'image/png')));
   function build() {
     dlg = document.createElement('dialog'); dlg.className = 'hsd';
-    dlg.innerHTML = `<button class="cx" type="button" aria-label="${t('close')}">×</button><canvas width="1200" height="630"></canvas>
+    dlg.innerHTML = `<button class="cx" type="button" aria-label="${t('close')}">×</button><span class="pt-spin" role="status" aria-label="${esc(t('ptBusy'))}"></span><canvas width="1200" height="630"></canvas>
       <div class="cact"><button type="button" class="dl">${t('hsDl')}</button><button type="button" class="sh" hidden>${t('share')}</button><button type="button" class="cp">${t('hsCopy')}</button></div>`;
     document.body.append(dlg);
     dlg.addEventListener('click', async e => {
@@ -3017,12 +3017,55 @@ const HsImage = (() => {
     // l'invitation « Remplis ton carnet » : seulement dans l'aperçu de ses propres personnages
     await DropShare.draw($('canvas', dlg), p, { ...opts, preview: Bnet.mine().includes(p) });
     final();   // prépare l'image finale pendant que le joueur regarde
+    // rendu 3D absent ou ancien : relu à la demande (Portrait), l'image actuelle reste en attendant
+    const me = p;
+    Portrait.ensure(pkey(me), me, on => dlg.classList.toggle('pt-busy', on && p === me)).then(async f => {
+      if (!f || p !== me || !dlg.open) return;
+      finalCv = null; await DropShare.draw($('canvas', dlg), p, { ...opts, preview: Bnet.mine().includes(p) }); final();
+    });
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-hsimg]'); if (!b) return;
     const pl = anyPlayer(b.dataset.hsimg); if (pl) { Tip.hide(); open(pl); }   // aussi un personnage lu à part (pas dans home.json)
   });
   return { open };
+})();
+
+// Portrait 3D à la demande (03/12, user) : à l'ouverture du Wrapped ou de l'image Hiscores (une action de l'utilisateur, jamais en masse
+// ni pendant le build), si le rendu 3D manque ou date de plus de 30 jours (mediaAt : jour), la même relecture que « Rafraîchir »
+// (POST /hs/refresh : 1 fois par personnage et par 24 h côté serveur), au plus une fois par personnage et par jour dans ce navigateur
+// (localStorage ptAsk:<clé>) ; suivi toutes les 4 s, 3 min au plus ; puis la fiche relue. Échec : on garde l'image actuelle.
+const Portrait = (() => {
+  const OLD_DAYS = 30, POLL = 4e3, MAX = 3 * 60e3, today = () => Math.floor(Date.now() / 864e5), MEDIA = ['render', 'inset', 'avatar', 'mediaAt'];
+  const stale = p => !!p && (!p.render || (Number.isFinite(p.mediaAt) && today() - p.mediaAt > OLD_DAYS));
+  function asked(k, set) {
+    try { if (set) localStorage.setItem('ptAsk:' + k, String(today())); return Number(localStorage.getItem('ptAsk:' + k)) === today(); }
+    catch { return !!set; }
+  }
+  const pending = new Map();
+  // fiche relue avec un rendu 3D (ses champs média sont aussi recopiés dans p), ou null ; busy(true|false) : l'indicateur
+  function ensure(k, p, busy) {
+    if (!k || !stale(p)) return Promise.resolve(null);
+    if (pending.has(k)) { busy?.(true); return pending.get(k).finally(() => busy?.(false)); }
+    if (asked(k)) return Promise.resolve(null);
+    asked(k, true); busy?.(true);
+    const url = `${API}/hs/refresh?k=${encodeURIComponent(k)}`, json = r => (r ? r.json().catch(() => null) : null);
+    const run = (async () => {
+      let j = await json(await fetch(url, { method: 'POST', ...tmo(15e3) }).catch(() => null));
+      for (const t0 = Date.now(); j && (j.state === 'queued' || j.state === 'running') && Date.now() - t0 < MAX;) {
+        await new Promise(res => setTimeout(res, POLL));
+        j = await json(await fetch(url, { cache: 'no-store', ...tmo(8e3) }).catch(() => null));
+      }
+      if (!j || !['done', 'limited'].includes(j.state)) return null;
+      const f = await fetch(`${API}/hs/char?k=${encodeURIComponent(k)}&ranks=1&nc=${Date.now()}`, { cache: 'no-store', ...tmo(10e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+      if (f?.key !== k || !f.render) return null;
+      for (const m of MEDIA) if (f[m] !== undefined) p[m] = f[m];
+      return f;
+    })().catch(() => null);
+    pending.set(k, run);
+    return run.finally(() => { pending.delete(k); busy?.(false); });
+  }
+  return { ensure, stale };
 })();
 
 /* ---------- Forever Wrapped 2026 (02/12, admins jusqu'au lancement, vers le 15/12) ---------- */
@@ -3391,6 +3434,14 @@ const Wrapped = (() => {
     idx = Math.max(0, Math.min(cur.list.length, at));
     if (idx === cur.list.length) await makeCards();
     paint(); $('.wr-f', dlg).focus();
+    // rendu 3D absent ou ancien : relu à la demande ; l'écran garde l'image actuelle et un indicateur, puis le portrait change
+    const c0 = cur;
+    Portrait.ensure(k, p, on => dlg.classList.toggle('pt-busy', on && cur === c0)).then(async f => {
+      if (!f || !dlg.open || cur !== c0) return;
+      cur.list = screens(cur.w, p, cur.ti); cards = {};
+      if (idx >= cur.list.length) { idx = cur.list.length; await makeCards(); }
+      paint();
+    });
   }
   // bouton de la fiche (tous, depuis le 03/12) ; ?w=1 dans l'adresse de la fiche : la séquence s'ouvre seule une fois (ws=n : écran n, pour les essais)
   const button = k => `<button class="share wr-open" type="button" data-wrapped="${esc(k)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>${L().btn}</span></button>`;
@@ -5853,6 +5904,7 @@ Object.assign(I18N, {
   wbS: ['Ranks, top stats, a personality title and a card to share. Until December 31.', 'Classement, stats phares, un titre de personnalité et une carte à partager. Jusqu’au 31 décembre.'],
   wbGoMe: ['See my Wrapped', 'Voir mon Wrapped'], wbGo: ['Discover the Wrapped', 'Découvrir le Wrapped'],
   wbX: ['Close', 'Fermer'],
+  ptBusy: ['Updating the 3D portrait…', 'Mise à jour du portrait 3D…'],
   mnFiche: ['My profile', 'Ma fiche'], mnChars: ['My characters', 'Mes personnages'], mnWrapped: ['My Wrapped 2026', 'Mon Wrapped 2026'], mnPrefs: ['Settings', 'Réglages'],
 });
 const phoneMq = matchMedia('(max-width: 560px)');
