@@ -729,6 +729,10 @@ async function main() {
     wrUrls = await writeWrapped(ROOT, agg?.groups ? agg : null, today);
     console.log(`Forever Wrapped : ${wrUrls.length} page(s)${agg?.groups ? '' : ' (agrégats du serveur absents : pages sans chiffres)'}`);
   } catch (err) { console.warn(`· Forever Wrapped : ${err.message}`); }
+  // classements statiques (03/12) : top 1000 de chaque liste, redécoupé quand le serveur a recalculé (scripts/static-ranks.mjs) ;
+  // ne fait jamais échouer la publication
+  try { const { writeStaticRanks } = await import('./static-ranks.mjs'); console.log(await writeStaticRanks(ROOT)); }
+  catch (err) { console.warn(`· classements statiques : ${err.message}`); }
   for (const [name, x] of Object.entries(sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);

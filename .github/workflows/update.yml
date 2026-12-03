@@ -39,11 +39,34 @@ jobs:
       - name: Tests
         run: node --test scripts/*.test.mjs server/*.test.mjs
 
+      # classements statiques (03/12) : le dernier découpage revient du cache ; build.mjs ne le refait que si le serveur
+      # a recalculé (/hs/status.ranks.at différent) ; sans cache ni /hs/ranks.gz, le site lit l'API
+      - name: Restore static rankings
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: site/data/rk
+          key: rk-none
+          restore-keys: rk-
+
       - name: Build from our own data (no Blizzard call)
         env:
           # aucun identifiant Blizzard ici : build.mjs refuse tout appel (BLIZZARD=off)
           BLIZZARD: "off"
         run: node scripts/build.mjs
+
+      - name: Static rankings cache key
+        id: rk
+        continue-on-error: true
+        run: node -e "try{const m=require('./site/data/rk/meta.json');console.log('key=rk-'+String(m.at).replace(/[^0-9A-Za-z]/g,''))}catch(e){}" >> "$GITHUB_OUTPUT"
+
+      - name: Save static rankings
+        if: steps.rk.outputs.key != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: site/data/rk
+          key: ${{ steps.rk.outputs.key }}
 
       - name: Commit daily history
         run: |

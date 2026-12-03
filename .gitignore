@@ -38,3 +38,8 @@ site/sitemap-*.xml
 site/wrapped/*/
 site/wrapped/index.html
 site/fr/
+
+# classements statiques (03/12) : top 1000 découpé par le build (scripts/static-ranks.mjs), publié avec le site, jamais versionné
+site/data/rk/
+site/data/rk.new/
+site/data/rk.old/
