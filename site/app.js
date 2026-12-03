@@ -2701,7 +2701,7 @@ const SERVER_FAIL = new Set();
 // recharge la fiche seule à la fin. Le personnage reste en file même si on quitte la page. Fiche introuvable : le même bouton
 // cherche le personnage sur l'armurerie (le serveur l'ajoute s'il existe).
 const Refresh = (() => {
-  const S = new Map(), polls = new Map(), asked = new Set();
+  const S = new Map(), polls = new Map(), asked = new Set(), RT = new Map();
   const url = k => `${API}/hs/refresh?k=${encodeURIComponent(k)}`;
   const etaTxt = s => !(s > 0) ? '' : s < 60 ? t('rfEtaS') : t('rfEtaM', { n: Math.round(s / 60) });
   const day = d => new Date(d).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -2735,11 +2735,14 @@ const Refresh = (() => {
     }, 4e3));
   }
   const stop = k => { clearInterval(polls.get(k)); polls.delete(k); };
-  async function go(k) {
+  // serveur muet (pas de réponse, ou erreur sans état) : « Le serveur n'a pas répondu : réessaie », et un seul nouvel essai
+  // automatique 10 s plus tard (03/12, user) ; jamais sur un 429 ni un 503 (dits tels quels), jamais en boucle
+  async function go(k, again = false) {
     set(k, { s: 'sending' });
     const r = await fetch(url(k), { method: 'POST', ...tmo(15e3) }).catch(() => null);
-    if (!r) { set(k, { s: 'error' }); return; }
-    read(k, await r.json().catch(() => null), r.status);
+    if (!r) set(k, { s: 'error' }); else read(k, await r.json().catch(() => null), r.status);
+    clearTimeout(RT.get(k));   // un clic pendant l'attente remplace le nouvel essai prévu (jamais deux)
+    if (!again && S.get(k)?.s === 'error') RT.set(k, setTimeout(() => { if (S.get(k)?.s === 'error') go(k, true); }, 10e3));
   }
   // état connu au premier affichage d'une fiche (déjà rafraîchie aujourd'hui, en file…) : une lecture, sans rien lancer
   function peek(k) { if (asked.has(k)) return; asked.add(k);
@@ -2759,7 +2762,7 @@ const Refresh = (() => {
   }
   return { go, button, peek };
 })();
-document.addEventListener('click', e => { const b = e.target.closest('[data-refresh]'); if (b && !b.disabled) { e.preventDefault(); Refresh.go(b.dataset.refresh); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-refresh]'); if (b && !b.disabled) { e.preventDefault(); Refresh.go(b.dataset.refresh); } });   // un clic : nouvel essai automatique compris
 const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
 // Fraîcheur (pour tous depuis le 03/12 ; avant : aperçu admin) : jours depuis la dernière lecture de la fiche. `fetched` = numéro de jour (UTC, depuis 1970) ;
 // `readAt` (ms) pris en priorité s'il arrive. Vert = aujourd'hui, ambre = hier ou avant-hier, gris au-delà. Rien si le champ manque.
@@ -2870,15 +2873,36 @@ function charPv(p, peers, { picker, desc, hist }) {
     ${dropBook(p)}${huntPanel(p)}${pvpPanel(p)}${advPanel(p, hist, hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0)}${repsPanel(p)}
     ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
 }
+// en-tête provisoire d'une fiche (03/12, user « comme les guildes ») : ce qu'on sait déjà du personnage (ligne cliquée d'un classement,
+// d'une guilde, de la recherche ou de la liste d'attente ; personnages du compte) tout de suite, le reste ensuite (loader doré)
+const PRE_C = new Map();   // clé → ligne cliquée dans la recherche
+function charPreHead(k) {
+  if (!k || !k.includes('/')) return '';
+  const hit = Hs.find(x => (x.p || x).key === k), acc = (Bnet.chars?.() || []).find(c => c.key === k);
+  const x = DATA.players.find(p => pkey(p) === k) || PRE_C.get(k) || hit?.row?.p || hit?.row || PEND.get(k) || acc;
+  if (!x?.name) return '';
+  const g = typeof x.guild === 'string' ? { name: x.guild, slug: x.gkey ? String(x.gkey).split('/').pop() : '' } : x.guild;
+  const cls = clsIcon(x), race = raceIcon(x.raceId), lvl = x.level || x.l;
+  const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? [className(x), raceName(x)] : [raceName(x), className(x)];
+  const sub = [capF(desc.filter(Boolean).map(esc).join(' ')), lvl ? t('levelN', { n: lvl }) : '', g?.name ? (g.slug ? `<a href="?p=guild&g=${esc(g.slug)}" data-g="${esc(g.slug)}">${esc(g.name)}</a>` : esc(g.name)) : ''].filter(Boolean).join(' · ');
+  return `<section class="chv rk-band gpv-head chv-pre"><div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(x))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(x))}" decoding="async">` : ''}</div>
+    <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${esc(String(x.region || k.split('/')[0]).toUpperCase())}</p><h2>${full({ name: x.name, surname: x.surname || '' })}</h2>${sub ? `<p class="chv-sub">${sub}</p>` : ''}</div></section>`;
+}
+// squelette de la fiche sous l'en-tête provisoire (sans en répéter la tête grise), loader doré après 3 s
+function charWait(k) {
+  const panel = $('#char-panel'), head = charPreHead(k);
+  panel.innerHTML = head + pageSkel('char');
+  if (head) { panel.querySelector('.pk-char .pk-band')?.remove(); slowNote(panel); }
+}
 function renderChar() {
   if (DATA.loading) { $('#char-panel').innerHTML = pageSkel('char'); return; }
   if (DATA.failed) { $('#char-panel').innerHTML = failed(); return; }
   const want = state.c;
   let p = DATA.players.find(x => pkey(x) === want || x.slug === want);
   if (!p && want && want.includes('/')) {
-    if (SERVER_FAIL.has(want)) { $('#char-panel').innerHTML = oops('char:' + want, 'apiSlow'); return; }
+    if (SERVER_FAIL.has(want)) { $('#char-panel').innerHTML = charPreHead(want) + oops('char:' + want, 'apiSlow'); return; }
     if (!SERVER_CHARS.has(want)) {
-      $('#char-panel').innerHTML = pageSkel('char');
+      charWait(want);
       loadServerChar(want).then(() => { if (state.view === 'char' && state.c === want) { renderChar(); animate($('#char')); } });
       return;
     }
@@ -2893,7 +2917,7 @@ function renderChar() {
   if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}${want && want.includes('/') ? `<p class="rf-find">${Refresh.button(want, 'find')}</p>` : ''}</div>`; return; }
   state.c = pkey(p);
   if (!p._full) {
-    $('#char-panel').innerHTML = pageSkel('char');
+    charWait(pkey(p));
     loadDetail(p).then(() => { if (state.view === 'char' && state.c === pkey(p)) { renderChar(); animate($('#char')); } });
     return;
   }
@@ -5157,7 +5181,7 @@ const Hs = (() => {
   }
   const peek = path => mem.get(path)?.data;   // déjà reçu : dessiné tout de suite, sans attendre
   // une ligne d'une liste déjà reçue (page d'une guilde : ce qu'on en sait avant que /hs/guild réponde) ; { row, list }
-  const find = ok => { for (const e of mem.values()) for (const row of e.data?.rows || []) if (row && ok(row, e.data)) return { row, list: e.data }; return null; };
+  const find = ok => { for (const e of mem.values()) for (const row of [...(e.data?.rows || []), ...(e.data?.players || []), ...(e.data?.members || []), ...(e.data?.results || [])]) if (row && ok(row, e.data)) return { row, list: e.data }; return null; };
   // même réponse connue sous une autre adresse (type de royaume choisi par le serveur) : pas de deuxième requête
   const seed = (path, data) => { if (!mem.has(path)) mem.set(path, { pending: false, at: Date.now(), data, p: Promise.resolve(data) }); };
   return { get, peek, seed, find };
@@ -6152,7 +6176,7 @@ addEventListener('popstate', () => { readUrl(); render(false); Ribbon.swell(.6);
       }).catch(() => { look = 'none'; draw(); });
       return;
     }
-    input.value = ''; box.classList.remove('on'); input.blur(); go({ view: 'char', c: pkey(p), region: p.region || 'eu' });
+    PRE_C.set(pkey(p), p); input.value = ''; box.classList.remove('on'); input.blur(); go({ view: 'char', c: pkey(p), region: p.region || 'eu' });
   };
   let srvT = 0, srvQ = '', srvAbort = null;
   input.addEventListener('input', () => {
