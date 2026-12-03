@@ -665,7 +665,12 @@ function startCrawlWorker() {
         try {
           const r = await reader.call(fn, ...args);
           if (fn !== 'char' || r) return r;
-        } catch (err) { console.warn('lecture du relevé :', fn, err.message); ERRORS.record('warn', 'crawl', 'lecture du relevé : ' + err.message, { fn }); }
+        } catch (err) {
+          console.warn('lecture du relevé :', fn, err.message); ERRORS.record('warn', 'crawl', 'lecture du relevé : ' + err.message, { fn });
+          // 03/12 : plus de repli dans le relevé après une erreur ou un délai dépassé du fil de lecture (sauf une fiche, lue par sa clé) :
+          // à 08:40, deux pages de guilde relancées dans le relevé l'ont bloqué 47 s
+          if (fn !== 'char') throw err;
+        }
       }
       return call(fn, ...args);   // personnage pas encore lu : le relevé le lit à la demande
     },
