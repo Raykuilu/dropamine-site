@@ -12,7 +12,7 @@
 //   contrôlées, d'après scripts/check-layout-map.mjs (app.js par graphe d'appels, style.css par sélecteurs, index.html par vue) ;
 //   fichier commun (en-tête, navigation, code partagé) → toutes. --base=<ref> : autre base. --dry : la sélection seulement.
 //   --full : toutes les pages. --pages=a,b : ces pages.
-// Parallèle : un Edge sans fenêtre par travailleur (port et profil à lui), --jobs=N (6 par défaut) ; une ligne par page et mode
+// Parallèle : un Edge sans fenêtre par travailleur (port et profil à lui), --jobs=N (2 par défaut, priorité basse ; --priority=normal) ; une ligne par page et mode
 //   au fil de l'eau. Les profils temporaires d'anciens contrôles (%TEMP%\dropamine-check-layout-profile-*) sont supprimés.
 // Références : à chaque largeur, une capture de l'écran (½ échelle, animations figées) comparée à la référence de la page,
 //   du mode et de la largeur, rangée HORS du dépôt (%LOCALAPPDATA%\dropamine-check-layout\refs, --refs=<dossier>).
@@ -26,10 +26,10 @@
 //           --wait=<ms> (attente des données, 3500 par défaut)  --shots=<dossier> : en plus, une capture du haut de chaque page à chaque largeur (pour les comptes rendus ; --fullpage : toute la page)
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, rm, readdir, stat, copyFile, rename } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, normalize, extname, dirname } from 'node:path';
-import { tmpdir, homedir, cpus } from 'node:os';
+import { tmpdir, homedir, setPriority, constants } from 'node:os';
 import { changedGroups, pagesFor, groupOf, ALL } from './check-layout-map.mjs';
 import { diffPng } from './check-layout-png.mjs';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +89,23 @@ const PAGES = {
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', notfound: '/404.html',
 };
+// Pages /wrapped/ pour les moteurs (statiques, écrites par le relevé avec scripts/wrapped-pages.mjs, ignorées par git) : écrites ici
+// avant le contrôle avec de fausses données (noms et guildes longs, une classe et une région sans chiffres = état vide), servies par le
+// site local. Contrôlées dans un seul mode (la langue est dans l'adresse, pas de compte). Sans le module : pas de pages wr-*.
+const WRAPPED_PAGES = existsSync(join(dirname(fileURLToPath(import.meta.url)), 'wrapped-pages.mjs')) ? await import('./wrapped-pages.mjs') : null;
+const WRDIR = join(tmpdir(), 'dropamine-check-layout-wrapped-' + process.pid);
+if (WRAPPED_PAGES) Object.assign(PAGES, { 'wr-land': '/wrapped/', 'wr-land-fr': '/fr/wrapped/', 'wr-class': '/wrapped/warrior/', 'wr-class-fr': '/fr/wrapped/warrior/',
+  'wr-class-empty': '/fr/wrapped/druid/', 'wr-region': '/fr/wrapped/eu/', 'wr-region-empty': '/wrapped/us/' });
+function fakeWrappedAgg() {
+  const LONG = ['Phrimoxanthellus', 'Shatterpulsevanguardian', 'Ancienrenom Trèslongpourvoir', 'Gue', 'Kavou', 'Nagazach'];
+  const G = (n, c) => ({ n, tot: { kills: 18467320, quests: 912455, deaths: 140233, dungeons: 88120, bossKills: 30117, hk: 2210984, fish: 640221, flights: 377810 },
+    titles: [['Fléau des Lapins', 'Bane of Bunnies', 4120], ['l’Immortel', 'the Undying', 3311], ['le Perdant magnifique', 'the Glorious Loser', 2900], ['Pêcheur du dimanche', 'Sunday Angler', 1204], ['Sans titre particulier', 'Untitled', 99]],
+    top: Array.from({ length: 50 }, (_, i) => ({ k: 'eu/perso-' + i, n: LONG[i % LONG.length], s: i % 3 ? 'Shatterpulsevanguardian' : '', c: c || [1, 2, 3, 4, 5, 7, 8, 9][i % 8], l: 60, gn: i % 2 ? 'Les Chevaliers de la Table Ronde d’Azeroth' : 'Everybody Knows', sc: 99.5 - i * 0.7, ti: ['Fléau des Lapins', 'Bane of Bunnies'] })) });
+  const groups = {}; for (const c of [1, 2, 3, 4, 5, 7, 8, 9]) groups['class:' + c] = G(9000 + c * 111, c);   // druide (11) : sans chiffres
+  groups['region:eu'] = G(80000);   // us : sans chiffres
+  return { updated: '2026-12-03T06:00:00Z', groups };
+}
+if (WRAPPED_PAGES) { await WRAPPED_PAGES.writeWrapped(WRDIR, fakeWrappedAgg(), '2026-12-03'); process.on('exit', () => { try { rmSync(WRDIR, { recursive: true, force: true }); } catch { /* déjà supprimé */ } }); }
 const ALL_PAGES = Object.keys(PAGES), has = k => process.argv.includes('--' + k);
 const MODES = (arg('modes') || 'visitor-fr,visitor-en,member-fr,member-en,admin-fr,admin-en').split(',');   // member : connecté sans être admin
 
@@ -98,8 +115,9 @@ const listen = srv => new Promise(r => srv.listen(0, () => r(srv.address().port)
 const PRODDATA = new Map();   // --data=prod
 const site = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html';
-  const f = normalize(join(ROOT, p));
-  if (!f.startsWith(normalize(ROOT))) { res.writeHead(403); return res.end(); }
+  const base = WRAPPED_PAGES && /^\/(fr\/)?wrapped\//.test(p) ? join(WRDIR, 'site') : ROOT;   // pages /wrapped/ écrites pour le contrôle
+  const f = normalize(join(base, p));
+  if (!f.startsWith(normalize(base))) { res.writeHead(403); return res.end(); }
   // --home=<fichier> : un home.json donné (accueil allégé construit en local, par exemple)
   if (arg('home') && p === '/data/home.json') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(await readFile(arg('home'))); }
   if (arg('data') === 'prod' && p.startsWith('/data/') && !p.startsWith('/data/i18n/')) {
@@ -424,7 +442,7 @@ async function cleanProfiles() {
     // navigateur encore ouvert dessus (autre contrôle en cours, même lancé il y a une heure) : sous Windows, un dossier dont un
     // fichier est ouvert ne se renomme pas ; ailleurs, seuls les profils de plus de 6 h sont supprimés
     let del = d;
-    if (process.platform === 'win32') { del = d + '.suppr'; try { await rename(d, del); } catch { continue; } }
+    if (process.platform === 'win32' && !d.endsWith('.suppr')) { del = d + '.suppr'; try { await rename(d, del); } catch { continue; } }
     else if (Date.now() - s.mtimeMs < 6 * 3600e3) continue;
     await rm(del, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).then(() => n++).catch(() => {});
   }
@@ -508,7 +526,7 @@ async function runJob(c, mode, pg) {
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       // contrôle en erreur (syntaxe, exception) : jamais un « OK » silencieux
       if (!Array.isArray(result?.value)) { console.error('\nCONTRÔLE EN ERREUR :', JSON.stringify(result).slice(0, 300)); process.exitCode = 2; }
-      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound') { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) { res.faults++; faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); } }
+      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound' && !pg.startsWith('wr-')) { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) { res.faults++; faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); } }
       checks++;
       if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); // --fullpage (ou --full avec --shots) : toute la hauteur de la page (comptes rendus de pages longues)
         const H = has('fullpage') || has('full') ? (await c.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value : 0;
@@ -549,8 +567,10 @@ async function runJob(c, mode, pg) {
 }
 
 // ---------- travailleurs en parallèle, progression au fil de l'eau ----------
-const JOBS = Math.max(1, Math.min(+(arg('jobs') || Math.min(6, Math.max(1, cpus().length >> 1))), pages.length * MODES.length));
-const queue = []; for (const pg of pages) for (const mode of MODES) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
+const JOBS = Math.max(1, Math.min(+(arg('jobs') || 2), pages.length * MODES.length));   // 2 par défaut (demande du user, 03/12) ; --jobs=N
+// priorité basse (le PC reste utilisable ; les navigateurs lancés ensuite en héritent) ; --priority=normal pour aller plus vite
+if (arg('priority') !== 'normal') try { setPriority(constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas permis : tant pis */ }
+const queue = []; for (const pg of pages) for (const mode of MODES) if (!pg.startsWith('wr-') || mode === MODES[0]) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
 const total = queue.length, t0 = Date.now(); let done = 0;
 const mmss = s => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
 console.log(`${pages.length} page(s) × ${MODES.length} mode(s) × ${WIDTHS.length} largeurs = ${total * WIDTHS.length} contrôles, ${JOBS} navigateur(s) en parallèle${USE_REFS ? `, références ${existsSync(REFS) ? '' : '(aucune encore) '}${REFS}${replayed ? ` (${replayed} réponses d'API rejouées)` : ''}` : ''}`);
@@ -572,7 +592,7 @@ async function worker(i) {
 }
 try { await Promise.all(Array.from({ length: JOBS }, (_, i) => worker(i))); }
 catch (e) { console.error(`\nCONTRÔLE INTERROMPU : ${e.message}${e.cause ? ' (' + e.cause.message + ')' : ''}. Rien n’est validé.`); await closeAll(); process.exit(2); }
-finally { await closeAll(); site.close(); }
+finally { await closeAll(); site.close(); await rm(WRDIR, { recursive: true, force: true }).catch(() => {}); }
 
 // ---------- bilan ----------
 finished = true;

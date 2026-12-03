@@ -22,6 +22,7 @@ const MAX_USERS = 30;
 
 // ---------- groupes de pages (clés de PAGES dans check-layout.mjs) ----------
 export function groupOf(pg) {
+  if (pg.startsWith('wr-')) return 'wrapped-land';   // pages /wrapped/ statiques (scripts/wrapped-pages.mjs)
   if (pg.startsWith('wrapped')) return 'wrapped';
   if (pg.startsWith('guilds')) return 'guilds';
   if (pg.startsWith('guild')) return 'guild';
@@ -203,7 +204,7 @@ export function changedGroups(root, baseRef = 'origin/main', head = null, known 
         if (nm === 'PAGES') { const ks = [...(lines[n - 1] || '').matchAll(/(?:^|[{,\s])'?([a-z][\w-]*)'?\s*:\s*[[']/g)].map(m => m[1]); if (/wrapped/.test(lines[n - 1])) ks.push('wrapped');
           if (known) for (let k = ks.length - 1; k >= 0; k--) if (!known.includes(ks[k]) && ks[k] !== 'wrapped') ks.splice(k, 1);
           return ks.length ? put(ks.map(groupOf), `PAGES : ${ks.join(', ')}`) : put([ALL], `PAGES, ligne ${n} sans clé lisible → toutes`); }
-        const T = { fakeWrapped: 'wrapped', WR_WAIT: 'wrapped', WR_NONE: 'wrapped', fakeRaids: 'raids', fakeRaidsBase: 'raids', fakeMeRaids: 'raids', RD_OPEN: 'raids', rdWait: 'raids', RD_WAIT: 'raids', fakeCodex: 'codex', SYNC_LUA: 'join' };
+        const T = { fakeWrapped: 'wrapped', WR_WAIT: 'wrapped', WR_NONE: 'wrapped', fakeRaids: 'raids', fakeRaidsBase: 'raids', fakeMeRaids: 'raids', RD_OPEN: 'raids', rdWait: 'raids', RD_WAIT: 'raids', fakeCodex: 'codex', SYNC_LUA: 'join', WRAPPED_PAGES: 'wrapped-land', WRDIR: 'wrapped-land', fakeWrappedAgg: 'wrapped-land' };
         if (T[nm]) return put([T[nm]], `${nm} → ${T[nm]}`);
         // fausse API : la route touchée dit la page
         if (nm === 'api') { const l = lines[n - 1] || '', r = /codex/i.test(l) ? 'codex' : /raids/i.test(l) ? 'raids' : /wrapped/i.test(l) ? 'wrapped' : /refresh/.test(l) ? 'char' : null; if (r) return put([r], `API locale (${r}) → ${r}`); }
@@ -213,6 +214,7 @@ export function changedGroups(root, baseRef = 'origin/main', head = null, known 
       for (const n of del) look(ol, n);
     }
     else if (/^scripts\/check-layout-/.test(path)) why.push('outillage du contrôle : aucune page');
+    else if (path === 'scripts/wrapped-pages.mjs') put(['wrapped-land'], 'pages /wrapped/ statiques → wrapped-land');
     else if (!path.startsWith('site/')) { /* hors du site : aucune page */ }
     else if (path.startsWith('site/data/i18n/') && !/\/(en|fr)\.json$/.test(path)) why.push('langue jamais affichée par le contrôle (FR et EN seulement)');
     else if (path === 'site/app.js') {
