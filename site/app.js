@@ -2938,7 +2938,8 @@ function hsBook(p) {
   const book = { collection: d.collection, achievements: d.achievements, played: p.played, playedText: p.played ? playedText(p.played) : '',
     records: d.records, hunt: d.hunt?.map(h => ({ ...h, name: huntName(h, p.dropamine?.lc) })), stats: { ...(p.stats || {}), hk: armoryStat(p, 'hk') }, reps: p.reps || [] };
   // Score global : la note, le rang réel et la note de chaque stat (le seul rang de l'image)
-  const RS = p.ranks?.score, sv = RS?.v ?? p.score, parts = p.scoreParts || {};
+  // note seulement si c'est un nombre : p.score peut être un objet ({ v, r, of }) ou manquer avant le chargement des rangs (« [object Object] / 100 », 03/12)
+  const RS = p.ranks?.score, raw = RS?.v ?? p.score, sv = Number.isFinite(raw) ? raw : Number.isFinite(raw?.v) ? raw.v : null, parts = p.scoreParts || {};
   if (sv != null) book.score = { v: SCORE_SK.show(sv), rank: RS?.r ? `${ord(RS.r)}${RS.of ? ' ' + t('chOf', { n: fmt(RS.of) }) : ''}` : '',
     parts: SCORE_PARTS.filter(([k]) => parts[k] != null).map(([k, l]) => [capF(l()) + (k === 'defense' && parts.defenseEst ? ` (${t('est')})` : ''), parts[k], qTier(parts[k])]) };
   return { book, BL: fr

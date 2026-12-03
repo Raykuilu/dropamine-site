@@ -22,7 +22,9 @@ test('bouton Image Hiscores et Partager : le personnage est aussi cherché parmi
 
 test('sans Score global : pas de bloc score dans l’image (la page de droite garde l’armurerie)', () => {
   assert.match(app, /if \(sv != null\) book\.score = /);
-  assert.match(share, /if \(B\.score\) \{/);
+  assert.match(share, /if \(B\.score && typeof B\.score\.v === 'string' && \/\[0-9\]\/\.test\(B\.score\.v\)\) \{/);
+  // 03/12 : p.score pas encore chargé (objet) → jamais « [object Object] / 100 »
+  assert.ok(app.includes('sv = Number.isFinite(raw) ? raw : Number.isFinite(raw?.v) ? raw.v : null'));
 });
 
 test('portrait absent ou illisible : l’emblème de la classe sur la ligne Niveau', () => {

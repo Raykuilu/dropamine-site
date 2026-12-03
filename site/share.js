@@ -122,7 +122,7 @@
     const S = [];   // [hauteur, dessin(y)]
     S.push([28, y => { T(BL.title, x, y + 18, 24, '#3a2410', { f: SC, w: 700 }); }]);
     // 0) Score global : note sur 100, rang réel (« 1er sur 54 979 »), puis la note de chaque stat (couleurs de la fiche, foncées pour le papier)
-    if (B.score) {
+    if (B.score && typeof B.score.v === 'string' && /[0-9]/.test(B.score.v)) {   // note absente ou pas encore chargée : pas de bloc (jamais « [object Object] / 100 »)
       const sp = B.noScoreParts ? [] : B.score.parts || [];
       // en-tête : libellé à gauche, rang réel à droite ; dessous, la note en grand ; puis le détail (même taille de texte partout)
       S.push([70 + Math.ceil(sp.length / 2) * 19, y => {
