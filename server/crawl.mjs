@@ -1138,7 +1138,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     reads24.add(prev ? 'full' : 'discovery');
     const [professions, equipment, statistics, achStats] = await Promise.all([
       get(w.region, `${base}/professions`, manual, lane), get(w.region, `${base}/equipment`, manual, lane), estDef ? null : get(w.region, `${base}/statistics`, manual, lane), get(w.region, `${base}/achievements/statistics`, manual, lane)]);
-    const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats });
+    const player = crawlPlayer(w.region, w.slug, { profile, professions, equipment, statistics, achStats, prev });
     if (achStats) sync('boss (historique)', () => saveBossLog(db, w.key, bossStats(achStats)));   // 02/12 : raids, horodatages de boss historisés
     if (prev?.mediaAt) Object.assign(player, { avatar: prev.avatar, inset: prev.inset, render: prev.render, mediaAt: prev.mediaAt });
     const { active } = sync('saveChar', () => saveChar(db, player)); lastReadAt = new Date().toISOString(); if (!manual) count(0, false, lane, 1);

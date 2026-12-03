@@ -246,3 +246,38 @@ test('index léger / fiche complète : ce qui part de l\'index, ce que garde la 
   assert.equal(d.reps.length, 1); assert.equal(d.history.length, 4); assert.equal(d.history[0].hq, undefined);
   assert.equal(detailPath(p), 'data/c/eu/ray-kuilu.json');
 });
+
+// 04/12 (règle validée par le user) : canne à pêche en main : la dernière mêlée portée avant la canne, pas « mains nues »
+const POLE = { slot: { type: 'MAIN_HAND' }, item_class: { id: 2 }, item_subclass: { id: 20 } };
+const rayPole = { ...ray, profile: { level: 39, character_class: { id: 11 } }, statistics: { defense: { base: 188 } }, equipment: { equipped_items: [POLE] } };
+const RAY_LIST = [{ id: 'maces2h', rank: 128 }, { id: 'polearms', rank: 151 }, { id: 'staves', rank: 103 }, { id: 'unarmed', rank: 130 }, { id: 'feral', rank: 178 }];
+const at = () => '2026-12-04T10:00:00.000Z';
+
+test('canne à pêche : mêlée gardée de la fiche précédente (relevé, sans fichier)', () => {
+  const s = score(rayPole, null, { prev: { equipped: ['maces2h', 'feral'] }, now: at });
+  assert.deepEqual(s.equipped, ['maces2h', 'feral']);
+  assert.equal(s.weapons, 2 * 5 * 39, 'estimation : la mêlée gardée compte comme une arme en main');
+  assert.equal(s.fishingPole, true); assert.equal(s.meleeAt, '2026-12-04T10:00:00.000Z');
+  const again = score(rayPole, null, { prev: { ...s }, now: () => '2026-12-06T00:00:00.000Z' });
+  assert.deepEqual(again.equipped, ['maces2h', 'feral']); assert.equal(again.meleeAt, '2026-12-04T10:00:00.000Z', 'date de la canne reprise');
+});
+
+test('canne à pêche : ligne Dropamine plus récente, sinon gardée, sinon meilleure mêlée', () => {
+  const prev = { equipped: ['staves', 'feral'], fishingPole: true, meleeAt: '2026-12-02T00:00:00.000Z' };
+  const newer = score(rayPole, { weapons: 1, weaponList: RAY_LIST, equipped: ['maces2h', 'feral'], at: '2026-12-03T00:00:00.000Z' }, { prev });
+  assert.deepEqual(newer.equipped, ['maces2h', 'feral']); assert.equal(newer.weapons, 128 + 178);
+  assert.equal(newer.total, 39 + 849 + 188 + 128 + 178, 'armes : masses 2M + farouche');
+  const older = score(rayPole, { weapons: 1, weaponList: RAY_LIST, equipped: ['maces2h', 'feral'], at: '2026-12-01T00:00:00.000Z' }, { prev });
+  assert.deepEqual(older.equipped, ['staves', 'feral'], 'ligne plus ancienne : mêlée gardée');
+  const none = score(rayPole, { weapons: 1, weaponList: RAY_LIST }, {});
+  assert.deepEqual(none.equipped, ['polearms', 'feral'], 'ni ligne ni fiche : meilleure mêlée (mains nues exclues)');
+  const nothing = score(rayPole, null, {});
+  assert.deepEqual(nothing.equipped, ['feral']); assert.equal(nothing.weapons, 5 * 39, 'rien de connu : seule la 2e case estimée');
+});
+
+test('rien en main, sans canne : mains nues, inchangé ; mêlée en main : pas de marqueur', () => {
+  const bare = score({ ...rayPole, equipment: { equipped_items: [] } }, { weapons: 1, weaponList: RAY_LIST }, { prev: { equipped: ['maces2h', 'feral'] } });
+  assert.deepEqual(bare.equipped, ['unarmed', 'feral']); assert.equal(bare.fishingPole, undefined);
+  const mace = score({ ...rayPole, equipment: { equipped_items: [{ slot: { type: 'MAIN_HAND' }, item_class: { id: 2 }, item_subclass: { id: 5 } }] } }, null, {});
+  assert.deepEqual(mace.equipped, ['maces2h', 'feral']); assert.equal(mace.meleeAt, undefined);
+});

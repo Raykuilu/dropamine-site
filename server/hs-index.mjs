@@ -10,6 +10,7 @@
 // Mêmes règles que le site (site/app.js, SKILLS) : valeur > 0, armes estimées exclues, K/D à partir de 20 combats.
 // Les types de royaume ne sont jamais mélangés : chaque liste est filtrée par région ET type.
 import { isoDay } from './crawl-lib.mjs';
+import { poleEquipped, dropNewer } from '../scripts/build.mjs';   // déjà chargé par crawl-lib
 import { readFileSync, statSync } from 'node:fs';
 import { holdCheckpoint, checkpointNow } from './slices.mjs';
 import { skFor, withScore } from './score-db.mjs';
@@ -138,7 +139,9 @@ export function mergeWith(data, r) {
 export function wornTotal(data, r) {
   const level = data.level, cap = 5 * level, defense = data.defense ?? 0;
   const professions = data.parts?.professions ?? r.parts?.professions ?? 0;
-  const eq = Array.isArray(data.equipped) && data.equipped.length ? data.equipped : Array.isArray(r.equipped) ? r.equipped : [];
+  let eq = Array.isArray(data.equipped) && data.equipped.length ? data.equipped : Array.isArray(r.equipped) ? r.equipped : [];
+  // 04/12 : canne à pêche en main (relevé) : mêlée de la ligne Dropamine si plus récente, sinon gardée, sinon la meilleure (scripts/build.mjs)
+  if (data.fishingPole) eq = poleEquipped(eq, r.weaponList, dropNewer(r.dropamineAt, data.meleeAt) ? r.dropamine?.equipped : null);
   const rankOf = id => Math.min(+(r.weaponList.find(w => String(w.id) === String(id) && !w.est)?.rank) || 0, cap);
   const weapons = [...new Set(eq)].reduce((n, id) => n + rankOf(id), 0);
   return { weapons, equipped: eq, total: level + defense + weapons + professions, parts: { level, combat: defense + weapons, professions } };

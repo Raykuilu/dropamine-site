@@ -55,3 +55,14 @@ test('inscrit : sans relevé, inchangé ; sans fichier d\'armes, total du relev�
   assert.equal(est.total, 1550); assert.equal(est.weaponsSource, 'estimate');
   assert.equal(withServer(RAY_PREV, { ...RAY_SRV, level: 20 }).weapons, 200);
 });
+
+// 04/12 : canne à pêche en main, même règle que mergeWith (server/hs-index.mjs)
+test('inscrit repris sans relecture, canne en main : arme d\'avant (masses 2M), 1 506', () => {
+  const srv = { ...RAY_SRV, equipped: ['staves', 'feral'], fishingPole: true, meleeAt: '2026-12-02T00:00:00.000Z' };
+  const prev = { ...RAY_PREV, dropamine: { equipped: ['maces2h', 'feral'] }, dropamineAt: '2026-12-03T00:00:00.000Z' };
+  const p = withServer(prev, srv);
+  assert.deepEqual(p.equipped, ['maces2h', 'feral']); assert.equal(p.total, 1506); assert.equal(p.fishingPole, true);
+  assert.deepEqual(withServer(prev, { ...srv, dropamine: undefined, meleeAt: '2026-12-05T00:00:00.000Z' }).equipped, ['staves', 'feral'], 'ligne plus ancienne : mêlée gardée');
+  const off = withServer({ ...prev, fishingPole: true, meleeAt: 'x' }, RAY_SRV);
+  assert.equal(off.fishingPole, undefined); assert.equal(off.meleeAt, undefined, 'canne rangée : marqueurs retirés');
+});

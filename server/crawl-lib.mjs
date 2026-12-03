@@ -101,7 +101,7 @@ export function bossStats(achStats) {
 // un kill déclaré (secondes Unix) est-il vérifié par un horodatage vu (ms) ?
 export const killVerified = (declaredSec, seenAtMs) => Array.isArray(seenAtMs) && seenAtMs.some(a => Number.isFinite(a) && Math.abs(a - declaredSec * 1000) <= RAID_MATCH_MS);
 export function crawlPlayer(region, slug, c) {
-  const s = score(c, null);
+  const s = score(c, null, { prev: c.prev ?? null });
   if (c.statistics == null) { const d = 5 * (s.level ?? 0); Object.assign(s, { defense: d, defenseEst: true, total: s.total + d, parts: { ...s.parts, combat: s.parts.combat + d } }); }
   const p = c.profile;
   const { gear, ...rest } = s;

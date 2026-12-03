@@ -244,3 +244,14 @@ test('inscrit Dropamine : la colonne total (classement, guildes) suit le total r
   assert.equal(db.prepare('SELECT total FROM chars WHERE key = ?').get('eu/ray-kuilu').total, 1506);
   assert.equal(merged(db, 'eu/ray-kuilu', charByKey(db, 'eu/ray-kuilu') ?? RAY_CRAWL).total, 1506);
 });
+
+// 04/12 (règle validée par le user) : canne à pêche en main : même règle que le build (scripts/build.mjs, poleEquipped)
+test('canne à pêche : mêlée de la ligne Dropamine plus récente, sinon gardée, sinon la meilleure (Ray : 1 506)', () => {
+  const pole = { ...RAY_CRAWL, equipped: ['staves', 'feral'], fishingPole: true, meleeAt: '2026-12-02T00:00:00.000Z' };
+  const ov = { ...RAY_OV, dropamine: { equipped: ['maces2h', 'feral'] }, dropamineAt: '2026-12-03T00:00:00.000Z' };
+  const m = mergeWith(pole, ov);
+  assert.deepEqual(m.equipped, ['maces2h', 'feral']); assert.equal(m.total, 1506, 'canne en main, arme d\'avant : masses 2M');
+  assert.deepEqual(mergeWith(pole, { ...ov, dropamineAt: '2026-12-01T00:00:00.000Z' }).equipped, ['staves', 'feral'], 'ligne plus ancienne : mêlée gardée');
+  assert.deepEqual(mergeWith({ ...pole, equipped: ['feral'], meleeAt: null }, RAY_OV).equipped, ['polearms', 'feral'], 'rien de connu : meilleure mêlée du fichier (mains nues exclues)');
+  assert.deepEqual(mergeWith({ ...RAY_CRAWL, equipped: ['unarmed', 'feral'] }, ov).equipped, ['unarmed', 'feral'], 'sans canne : inchangé');
+});

@@ -103,7 +103,23 @@ export function weaponFloor(upload, hist = []) {
   const weaponList = upload.weaponList.map(w => ({ ...w, rank: Math.max(+w.rank || 0, best[String(w.id)] ?? 0) }));
   return { ...upload, weaponList, weapons: weaponList.reduce((n, w) => n + (+w.rank || 0), 0) };
 }
-export function score({ profile, professions, equipment, statistics }, upload) {
+// 04/12 (règle validée par le user, « fix oui ») : canne à pêche en main (sous-classe 20, absente de WEAPON_ID) : on compte la
+// dernière arme de mêlée portée avant la canne, pas « mains nues ». Ordre : ligne Dropamine plus récente que la dernière mêlée vue
+// (equipped écrit par l'addon), sinon la mêlée gardée de la fiche précédente, sinon la meilleure mêlée de la liste d'armes (comme l'addon).
+// Même règle côté serveur (mergeWith, server/hs-index.mjs) et build (score, withServer). Rien en main sans canne : « unarmed », inchangé.
+const FISHING_POLE = 20;
+export const holdsPole = equipment => (equipment?.equipped_items ?? []).some(i => i.slot?.type === 'MAIN_HAND' && i.item_class?.id === WEAPON_CLASS && i.item_subclass?.id === FISHING_POLE);
+const realMelee = id => id != null && id !== 'unarmed' && MELEE_KINDS.has(String(id));
+// eq : armes portées (mêlée gardée éventuelle + 2e case) ; list : [{ id, rank, est? }] ; drop : equipped de la ligne Dropamine, si plus récente
+export function poleEquipped(eq, list, drop = null) {
+  const second = (eq ?? []).filter(id => !MELEE_KINDS.has(String(id)));
+  const bestMelee = (list ?? []).filter(w => !w.est && realMelee(w.id) && +w.rank > 0).sort((a, b) => b.rank - a.rank)[0]?.id;
+  const melee = (drop ?? []).find(realMelee) ?? (eq ?? []).find(realMelee) ?? (bestMelee != null ? String(bestMelee) : null);
+  return [melee, ...second].filter(Boolean);
+}
+// la ligne Dropamine (at) est-elle plus récente que la dernière mêlée vue sur l'armurerie (meleeAt) ?
+export const dropNewer = (at, meleeAt) => { const a = Date.parse(at || ''); return Number.isFinite(a) && !(Date.parse(meleeAt || '') > a); };
+export function score({ profile, professions, equipment, statistics }, upload, { prev = null, now = () => new Date().toISOString() } = {}) {
   const level = profile.level ?? 0;
   const profs = [];
   for (const kind of ['primaries', 'secondaries']) {
@@ -129,7 +145,12 @@ export function score({ profile, professions, equipment, statistics }, upload) {
     ? upload.weaponList.map(w => ({ id: String(w.id), rank: Math.min(+w.rank || 0, 5 * level) })).filter(w => w.rank > 0) : [];
   const rankOf = id => list.find(w => w.id === id)?.rank ?? 0;
   const best = ids => list.filter(w => ids.has(w.id)).sort((a, b) => b.rank - a.rank)[0]?.id ?? null;
-  const meleeId = mh && !RANGED_KINDS.has(mh.kind) ? mh.kind : items.length ? best(MELEE_KINDS) : 'unarmed';
+  // canne en main : mêlée gardée de la fiche précédente ; meleeAt = moment où la canne a remplacé cette mêlée (repris tant que la canne reste)
+  const pole = holdsPole(equipment);
+  const kept = pole ? (prev?.equipped ?? []).find(realMelee) ?? null : null;
+  const meleeAt = pole ? (prev?.fishingPole ? prev.meleeAt ?? null : kept ? now() : null) : null;
+  const meleeId = pole ? poleEquipped(kept ? [kept] : [], list, uploaded && dropNewer(upload.at, meleeAt) ? upload.equipped : null)[0] ?? null
+    : mh && !RANGED_KINDS.has(mh.kind) ? mh.kind : items.length ? best(MELEE_KINDS) : 'unarmed';
   const secondId = mode === 'feral' ? 'feral' : mode === 'wands' ? 'wands'
     : mode === 'ranged' ? (rg && RANGED_ONLY.has(rg.kind) && (!uploaded || rankOf(rg.kind)) ? rg.kind : uploaded ? best(RANGED_ONLY) : null) : null;
   const equipped = [meleeId, secondId].filter(Boolean);
@@ -143,7 +164,7 @@ export function score({ profile, professions, equipment, statistics }, upload) {
   } else {
     // estimation : l'arme de mêlée et l'arme à distance (ou baguette) équipées, comptées au maximum (5 × niveau) ;
     // pour un druide, le Combat farouche (sa 2e compétence, sans objet) aussi, comme dans l'addon
-    const kinds = [mh && !RANGED_KINDS.has(mh.kind) ? mh.kind : null, rg && secondId === rg.kind ? rg.kind : mode === 'wands' && rg?.kind === 'wands' ? 'wands' : mode === 'feral' ? 'feral' : null].filter(Boolean);
+    const kinds = [pole ? meleeId : mh && !RANGED_KINDS.has(mh.kind) ? mh.kind : null, rg && secondId === rg.kind ? rg.kind : mode === 'wands' && rg?.kind === 'wands' ? 'wands' : mode === 'feral' ? 'feral' : null].filter(Boolean);
     weaponList = kinds.map(id => ({ id, rank: 5 * level, est: true }));
     weapons = kinds.length * 5 * level; weaponsSource = 'estimate';
   }
@@ -152,6 +173,7 @@ export function score({ profile, professions, equipment, statistics }, upload) {
     level, defense, weapons, weaponsSource, weaponList, equipped, professions: profs,
     parts: { level, combat: defense + weapons, professions: profTotal },
     total, max: TOTAL_MAX, complete: weaponsSource === 'dropamine',
+    ...(pole ? { fishingPole: true, meleeAt } : {}),
     // équipement porté (emplacement, objet) : base des suggestions de « Ma chasse »
     gear: (equipment?.equipped_items ?? []).filter(i => i.slot?.type && i.item?.id).map(i => [i.slot.type, i.item.id]),
   };
@@ -431,7 +453,7 @@ export function slimIndex(players, updated) {
 export function upFields(up) {
   if (!up) return {};
   return { ...(up.played > 0 ? { played: up.played, playedAt: up.at ?? null } : {}),
-    dropamine: Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'huntSite', 'pvp', 'lc', 'version'].filter(k => up[k]).map(k => [k, up[k]])), dropamineAt: up.at ?? null };
+    dropamine: Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'huntSite', 'pvp', 'lc', 'version', 'equipped'].filter(k => up[k]).map(k => [k, up[k]])), dropamineAt: up.at ?? null };
 }
 // 04/12 (bug eu/ray-kuilu : total 1 753 du 25/11 sur le site, 1 506 dans l'API) : fiche d'inscrit reprise sans relecture (BLIZZARD=off),
 // mais niveau, Défense, métiers et armes portées pris dans le relevé du serveur (export /hs/all.gz, données brutes de l'armurerie).
@@ -442,9 +464,12 @@ export function withServer(old, srv) {
   if (!old || !srv || !Number.isFinite(srv.level)) return old;
   const p = { ...old };
   for (const k of SRV_FRESH) if (srv[k] !== undefined) p[k] = srv[k];
+  // 04/12 : canne à pêche en main, marqueurs du relevé (retirés quand la canne n'est plus en main)
+  for (const k of ['fishingPole', 'meleeAt']) { if (srv.fishingPole) p[k] = srv[k] ?? null; else delete p[k]; }
   if (old.weaponsSource === 'dropamine' && Array.isArray(old.weaponList)) {
     const professions = srv.parts?.professions ?? old.parts?.professions ?? 0, defense = srv.defense ?? 0, level = srv.level;
-    const eq = Array.isArray(srv.equipped) && srv.equipped.length ? srv.equipped : Array.isArray(old.equipped) ? old.equipped : [];
+    let eq = Array.isArray(srv.equipped) && srv.equipped.length ? srv.equipped : Array.isArray(old.equipped) ? old.equipped : [];
+    if (srv.fishingPole) eq = poleEquipped(eq, old.weaponList, dropNewer(old.dropamineAt, srv.meleeAt) ? old.dropamine?.equipped : null);
     const rankOf = id => Math.min(+(old.weaponList.find(w => String(w.id) === String(id) && !w.est)?.rank) || 0, 5 * level);
     p.weapons = [...new Set(eq)].reduce((n, id) => n + rankOf(id), 0); p.equipped = eq;
     p.parts = { level, combat: defense + p.weapons, professions };
@@ -658,7 +683,7 @@ async function main() {
     }
     const upRaw = uploads[e.key] ?? uploads[e.slug];
     const up = weaponFloor(upRaw, await readJson(join(ROOT, 'data/history', e.region, `${e.slug}.json`), []));
-    const s = score(c, up);
+    const s = score(c, up, { prev: prevPlayers.get(e.key) });
     const asset = key => c.media?.assets?.find(a => a.key === key)?.value ?? null;
 
     // historique : un point par jour (ancien emplacement data/history/{slug}.json repris une fois)
