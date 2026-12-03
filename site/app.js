@@ -111,6 +111,7 @@ const I18N = {
   prefs: ['Settings: language, region, realm type', 'Réglages : langue, région, type de royaume'],
   'search.open': ['Find a character', 'Chercher un personnage'], 'search.close': ['Close the search', 'Fermer la recherche'],
   rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
+  rkUpd: ['Rankings updated at {h}', 'Classement mis à jour à {h}'],
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
   armLink: ['View on the Armory', 'Voir sur l’armurerie'],
@@ -2487,7 +2488,7 @@ function renderRank() {
   const band = pv ? `<div class="rk-band">
       <p class="rk-eye">${esc(t('tab.rank'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))}</p>
       <h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2>
-      <p class="rk-sub">${t('rkBandSub')}</p>
+      <p class="rk-sub">${t('rkBandSub')}${rkUpd(j)}</p>
       <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${tiesK != null && Math.abs(tiesK) > 1 ? kpi((tiesK < 0 ? '≥ ' : '') + fmt(Math.abs(tiesK)), t('rkKfTies')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
     </div>` : '';
   const pod = x => `<div class="rk-pod${x.r === 1 ? ' first' : ''}${mineK.has(pkey(x.p)) ? ' me' : ''}" data-c="${esc(pkey(x.p))}" role="link" tabindex="0" style="--cc:${CLASS_COL[x.p.classId] || 'var(--gold)'}">
@@ -4017,7 +4018,7 @@ function renderGuildListNew() {
   const band = `<div class="rk-band">
       <p class="rk-eye">${esc(t('tab.rank'))} · ${esc(t('tab.guild'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))}</p>
       <h2>${esc(title)}${tip}</h2>
-      <p class="rk-sub">${t(gm ? 'gBandSubGm' : 'gBandSub')}</p>
+      <p class="rk-sub">${t(gm ? 'gBandSubGm' : 'gBandSub')}${rkUpd(j)}</p>
       <div class="rk-kpis">${kpi(fmt(j.total), t('gKfRanked'))}${best != null ? kpi(gv(best), t(gm ? 'gKfBestGm' : 'gKfBest')) : ''}${!gm && j.min ? kpi(fmt(j.min), t('gKfMin')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
     </div>`;
   // la recherche garde le focus et la position du curseur pendant que la liste se redessine
@@ -5035,13 +5036,36 @@ const API = (location.hostname === 'localhost' && (() => { try { const q = new U
 // au-delà, le navigateur revalide avec l'ETag (304 sans corps si rien n'a changé). Jamais de relève en boucle.
 // délai max d'une requête : passé ce temps, elle échoue et la page affiche un message au lieu d'attendre sans fin
 const tmo = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? { signal: AbortSignal.timeout(ms) } : {};
+// Classements statiques (03/12) : le top 1000 de chaque liste, publié avec le site à chaque recalcul de 6 h (data/rk,
+// scripts/static-ranks.mjs), est lu d'abord ; l'API sert le reste (filtres classe ou faction, tri par gains, pages au-delà,
+// « ma position ») et prend le relais si un fichier manque
+let RK_META = null;
+const rkMeta = () => RK_META ??= fetch('data/rk/meta.json', { cache: 'no-cache', ...tmo(4e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+function rkStatic(path, m) {
+  const x = /^\/hs\/(rank|guilds)\?(.*)$/.exec(path); if (!x || !m?.lists) return null;
+  const q = new URLSearchParams(x[2]);
+  for (const k of q.keys()) if (!['r', 'rs', 'skill', 'm', 'pg', 'per'].includes(k)) return null;
+  const r = q.get('r'), rs = q.get('rs') || m.def?.[r], pg = Number(q.get('pg') || 1), name = x[1] === 'guilds' && q.get('m') ? 'm-' + q.get('m') : q.get('skill');
+  if (Number(q.get('per') || m.per) !== m.per || !name || !rs) return null;
+  const id = `${x[1] === 'guilds' ? 'g' : 'c'}/${r}/${rs}/${name}`;
+  return Number.isInteger(pg) && pg >= 1 && pg <= (m.lists[id] || 0) ? `data/rk/${id}/${pg}.json` : null;
+}
+// « Classement mis à jour à HH:MM » : heure du recalcul (fichier statique, sinon /hs/status), avec la date si ce n'est pas aujourd'hui
+function rkUpd(j) {
+  const a = Date.parse(j?.st || GSTAT?.ranks?.at || ''); if (!a) return '';
+  const d = new Date(a), today = d.toDateString() === new Date().toDateString();
+  const h = d.toLocaleString(locale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return `<span class="rk-upd">${esc(t('rkUpd', { h }))}</span>`;
+}
 const Hs = (() => {
   const mem = new Map(), TTL = 5 * 60e3;
   function get(path, ttl = TTL) {
     const hit = mem.get(path);
     if (hit && (hit.pending || Date.now() - hit.at < ttl)) return hit.p;
     const e = { pending: true, at: 0, data: hit?.data };
-    e.p = fetch(API + path, tmo(12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    const api = () => fetch(API + path, tmo(12e3)).then(r => r.ok ? r.json() : Promise.reject(r.status));
+    e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
+      .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
       .then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
     mem.set(path, e);
     return e.p;
@@ -5055,7 +5079,7 @@ const Hs = (() => {
 function remember(list) {
   const idx = new Map(DATA.players.map(p => [pkey(p), p]));
   for (const p of list || []) {
-    if (!p || !(p.key || p.slug)) continue;
+    if (!p || !(p.key || p.slug) || p._s) continue;   // ligne allégée d'un classement statique : pas une fiche
     const old = idx.get(pkey(p));
     if (!old) { DATA.players.push(p); idx.set(pkey(p), p); }
     else if (!old._full) for (const [k, v] of Object.entries(p)) if (k !== 'history' || !old.history?.length) old[k] = v;

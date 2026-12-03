@@ -2034,6 +2034,7 @@ img.ava.cls{background:#0a0705}
 .rk-eye{margin:0 0 4px;font-family:var(--display);font-weight:700;font-size:var(--fs-14);letter-spacing:.14em;color:var(--muted)}
 .rk-band h2{margin:0;font-family:var(--display);font-weight:700;font-size:clamp(var(--fs-28),3.2vw,var(--fs-40));letter-spacing:.04em;color:var(--gold);line-height:1.1}
 .rk-sub{margin:6px 0 0;font-style:italic;font-size:var(--fs-16);color:var(--cream)}
+.rk-upd{display:block;margin-top:4px;font-style:normal;font-size:var(--fs-14);color:var(--muted)}
 .rk-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
 .rk-kpi{padding:10px 14px;border:1px solid var(--line-2);border-radius:var(--r-card);background:rgba(11,8,6,.6)}
 .rk-kpi b{display:block;font-family:var(--num);font-weight:700;font-size:var(--fs-28);line-height:1.1;color:var(--cream);font-variant-numeric:tabular-nums}
