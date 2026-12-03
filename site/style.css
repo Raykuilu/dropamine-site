@@ -770,7 +770,7 @@ html.static .pulse .live{animation:none}
 @media (display-mode:standalone){body{padding-top:env(safe-area-inset-top)}}
 
 /* ---------- Accueil personnel ---------- */
-#home.logged:not(.show-intro) > :not(#dash):not(#week){display:none}
+#home.logged:not(.show-intro) > :not(#dash):not(#week):not(#wrban){display:none}
 .dash{padding:clamp(18px,3vw,32px) 0}
 .dash>.chips{margin-bottom:12px}
 .dhero{position:relative;overflow:hidden;border-radius:var(--radius);border:1px solid rgba(196,154,92,.4);padding:clamp(18px,3vw,30px);background:radial-gradient(120% 140% at 100% 0%,rgba(196,154,92,.16),transparent 60%),linear-gradient(180deg,#2a2a1c,#141209)}
@@ -2379,16 +2379,18 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 /* barre du bas des pages hors appli (scripts/site-chrome.mjs : /wrapped/, /w/) : libellé court sous 400 px */
 .tabbar .tb-s{display:none}
 @media(max-width:400px){.tabbar .tb-l{display:none}.tabbar .tb-s{display:inline}}
-/* toast Forever Wrapped 2026 (03/12) : discret, fermé pour toujours ; jamais dans le Wrapped (le dialogue le couvre) */
-.wrban:not([hidden]){position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:25;display:flex;align-items:center;gap:2px;max-width:min(380px,calc(100vw - 32px));padding:4px 4px 4px 14px;border:1px solid var(--rim);border-radius:999px;background:rgba(22,17,11,.96);box-shadow:0 6px 24px rgba(0,0,0,.45)}
-@media (prefers-reduced-motion:no-preference){.wrban:not([hidden]){animation:wbIn .35s ease-out both}}
-@keyframes wbIn{from{opacity:0;transform:translateX(24px)}}
-.wb-go{display:flex;align-items:center;gap:8px;min-width:0;color:var(--cream);text-decoration:none;font:600 15px/1.25 var(--serif)}
-.wb-go .ti{flex:none;width:18px;height:18px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linejoin:round}
-.wb-go:hover span,.wb-go:focus-visible span{color:var(--gold)}
-.wb-x{all:unset;cursor:pointer;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--muted)}
+/* encart Forever Wrapped 2026 en haut de l'accueil, jusqu'au 31/12 (03/12) */
+.wrban:not([hidden]){display:flex;align-items:center;gap:16px;margin:0 0 18px;padding:16px 18px;border:1px solid var(--rim);border-radius:var(--r-card);background:linear-gradient(100deg,rgba(230,196,124,.14),rgba(230,196,124,.03) 60%),#16110c}
+.wb-ic{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rim);color:var(--gold)}
+.wb-ic .ti{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.wb-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.wb-k{font:700 12px var(--display);letter-spacing:.18em;text-transform:uppercase;color:var(--rim)}
+.wb-t b{font:600 21px/1.15 var(--serif);color:var(--cream)}
+.wb-t>span:last-child{font-size:15px;color:var(--muted)}
+.wrban .btn{flex:none}
+.wb-x{all:unset;cursor:pointer;flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--muted)}
 .wb-x:hover,.wb-x:focus-visible{color:var(--gold);background:rgba(196,154,92,.08)}
-@media (max-width:720px){.wrban:not([hidden]){left:12px;right:12px;max-width:none;bottom:calc(84px + env(safe-area-inset-bottom))}}
+@media (max-width:640px){.wrban:not([hidden]){flex-wrap:wrap;position:relative;padding:14px 14px 16px;gap:12px}.wb-ic{display:none}.wb-t{padding-right:32px}.wrban .btn{width:100%}.wb-x{position:absolute;top:8px;right:8px}}
 /* barre du bas : pastille sur Raids jusqu'à la première visite ; libellés sur une ligne (taille ajustée par fitTabbar) */
 .tabbar :is(button,a){position:relative}
 .tabbar :is(button,a) span{white-space:nowrap}
@@ -2481,7 +2483,8 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .a2-feed{grid-column:span 7;order:3}.a2-feed ul{list-style:none;margin:0;padding:0}.a2-feed li{break-inside:avoid}.a2-feed li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.a2-feed li:first-child{border-top:0;padding-top:0}
 .a2-feed li .ava,.a2-gi{width:36px;height:36px;border-radius:4px;border:1px solid var(--line-2);flex:none;object-fit:cover}.a2-gi{border-width:2px}.a2-feed li span{font-size:15px;line-height:1.35}.a2-feed small{display:block;font-size:12.5px;color:var(--faint);font-style:italic}
 .a2-guild{grid-column:span 5;order:2}.a2-guild>h3{font:600 12px var(--display);letter-spacing:.18em;color:var(--rim);margin:0 0 10px}.a2-guild h3{margin:0 0 6px}.a2-sync{grid-column:1/-1}.a2-sync .dsync{margin:0}
-.a2-old{margin:12px 0 0;padding:10px 14px;border:1px solid var(--rim);border-radius:8px;background:rgba(232,200,138,.07);color:var(--cream);font-size:15px}.a2-old a{color:var(--gold)}
+.a2-old{display:flex;align-items:center;gap:10px;margin:12px 0 18px;padding:10px 8px 10px 14px;border:1px solid var(--rim);border-radius:8px;background:rgba(232,200,138,.07);color:var(--cream);font-size:15px}.a2-old a{color:var(--gold)}.a2-old>span{flex:1;min-width:0}
+.a2-x{all:unset;cursor:pointer;flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--muted)}.a2-x:hover,.a2-x:focus-visible{color:var(--gold);background:rgba(196,154,92,.08)}
 @media (max-width:1100px){.a2-hero{grid-column:1/-1;grid-row:auto}.a2-raid{grid-column:1/-1;grid-row:auto}.a2-runs,.a2-col,.a2-guild,.a2-feed{grid-column:span 6}}
 @media (max-width:760px){
   .a2{grid-template-columns:1fr;gap:12px}.a2-feed ul{columns:1}.a2>.a2-t,.a2>.a2-sync{grid-column:1/-1;grid-row:auto}

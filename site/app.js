@@ -1188,7 +1188,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const d = p.dropamine || {}, pc = Math.min(1, p.total / (p.max || 2460)), Cc = 2 * Math.PI * 74;
   // bandeau : seulement si l'addon du joueur est en retard sur la dernière version publiée
   const av = d.version, late = av && LATEST_VER && newerVersion(LATEST_VER, av) !== av;
-  const banner = late ? `<p class="a2-old">${t('a2Old', { v: esc(av), l: esc(LATEST_VER) })} <a href="https://www.curseforge.com/wow/addons/dropamine" target="_blank" rel="noopener noreferrer">CurseForge ›</a></p>` : '';
+  const banner = late && !wrFlag('updX:' + LATEST_VER) ? `<p class="a2-old"><span>${t('a2Old', { v: esc(av), l: esc(LATEST_VER) })} <a href="https://www.curseforge.com/wow/addons/dropamine" target="_blank" rel="noopener noreferrer">CurseForge ›</a></span><button type="button" class="a2-x" data-a2x aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></p>` : '';   // ✕ : fermé pour cette version, revient à la suivante (03/12)
   // groupes de ma tranche (à venir, une place, pas déjà dedans)
   const runs = (RUNS || []).filter(r => Date.parse(r.at) > Date.now() && !(r.members || []).some(x => mineKeys.has(x.key))).filter(r => {
     const dd = LT?.dungeons.find(x => x.key === r.dungeon); if (!dd || fitOf(p, dd) !== 'ok' || (isRaid(dd) && !raidAvailable(dd))) return false;
@@ -5824,7 +5824,9 @@ function fitNav() {
 // (page Rejoindre). La rangée du haut se cache en descendant.
 Object.assign(I18N, {
   'tb.raids': ['Raids', 'Raids'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
-  wtT: ['New: Forever Wrapped 2026 is out', 'Nouveau : le Forever Wrapped 2026 est sorti'],
+  wbT: ['Your year on WoW Forever is ready', 'Ton année sur WoW Forever est prête'],
+  wbS: ['Ranks, top stats, a personality title and a card to share. Until December 31.', 'Classement, stats phares, un titre de personnalité et une carte à partager. Jusqu’au 31 décembre.'],
+  wbGoMe: ['See my Wrapped', 'Voir mon Wrapped'], wbGo: ['Discover the Wrapped', 'Découvrir le Wrapped'],
   wbX: ['Close', 'Fermer'],
   mnFiche: ['My profile', 'Ma fiche'], mnChars: ['My characters', 'Mes personnages'], mnWrapped: ['My Wrapped 2026', 'Mon Wrapped 2026'], mnPrefs: ['Settings', 'Réglages'],
 });
@@ -5872,23 +5874,24 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key === 'Escape' && m && !m.hidden) { m.hidden = true; $('#acct')?.focus(); } });
 // Forever Wrapped 2026 (03/12, décision du user), jusqu'au 15/01 inclus : onglet « Wrapped » sur ordinateur (point doré tant qu'il
 // n'a pas été ouvert), encart refermable en haut de l'accueil, entrée du menu de l'avatar. Connecté : son Wrapped ; visiteur : /wrapped/.
-function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'); }
+function wrSeason() { return Date.now() < Date.parse('2027-01-01T00:00:00+01:00'); }   // encart jusqu'au 31/12 inclus (03/12, user)
 function wrFlag(k, set) { try { if (set) localStorage.setItem(k, '1'); return !!localStorage.getItem(k); } catch { return !!set; } }
 function wrGo() {
-  wrFlag('wrToastX', true); wrBanner();   // ouvert une fois : le toast ne revient plus
-  location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';   // toujours la page /wrapped/ (03/12, user) ; « Mon Wrapped » : menu du compte
+  const bk = Bnet.logged?.() && Bnet.best();   // connecté : son Wrapped ; visiteur : la page /wrapped/
+  if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';
 }
 function wrBanner() {
   // pour /wrapped/ (page statique) : le personnage du connecté, pour son lien « Mon Wrapped → » (effacé avec dropMe à la déconnexion)
   try { const bk = Bnet.logged?.() && Bnet.best(); if (bk) localStorage.setItem('wrMe', bk); } catch { /* stockage indisponible */ }
   const box = $('#wrban'); if (!box) return;
-  // toast (03/12, user) : discret, en bas à droite (au-dessus de la barre du bas sur téléphone), fermé pour toujours, jusqu'au 15/01
-  box.hidden = !wrSeason() || wrFlag('wrToastX'); if (box.hidden) return;
-  box.innerHTML = `<a href="${LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/'}" class="wb-go" data-wrgo><svg class="ti" aria-hidden="true"><use href="#i-wrapped"/></svg><span>${t('wtT')} →</span></a><button type="button" class="wb-x" data-wbx aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  // encart en haut de l'accueil, pour tous, toujours visible jusqu'au 31/12 (03/12, user : « garde le wrapped accessible »), sans croix
+  box.hidden = !wrSeason(); if (box.hidden) return;
+  const mine = !!(Bnet.logged?.() && Bnet.best());
+  box.innerHTML = `<span class="wb-ic" aria-hidden="true"><svg class="ti"><use href="#i-wrapped"/></svg></span><div class="wb-t"><span class="wb-k">Forever Wrapped 2026</span><b>${t('wbT')}</b><span>${t('wbS')}</span></div><button type="button" class="btn gold" data-wrgo>${t(mine ? 'wbGoMe' : 'wbGo')}</button>`;
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#wrban [data-wrgo]')) { e.preventDefault(); wrGo(); }
-  else if (e.target.closest('#wrban [data-wbx]')) { wrFlag('wrToastX', true); wrBanner(); }
+  else if (e.target.closest('[data-a2x]')) { wrFlag('updX:' + LATEST_VER, true); e.target.closest('.a2-old')?.remove(); }   // bandeau de mise à jour : fermé pour cette version
 });
 wrBanner();
 (() => {
