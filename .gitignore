@@ -30,3 +30,6 @@ server/.state-dev/
 
 # outils internes de l'admin (zone ADMIN 2.0) : jamais versionnés, jamais publiés (dépôt public)
 server/private/
+
+# plan du site découpé (sitemap-N.xml), écrit par le relevé (scripts/build.mjs) ; sitemap.xml (index) reste versionné
+site/sitemap-*.xml

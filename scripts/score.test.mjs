@@ -90,6 +90,22 @@ test('plan du site : pages fixes, fiches et guildes, adresses échappées', () =
   assert.ok(x.includes('<lastmod>2026-11-25</lastmod>'));
 });
 
+test('plan du site (03/12) : index sitemap.xml + fichiers de 45 000 adresses au plus (limite 50 000), lastmod de chaque adresse', async () => {
+  const { sitemapFiles, sitemapUrls, SITEMAP_MAX } = await import('./build.mjs');
+  assert.ok(SITEMAP_MAX <= 50000);
+  const urls = Array.from({ length: 90001 }, (_, i) => ({ loc: `https://dropamine.app/?p=char&c=eu%2Fx${i}`, lastmod: i === 3 ? '2026-12-01' : null }));
+  const f = sitemapFiles(urls, '2026-12-03');
+  assert.deepEqual(Object.keys(f).sort(), ['sitemap-1.xml', 'sitemap-2.xml', 'sitemap-3.xml', 'sitemap.xml']);
+  assert.match(f['sitemap.xml'], /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  for (const n of [1, 2, 3]) assert.ok(f['sitemap.xml'].includes(`<sitemap><loc>https://dropamine.app/sitemap-${n}.xml</loc><lastmod>2026-12-03</lastmod></sitemap>`));
+  assert.equal((f['sitemap-1.xml'].match(/<url>/g) || []).length, 45000); assert.equal((f['sitemap-3.xml'].match(/<url>/g) || []).length, 1);
+  assert.ok(f['sitemap-1.xml'].includes('<loc>https://dropamine.app/?p=char&amp;c=eu%2Fx3</loc><lastmod>2026-12-01</lastmod>'));
+  assert.ok(f['sitemap-1.xml'].includes('<loc>https://dropamine.app/?p=char&amp;c=eu%2Fx4</loc><lastmod>2026-12-03</lastmod>'));
+  assert.deepEqual(sitemapUrls([{ key: 'eu/a', region: 'eu', guild: null }]).slice(-1), ['https://dropamine.app/?p=char&c=eu%2Fa']);
+  // robots.txt annonce l'index
+  assert.ok((await import('node:fs')).readFileSync(new URL('../site/robots.txt', import.meta.url), 'utf8').includes('Sitemap: https://dropamine.app/sitemap.xml'));
+});
+
 test('total comme l’addon : Défense + arme de mêlée en main + 2e case de la classe', () => {
   const up = { weapons: 999, weaponList: [{ id: 'maces2h', rank: 128 }, { id: 'polearms', rank: 151 }, { id: 'staves', rank: 103 }, { id: 'unarmed', rank: 130 }, { id: 'feral', rank: 999 }, { id: 'axes', rank: 0 }] };
   // druide au bâton : Bâtons + Combat farouche (plafonné à 180), les autres armes ne comptent pas

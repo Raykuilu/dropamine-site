@@ -10,7 +10,7 @@
 // Secrets : BNET_CLIENT_ID / BNET_CLIENT_SECRET (variables d'environnement, jamais écrites).
 // Node 20+ (fetch natif), aucune dépendance.
 
-import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, rm, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -463,15 +463,32 @@ async function pool(items, n, fn) {
 }
 
 // Plan du site pour les moteurs de recherche : les pages fixes, puis une fiche par personnage et par guilde
+const xmlEsc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 export function sitemap(players, day) {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
+    + sitemapUrls(players).map(u => `  <url><loc>${xmlEsc(u)}</loc><lastmod>${day}</lastmod></url>`).join('\n') + '\n</urlset>\n';
+}
+// 03/12 : le plan publié est un index (sitemap.xml) de fichiers sitemap-N.xml de SITEMAP_MAX adresses au plus ; avant, un seul
+// fichier de 67 063 adresses, au-delà de la limite de 50 000 de sitemaps.org (Google ignorait le reste)
+export const SITEMAP_MAX = 45000;
+export function sitemapFiles(urls, day, site = 'https://dropamine.app/') {
+  const files = {}, names = [];
+  for (let i = 0; i < urls.length; i += SITEMAP_MAX) {
+    const name = `sitemap-${names.length + 1}.xml`; names.push(name);
+    files[name] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
+      + urls.slice(i, i + SITEMAP_MAX).map(u => `  <url><loc>${xmlEsc(u.loc)}</loc><lastmod>${u.lastmod || day}</lastmod></url>`).join('\n') + '\n</urlset>\n';
+  }
+  files['sitemap.xml'] = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
+    + names.map(n => `  <sitemap><loc>${site}${n}</loc><lastmod>${day}</lastmod></sitemap>`).join('\n') + '\n</sitemapindex>\n';
+  return files;
+}
+export function sitemapUrls(players) {
   const SITE = 'https://dropamine.app/';
-  const xml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const urls = ['', '?p=rank', '?p=guild', '?p=stats', '?p=news', '?p=get', '?p=join', '?p=privacy'].map(q => SITE + q);
+  const urls =['', '?p=rank', '?p=guild', '?p=stats', '?p=news', '?p=get', '?p=join', '?p=privacy'].map(q => SITE + q);
   for (const p of players) urls.push(`${SITE}?p=char&c=${encodeURIComponent(p.key)}`);
   const guilds = new Set(players.filter(p => p.guild?.slug).map(p => `${p.region !== 'eu' ? `r=${p.region}&` : ''}g=${encodeURIComponent(p.guild.slug)}`));
   for (const g of guilds) urls.push(`${SITE}?p=guild&${g}`);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
-    + urls.map(u => `  <url><loc>${xml(u)}</loc><lastmod>${day}</lastmod></url>`).join('\n') + '\n</urlset>\n';
+  return urls;
 }
 
 // Un navigateur ne doit jamais mélanger une page neuve avec un vieux app.js / style.css en cache :
@@ -677,7 +694,9 @@ async function main() {
   }
   console.log(`${players.length} personnage(s) : index ${(index.length / 1e6).toFixed(2)} Mo (site/data/hiscores.json), ${shownPlayers.length} fiches dans site/data/c/`);
 
-  await writeFile(join(ROOT, 'site/sitemap.xml'), sitemap(shownPlayers, today));   // 50 000 adresses au plus par plan (sitemaps.org)
+  // plan du site : index + fichiers de 45 000 adresses au plus (sitemaps.org : 50 000) ; les anciens fichiers découpés sont retirés
+  for (const f of await readdir(join(ROOT, 'site'))) if (/^sitemap-\d+\.xml$/.test(f)) await rm(join(ROOT, 'site', f));
+  for (const [name, x] of Object.entries(sitemapFiles(sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);
   await stampAssets();
