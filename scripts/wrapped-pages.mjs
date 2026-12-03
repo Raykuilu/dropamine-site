@@ -121,9 +121,14 @@ const LW = {
     cls: { 1: 'Guerrier', 2: 'Paladin', 3: 'Chasseur', 4: 'Voleur', 5: 'Prêtre', 7: 'Chaman', 8: 'Mage', 9: 'Démoniste', 11: 'Druide' },
     race: { 1: 'Humain', 2: 'Orc', 3: 'Nain', 4: 'Elfe de la nuit', 5: 'Mort-vivant', 6: 'Tauren', 7: 'Gnome', 8: 'Troll' } },
 };
+// compteur de Wrapped (03/12, user) : « From the community · 1,234 Wrapped opened », 7 langues (la page anglaise suit la langue choisie
+// dans le menu, comme le site) ; chiffre au format de la langue ; champ TOT_KEY de /hs/wrapped-latest (DEV SERVEUR), absent : rien d'affiché
+export const TOT_KEY = 'total';
+export const LW_TOT = { en: ['{n} Wrapped opened', 'en-US'], fr: ['{n} Wrapped ouverts', 'fr-FR'], de: ['{n} Wrapped geöffnet', 'de-DE'], es: ['{n} Wrapped abiertos', 'es-ES'],
+  it: ['{n} Wrapped aperti', 'it-IT'], pt: ['{n} Wrapped abertos', 'pt-BR'], ru: ['Открыто Wrapped: {n}', 'ru-RU'] };
 const ARR = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const latestBlock = lang => { const L = LW[fr(lang) ? 'fr' : 'en'];
-  return `<section class="wl-lw" id="wl-lw" hidden aria-labelledby="wl-lw-h"><div class="wl-lw-hd"><div><p class="wl-k">${L.k}</p><h2 id="wl-lw-h">${L.h}</h2></div>`
+  return `<section class="wl-lw" id="wl-lw" hidden aria-labelledby="wl-lw-h"><div class="wl-lw-hd"><div><p class="wl-k">${L.k}<span class="wl-lw-tot" hidden></span></p><h2 id="wl-lw-h">${L.h}</h2></div>`
     + `<div class="wl-lw-nav"><button type="button" data-lw="-1" aria-label="${L.prev}">${ARR('M19 12H5M11 6l-6 6 6 6')}</button><button type="button" data-lw="1" aria-label="${L.next}">${ARR('M5 12h14M13 6l6 6-6 6')}</button></div></div>`
     + '<div class="wl-lw-s" tabindex="0"><div class="wl-lw-t"></div></div></section>'; };
 function wlLatest(L) {
@@ -151,6 +156,19 @@ function wlLatest(L) {
   // bande en boucle : la liste deux fois ; arrivé à la moitié, on revient d'autant (invisible)
   var draw = function () { var html = shown.map(card).join(''); tr.innerHTML = html + (still ? '' : html.replace(/<a /g, '<a aria-hidden="true" tabindex="-1" ')); };
   var fallback = function () { box.hidden = true; if (ex) ex.hidden = false; };
+  var totEl = box.querySelector('.wl-lw-tot'), totOn = false;
+  var totT = function () { var l = L.lang; if (l === 'en') { try { var s = localStorage.getItem('lang'); if (s && s !== 'fr' && L.tot[s]) l = s; } catch (e) { /* rien */ } } return L.tot[l] || L.tot.en; };
+  function setTot(n) {
+    if (!totEl) return;
+    if (typeof n !== 'number' || !isFinite(n) || n < 1) { totEl.hidden = true; return; }   // champ absent, nul ou faux : la ligne reste masquée
+    var T = totT(), put = function (v) { totEl.innerHTML = ' · ' + h(T[0]).replace('{n}', '<b class="wl-lw-num">' + h(Math.round(v).toLocaleString(T[1])) + '</b>'); };
+    totEl.hidden = false;
+    if (totOn || still || !window.requestAnimationFrame) { totOn = true; put(n); return; }
+    totOn = true; put(0);
+    var t0 = 0, run = function (t) { if (!t0) t0 = t; var p = Math.min(1, (t - t0) / 1400); put(n * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(run); };
+    if (window.IntersectionObserver) { var io = new IntersectionObserver(function (es) { if (es[0] && es[0].isIntersecting) { io.disconnect(); requestAnimationFrame(run); } }); io.observe(totEl); }
+    else requestAnimationFrame(run);
+  }
   function load(first) {
     var r = region(), my = ++ask, ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 10e3);
     fetch(api + '/hs/wrapped-latest?r=' + encodeURIComponent(r), ctl ? { signal: ctl.signal } : {}).then(function (x) { return x.ok ? x.json() : null; }).then(function (j) {
@@ -162,6 +180,7 @@ function wlLatest(L) {
       var fresh = first ? [] : list.filter(function (x) { return !had[x.key]; });
       shown = list; draw();
       if (ex) ex.hidden = true; box.hidden = false;
+      setTot(j && !Array.isArray(j) ? j[L.totKey] : null);
       if (fresh.length) { sc.scrollLeft = 0; var f = tr.querySelector('.wl-lw-c'); if (f) { f.classList.add('in'); } }   // une nouvelle carte entre en glissant
     }, function () { clearTimeout(tm); if (my === ask && (first || !shown.length)) fallback(); });
   }
@@ -189,7 +208,7 @@ function wlLatest(L) {
   if (!still) raf = requestAnimationFrame(tick);
 }
 const LATEST_JS = lang => '(' + wlLatest.toString() + ')(' + latestCfg(lang) + ');';
-const latestCfg = lang => { const L = LW[fr(lang) ? 'fr' : 'en']; return '{lang:' + JSON.stringify(fr(lang) ? 'fr' : 'en') + ',k:' + JSON.stringify(L.k) + ',now:' + JSON.stringify(L.now) + ',u:' + JSON.stringify(L.u) + ',ago:' + L.ago.toString() + ',cls:' + JSON.stringify(L.cls) + ',race:' + JSON.stringify(L.race) + '}'; };
+const latestCfg = lang => { const L = LW[fr(lang) ? 'fr' : 'en']; return '{lang:' + JSON.stringify(fr(lang) ? 'fr' : 'en') + ',k:' + JSON.stringify(L.k) + ',now:' + JSON.stringify(L.now) + ',u:' + JSON.stringify(L.u) + ',ago:' + L.ago.toString() + ',cls:' + JSON.stringify(L.cls) + ',race:' + JSON.stringify(L.race) + ',tot:' + JSON.stringify(LW_TOT) + ',totKey:' + JSON.stringify(TOT_KEY) + '}'; };
 const ME_JS = lang => '(' + wlMe.toString() + ')(' + JSON.stringify(lang === 'fr' ? { go: 'Mon Wrapped', chars: 'Mes personnages' } : { go: 'My Wrapped', chars: 'My characters' }) + ');';
 const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
 <fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
