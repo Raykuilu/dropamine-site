@@ -2376,6 +2376,9 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 .am-who b{display:block;font:600 18px/1.1 var(--serif);color:var(--cream);white-space:nowrap}
 .am-who small{margin:0;padding:0;display:block;color:var(--muted);font-size:13px}
 /* Wrapped 2026 (jusqu'au 15/01) : onglet avec point doré tant qu'il n'a pas été ouvert ; encart refermable en haut de l'accueil */
+/* barre du bas des pages hors appli (scripts/site-chrome.mjs : /wrapped/, /w/) : libellé court sous 400 px */
+.tabbar .tb-s{display:none}
+@media(max-width:400px){.tabbar .tb-l{display:none}.tabbar .tb-s{display:inline}}
 .tabs .wr-tab.dot::before{content:"";position:absolute;top:8px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px #120d08}
 .wrban:not([hidden]){display:flex;align-items:center;gap:16px;margin:0 0 18px;padding:16px 18px;border:1px solid var(--rim);border-radius:var(--r-card);background:linear-gradient(100deg,rgba(230,196,124,.14),rgba(230,196,124,.03) 60%),#16110c}
 .wb-ic{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rim);color:var(--gold)}

@@ -88,5 +88,3 @@
 @media(max-width:420px){.wl-chips{grid-template-columns:1fr}.wl-btn{white-space:normal;text-align:center}}
 
 /* barre du bas du site (scripts/site-chrome.mjs) : libellé court sous 400 px, comme fitTabbar de l'appli */
-.tabbar .tb-s{display:none}
-@media(max-width:400px){.tabbar .tb-l{display:none}.tabbar .tb-s{display:inline}}

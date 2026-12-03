@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { landingPage, classPage, regionPage, writeWrapped, charUrl, classPath, FAQ, SITE, CLASSES } from './wrapped-pages.mjs';
@@ -111,6 +112,7 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
     const tb = [...h.slice(h.indexOf('<nav class="tabbar"')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span(?: class="tb-l")?>([^<]+)<\/span>(?:<span class="tb-s">([^<]+)<\/span>)?<\/a>/g)];
     assert.equal(tb.length, 5);
     assert.deepEqual(tb.map(m => [m[1], m[2], m[3]]), bar.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[2], lab(m[3])[i]]), 'barre du bas ' + lang);
+    assert.ok(readFileSync(new URL('../site/style.css', import.meta.url), 'utf8').includes('@media(max-width:400px){.tabbar .tb-l{display:none}.tabbar .tb-s{display:inline}}'), 'libellé court dans la feuille du site (pages /w/ sans w.css)');
     assert.equal(tb[1][4], lang === 'fr' ? lab('tb.rankS')[1] : undefined, 'libellé court de Classements (tb.rankS)');
     assert.ok(!/Guild|Guilde|p=guild/.test(h.slice(0, h.indexOf('<main'))), 'pas de Guildes');
     // classes du site : en-tête (.hero, .nav .tabs, .tools, .acct), pied (footer .wrap), feuille /style.css avant w.css
