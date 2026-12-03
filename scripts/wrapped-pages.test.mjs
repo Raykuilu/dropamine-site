@@ -40,7 +40,7 @@ test('chaque page : canonical vers elle-même, hreflang en/fr/x-default, og, JSO
     assert.match(head(h), /<title>[^<]{20,}<\/title>/); assert.match(head(h), /<meta name="description" content="[^"]{70,}">/);
     assert.match(h, /<h1>/); assert.ok(!/noindex/.test(h));
     for (const m of h.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)) JSON.parse(m[1]);
-    assert.deepEqual(scripts(h).filter(a => !a.includes('ld+json')), [''], 'seul le script de recherche');
+    assert.deepEqual(scripts(h).filter(a => !a.includes('ld+json')), ['', ''], 'recherche et en-tête du site (site-chrome), rien d’externe');
   }
 });
 
@@ -115,7 +115,7 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
     assert.equal(tb[1][4], lang === 'fr' ? lab('tb.rankS')[1] : undefined, 'libellé court de Classements (tb.rankS)');
     assert.ok(!/Guild|Guilde|p=guild/.test(h.slice(0, h.indexOf('<main'))), 'pas de Guildes');
     // classes du site : en-tête (.hero, .nav .tabs, .tools, .acct), pied (footer .wrap), feuille /style.css avant w.css
-    assert.ok(h.includes('<header class="hero">') && h.includes('<nav class="nav" aria-label="Navigation">') && h.includes('<div class="tools st-n">') && h.includes('<div class="tools st-h">') && h.includes('<footer>\n  <div class="wrap">'));
+    assert.ok(h.includes('<header class="hero">') && h.includes('<nav class="nav" aria-label="Navigation">') && h.includes('<div class="tools" data-base="" data-alt=') && h.includes('id="lang"') && h.includes('id="region"') && h.includes('id="rs"') && h.includes('<input id="q" type="search"') && h.includes('<script>(function(){var d=document') && h.includes('<footer>\n  <div class="wrap">'));
     assert.ok(h.indexOf('href="/style.css"') > 0 && h.indexOf('href="/style.css"') < h.indexOf('href="/wrapped/w.css"'));
     assert.ok(h.includes(`<html lang="${lang}" data-lang="${lang}">`) && h.includes('<main class="wl">'));
     const foot = h.slice(h.indexOf('<footer>'), h.indexOf('</footer>')), sfoot = idx.slice(idx.indexOf('<footer>'), idx.indexOf('</footer>'));

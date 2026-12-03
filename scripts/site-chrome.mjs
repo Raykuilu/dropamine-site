@@ -14,6 +14,7 @@ const ICONS = {
   'i-group': '<circle cx="12" cy="7.6" r="3"/><path d="M6.4 19c.9-3.2 3-4.9 5.6-4.9s4.7 1.7 5.6 4.9"/><circle cx="5.4" cy="9.6" r="2.2"/><path d="M1.8 17.6c.6-2.2 1.9-3.4 3.6-3.5"/><circle cx="18.6" cy="9.6" r="2.2"/><path d="M22.2 17.6c-.6-2.2-1.9-3.4-3.6-3.5"/>',
   'i-scroll': '<path d="M7 4h10.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H7z"/><path d="M7 16V6"/><path d="M10 9h4.5M10 12h4.5"/>',
   'i-raid': '<path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/>',
+  'i-sliders': '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   'i-wrapped': '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
 };
 export const SPRITE = '<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" style="display:none">'
@@ -22,11 +23,11 @@ const ico = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>
 
 // textes : ceux du site (index.html et I18N d'app.js), anglais et français
 export const CH = {
-  en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', download: 'Download', other: 'Français',
+  en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', prefs: 'Settings: language, region, realm type', mode: 'Realm type', sOpen: 'Find a character', sClose: 'Close the search', sPh: 'Find a character…', download: 'Download', other: 'Français',
     tabs: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups'], bar: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
     about: 'The Old School RuneScape-style addon for WoW Forever (unaffiliated, no Jagex assets). Visual inspiration: FlareUI by Malkkav. Thanks to Exehn (Dungeon Journal) and cjber (SkillUp Forever). Game data: Blizzard Entertainment, official API, provided "as is".',
     addon: 'THE ADDON', news: "What's new", coffee: 'Buy me a coffee', join: 'Join or leave', privacy: 'Privacy', aboutL: 'About', code: 'Site source (open source, MIT)', trfb: 'Report a translation mistake' },
-  fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', download: 'Télécharger', other: 'English',
+  fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', prefs: 'Réglages : langue, région, type de royaume', mode: 'Type de royaume', sOpen: 'Chercher un personnage', sClose: 'Fermer la recherche', sPh: 'Chercher un personnage…', download: 'Télécharger', other: 'English',
     tabs: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes'], bar: ['Accueil', 'Classements', 'Raids', 'Groupes', 'Codex'], barS: { 1: 'Scores' },
     about: 'L\'addon WoW Forever façon Old School RuneScape (projet non affilié, aucun contenu Jagex). Inspiration visuelle : FlareUI de Malkkav. Merci à Exehn (Dungeon Journal) et cjber (SkillUp Forever). Données de jeu : Blizzard Entertainment, API officielle, fournies « telles quelles ».',
     addon: 'L\'ADDON', news: 'Nouveautés', coffee: 'M\'offrir un café', join: 'S\'inscrire ou se retirer', privacy: 'Confidentialité', aboutL: 'À propos', code: 'Code du site (open source, MIT)', trfb: 'Signaler une erreur de traduction' },
@@ -40,27 +41,64 @@ const wrPath = lang => (lang === 'fr' ? '/fr' : '') + '/wrapped/';
 const abs = (base, href) => (href.startsWith('http') ? href : base + href);
 
 // base : '' sur dropamine.app, 'https://dropamine.app' ailleurs (pages /w/ de l'API) ; alt : la même page dans l'autre langue ;
-// active : 'wrapped' pour l'onglet Wrapped allumé (pages Wrapped), sinon rien
+// active : nom d'un onglet allumé (aucun pour les pages Wrapped depuis le 03/12)
+// En-tête complet du site (03/12, user : « identique ») : réglages langue · région · type de royaume, recherche, compte, Télécharger.
+// Mêmes balises, ids et classes qu'index.html ; un petit script (CHROME_JS) fait ce que fait l'appli : outils dans l'en-tête
+// au-dessus de 1220 px, volets réglages et recherche sur téléphone, choix enregistrés comme sur le site (localStorage lang, rs).
+const SVG_SEARCH = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s === 16 ? 2 : 1.8}" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
+const LANG_OPTS = ['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'];
+const RS_OPTS = { en: [[2, 'Normal'], [1, 'PvP'], [3, 'RP'], [15, 'RP-PvP']], fr: [[2, 'Normal'], [1, 'JcJ'], [3, 'Jeu de rôle'], [15, 'Jeu de rôle JcJ']] };
+export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .tools'),h=d.querySelector('.hero .wrap'),n=d.querySelector('.nav .wrap'),b=d.querySelector('.hero .brand');if(!t||!h||!n)return;"
+  + "var LS=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}};"
+  + "function place(){var w=matchMedia('(min-width: 1221px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
+  + "var rg=d.createRange();rg.selectNodeContents(b);var tr=Math.max(b.getBoundingClientRect().right,rg.getBoundingClientRect().right),l=1e9;"
+  + "[].forEach.call(t.children,function(e){if(e.offsetWidth)l=Math.min(l,e.getBoundingClientRect().left);});w=tr+16<=l;}"
+  + "if(!w){if(t.parentNode!==n)n.appendChild(t);d.querySelector('.hero').classList.remove('has-tools');}}"
+  + "var g=function(i){return d.getElementById(i);},ln=g('lang'),re=g('region'),rs=g('rs'),q=g('q'),pb=g('prefs-btn'),sb=g('search-btn'),sx=g('search-x');"
+  + "var st=LS('rs');if(st&&rs.querySelector('option[value=\"'+st+'\"]'))rs.value=st;var sr=d.querySelector('form.wl-sf [name=r]:checked');if(sr)re.value=sr.value;"
+  + "function sum(){g('prefs-sum').textContent=[ln,re,rs].map(function(s){return s.selectedOptions[0]?s.selectedOptions[0].textContent:'';}).join(' · ');}sum();"
+  + "ln.addEventListener('change',function(){LS('lang',ln.value);var a=t.getAttribute('data-alt'),c=d.documentElement.lang;if(a&&(ln.value==='fr')!==(c==='fr'))location.href=a;else sum();});"
+  + "re.addEventListener('change',function(){d.querySelectorAll('form.wl-sf [name=r]').forEach(function(s){s.checked=s.value===re.value;});sum();});"
+  + "rs.addEventListener('change',function(){LS('rs',rs.value);sum();});"
+  + "pb.addEventListener('click',function(){var o=!t.classList.contains('prefs-open');t.classList.toggle('prefs-open',o);pb.setAttribute('aria-expanded',o);});"
+  + "function so(o){d.body.classList.toggle('search-open',o);sb.setAttribute('aria-expanded',o);if(o)q.focus();}sb.addEventListener('click',function(){so(true);});sx.addEventListener('click',function(){so(false);});"
+  + "q.addEventListener('keydown',function(e){if(e.key==='Escape')so(false);if(e.key!=='Enter')return;var v=q.value.trim().toLowerCase().replace(/\\s+/g,'-');if(v)location.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(re.value+'/'+v);});"
+  + "try{var me=JSON.parse(LS('dropMe')||'null'),k=LS('wrMe');if(me&&me.c&&me.c.length){var a=g('acct'),s=a.querySelector('span');a.classList.add('on');if(me.bt)s.textContent=me.bt.split('#')[0];if(k)a.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(k);}}catch(e){}"
+  + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
+
 export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {}) {
-  const c = CH[lang] || CH.en, other = lang === 'fr' ? 'en' : 'fr';
-  // outils : dans l'en-tête sur grand écran (≥ 1221 px), dans la barre ailleurs, comme placeTools() de l'appli (ici sans script : deux copies, une seule affichée)
-  const tools = cls => `<div class="tools ${cls}">${alt ? `<a class="acct lgn" href="${esc(alt)}" hreflang="${other}">${esc(c.other)}</a>` : ''}<a class="acct" href="${esc(base)}/?p=join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${esc(c.signIn)}</span><span class="acct-sh">${esc(c.signInS)}</span></a><a class="btn gold" href="${esc(base)}/?p=get">${esc(c.download)}</a></div>`;
-  const tabs = TABS.map(([href, id, k], i) => `<a href="${esc(abs(base, href || wrPath(lang)))}"${k === active ? ' aria-current="page"' : ''}>${ico(id)}<span>${esc(c.tabs[i])}</span></a>`).join('');
+  const c = CH[lang] || CH.en, fr = lang === 'fr';
+  const tabs = TABS.map(([href, id, k], i) => `<a href="${esc(abs(base, href))}"${k === active ? ' aria-current="page"' : ''}>${ico(id)}<span>${esc(c.tabs[i])}</span></a>`).join('');
+  const sel = (cls, id, label, opts, cur) => `<select class="${cls}" id="${id}" aria-label="${esc(label)}">${opts.map(([v, l]) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const tools = `<div class="tools" data-base="${esc(base)}" data-alt="${esc(alt)}">
+      <button class="prefs-btn" id="prefs-btn" type="button" aria-expanded="false" aria-controls="prefs" title="${esc(c.prefs)}"><svg class="ti" aria-hidden="true"><use href="#i-sliders"/></svg><span id="prefs-sum"></span></button>
+      <div class="prefs" id="prefs">
+      ${sel('region lang-sel', 'lang', 'Language / Langue / Sprache / Idioma / Lingua / Язык', LANG_OPTS.map(l => [l, l.toUpperCase()]), lang)}
+      ${sel('region', 'region', 'Region', [['eu', 'EU'], ['us', 'US/OCE']], 'eu')}
+      ${sel('region rs-sel', 'rs', c.mode, RS_OPTS[fr ? 'fr' : 'en'], 2)}
+      </div>
+      <button class="search-btn" id="search-btn" type="button" aria-expanded="false" aria-controls="q" title="${esc(c.sOpen)}">${SVG_SEARCH(20)}</button>
+      <div class="search" role="search">
+        <label>${SVG_SEARCH(16)}
+          <input id="q" type="search" autocomplete="off" placeholder="${esc(c.sPh)}"></label>
+        <button class="search-x" id="search-x" type="button" title="${esc(c.sClose)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <a class="acct" id="acct" href="${esc(base)}/?p=join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${esc(c.signIn)}</span><span class="acct-sh">${esc(c.signInS)}</span></a>
+      <a class="btn gold" href="${esc(base)}/?p=get">${esc(c.download)}</a>
+    </div>`;
   return `<header class="hero">
   <div class="wrap">
     <a class="brand-logo" href="${esc(base)}/" aria-label="Dropamine"></a>
     <div class="brand"><p class="bh">Dropamine</p><p class="sub">HISCORES · WOW FOREVER</p></div>
     <div class="tag"><span>${c.tag}</span></div>
-    ${tools('st-h')}
   </div>
 </header>
-<style>.hero .st-h{display:none}@media(min-width:1221px){.hero .st-h{display:flex;margin-left:auto;flex:0 1 auto;min-width:0}.hero .tag,.nav .st-n{display:none}}</style>
 ${SPRITE}
 <nav class="nav" aria-label="Navigation">
   <div class="wrap">
     <a class="nav-brand" href="${esc(base)}/" aria-label="Dropamine"><img src="${esc(base)}/Dropamine-Logo.png" width="28" height="28" alt="" decoding="async"><span>Dropamine</span></a>
     <div class="tabs">${tabs}</div>
-    ${tools('st-n')}
+    ${tools}
   </div>
   <div class="ribbon" aria-hidden="true"></div>
 </nav>`;
@@ -80,5 +118,6 @@ export function siteFooter({ lang = 'en', base = '' } = {}) {
     <div><b>${esc(c.addon)}</b>${a('https://www.curseforge.com/wow/addons/dropamine', 'CurseForge')}${a('https://github.com/Raykuilu/Dropamine', 'GitHub')}${a('/?p=news', c.news)}${a('https://buymeacoffee.com/raykuilu', c.coffee)}</div>
     <div><b>HISCORES</b>${a('/?p=join', c.join)}${a('/?p=privacy', c.privacy)}${a('/?p=about', c.aboutL)}${a('https://github.com/Raykuilu/dropamine-site', c.code)}${a('https://github.com/Raykuilu/Dropamine/issues/new', c.trfb)}</div>
   </div>
-</footer>`;
+</footer>
+<script>${CHROME_JS}</script>`;
 }
