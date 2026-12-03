@@ -17,7 +17,7 @@ test('accueil (maquette B) : H1, sous-titre, recherche région + nom, 9 classes,
     const h = landingPage(lang);
     assert.match(h, /<h1>WoW Forever Wrapped 2026<span>/);
     assert.ok(h.includes(lang === 'fr' ? 'Ton année dans World of Warcraft Classic' : 'Your year in World of Warcraft Classic'));
-    assert.ok(h.includes('<form class="sf" role="search"') && h.includes('name="r" value="eu" checked') && h.includes('name="r" value="us"') && h.includes('name="n" type="search"'));
+    assert.ok(h.includes('<form class="wl-sf" role="search"') && h.includes('name="r" value="eu" checked') && h.includes('name="r" value="us"') && h.includes('name="n" type="search"'));
     for (const c of Object.keys(CLASSES)) assert.ok(h.includes(`href="${classPath(c, lang)}"`), c);
     assert.ok(h.includes(`href="${lang === 'fr' ? '/fr' : ''}/wrapped/eu/"`) && h.includes(`href="${lang === 'fr' ? '/fr' : ''}/wrapped/us/"`));
     for (const [q, a] of FAQ[lang]) assert.ok(h.includes(q.replace(/’/g, '’')) && h.includes(a.replace(/’/g, '’')), 'FAQ visible : ' + q);
@@ -48,7 +48,7 @@ test('classe et région : chiffres de /hs/wrapped-agg, liens vers les fiches /w/
   assert.match(en, /<h1><img[^>]+>Warrior Wrapped 2026<\/h1>/); assert.ok(fr.includes('>Wrapped Guerrier 2026</h1>'));
   assert.ok(en.includes('1,234 characters with a Wrapped') && fr.includes('1 234 personnages avec un Wrapped'));
   assert.ok(en.includes('<b>14,018</b> creatures killed') && !en.includes('</b> deaths'), 'totaux non nuls');
-  assert.ok(en.includes('the Kamikaze <span class="mu">40</span>') && fr.includes('le Kamikaze'));
+  assert.ok(en.includes('the Kamikaze <span class="wl-mu">40</span>') && fr.includes('le Kamikaze'));
   assert.equal(charUrl('eu/patience-disciplïne', 'en'), 'https://api.dropamine.app/w/eu/patience-discipl%C3%AFne');
   assert.equal(charUrl('eu/patience-disciplïne', 'fr'), 'https://api.dropamine.app/w/eu/patience-discipl%C3%AFne?l=fr');
   assert.ok(en.includes('href="https://api.dropamine.app/w/eu/patience-discipl%C3%AFne"') && fr.includes('href="https://api.dropamine.app/w/eu/patience-discipl%C3%AFne?l=fr"'));
@@ -58,7 +58,7 @@ test('classe et région : chiffres de /hs/wrapped-agg, liens vers les fiches /w/
 
 test('sans /hs/wrapped-agg (503 avant le premier calcul) : pages propres, message clair, recherche et liens toujours là', () => {
   for (const h of [classPage('8', null, 'en'), regionPage('eu', { n: 0 }, 'fr')]) {
-    assert.ok(/class="note"/.test(h) && !/<ol class="topl">/.test(h) && h.includes('<form class="sf"'));
+    assert.ok(/class="wl-note"/.test(h) && !/<ol class="wl-topl">/.test(h) && h.includes('<form class="wl-sf"'));
   }
   assert.ok(classPage('8', null, 'en').includes('The figures for this page are being computed.'));
 });
@@ -77,7 +77,7 @@ test('écriture : 24 pages (accueil, 9 classes, 2 régions, EN et FR) ; lastmod 
 test('site : w.css versionné, pages générées ignorées par git, build les écrit et les met au plan du site', async () => {
   const gi = await readFile(new URL('../.gitignore', import.meta.url), 'utf8');
   assert.ok(gi.includes('site/wrapped/*/') && gi.includes('site/wrapped/index.html') && gi.includes('site/fr/'));
-  assert.ok((await readFile(new URL('../site/wrapped/w.css', import.meta.url), 'utf8')).includes('.sf{'));
+  assert.ok((await readFile(new URL('../site/wrapped/w.css', import.meta.url), 'utf8')).includes('.wl-sf{'));
   const b = await readFile(new URL('./build.mjs', import.meta.url), 'utf8');
   assert.ok(b.includes("fetch('https://api.dropamine.app/hs/wrapped-agg'") && b.includes('sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls], today)'));
 });
@@ -103,14 +103,26 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
   const bar = [...idx.slice(idx.indexOf('<nav class="tabbar"')).matchAll(/data-go="(\w+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span data-t="([\w.]+)">/g)];
   for (const lang of ['en', 'fr']) {
     const h = landingPage(lang), i = lang === 'fr' ? 1 : 0;
-    const nav = [...h.slice(h.indexOf('<nav class="nav"'), h.indexOf('</nav>')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span>([^<]+)<\/span><\/a>/g)];
-    assert.deepEqual(nav.map(m => [m[1], m[2], m[3].replace('&#39;', "'")]),
-      site.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[3], m[4] ? lab(m[4])[i] : 'Dropamine']), lang);
-    const tb = [...h.slice(h.indexOf('<nav class="tbar"')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span(?: class="lg")?>([^<]+)<\/span>(?:<span class="sh">[^<]+<\/span>)?<\/a>/g)];
+    const nav = [...h.slice(h.indexOf('<nav class="nav"'), h.indexOf('</nav>')).matchAll(/<a href="([^"]+)"( aria-current="page")?><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span>([^<]+)<\/span><\/a>/g)];
+    assert.deepEqual(nav.map(m => [m[1], m[3], m[4].replace('&#39;', "'")]),
+      [...site.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[3], m[4] ? lab(m[4])[i] : 'Dropamine']), [lang === 'fr' ? '/fr/wrapped/' : '/wrapped/', 'i-wrapped', 'Wrapped']], lang);
+    assert.deepEqual(nav.filter(m => m[2]).map(m => m[4]), ['Wrapped'], 'onglet Wrapped allumé (il est dans la barre du site jusqu’au 15/01)');
+    assert.ok(idx.includes('<button role="tab" class="wr-tab" data-wr'), 'l’onglet Wrapped existe sur le site');
+    const tb = [...h.slice(h.indexOf('<nav class="tabbar"')).matchAll(/<a href="([^"]+)"><svg class="ti" aria-hidden="true"><use href="#([\w-]+)"\/><\/svg><span(?: class="tb-l")?>([^<]+)<\/span>(?:<span class="tb-s">([^<]+)<\/span>)?<\/a>/g)];
     assert.equal(tb.length, 5);
-    assert.deepEqual(tb.map(m => [m[1], m[2], m[3]]), bar.map(m => [m[1] === 'home' ? '/' : m[1] === 'me' ? '/?p=join' : `/?p=${m[1]}`, m[2], lab(m[3])[i]]), 'barre du bas ' + lang);
-    assert.ok(!/Guild|Guilde|p=guild|aria-current|class="on"/.test(h.slice(0, h.indexOf('<main>'))), 'ni Guildes ni onglet actif');
-    for (const id of new Set([...nav, ...tb].map(m => m[2]))) {
+    assert.deepEqual(tb.map(m => [m[1], m[2], m[3]]), bar.map(m => [m[1] === 'home' ? '/' : `/?p=${m[1]}`, m[2], lab(m[3])[i]]), 'barre du bas ' + lang);
+    assert.equal(tb[1][4], lang === 'fr' ? lab('tb.rankS')[1] : undefined, 'libellé court de Classements (tb.rankS)');
+    assert.ok(!/Guild|Guilde|p=guild/.test(h.slice(0, h.indexOf('<main'))), 'pas de Guildes');
+    // classes du site : en-tête (.hero, .nav .tabs, .tools, .acct), pied (footer .wrap), feuille /style.css avant w.css
+    assert.ok(h.includes('<header class="hero">') && h.includes('<nav class="nav" aria-label="Navigation">') && h.includes('<div class="tools st-n">') && h.includes('<div class="tools st-h">') && h.includes('<footer>\n  <div class="wrap">'));
+    assert.ok(h.indexOf('href="/style.css"') > 0 && h.indexOf('href="/style.css"') < h.indexOf('href="/wrapped/w.css"'));
+    assert.ok(h.includes(`<html lang="${lang}" data-lang="${lang}">`) && h.includes('<main class="wl">'));
+    const foot = h.slice(h.indexOf('<footer>'), h.indexOf('</footer>')), sfoot = idx.slice(idx.indexOf('<footer>'), idx.indexOf('</footer>'));
+    for (const k of ['foot.addon', 'tab.news', 'foot.coffee', 'foot.join', 'foot.privacy', 'foot.about', 'foot.code', 'foot.trfb']) assert.ok(foot.includes('>' + lab(k)[i].replace(/'/g, '&#39;') + '<'), k);
+    for (const href of [...sfoot.matchAll(/href="([^"]+)"/g)].map(m => m[1])) assert.ok(foot.includes(`href="${href.startsWith('?') ? '/' + href : href}"`), href);
+    const about = /<p lang="en" data-k="b18">([^<]*)<\/p>/.exec(idx)[1], aboutFr = /<p lang="fr">(L'addon WoW Forever[^<]*)<\/p>/.exec(idx)[1];
+    assert.ok(foot.includes((i ? aboutFr : about).replace(/'/g, '&#39;').replace(/"/g, '&quot;')), 'texte du pied');
+    for (const id of new Set([...nav.map(m => m[3]), ...tb.map(m => m[2])])) {
       const pick = src => new RegExp(`<symbol id="${id}" viewBox="0 0 24 24">(.*?)</symbol>`).exec(src)?.[1];
       assert.ok(pick(idx)); assert.equal(pick(h), pick(idx), 'icône ' + id);
     }

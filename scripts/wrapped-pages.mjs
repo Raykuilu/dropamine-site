@@ -7,6 +7,7 @@
 // FAQPage sur l'accueil). La recherche (région + nom) ouvre la carte animée du site ; sans JS, le texte et les liens restent.
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { siteHeader, siteFooter, siteTabbar } from './site-chrome.mjs';
 
 export const SITE = 'https://dropamine.app', API = 'https://api.dropamine.app', YEAR = 2026, REGIONS = ['eu', 'us'];
 const CURSEFORGE = 'https://www.curseforge.com/wow/addons/dropamine';
@@ -47,7 +48,7 @@ const T = {
     card: 'A card to share · Story, square and link preview. One link per character, ready for Discord, X or your guild.',
     byClass: 'Wrapped by class', byClassS: 'Top highlights and most common titles for each class.', byRegion: 'By region', cw: c => `${c} Wrapped`,
     faqT: 'Questions', cfT: 'Get the Dropamine addon', cfS: 'Free on CurseForge. Adds time played and keeps your Wrapped up to date.', cfGo: 'Download on CurseForge',
-    foot: 'Dropamine is a fan project. Not affiliated with Blizzard Entertainment.', lang: 'Français', nav: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups', "What's new"], tb: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'],
+    foot: 'Dropamine is a fan project. Not affiliated with Blizzard Entertainment.', lang: 'Français',
     soon: 'The figures for this page are being computed. Come back in a few minutes.', tot: 'Together, they have', titles: 'Most common titles', top: n => `Top ${n} by overall score`,
     count: n => `${n} characters with a Wrapped`, lvl: 'level' },
   fr: { sub: 'Ton année dans World of Warcraft Classic', lede: 'Cherche n’importe quel personnage de WoW Forever et découvre son bilan 2026 : son classement, les stats où il domine sa classe, un titre de personnalité et une carte à partager.',
@@ -59,7 +60,7 @@ const T = {
     card: 'Une carte à partager · Story, carré et aperçu de lien. Un lien par personnage, prêt pour Discord, X ou ta guilde.',
     byClass: 'Wrapped par classe', byClassS: 'Les faits marquants et les titres les plus fréquents de chaque classe.', byRegion: 'Par région', cw: c => `Wrapped ${c}`,
     faqT: 'Questions', cfT: 'Installe l’addon Dropamine', cfS: 'Gratuit sur CurseForge. Ajoute ton temps de jeu et garde ton Wrapped à jour.', cfGo: 'Télécharger sur CurseForge',
-    foot: 'Dropamine est un projet de fan, sans lien avec Blizzard Entertainment.', lang: 'English', nav: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes', 'Nouveautés'], tb: ['Accueil', ['Classements', 'Scores'], 'Raids', 'Groupes', 'Codex'],
+    foot: 'Dropamine est un projet de fan, sans lien avec Blizzard Entertainment.', lang: 'English',
     soon: 'Les chiffres de cette page sont en cours de calcul. Reviens dans quelques minutes.', tot: 'Ensemble, ils comptent', titles: 'Titres les plus portés', top: n => `Les ${n} premiers au Score global`,
     count: n => `${n} personnages avec un Wrapped`, lvl: 'niveau' },
 };
@@ -77,43 +78,24 @@ export const FAQ = {
 };
 
 // ---- gabarit commun
-const ARROW = '<svg viewBox="0 0 24 24" class="ti" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5"/></svg>';
+const ARROW = '<svg viewBox="0 0 24 24" class="wl-ti" aria-hidden="true"><path d="M5 12h13M13 7l5 5-5 5"/></svg>';
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 const crumbs = items => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: SITE + path })) });
 // recherche : région + nom → la carte animée du site (?p=char&c=<région>/<slug>&w=1) ; le slug suit l'armurerie (« Gue Rrier » → gue-rrier)
-// Navigation : la même que le site (site/index.html), mêmes liens, ordre, icônes et libellés (I18N tab.*, rdTitle, tb.*).
-// « Mon personnage » n'y est pas : le site ne l'affiche qu'une fois connecté. Aucun onglet actif : Wrapped n'est pas dans la barre du site.
-export const NAV = [['/', 'i-drop'], ['/?p=rank', 'i-trophy'], ['/?p=stats', 'i-codex'], ['/?p=raids', 'i-swords'], ['/?p=runs', 'i-group'], ['/?p=news', 'i-scroll']];
-export const TABBAR = [['/', 'i-drop'], ['/?p=rank', 'i-trophy'], ['/?p=raids', 'i-raid'], ['/?p=runs', 'i-group'], ['/?p=stats', 'i-codex']];
-const ICONS = {
-  'i-drop': '<path d="M12 2.8c3.6 4.4 6.2 8 6.2 11.2a6.2 6.2 0 0 1-12.4 0c0-3.2 2.6-6.8 6.2-11.2z"/><path d="M6.6 13.2c1.8-.9 3.6.9 5.4 0s3.6-.9 5.4 0"/><path d="M6.4 16.2c1.9-.8 3.7.8 5.6 0s3.7-.8 5.6 0"/>',
-  'i-trophy': '<path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H5a2.5 2.5 0 0 0 2.6 3.6"/><path d="M16.5 5.5H19a2.5 2.5 0 0 1-2.6 3.6"/><path d="M12 13v3.5"/><path d="M8.5 20h7l-.8-3.5H9.3z"/>',
-  'i-codex': '<path d="M12 6.6C10 5.1 7.2 4.6 3.4 4.9v12.9c3.8-.3 6.6.2 8.6 1.7 2-1.5 4.8-2 8.6-1.7V4.9C16.8 4.6 14 5.1 12 6.6z"/><path d="M12 6.6v12.9"/><path d="M6 9.4h3.4M6 12.2h3.4"/><path d="M15 15v-2.6M17.8 15V9.6"/>',
-  'i-swords': '<path d="M4 4l9.5 9.5"/><path d="M4 4h3.2L15 11.8"/><path d="M20 4l-9.5 9.5"/><path d="M20 4h-3.2L9 11.8"/><path d="M6.2 15.8l2 2M15.8 17.8l2-2"/><path d="M5 19l2.2-2.2M19 19l-2.2-2.2"/>',
-  'i-group': '<circle cx="12" cy="7.6" r="3"/><path d="M6.4 19c.9-3.2 3-4.9 5.6-4.9s4.7 1.7 5.6 4.9"/><circle cx="5.4" cy="9.6" r="2.2"/><path d="M1.8 17.6c.6-2.2 1.9-3.4 3.6-3.5"/><circle cx="18.6" cy="9.6" r="2.2"/><path d="M22.2 17.6c-.6-2.2-1.9-3.4-3.6-3.5"/>',
-  'i-scroll': '<path d="M7 4h10.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H7z"/><path d="M7 16V6"/><path d="M10 9h4.5M10 12h4.5"/>',
-  'i-raid': '<path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/>',
-  'i-user': '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/>'
-};
-const SPRITE = '<svg style="display:none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">' + Object.entries(ICONS).map(([id, p]) => '<symbol id="' + id + '" viewBox="0 0 24 24">' + p + '</symbol>').join('') + '</svg>';
-const ico = id => '<svg class="ti" aria-hidden="true"><use href="#' + id + '"/></svg>';
-// libellé [long, court] : le court sous 400 px (comme le site, tb.rankS)
-const label = l => Array.isArray(l) ? '<span class="lg">' + esc(l[0]) + '</span><span class="sh">' + esc(l[1]) + '</span>' : '<span>' + esc(l) + '</span>';
-const links = (list, labels) => list.map(([href, id], i) => '<a href="' + href + '">' + ico(id) + label(labels[i]) + '</a>').join('');
-const SEARCH_JS = "document.querySelectorAll('form.sf').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var n=f.elements.n.value.trim().toLowerCase().replace(/\\s+/g,'-');if(!n){f.elements.n.focus();return;}location.href='/?p=char&c='+encodeURIComponent(f.elements.r.value+'/'+n)+'&w=1';});});";
-const search = (lang, id) => { const t = T[lang]; return `<form class="sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
-<fieldset class="seg"><legend class="sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
-<label class="in" for="${id}"><span class="sr">${t.name}</span><svg viewBox="0 0 24 24" class="ti" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="${id}" name="n" type="search" placeholder="${esc(t.ph)}" autocomplete="off" spellcheck="false" maxlength="40"></label>
-<button class="btn" type="submit">${t.go}${ARROW}</button></form>`; };
-const chips = lang => `<div class="chips">${Object.keys(CLASSES).map(c => `<a class="chip" href="${classPath(c, lang)}"><img class="gi" src="${cIcon(c)}" width="34" height="34" alt="" loading="lazy" decoding="async"><span>${esc(T[lang].cw(cName(c, lang)))}</span></a>`).join('')}</div>`;
-const regionChips = lang => `<div class="rgs">${REGIONS.map(r => `<a class="chip rg" href="${regionPath(r, lang)}"><span><b>${REG[r][fr(lang) ? 1 : 0]}</b><span class="mu">${REG[r][fr(lang) ? 3 : 2]}</span></span>${ARROW}</a>`).join('')}</div>`;
-const browse = lang => `<section class="sec"><div class="two"><div><h2>${T[lang].byClass}</h2><p class="mu sub2">${T[lang].byClassS}</p>${chips(lang)}</div><div><h2>${T[lang].byRegion}</h2>${regionChips(lang)}</div></div></section>`;
-const cf = lang => `<section class="cfw"><div class="card cfb"><img src="/img/dropamine-logo.svg" alt="" width="56" height="56" loading="lazy"><div class="cft"><h3>${T[lang].cfT}</h3><p class="mu">${T[lang].cfS}</p></div><a class="btn" href="${CURSEFORGE}" rel="noopener">${T[lang].cfGo}</a></div></section>`;
+const SEARCH_JS = "document.querySelectorAll('form.wl-sf').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var n=f.elements.n.value.trim().toLowerCase().replace(/\\s+/g,'-');if(!n){f.elements.n.focus();return;}location.href='/?p=char&c='+encodeURIComponent(f.elements.r.value+'/'+n)+'&w=1';});});";
+const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
+<fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
+<label class="wl-in" for="${id}"><span class="wl-sr">${t.name}</span><svg viewBox="0 0 24 24" class="wl-ti" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="${id}" name="n" type="search" placeholder="${esc(t.ph)}" autocomplete="off" spellcheck="false" maxlength="40"></label>
+<button class="wl-btn" type="submit">${t.go}${ARROW}</button></form>`; };
+const chips = lang => `<div class="wl-chips">${Object.keys(CLASSES).map(c => `<a class="wl-chip" href="${classPath(c, lang)}"><img class="wl-gi" src="${cIcon(c)}" width="34" height="34" alt="" loading="lazy" decoding="async"><span>${esc(T[lang].cw(cName(c, lang)))}</span></a>`).join('')}</div>`;
+const regionChips = lang => `<div class="wl-rgs">${REGIONS.map(r => `<a class="wl-chip wl-rg" href="${regionPath(r, lang)}"><span><b>${REG[r][fr(lang) ? 1 : 0]}</b><span class="wl-mu">${REG[r][fr(lang) ? 3 : 2]}</span></span>${ARROW}</a>`).join('')}</div>`;
+const browse = lang => `<section class="wl-sec"><div class="wl-two"><div><h2>${T[lang].byClass}</h2><p class="wl-mu wl-sub2">${T[lang].byClassS}</p>${chips(lang)}</div><div><h2>${T[lang].byRegion}</h2>${regionChips(lang)}</div></div></section>`;
+const cf = lang => `<section class="wl-cfw"><div class="wl-card wl-cfb"><img src="/img/dropamine-logo.svg" alt="" width="56" height="56" loading="lazy"><div class="wl-cft"><h3>${T[lang].cfT}</h3><p class="wl-mu">${T[lang].cfS}</p></div><a class="wl-btn" href="${CURSEFORGE}" rel="noopener">${T[lang].cfGo}</a></div></section>`;
 
 function page({ lang, path, alt, title, desc, body, json = [], img }) {
   const t = T[lang], url = SITE + path, en = fr(lang) ? alt : path, frp = fr(lang) ? path : alt, image = img || `${API}/wrapped/eu/gue-rrier.png${fr(lang) ? '' : '?l=en'}`;
   return `<!doctype html>
-<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${lang}" data-lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(url)}">
@@ -122,19 +104,16 @@ function page({ lang, path, alt, title, desc, body, json = [], img }) {
 <meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(image)}">
-<meta name="theme-color" content="#110d09"><link rel="icon" type="image/png" href="/Dropamine-Logo.png"><link rel="stylesheet" href="/wrapped/w.css">
+<meta name="theme-color" content="#110d09"><link rel="icon" type="image/png" href="/Dropamine-Logo.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wrapped/w.css">
 ${[{ '@context': 'https://schema.org', '@type': 'WebPage', name: title, description: desc, url, inLanguage: lang, isPartOf: { '@type': 'WebSite', name: 'Dropamine', url: SITE + '/' } }, ...json].map(ld).join('\n')}
 </head><body>
-${SPRITE}
-<header class="top"><div class="top-in"><a class="brand" href="/"><img src="/img/dropamine-logo.svg" alt="" width="30" height="30">Dropamine</a>
-<nav class="nav" aria-label="Navigation">${links(NAV, t.nav)}</nav>
-<a class="lgn" href="${esc(alt)}" hreflang="${other(lang)}" lang="${other(lang)}">${t.lang}</a></div></header>
-<main>
+${siteHeader({ lang, alt, active: 'wrapped' })}
+<main class="wl">
 ${body}
 ${cf(lang)}
 </main>
-<footer class="ft">${t.foot}</footer>
-<nav class="tbar" aria-label="Navigation">${links(TABBAR, t.tb)}</nav>
+${siteFooter({ lang })}
+${siteTabbar({ lang })}
 <script>${SEARCH_JS}</script>
 </body></html>
 `;
@@ -145,15 +124,15 @@ export function landingPage(lang) {
   const t = T[lang], path = landingPath(lang), alt = landingPath(other(lang)), faq = FAQ[lang];
   const title = fr(lang) ? `WoW Forever Wrapped ${YEAR} : ton année dans World of Warcraft Classic` : `WoW Forever Wrapped ${YEAR}: your year in World of Warcraft Classic`;
   const img = `${API}/wrapped/eu/gue-rrier.png${fr(lang) ? '' : '?l=en'}`;
-  const body = `<section class="hero"><p class="k">Forever Wrapped · ${YEAR}</p><h1>WoW Forever Wrapped ${YEAR}<span>${t.sub}</span></h1><p class="lede">${t.lede}</p>
+  const body = `<section class="wl-hero"><p class="wl-k">Forever Wrapped · ${YEAR}</p><h1>WoW Forever Wrapped ${YEAR}<span>${t.sub}</span></h1><p class="wl-lede">${t.lede}</p>
 ${search(lang, 'q-hero')}
-<ul class="trust">${t.trust.map(x => `<li>${x}</li>`).join('')}</ul>
-<p class="mu brw">${t.browse}</p><div class="cls">${Object.keys(CLASSES).map(c => `<a href="${classPath(c, lang)}" title="${esc(t.cw(cName(c, lang)))}"><img class="gi" src="${cIcon(c)}" width="40" height="40" alt="${esc(t.cw(cName(c, lang)))}"></a>`).join('')}</div></section>
-<section class="ex"><p class="k">${t.ex}</p><div class="exw"><a href="${esc(charUrl('eu/gue-rrier', lang))}"><img class="og" src="${esc(img)}" width="1200" height="630" alt="${esc(t.ex)}" fetchpriority="low" decoding="async"></a>
-<ol class="ann">${t.ann.map((a, i) => `<li><b>${i + 1}</b>${a}</li>`).join('')}</ol></div></section>
-<section class="sec"><h2 class="ctr">${t.disc}</h2><div class="c3">${t.d.map(([h, p], i) => `<div><b class="n">${i + 1}</b><h3>${h}</h3><p class="mu">${p}</p></div>`).join('')}</div><p class="mu ctr card-l">${t.card}</p></section>
+<ul class="wl-trust">${t.trust.map(x => `<li>${x}</li>`).join('')}</ul>
+<p class="wl-mu wl-brw">${t.browse}</p><div class="wl-cls">${Object.keys(CLASSES).map(c => `<a href="${classPath(c, lang)}" title="${esc(t.cw(cName(c, lang)))}"><img class="wl-gi" src="${cIcon(c)}" width="40" height="40" alt="${esc(t.cw(cName(c, lang)))}"></a>`).join('')}</div></section>
+<section class="wl-ex"><p class="wl-k">${t.ex}</p><div class="wl-exw"><a href="${esc(charUrl('eu/gue-rrier', lang))}"><img class="wl-og" src="${esc(img)}" width="1200" height="630" alt="${esc(t.ex)}" fetchpriority="low" decoding="async"></a>
+<ol class="wl-ann">${t.ann.map((a, i) => `<li><b>${i + 1}</b>${a}</li>`).join('')}</ol></div></section>
+<section class="wl-sec"><h2 class="wl-ctr">${t.disc}</h2><div class="wl-c3">${t.d.map(([h, p], i) => `<div><b class="wl-n">${i + 1}</b><h3>${h}</h3><p class="wl-mu">${p}</p></div>`).join('')}</div><p class="wl-mu wl-ctr wl-card-l">${t.card}</p></section>
 ${browse(lang)}
-<section class="sec faqw"><h2 class="ctr">${t.faqT}</h2><div class="faq">${faq.map(([q, a]) => `<div><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}</div></section>`;
+<section class="wl-sec wl-faqw"><h2 class="wl-ctr">${t.faqT}</h2><div class="wl-faq">${faq.map(([q, a]) => `<div><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}</div></section>`;
   return page({ lang, path, alt, title, desc: t.lede, body, img,
     json: [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] });
 }
@@ -161,14 +140,14 @@ ${browse(lang)}
 // ---- chiffres d'un groupe (/hs/wrapped-agg : { n, tot, titles: [[fr, en, nombre]], top: [{ k, n, s, c, l, gn, sc, ti: [fr, en] }] })
 function groupBody(G, lang) {
   const t = T[lang];
-  if (!G || !(G.n > 0)) return `<p class="note">${t.soon}</p>`;
+  if (!G || !(G.n > 0)) return `<p class="wl-note">${t.soon}</p>`;
   const tot = Object.keys(NOUN).filter(k => G.tot?.[k] > 0).map(k => `<li><b>${num(G.tot[k], lang)}</b> ${NOUN[k][fr(lang) ? 1 : 0]}</li>`).join('');
-  const titles = (G.titles || []).slice(0, 5).map(x => `<li>${esc(x[fr(lang) ? 0 : 1])} <span class="mu">${num(x[2] || 0, lang)}</span></li>`).join('');
-  const top = (G.top || []).slice(0, 50), rows = top.map(c => `<li><a href="${esc(charUrl(c.k, lang))}">${esc([c.n, c.s].filter(Boolean).join(' '))}</a> <span class="mu">${esc([c.ti?.[fr(lang) ? 0 : 1], `${cName(c.c, lang)} ${c.l}`, c.gn].filter(Boolean).join(' · '))}</span></li>`).join('');
-  return `<p class="mu cnt">${t.count(num(G.n, lang))}</p>
-${tot ? `<section class="sec"><h2>${t.tot}</h2><ul class="nums">${tot}</ul></section>` : ''}
-${titles ? `<section class="sec"><h2>${t.titles}</h2><ol class="tl">${titles}</ol></section>` : ''}
-${rows ? `<section class="sec"><h2>${t.top(top.length)}</h2><ol class="topl">${rows}</ol></section>` : ''}`;
+  const titles = (G.titles || []).slice(0, 5).map(x => `<li>${esc(x[fr(lang) ? 0 : 1])} <span class="wl-mu">${num(x[2] || 0, lang)}</span></li>`).join('');
+  const top = (G.top || []).slice(0, 50), rows = top.map(c => `<li><a href="${esc(charUrl(c.k, lang))}">${esc([c.n, c.s].filter(Boolean).join(' '))}</a> <span class="wl-mu">${esc([c.ti?.[fr(lang) ? 0 : 1], `${cName(c.c, lang)} ${c.l}`, c.gn].filter(Boolean).join(' · '))}</span></li>`).join('');
+  return `<p class="wl-mu wl-cnt">${t.count(num(G.n, lang))}</p>
+${tot ? `<section class="wl-sec"><h2>${t.tot}</h2><ul class="wl-nums">${tot}</ul></section>` : ''}
+${titles ? `<section class="wl-sec"><h2>${t.titles}</h2><ol class="wl-tl">${titles}</ol></section>` : ''}
+${rows ? `<section class="wl-sec"><h2>${t.top(top.length)}</h2><ol class="wl-topl">${rows}</ol></section>` : ''}`;
 }
 const lastmodOf = agg => String(agg?.updated || '').slice(0, 10) || null;
 
@@ -177,7 +156,7 @@ export function classPage(c, G, lang) {
   const title = fr(lang) ? `Wrapped ${cName(c, lang)} ${YEAR} · les ${P} de WoW Forever` : `${cName(c, lang)} Wrapped ${YEAR} · ${P} of WoW Forever`;
   const desc = fr(lang) ? `L’année ${YEAR} des ${P} de WoW Forever (World of Warcraft Classic) : leurs chiffres, leurs titres de l’année et les 50 premiers. Cherche ton ${cName(c, lang)} et vois son Wrapped.`
     : `The ${YEAR} of ${P} on WoW Forever (World of Warcraft Classic): their numbers, their titles of the year and the top 50. Look up your ${cName(c, lang)} and see its Wrapped.`;
-  const body = `<section class="hero sm"><p class="k">Forever Wrapped · ${YEAR}</p><h1><img class="gi h1i" src="${cIcon(c)}" width="48" height="48" alt="">${esc(t.cw(cName(c, lang)))} ${YEAR}</h1><p class="lede">${esc(desc)}</p>${search(lang, 'q-cls')}</section>
+  const body = `<section class="wl-hero wl-sm"><p class="wl-k">Forever Wrapped · ${YEAR}</p><h1><img class="wl-gi wl-h1i" src="${cIcon(c)}" width="48" height="48" alt="">${esc(t.cw(cName(c, lang)))} ${YEAR}</h1><p class="wl-lede">${esc(desc)}</p>${search(lang, 'q-cls')}</section>
 ${groupBody(G, lang)}
 ${browse(lang)}`;
   return page({ lang, path, alt, title, desc, body, json: [crumbs([['Forever Wrapped', landingPath(lang)], [t.cw(cName(c, lang)), path]])] });
@@ -187,7 +166,7 @@ export function regionPage(r, G, lang) {
   const title = fr(lang) ? `Wrapped ${YEAR} de WoW Forever ${r.toUpperCase()} · ${R}` : `WoW Forever ${r.toUpperCase()} Wrapped ${YEAR} · ${R}`;
   const desc = fr(lang) ? `L’année ${YEAR} des ${REG[r][3].toLowerCase()} de WoW Forever (World of Warcraft Classic) : chiffres, titres de l’année et les 50 premiers. Cherche ton personnage et vois son Wrapped.`
     : `The ${YEAR} of ${REG[r][2]} on WoW Forever (World of Warcraft Classic): numbers, titles of the year and the top 50. Look up your character and see its Wrapped.`;
-  const body = `<section class="hero sm"><p class="k">Forever Wrapped · ${YEAR}</p><h1>${esc(R)} · Wrapped ${YEAR}<span>${esc(REG[r][fr(lang) ? 3 : 2])}</span></h1><p class="lede">${esc(desc)}</p>${search(lang, 'q-reg')}</section>
+  const body = `<section class="wl-hero wl-sm"><p class="wl-k">Forever Wrapped · ${YEAR}</p><h1>${esc(R)} · Wrapped ${YEAR}<span>${esc(REG[r][fr(lang) ? 3 : 2])}</span></h1><p class="wl-lede">${esc(desc)}</p>${search(lang, 'q-reg')}</section>
 ${groupBody(G, lang)}
 ${browse(lang)}`;
   return page({ lang, path, alt, title, desc, body, json: [crumbs([['Forever Wrapped', landingPath(lang)], [R, path]])] });

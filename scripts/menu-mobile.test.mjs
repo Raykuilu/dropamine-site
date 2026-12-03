@@ -25,7 +25,7 @@ test('en-tête : avatar et menu du compte (connecté), bouton « Connexion » ve
   assert.ok(html.includes('<span class="acct-sh" data-t="acct.short">Sign in</span></a>') && html.includes('href="?p=join" data-view-link="join"'));
   assert.ok(html.includes('<div class="acct-menu" id="acct-menu" role="menu" hidden></div>'));
   for (const k of ['fiche', 'chars', 'wrapped', 'prefs', 'out']) assert.ok(app.includes(`item('${k}'`), k);
-  assert.ok(app.includes("if (a && Bnet.logged?.() && phoneMq.matches) {"), 'menu : connecté, sur téléphone');
+  assert.ok(app.includes('if (a && Bnet.logged?.()) {'), 'menu : connecté, téléphone ET ordinateur');
   // le bouton d'installation (class="acct install") reste une icône ronde : la règle « Connexion » ne s'applique qu'au lien du compte
   const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(!/\.acct:not\(\.on\)(?!:not\(\.install\))/.test(css) && css.includes('.nav .tools .acct:not(.on):not(.install){width:auto'));
@@ -49,4 +49,28 @@ test('option E, retouches du graphiste : icône Raids (portail et tourbillon), �
   assert.ok(app.includes("'tb.hunt': ['LFG', 'Groupes']") && html.includes('<span data-t="tb.hunt">LFG</span>'));
   assert.ok(app.includes("<p class=\"rk-raidl\"><a href=\"?p=raids\">${t('rkRaidL')}</a></p>"));
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) assert.ok(JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui.rkRaidL?.endsWith('→'), l);
+});
+
+test('« pareil sur pc » (03/12) : barre du haut sans « Mon personnage » (passé dans l’avatar), menu de l’avatar avec Nouveautés, aussi sur ordinateur', () => {
+  const tabs = html.slice(html.indexOf('<div class="tabs"'), html.indexOf('</div>', html.indexOf('<div class="tabs"')));
+  assert.deepEqual([...tabs.matchAll(/data-view="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'stats', 'raids', 'runs', 'news']);
+  assert.ok(app.includes("item('fiche', use('i-user'), t('tab.mine')") && app.includes("item('news', use('i-scroll'), t('tab.news'))"));
+  assert.ok(app.includes("else if (k === 'news') go({ view: 'news' });"));
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  const phone = css.slice(css.indexOf('@media (max-width:560px){\n  .hero{display:none}'), css.indexOf('.acct-sh{display:none}'));
+  assert.ok(phone.length > 100 && !phone.includes('.acct-menu:not([hidden])'), 'le menu du compte n’est plus réservé au téléphone');
+});
+
+test('Wrapped 2026 jusqu’au 15/01 : onglet (point doré tant qu’il n’a pas été ouvert), encart refermable en haut de l’accueil, 7 langues', () => {
+  assert.ok(html.includes('<button role="tab" class="wr-tab" data-wr aria-selected="false" hidden>') && html.includes('<symbol id="i-wrapped"'));
+  assert.ok(html.includes('<div id="wrban" class="wrban" hidden></div>'));
+  assert.ok(app.includes("const tabs = $$('.tabs button[data-view]');"), 'l’onglet Wrapped n’est pas une vue');
+  assert.ok(app.includes("function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'); }"));
+  assert.ok(app.includes("b.classList.toggle('dot', !wrFlag('wrSeen'))") && app.includes("wrFlag('wrBanX', true); wrBanner();"));
+  assert.ok(app.includes("if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';"));
+  assert.ok(app.includes('function renderHome() {\n  wrBanner();'));
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
+    const ui = JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui;
+    for (const k of ['wbT', 'wbS', 'wbGoMe', 'wbGo', 'wbX']) assert.ok(ui[k]?.trim(), `${l} ${k}`);
+  }
 });

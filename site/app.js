@@ -1263,10 +1263,8 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   // 7) Ma guilde : la tuile actuelle remise en forme ; sans guilde, tuile vide propre
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
-  // Forever Wrapped 2026 (ouvert à tous le 03/12) : la tuile ouvre la séquence du personnage affiché
-  const wr = `<section class="a2-t a2-wr"><div><span class="a2-eb">Forever Wrapped 2026</span><h2>${t('a2WrT')}</h2><p>${t('a2WrS')}</p></div>
-    <button type="button" class="btn gold" data-wrapped="${esc(pkey(p))}">${t('a2WrGo')}</button></section>`;
-  return `${banner}<div class="a2">${hero}${raid}${wr}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
+  // Forever Wrapped 2026 : plus de tuile ici (03/12) : l'encart #wrban, en haut de l'accueil, la remplace pour tous jusqu'au 15/01
+  return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
 function a2Show(i) { const g = $$('.a2-goal'), dts = $$('.a2-dots button'); if (!g.length) return; D2_GOAL = (i + g.length) % g.length;
@@ -1384,6 +1382,7 @@ document.addEventListener('click', e => {
 });
 
 function renderHome() {
+  wrBanner();
   renderDash();
   foldAlso();
   homeKpis();
@@ -5371,7 +5370,7 @@ const io = 'IntersectionObserver' in window && !reduce
 $$('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
 
 /* ---------- Navigation : l'adresse porte l'état (partage, retour arrière) ---------- */
-const tabs = $$('.tabs button');
+const tabs = $$('.tabs button[data-view]');   // l'onglet Wrapped (data-wr) ouvre le Wrapped, pas une vue
 function readUrl() {
   const q = new URLSearchParams(location.search);
   const v = q.get('p');
@@ -5773,6 +5772,9 @@ function fitNav() {
 // (page Rejoindre). La rangée du haut se cache en descendant.
 Object.assign(I18N, {
   'tb.raids': ['Raids', 'Raids'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
+  wbT: ['Your year on WoW Forever is ready', 'Ton année sur WoW Forever est prête'],
+  wbS: ['Ranks, top stats, a personality title and a card to share. Until January 15.', 'Classement, stats phares, un titre de personnalité et une carte à partager. Jusqu’au 15 janvier.'],
+  wbGoMe: ['See my Wrapped', 'Voir mon Wrapped'], wbGo: ['Discover the Wrapped', 'Découvrir le Wrapped'], wbX: ['Close', 'Fermer'],
   mnFiche: ['My profile', 'Ma fiche'], mnChars: ['My characters', 'Mes personnages'], mnWrapped: ['My Wrapped 2026', 'Mon Wrapped 2026'], mnPrefs: ['Settings', 'Réglages'],
 });
 const phoneMq = matchMedia('(max-width: 560px)');
@@ -5784,10 +5786,11 @@ function acctMenuHtml() {
   const item = (k, ic, label, extra = '') => `<button type="button" role="menuitem" data-am="${k}">${ic}<span>${label}</span>${extra}</button>`;
   const ci = p && clsIcon(p);
   return (p ? `<div class="am-who">${ci ? `<img src="${esc(ci)}" alt="" width="40" height="40" referrerpolicy="no-referrer">` : ''}<div><b>${esc([p.name, p.surname].filter(Boolean).join(' '))}</b><small>${esc([p.guild?.name, (p.region || 'eu').toUpperCase()].filter(Boolean).join(' · '))}</small></div></div>` : '')
-    + (bk ? item('fiche', use('i-user'), t('mnFiche'), p?.total ? `<small class="num">${fmt(p.total)} / ${fmt(p.max || 2460)}</small>` : '') : '')
+    + (bk ? item('fiche', use('i-user'), t('tab.mine'), p?.total ? `<small class="num">${fmt(p.total)} / ${fmt(p.max || 2460)}</small>` : '') : '')
     + item('chars', use('i-group'), t('mnChars'), n ? `<small class="num">${n}</small>` : '')
     + (bk ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')   // Wrapped : ouvert à tous depuis le 03/12
-    + item('prefs', use('i-sliders'), t('mnPrefs'))
+    + item('news', use('i-scroll'), t('tab.news'))
+    + (phoneMq.matches ? item('prefs', use('i-sliders'), t('mnPrefs')) : '')   // ordinateur : les réglages sont déjà dans l'en-tête
     + ($('#install') && !$('#install').hidden ? item('install', raw('install'), t('install')) : '')   // seulement si le navigateur le propose
     + '<hr>' + item('out', raw('out'), t('acct.out'));
 }
@@ -5795,7 +5798,7 @@ const closeAcctMenu = () => { const m = $('#acct-menu'); if (m && !m.hidden) { m
 document.addEventListener('click', e => {
   const m = $('#acct-menu'); if (!m) return;
   const a = e.target.closest('#acct');
-  if (a && Bnet.logged?.() && phoneMq.matches) {
+  if (a && Bnet.logged?.()) {   // téléphone ET ordinateur (03/12, « pareil sur pc »)
     e.preventDefault(); e.stopImmediatePropagation();
     if (m.hidden) m.innerHTML = acctMenuHtml();
     m.hidden = !m.hidden; a.setAttribute('aria-expanded', String(!m.hidden)); return;
@@ -5807,6 +5810,7 @@ document.addEventListener('click', e => {
     if (k === 'fiche' && bk) go({ view: 'char', c: bk });
     else if (k === 'chars') go({ view: 'join' });
     else if (k === 'wrapped' && bk) Wrapped.open(bk);
+    else if (k === 'news') go({ view: 'news' });
     else if (k === 'prefs') setTimeout(() => $('#prefs-btn')?.click(), 0);   // après ce clic : le panneau ne se refermerait pas aussitôt
     else if (k === 'install') $('#install')?.click();
     else if (k === 'out') $('#acct-out')?.click();
@@ -5815,6 +5819,27 @@ document.addEventListener('click', e => {
   if (!m.hidden && !e.target.closest('#acct-menu')) closeAcctMenu();
 }, true);
 document.addEventListener('keydown', e => { const m = $('#acct-menu'); if (e.key === 'Escape' && m && !m.hidden) { m.hidden = true; $('#acct')?.focus(); } });
+// Forever Wrapped 2026 (03/12, décision du user), jusqu'au 15/01 inclus : onglet « Wrapped » sur ordinateur (point doré tant qu'il
+// n'a pas été ouvert), encart refermable en haut de l'accueil, entrée du menu de l'avatar. Connecté : son Wrapped ; visiteur : /wrapped/.
+function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'); }
+function wrFlag(k, set) { try { if (set) localStorage.setItem(k, '1'); return !!localStorage.getItem(k); } catch { return !!set; } }
+function wrGo() {
+  wrFlag('wrSeen', true); wrNav();
+  const bk = Bnet.logged?.() && Bnet.best();
+  if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';
+}
+function wrNav() { const b = $('.tabs [data-wr]'); if (b) { b.hidden = !wrSeason(); b.classList.toggle('dot', !wrFlag('wrSeen')); } }
+function wrBanner() {
+  const box = $('#wrban'); if (!box) return;
+  box.hidden = !wrSeason() || wrFlag('wrBanX'); if (box.hidden) return;
+  const mine = !!(Bnet.logged?.() && Bnet.best());
+  box.innerHTML = `<span class="wb-ic" aria-hidden="true"><svg class="ti"><use href="#i-wrapped"/></svg></span><div class="wb-t"><span class="wb-k">Forever Wrapped 2026</span><b>${t('wbT')}</b><span>${t('wbS')}</span></div><button type="button" class="btn gold" data-wrgo>${t(mine ? 'wbGoMe' : 'wbGo')}</button><button type="button" class="wb-x" data-wbx aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('.tabs [data-wr], #wrban [data-wrgo]')) { e.preventDefault(); wrGo(); }
+  else if (e.target.closest('#wrban [data-wbx]')) { wrFlag('wrBanX', true); wrBanner(); }
+});
+wrNav();
 (() => {
   let y0 = scrollY;
   addEventListener('scroll', () => {

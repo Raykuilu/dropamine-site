@@ -38,7 +38,7 @@ test('accueil 2.0 : réservé aux admins, huit cartes, une carte vide propre qua
 test('accueil 2.0 : ouvert à tous (03/12), mosaïque, « Voir ma fiche », tuile Wrapped, tuile vide propre quand la donnée manque', () => {
   assert.ok(app.includes('    box.innerHTML = chooser + dash2(p, { md, d7, h30, g30, guildCard, sync: syncCard(p, myRuns), LT, mineKeys, R, sc });'));
   assert.ok(app.includes("${t('a2Sheet')}</a></div></div>"), '« Voir ma fiche » sous les chiffres');
-  assert.ok(app.includes("data-wrapped=\"${esc(pkey(p))}\">${t('a2WrGo')}</button>"), 'tuile Wrapped');
+  assert.ok(!app.includes("${t('a2WrGo')}</button>") && app.includes("#wrban"), 'Wrapped : l’encart en haut de l’accueil (03/12), plus la tuile');
   for (const c of ['a2Next', 'a2Live', 'a2Propose', 'a2Luck', 'a2Last', 'd2Groups', 'd2GuildNone', 'd2GroupsNone', 'd2HuntNone']) assert.ok(app.includes(`'${c}'`), c);
   assert.ok(app.includes('function a2Goals(p, R, LT, runs, M)'), 'prochaines actions calculées');
   assert.ok(app.includes('late = av && LATEST_VER && newerVersion(LATEST_VER, av) !== av'), 'bandeau seulement si l\'addon est en retard');

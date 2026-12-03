@@ -84,6 +84,7 @@
   <symbol id="i-codex" viewBox="0 0 24 24"><path d="M12 6.6C10 5.1 7.2 4.6 3.4 4.9v12.9c3.8-.3 6.6.2 8.6 1.7 2-1.5 4.8-2 8.6-1.7V4.9C16.8 4.6 14 5.1 12 6.6z"/><path d="M12 6.6v12.9"/><path d="M6 9.4h3.4M6 12.2h3.4"/><path d="M15 15v-2.6M17.8 15V9.6"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
   <symbol id="i-raid" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/></symbol>
+  <symbol id="i-wrapped" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/></symbol>
 </svg>
 <nav class="nav" aria-label="Navigation">
@@ -92,11 +93,11 @@
     <div class="tabs" role="tablist">
       <button role="tab" data-view="home" aria-selected="true"><svg class="ti" aria-hidden="true"><use href="#i-drop"/></svg><span>Dropamine</span></button>
       <button role="tab" data-view="rank" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-trophy"/></svg><span data-t="tab.rank">Hiscores</span></button>
-      <button role="tab" data-view="char" aria-selected="false" hidden><svg class="ti" aria-hidden="true"><use href="#i-user"/></svg><span data-t="tab.mine">My character</span></button>
       <button role="tab" data-view="stats" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-codex"/></svg><span data-t="tab.stats">Codex</span></button>
       <button role="tab" data-view="raids" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-swords"/></svg><span data-t="rdTitle">Raids</span></button>
       <button role="tab" data-view="runs" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-group"/></svg><span data-t="tab.runs">Groups</span></button>
       <button role="tab" data-view="news" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-scroll"/></svg><span data-t="tab.news">What's new</span></button>
+      <button role="tab" class="wr-tab" data-wr aria-selected="false" hidden><svg class="ti" aria-hidden="true"><use href="#i-wrapped"/></svg><span>Wrapped</span></button>
     </div>
     <div class="tools">
       <button class="prefs-btn" id="prefs-btn" type="button" aria-expanded="false" aria-controls="prefs" data-t-title="prefs"><svg class="ti" aria-hidden="true"><use href="#i-sliders"/></svg><span id="prefs-sum"></span></button>
@@ -135,6 +136,7 @@
 
 <!-- ============ HOME / ACCUEIL ============ -->
 <section class="view on" id="home" aria-label="Dropamine">
+  <div id="wrban" class="wrban" hidden></div>
   <div id="dash" class="dash" hidden></div>
   <div class="intro">
     <div lang="en" data-k="b2">
