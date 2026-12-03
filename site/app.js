@@ -4863,7 +4863,7 @@ document.addEventListener('click', e => {
 async function runAction(path, body) {
   try {
     const r = await Bnet.call(path, body), j = await r.json();
-    state.runMsg = r.ok ? t(path === '/runs/create' ? 'runCreated' : path === '/runs/edit' ? 'runSaved' : path === '/runs/join' ? (body.change ? 'runRoleChanged' : 'runJoined') : j.cancelled ? 'runCancelled' : 'runLeft') : t('runErr.' + (j.error || 'x'));
+    state.runMsg = r.ok ? t(path === '/runs/create' ? 'runCreated' : path === '/runs/edit' ? 'runSaved' : path === '/runs/join' ? (body.change ? 'runRoleChanged' : 'runJoined') : j.cancelled ? 'runCancelled' : 'runLeft') : t(I18N['runErr.' + j.error] ? 'runErr.' + j.error : 'runErr.x');   // erreur inconnue du serveur : jamais son texte brut dans la page
     if (r.ok && j.id) state.runFocus = j.id;
     if (r.ok) { RUNS = j.runs || RUNS; Ribbon.swell(.7); }
     renderRuns();
@@ -5360,7 +5360,7 @@ const Bnet = (() => {
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
       try { const r = await call('/scout', { line }), j = await r.json().catch(() => ({}));
-        scMsg = r.ok ? t('scOk', { n: j.received, a: j.added, t: j.total }) : t('scErr', { e: j.error || r.status });
+        scMsg = r.ok ? t('scOk', { n: j.received, a: j.added, t: j.total }) : t('scErr', { e: esc(j.error || r.status) });
       } catch { scMsg = t('bnError'); }
       draw(); return;
     }

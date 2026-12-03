@@ -236,7 +236,7 @@ export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {
       <button class="search-btn" id="search-btn" type="button" aria-expanded="false" aria-controls="q" title="${esc(c.sOpen)}">${SVG_SEARCH(20)}</button>
       <div class="search" role="search">
         <label>${SVG_SEARCH(16)}
-          <input id="q" type="search" autocomplete="off" placeholder="${esc(c.sPh)}"></label>
+          <input id="q" type="search" autocomplete="off" maxlength="40" placeholder="${esc(c.sPh)}"></label>
         <button class="search-x" id="search-x" type="button" title="${esc(c.sClose)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <div class="suggest" id="suggest" role="listbox"></div>
       </div>
