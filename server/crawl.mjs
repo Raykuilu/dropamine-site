@@ -394,7 +394,9 @@ export async function purgeOldSliced(db, today = dayOf(), { slicer, page = 500 }
   // 5. filet : lignes de classement d'une fiche effacée ailleurs (parcours des clés de sk par sk_key, fiche lue par sa clé)
   { const pg = db.prepare('SELECT DISTINCT key FROM sk WHERE key > ? ORDER BY key LIMIT ?'), gone = db.prepare('SELECT 1 FROM chars WHERE key = ? AND +data IS NOT NULL');
     const delSk = db.prepare('DELETE FROM sk WHERE key = ?'), clr = db.prepare('UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ? AND +data IS NULL AND +rs IS NOT NULL');
-    for (let k = '';;) { const keys = pg.all(k, page).map(r => r.key); const orphan = keys.filter(x => !gone.get(x));
+    // 03/12 : une fiche lue à la fois, avec une pause possible toutes les 8 (en prod, 500 lectures d'affilée = gels de 1 à 2 s)
+    for (let k = '';;) { const keys = pg.all(k, page).map(r => r.key), orphan = [];
+      for (let i = 0; i < keys.length; i++) { if (!gone.get(keys[i])) orphan.push(keys[i]); if ((i & 7) === 7) await slicer.tick('purge : orphelins (lecture)'); }
       if (orphan.length) { await tx(orphan, x => { delSk.run(x); clr.run(x); }, 'purge : orphelins'); n.orphans += orphan.length; }
       await slicer.tick('purge : orphelins (lecture)'); if (keys.length < page) break; k = keys.at(-1); } }
   return n;

@@ -39,3 +39,11 @@ test('purge par tranches : aucune lecture de table entière', async () => {
     assert.doesNotMatch(plan, /^SCAN |\| SCAN (chars|sk|hist|ms)\b/, q + ' → ' + plan);
   }
 });
+
+test('purge par tranches : orphelins, une pause possible toutes les 8 fiches lues (03/12)', async () => {
+  const db = build(), labels = [];
+  await purgeOldSliced(db, 110 + CRAWL.KEEP_DAYS, { slicer: makeSlicer({ onTick: l => labels.push(l) }), page: 500 });
+  const keys = db.prepare('SELECT COUNT(DISTINCT key) AS n FROM sk').get().n;
+  const reads = labels.filter(l => l === 'purge : orphelins (lecture)').length;
+  assert.ok(reads >= Math.floor(keys / 8), `${reads} pauses possibles pour ${keys} fiches`);
+});
