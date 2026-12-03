@@ -1184,11 +1184,12 @@ function a2Goals(p, R, LT, runs, M) {
 // accueil connecté (03/12) : « Voir ma fiche » bien visible (la fiche n'est plus dans la barre du bas), tuile Wrapped
 Object.assign(I18N, { a2Sheet: ['See my profile', 'Voir ma fiche'], a2WrT: ['Your year on Forever', 'Ton année sur Forever'],
   a2WrS: ['Seven screens, your title of the year and a card to share.', 'Sept écrans, ton titre de l’année et une carte à partager.'], a2WrGo: ['See my Wrapped', 'Voir mon Wrapped'] });
+let updOld = null;   // { v: version de l'addon du joueur, l: dernière publiée } quand il est en retard (dash2) ; toast dans wrBanner
 function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const d = p.dropamine || {}, pc = Math.min(1, p.total / (p.max || 2460)), Cc = 2 * Math.PI * 74;
-  // bandeau : seulement si l'addon du joueur est en retard sur la dernière version publiée
+  // addon en retard sur la dernière version publiée : notif discrète en bas (toast, voir wrBanner), plus de bandeau en haut (03/12)
   const av = d.version, late = av && LATEST_VER && newerVersion(LATEST_VER, av) !== av;
-  const banner = late ? `<p class="a2-old">${t('a2Old', { v: esc(av), l: esc(LATEST_VER) })} <a href="https://www.curseforge.com/wow/addons/dropamine" target="_blank" rel="noopener noreferrer">CurseForge ›</a></p>` : '';
+  updOld = late ? { v: av, l: LATEST_VER } : null; queueMicrotask(wrBanner);
   // groupes de ma tranche (à venir, une place, pas déjà dedans)
   const runs = (RUNS || []).filter(r => Date.parse(r.at) > Date.now() && !(r.members || []).some(x => mineKeys.has(x.key))).filter(r => {
     const dd = LT?.dungeons.find(x => x.key === r.dungeon); if (!dd || fitOf(p, dd) !== 'ok' || (isRaid(dd) && !raidAvailable(dd))) return false;
@@ -1264,7 +1265,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
   // Forever Wrapped 2026 : plus de tuile ici (03/12) : le toast #wrban (toutes les pages) et le menu du compte
-  return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
+  return `<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
 function a2Show(i) { const g = $$('.a2-goal'), dts = $$('.a2-dots button'); if (!g.length) return; D2_GOAL = (i + g.length) % g.length;
@@ -5881,13 +5882,16 @@ function wrGo() {
 }
 function wrBanner() {
   const box = $('#wrban'); if (!box) return;
-  // toast (03/12, user) : discret, en bas à droite (au-dessus de la barre du bas sur téléphone), fermé pour toujours, jusqu'au 15/01
-  box.hidden = !wrSeason() || wrFlag('wrToastX'); if (box.hidden) return;
+  // toasts (03/12, user) : discrets, en bas à droite (au-dessus de la barre du bas sur téléphone), un seul à la fois, le Wrapped d'abord.
+  // Wrapped : fermé pour toujours, jusqu'au 15/01. Mise à jour de l'addon : fermée pour cette version, revient à la suivante.
+  const wr = wrSeason() && !wrFlag('wrToastX'), up = !wr && updOld && !wrFlag('updX:' + updOld.l);
+  box.hidden = !wr && !up; if (box.hidden) return;
+  if (up) { box.innerHTML = `<a href="https://www.curseforge.com/wow/addons/dropamine" class="wb-go" target="_blank" rel="noopener noreferrer"><svg class="ti" aria-hidden="true"><use href="#i-drop"/></svg><span>${t('a2Old', { v: esc(updOld.v), l: esc(updOld.l) })} CurseForge ›</span></a><button type="button" class="wb-x" data-wbx="upd" aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`; return; }
   box.innerHTML = `<a href="${LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/'}" class="wb-go" data-wrgo><svg class="ti" aria-hidden="true"><use href="#i-wrapped"/></svg><span>${t('wtT')} →</span></a><button type="button" class="wb-x" data-wbx aria-label="${esc(t('wbX'))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#wrban [data-wrgo]')) { e.preventDefault(); wrGo(); }
-  else if (e.target.closest('#wrban [data-wbx]')) { wrFlag('wrToastX', true); wrBanner(); }
+  else if (e.target.closest('#wrban [data-wbx]')) { if (e.target.closest('[data-wbx]').dataset.wbx === 'upd') wrFlag('updX:' + updOld?.l, true); else wrFlag('wrToastX', true); wrBanner(); }
 });
 wrBanner();
 (() => {

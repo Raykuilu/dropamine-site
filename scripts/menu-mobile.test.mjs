@@ -69,7 +69,10 @@ test('Wrapped 2026 jusqu’au 15/01 : pas d’onglet ni d’encart, un toast dis
   assert.ok(css.includes('@media (max-width:720px){.wrban:not([hidden]){left:12px;right:12px;max-width:none;bottom:calc(84px'), 'au-dessus de la barre du bas');
   assert.ok(app.includes("const tabs = $$('.tabs button[data-view]');"), 'l’onglet Wrapped n’est pas une vue');
   assert.ok(app.includes("function wrSeason() { return Date.now() < Date.parse('2027-01-16T00:00:00+01:00'); }"));
-  assert.ok(app.includes("box.hidden = !wrSeason() || wrFlag('wrToastX');") && app.includes("{ wrFlag('wrToastX', true); wrBanner(); }"), 'fermé : ne revient jamais');
+  assert.ok(app.includes("const wr = wrSeason() && !wrFlag('wrToastX'), up = !wr && updOld && !wrFlag('updX:' + updOld.l);"), 'Wrapped fermé : ne revient jamais ; un seul toast, le Wrapped d’abord');
+  // mise à jour de l'addon (03/12, user) : plus de bandeau en haut de l'accueil, toast fermé pour cette version seulement
+  assert.ok(!app.includes('class="a2-old"') && app.includes('updOld = late ? { v: av, l: LATEST_VER } : null;'));
+  assert.ok(app.includes("dataset.wbx === 'upd') wrFlag('updX:' + updOld?.l, true); else wrFlag('wrToastX', true); wrBanner();"), 'fermeture mémorisée par version');
   assert.ok(app.includes("if (bk) Wrapped.open(bk); else location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/';"));
   assert.ok(app.includes('function renderHome() {\n  wrBanner();'));
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
