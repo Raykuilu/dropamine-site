@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCrawlDb, saveChar, goneChar, purgeOld, charByKey, searchChars } from './crawl.mjs';
-import { skillValues, gains, loadOverlay, indexChar, refreshGuilds, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, reindexAll, indexStale, ranksOf, guildScoreRank } from './hs-index.mjs';
+import { skillValues, gains, loadOverlay, mergeWith, wornTotal, merged, indexChar, refreshGuilds, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, reindexAll, indexStale, ranksOf, guildScoreRank } from './hs-index.mjs';
 
 const P = (key, o = {}) => ({ key, region: key.split('/')[0], slug: key.split('/')[1], name: key.split('/')[1].split('-')[0], surname: 'zed', classId: 1, raceId: 1,
   faction: 'ALLIANCE', guild: { name: 'Les Gens', slug: 'les-gens' }, rulesetId: 1, level: 60, total: 1000, defense: 300,
@@ -208,4 +208,39 @@ test('Wrapped, écran guilde : rang au Score global, membres classés, n° 1', (
   assert.equal(guildScoreRank(db, 'eu/zz'), null, 'inconnu');
   const plan = db.prepare("EXPLAIN QUERY PLAN SELECT c.key FROM chars c JOIN sk s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL").all('eu/les-gens', 1).map(x => x.detail).join(' | ');
   assert.match(plan, /chars_guild|chars_gagg/, plan); assert.doesNotMatch(plan, /SCAN c\b/, plan);
+});
+
+// 04/12 (bug eu/ray-kuilu) : total et parts d'un inscrit (fichier Dropamine) refaits à chaque relecture ; seules les armes portées comptent
+const RAY_OV = { key: 'eu/ray-kuilu', weaponsSource: 'dropamine', complete: true, equipped: ['maces2h', 'feral'], weapons: 691, total: 1753,
+  parts: { level: 36, combat: 868, professions: 849 },
+  weaponList: [{ id: 'maces2h', rank: 128 }, { id: 'polearms', rank: 151 }, { id: 'staves', rank: 103 }, { id: 'daggers', rank: 1 }, { id: 'unarmed', rank: 130 }, { id: 'feral', rank: 178 }] };
+const RAY_CRAWL = { key: 'eu/ray-kuilu', level: 39, defense: 188, equipped: ['maces2h', 'feral'], weaponsSource: 'estimate', weapons: 390, total: 1550,
+  parts: { level: 39, combat: 578, professions: 973 }, weaponList: [{ id: 'maces2h', rank: 195, est: true }, { id: 'feral', rank: 195, est: true }] };
+
+test('inscrit Dropamine : total refait avec le relevé frais, armes portées seulement (Ray)', () => {
+  const m = mergeWith(RAY_CRAWL, RAY_OV);
+  assert.equal(m.weapons, 128 + 178, 'armes de rechange (hast, mains nues, bâton, dague) exclues');
+  assert.deepEqual(m.parts, { level: 39, combat: 188 + 306, professions: 973 });
+  assert.equal(m.total, 39 + 188 + 306 + 973);
+  assert.equal(m.weaponsSource, 'dropamine'); assert.equal(m.weaponList.length, 6, 'rangs de toutes les armes gardés (classements d\'armes)');
+});
+
+test('inscrit Dropamine : arme portée changée, rang plafonné à 5 × niveau, inscrit sans relevé, inscrit estimé', () => {
+  assert.equal(mergeWith({ ...RAY_CRAWL, equipped: ['polearms', 'feral'] }, RAY_OV).weapons, 151 + 178, 'l\'arme portée du relevé fait foi');
+  assert.equal(mergeWith({ ...RAY_CRAWL, level: 20, parts: { ...RAY_CRAWL.parts, level: 20 } }, RAY_OV).weapons, 100 + 100, 'plafond 5 × 20');
+  assert.equal(mergeWith({ ...RAY_CRAWL, equipped: [] }, RAY_OV).weapons, 306, 'relevé sans armes portées : celles du fichier');
+  assert.equal(mergeWith({ ...RAY_CRAWL, equipped: ['maces2h', 'maces2h'] }, RAY_OV).weapons, 128, 'pas deux fois la même');
+  assert.equal(mergeWith(null, RAY_OV), RAY_OV, 'pas encore lu : le fichier tel quel');
+  const est = { ...RAY_OV, weaponsSource: 'estimate', total: 1234 };
+  assert.equal(mergeWith(RAY_CRAWL, est).total, 1234, 'inscrit sans fichier d\'armes : inchangé');
+  assert.equal(wornTotal(RAY_CRAWL, { ...RAY_OV, weaponList: [{ id: 'maces2h', rank: 300, est: true }] }).weapons, 0, 'rang estimé jamais compté comme vrai');
+});
+
+test('inscrit Dropamine : la colonne total (classement, guildes) suit le total refait', () => {
+  const db = openCrawlDb(':memory:'), today = 20790;
+  saveChar(db, P('eu/ray-kuilu', { ...RAY_CRAWL, classId: 11 }), today);
+  loadOverlay(db, { players: [RAY_OV] });
+  indexChar(db, 'eu/ray-kuilu');
+  assert.equal(db.prepare('SELECT total FROM chars WHERE key = ?').get('eu/ray-kuilu').total, 1506);
+  assert.equal(merged(db, 'eu/ray-kuilu', charByKey(db, 'eu/ray-kuilu') ?? RAY_CRAWL).total, 1506);
 });

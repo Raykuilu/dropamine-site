@@ -121,12 +121,27 @@ export function merged(db, key, data) {
   const o = st(db, 'SELECT data FROM ov WHERE key = ?').get(key);
   return o ? mergeWith(data, JSON.parse(o.data)) : data;
 }
-function mergeWith(data, r) {
+export function mergeWith(data, r) {
   // le relevé est plus frais pour l'armurerie ; l'inscrit apporte ce que l'armurerie n'a pas
-  return data ? { ...data, ...pick(r, ['weaponList', 'weapons', 'weaponsSource', 'complete', 'parts', 'total', 'max', 'dropamine', 'dropamineAt', 'played', 'playedAt',
+  if (!data) return r;
+  const m = { ...data, ...pick(r, ['weaponList', 'weapons', 'weaponsSource', 'complete', 'parts', 'total', 'max', 'dropamine', 'dropamineAt', 'played', 'playedAt',
     'pvpArmory', 'loots', 'reps', 'render', 'avatar', 'inset']),
     // présent dans le fichier des inscrits : inscrit, donc jamais un « aperçu » du relevé
-    preview: r.preview ?? false, via: r.via ?? undefined } : r;
+    preview: r.preview ?? false, via: r.via ?? undefined };
+  // 04/12 (bug eu/ray-kuilu : total et parts figés à l'envoi du fichier Dropamine) : refaits à chaque relecture avec le niveau,
+  // la Défense et les métiers du relevé, et les rangs d'armes du fichier. Règle du user (« compter toujours l'arme portée ») :
+  // seules les armes portées (equipped du relevé) comptent, les armes de rechange restent dans weaponList (classements d'armes)
+  if (r.weaponsSource === 'dropamine' && Array.isArray(r.weaponList) && Number.isFinite(data.level)) Object.assign(m, wornTotal(data, r));
+  return m;
+}
+// armes portées (relevé, sinon fichier) comptées au rang du fichier, chacune plafonnée à 5 × le niveau actuel
+export function wornTotal(data, r) {
+  const level = data.level, cap = 5 * level, defense = data.defense ?? 0;
+  const professions = data.parts?.professions ?? r.parts?.professions ?? 0;
+  const eq = Array.isArray(data.equipped) && data.equipped.length ? data.equipped : Array.isArray(r.equipped) ? r.equipped : [];
+  const rankOf = id => Math.min(+(r.weaponList.find(w => String(w.id) === String(id) && !w.est)?.rank) || 0, cap);
+  const weapons = [...new Set(eq)].reduce((n, id) => n + rankOf(id), 0);
+  return { weapons, equipped: eq, total: level + defense + weapons + professions, parts: { level, combat: defense + weapons, professions } };
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] != null).map(k => [k, o[k]]));
 
