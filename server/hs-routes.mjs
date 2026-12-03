@@ -117,13 +117,22 @@ if (latestFile) {
 // 03/12 (bug : icône de classe malgré un portrait 3D) : entrées sans portrait complétées en tâche de fond, jamais pendant la réponse.
 // Le portrait est lu dans la fiche (render, cache média du relevé, celui de /w/ et de l'image d'aperçu) ; s'il manque, la fiche est
 // notée « vue » (crawl.seen : média demandé chez Blizzard dans les limites du relevé : débit, régions ouvertes, plafond par jour),
-// le portrait sera repris au passage suivant (RENDER_RETRY_MS). Un seul passage à la fois, 4 clés au plus.
-let filling = null;
+// le portrait sera repris au passage suivant (45 s, 2 min, puis 10 min). Un seul passage à la fois, 4 clés au plus.
+// 03/12 (eu/juana-balatro) : la page /w/ montre l'image /wrapped/<clé>.png, qui relit la fiche à chaque rendu (même source) ; le
+// manque venait du délai : média lu juste après l'entrée, repris 10 min plus tard. Passage suivant programmé (minuterie) sans
+// attendre une visite de la bande.
+let filling = null, fillTimer = null;
+const fillLater = () => {
+  const d = LATEST.nextTry();
+  if (d === null || fillTimer) return;
+  fillTimer = setTimeout(() => { fillTimer = null; fillRenders(); }, Math.max(d, 5e3) + 1e3);
+  fillTimer.unref?.();
+};
 const fillRenders = () => {
   const crawl = getCrawl();
   if (filling || !crawl) return filling;
   const keys = LATEST.pending(4);
-  if (!keys.length) return null;
+  if (!keys.length) { fillLater(); return null; }
   filling = (async () => {
     for (const k of keys) {
       try {
@@ -131,7 +140,7 @@ const fillRenders = () => {
         if (c?.render) LATEST.setRender(k, c.render); else if (c) crawl.call('seen', k).catch(() => {});
       } catch { /* fil de lecture occupé : nouvel essai plus tard */ }
     }
-  })().finally(() => { filling = null; });
+  })().finally(() => { filling = null; fillLater(); });
   return filling;
 };
 let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) : la dernière liste lue si le registre ne répond pas en 1 s
@@ -279,7 +288,10 @@ return async function crawlRoute(req, res, url) {
       if (!validKey(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
       const w = await hsCached('wrapped:' + k, 3600, () => crawl.call('wrapped', k), 'other');
       if (w.body) { if (LATEST.seen(k, w.body)) COUNT.add(k); if (!w.body.render) fillRenders(); }   // 03/12 : Wrapped consulté (l'image .png ne passe pas ici) ; portrait complété en fond
-      w.body ? sendPublic(req, res, w.body, BROWSER_TTL.wrapped, w, BROWSER_TTL.wrapped) : send(res, 404, { error: 'inconnu' }, cors);
+      // 03/12 (eu/juana-balatro) : réponse gardée 1 h d'avant la lecture du média : portrait complété depuis la bande s'il est connu
+      const late = w.body && !w.body.render ? LATEST.renderOf(k) : null;
+      if (late) sendPublic(req, res, { ...w.body, render: late }, BROWSER_TTL.wrapped, null, BROWSER_TTL.wrapped);
+      else w.body ? sendPublic(req, res, w.body, BROWSER_TTL.wrapped, w, BROWSER_TTL.wrapped) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/char') {
       const k = String(url.searchParams.get('k') || '').toLowerCase();

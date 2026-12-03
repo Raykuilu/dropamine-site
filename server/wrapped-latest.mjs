@@ -19,10 +19,14 @@ export function latestEntry(key, w, at) {
 
 const httpsOrNull = u => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
 export const RENDER_RETRY_MS = 10 * 60e3;
+// 03/12 (eu/juana-balatro : média lu quelques secondes après l'entrée, repris 10 min plus tard) : essais rapprochés pour une clé neuve,
+// 45 s puis 2 min, ensuite toutes les 10 min
+export const RENDER_RETRY_STEPS = [45e3, 120e3];
+const retryAfter = n => RENDER_RETRY_STEPS[n - 1] ?? RENDER_RETRY_MS;
 
 export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.now } = {}) {
   let list = [], dirty = false;   // la plus récente en tête
-  const tried = new Map();   // 03/12 : clé → dernier essai pour compléter le portrait (pending)
+  const tried = new Map();   // 03/12 : clé → { at, n } : dernier essai et nombre d'essais pour compléter le portrait (pending)
   return {
     seen(key, w) {
       const e = latestEntry(key, w, now());
@@ -41,17 +45,30 @@ export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.no
       if (hidden?.size) { const before = list.length; list = list.filter(x => !hidden.has(x.key)); if (list.length !== before) dirty = true; }
       return list.filter(x => r === 'all' || regionOfKey(x.key) === r).slice(0, n);
     },
-    // 03/12 : clés sans portrait, les plus récentes d'abord, au plus n ; une clé n'est reproposée qu'après RENDER_RETRY_MS
+    // 03/12 : clés sans portrait, les plus récentes d'abord, au plus n ; premier essai tout de suite, puis 45 s, 2 min, 10 min…
     pending(n = 4) {
       const t = now(), out = [];
       for (const x of list) {
         if (out.length >= n) break;
-        if (x.render || t - (tried.get(x.key) ?? -Infinity) < RENDER_RETRY_MS) continue;
-        tried.set(x.key, t); out.push(x.key);
+        const tr = tried.get(x.key);
+        if (x.render || (tr && t - tr.at < retryAfter(tr.n))) continue;
+        tried.set(x.key, { at: t, n: (tr?.n ?? 0) + 1 }); out.push(x.key);
       }
       if (tried.size > max * 4) for (const k of tried.keys()) { if (!list.some(x => x.key === k)) tried.delete(k); }
       return out;
     },
+    // 03/12 : délai avant le prochain essai utile (ms), null si aucune entrée n'attend de portrait
+    nextTry() {
+      const t = now(); let best = null;
+      for (const x of list) {
+        if (x.render) continue;
+        const tr = tried.get(x.key), d = tr ? Math.max(0, tr.at + retryAfter(tr.n) - t) : 0;
+        if (best === null || d < best) best = d;
+      }
+      return best;
+    },
+    // 03/12 : portrait connu de la bande (complété en fond), pour /hs/wrapped gardé 1 h en cache
+    renderOf: key => list.find(x => x.key === key)?.render ?? null,
     // 03/12 : portrait arrivé après l'entrée (cache média de la fiche) ; https seulement ; réécrit sur disque au prochain save
     setRender(key, url) {
       const u = httpsOrNull(url), x = list.find(y => y.key === key);

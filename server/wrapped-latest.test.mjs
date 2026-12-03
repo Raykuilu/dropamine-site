@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { makeWrappedLatest, makeWrappedCount, latestEntry, LATEST_MAX, RENDER_RETRY_MS } from './wrapped-latest.mjs';
+import { makeWrappedLatest, makeWrappedCount, latestEntry, LATEST_MAX, RENDER_RETRY_MS, RENDER_RETRY_STEPS } from './wrapped-latest.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { bucketOf } from './ratelimit.mjs';
 
@@ -184,4 +184,45 @@ test('compteur : départ depuis la bande et le fichier au démarrage, réécrit 
     const body = res.body ?? JSON.parse(res.raw.toString());
     assert.equal(body.total, 3, 'fichier (2) + bande (zed)');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// 03/12 (eu/juana-balatro : média lu juste après l'entrée) : essais rapprochés, minuterie, /hs/wrapped complété depuis la bande
+test('portrait : essais à 45 s puis 2 min puis 10 min ; nextTry', () => {
+  let t = 0; const L = makeWrappedLatest({ now: () => t });
+  assert.equal(L.nextTry(), null, 'rien en attente');
+  L.seen('eu/a-x', W('eu/a-x', { render: null }));
+  assert.equal(L.nextTry(), 0);
+  assert.deepEqual(L.pending(), ['eu/a-x']);
+  assert.equal(L.nextTry(), RENDER_RETRY_STEPS[0]);
+  t += RENDER_RETRY_STEPS[0] - 1; assert.deepEqual(L.pending(), []);
+  t += 1; assert.deepEqual(L.pending(), ['eu/a-x'], 'deuxième essai dans la minute');
+  t += RENDER_RETRY_STEPS[1]; assert.deepEqual(L.pending(), ['eu/a-x'], 'troisième à 2 min');
+  t += RENDER_RETRY_STEPS[1]; assert.deepEqual(L.pending(), [], 'ensuite 10 min');
+  t += RENDER_RETRY_MS; assert.deepEqual(L.pending(), ['eu/a-x']);
+  assert.equal(L.renderOf('eu/a-x'), null);
+  L.setRender('eu/a-x', 'https://render.worldofwarcraft.com/a.png');
+  assert.equal(L.renderOf('eu/a-x'), 'https://render.worldofwarcraft.com/a.png'); assert.equal(L.nextTry(), null);
+});
+
+test('/hs/wrapped gardé 1 h sans portrait : complété depuis la bande une fois le média lu', async () => {
+  const R = 'https://render.worldofwarcraft.com/forever-eu/j-main-raw.png';
+  const fiche = { render: null };
+  const crawl = { call: async (fn, k) => { if (fn === 'wrapped') return { ...W(k), render: null }; if (fn === 'char') return { ...fiche }; return null; } };
+  const send = (res, code, body) => { res.code = code; res.body = body; };
+  let t = 1e6;
+  const route = hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'], now: () => t });
+  const get = async path => {
+    const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } };
+    await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app' + path));
+    return res.body ?? JSON.parse(res.raw.toString());
+  };
+  assert.equal((await get('/hs/wrapped?k=eu/juana-balatro')).render, null);
+  await new Promise(r => setTimeout(r, 20));
+  fiche.render = R;   // média lu juste après (crawl.seen)
+  // le deuxième essai de la bande (minuterie, 45 s) est simulé par une visite de la bande avec une autre clé de cache
+  const L0 = await get('/hs/wrapped-latest?r=eu'); assert.equal(L0.items[0].render, null, 'pas encore : délai de 45 s');
+  assert.equal((await get('/hs/wrapped?k=eu/juana-balatro')).render, null);
+  t += 46e3; await get('/hs/wrapped-latest?r=us'); await new Promise(r => setTimeout(r, 20));   // deuxième essai (45 s)
+  assert.equal((await get('/hs/wrapped?k=eu/juana-balatro')).render, R, 'réponse en cache complétée depuis la bande');
+  assert.equal((await get('/hs/wrapped-latest?r=all')).items[0].render, R);
 });
