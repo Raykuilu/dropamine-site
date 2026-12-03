@@ -6,7 +6,7 @@ import { writeFile, rename } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { within } from './session-store.mjs';
 import { clientIp } from './ratelimit.mjs';
-import { makeWrappedLatest, LATEST_OUT } from './wrapped-latest.mjs';
+import { makeWrappedLatest, makeWrappedCount, LATEST_OUT } from './wrapped-latest.mjs';
 
 // 02/12 (/hs/status muet pendant les calculs d'un bloc du relevé, 14:59 et 15:35) : statusWaitMs au plus, sinon le dernier état connu
 // (stale: true, staleAt), sinon 503 ; le relevé occupé ne fait plus attendre la page d'état.
@@ -103,7 +103,17 @@ if (cacheFile) { try { const n = HS.load(); if (n) console.log(`cache des répon
 const hsCached = (key, ttl, fn, group = 'other') => HS.get(group, key, ttl, fn);
 // 03/12 (bloc « Derniers Wrapped ») : derniers Wrapped consultés (wrapped-latest.mjs), relus au démarrage, réécrits toutes les 10 min
 const LATEST = makeWrappedLatest({ file: latestFile, now });
-if (latestFile) { try { LATEST.load(); } catch (err) { console.warn('derniers Wrapped :', err.message); } setInterval(() => LATEST.save().catch(err => console.warn('derniers Wrapped :', err.message)), 10 * 60e3).unref?.(); }
+// 03/12 (compteur de Wrapped) : personnages différents servis (wrapped-latest-count.json à côté) ; départ : le fichier, plus les clés de la bande
+const COUNT = makeWrappedCount({ file: latestFile ? latestFile.replace(/\.json$/, '') + '-count.json' : null });
+if (latestFile) {
+  try { LATEST.load(); } catch (err) { console.warn('derniers Wrapped :', err.message); }
+  try { COUNT.load(); for (const x of LATEST.list('all', Infinity)) COUNT.add(x.key); } catch (err) { console.warn('compteur de Wrapped :', err.message); }
+  // 03/12 : écriture groupée chaque minute (avant : 10 min), seulement s'il y a du neuf
+  setInterval(() => {
+    LATEST.save().catch(err => console.warn('derniers Wrapped :', err.message));
+    COUNT.save().catch(err => console.warn('compteur de Wrapped :', err.message));
+  }, 60e3).unref?.();
+}
 // 03/12 (bug : icône de classe malgré un portrait 3D) : entrées sans portrait complétées en tâche de fond, jamais pendant la réponse.
 // Le portrait est lu dans la fiche (render, cache média du relevé, celui de /w/ et de l'image d'aperçu) ; s'il manque, la fiche est
 // notée « vue » (crawl.seen : média demandé chez Blizzard dans les limites du relevé : débit, régions ouvertes, plafond par jour),
@@ -163,7 +173,7 @@ return async function crawlRoute(req, res, url) {
   // 03/12 : GET /hs/wrapped-latest?r=eu|us|all : 12 derniers Wrapped consultés (instantanés en mémoire), 60 s ; ne lit pas le relevé
   if (url.pathname === '/hs/wrapped-latest') {
     const r = ['eu', 'us'].includes(url.searchParams.get('r')) ? url.searchParams.get('r') : 'all';
-    const v = await hsCached('wrapped-latest:' + r, 60, async () => { fillRenders(); return { items: LATEST.list(r, LATEST_OUT, await hiddenNow()) }; }, 'other');
+    const v = await hsCached('wrapped-latest:' + r, 60, async () => { fillRenders(); const hid = await hiddenNow(); return { items: LATEST.list(r, LATEST_OUT, hid), total: COUNT.total(hid) }; }, 'other');
     sendPublic(req, res, v.body, 60, v);
     return true;
   }
@@ -268,7 +278,7 @@ return async function crawlRoute(req, res, url) {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
       if (!validKey(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
       const w = await hsCached('wrapped:' + k, 3600, () => crawl.call('wrapped', k), 'other');
-      if (w.body) { LATEST.seen(k, w.body); if (!w.body.render) fillRenders(); }   // 03/12 : Wrapped consulté (l'image .png ne passe pas ici) ; portrait complété en fond
+      if (w.body) { if (LATEST.seen(k, w.body)) COUNT.add(k); if (!w.body.render) fillRenders(); }   // 03/12 : Wrapped consulté (l'image .png ne passe pas ici) ; portrait complété en fond
       w.body ? sendPublic(req, res, w.body, BROWSER_TTL.wrapped, w, BROWSER_TTL.wrapped) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/char') {

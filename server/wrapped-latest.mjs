@@ -34,6 +34,7 @@ export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.no
       if (e) list.unshift(e);
       if (list.length > max) list.length = max;
       if (e || i >= 0) dirty = true;
+      return !!e;   // 03/12 (compteur) : compté seulement si gardé (niveau ≥ 10, nom connu)
     },
     // r : 'eu' | 'us' | 'all' ; hidden : clés masquées par leur joueur (registre, optout), retirées pour de bon
     list(r = 'all', n = LATEST_OUT, hidden = null) {
@@ -73,6 +74,33 @@ export function makeWrappedLatest({ max = LATEST_MAX, file = null, now = Date.no
       list = a.filter(x => x && typeof x.key === 'string' && x.name && x.level >= LATEST_MIN_LEVEL && !seen.has(x.key) && seen.add(x.key)).slice(0, max);
       dirty = false;
       return list.length;
+    },
+  };
+}
+
+// 03/12 (compteur de Wrapped, go du user) : personnages différents dont un Wrapped a été servi, mêmes exclusions que la bande
+// (niveau < 10 et inconnus : jamais ajoutés ; masqués par leur joueur : retirés pour de bon). Clés publiques seulement (région/slug),
+// en mémoire (quelques milliers au plus), fichier JSON réécrit en bloc s'il y a du neuf (au plus une fois par minute, voir hs-routes)
+export function makeWrappedCount({ file = null } = {}) {
+  let keys = new Set(), dirty = false;
+  return {
+    add(key) { if (typeof key !== 'string' || keys.has(key)) return false; keys.add(key); dirty = true; return true; },
+    total(hidden = null) {
+      if (hidden?.size) for (const k of hidden) { if (keys.delete(k)) dirty = true; }
+      return keys.size;
+    },
+    async save() {
+      if (!file || !dirty) return 0;
+      dirty = false;
+      await writeFile(file + '.tmp', JSON.stringify([...keys])); await rename(file + '.tmp', file);
+      return keys.size;
+    },
+    load() {
+      if (!file) return 0;
+      let a; try { a = JSON.parse(readFileSync(file, 'utf8')); } catch { return 0; }
+      if (Array.isArray(a)) keys = new Set(a.filter(k => typeof k === 'string' && /^(eu|us|tw)\//.test(k)));
+      dirty = false;
+      return keys.size;
     },
   };
 }

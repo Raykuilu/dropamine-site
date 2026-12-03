@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { makeWrappedLatest, latestEntry, LATEST_MAX, RENDER_RETRY_MS } from './wrapped-latest.mjs';
+import { makeWrappedLatest, makeWrappedCount, latestEntry, LATEST_MAX, RENDER_RETRY_MS } from './wrapped-latest.mjs';
 import { hsRoutes } from './hs-routes.mjs';
 import { bucketOf } from './ratelimit.mjs';
 
@@ -145,4 +145,43 @@ test('/hs/wrapped-latest : portrait manquant lu dans la fiche en fond, sinon mé
   assert.ok(!calls.includes('seen eu/ana-fam'));
   const after = (await get('/hs/wrapped?k=eu/ana-fam'), await get('/hs/wrapped-latest?r=eu'));   // nouvelle clé de cache : r=eu
   assert.equal(after.body.items.find(x => x.key === 'eu/ana-fam').render, R);
+});
+
+// 03/12 : compteur de Wrapped (personnages différents servis, mêmes exclusions que la bande)
+test('compteur : une fois par clé, masqués retirés, fichier relu (lignes abîmées ignorées)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wc-')), file = join(dir, 'c.json');
+  try {
+    const C = makeWrappedCount({ file });
+    assert.equal(await C.save(), 0, 'rien de neuf');
+    assert.equal(C.add('eu/a-x'), true); assert.equal(C.add('eu/a-x'), false); C.add('us/b-x'); C.add('eu/c-x');
+    assert.equal(C.total(), 3);
+    assert.equal(C.total(new Set(['eu/c-x'])), 2, 'masqué par son joueur : retiré');
+    assert.equal(await C.save(), 2); assert.equal(await C.save(), 0);
+    assert.equal(makeWrappedCount({ file }).load(), 2);
+    writeFileSync(file, JSON.stringify(['eu/a-x', 7, null, 'zz/q', 'us/b-x'])); assert.equal(makeWrappedCount({ file }).load(), 2);
+    writeFileSync(file, '{abîmé'); assert.equal(makeWrappedCount({ file }).load(), 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('/hs/wrapped-latest : total = personnages différents servis ; bas niveau, inconnus et masqués exclus', async () => {
+  const { get } = app({ hidden: async () => new Set(['us/bob-fam']) });
+  await get('/hs/wrapped?k=eu/ana-fam'); await get('/hs/wrapped?k=eu/ana-fam'); await get('/hs/wrapped?k=us/bob-fam');
+  await get('/hs/wrapped?k=eu/low-fam'); await get('/hs/wrapped?k=eu/nobody-x');
+  const r = await get('/hs/wrapped-latest');
+  assert.equal(r.body.total, 1);
+  assert.deepEqual(r.body.items.map(x => x.key), ['eu/ana-fam']);
+});
+
+test('compteur : départ depuis la bande et le fichier au démarrage, réécrit à côté de wrapped-latest.json', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wc-')), latestFile = join(dir, 'wrapped-latest.json');
+  try {
+    const L = makeWrappedLatest({ file: latestFile }); L.seen('eu/ana-fam', W('eu/ana-fam')); L.seen('us/zed-fam', W('us/zed-fam')); await L.save();
+    writeFileSync(join(dir, 'wrapped-latest-count.json'), JSON.stringify(['eu/old-fam', 'eu/ana-fam']));
+    const send = (res, code, body) => { res.code = code; res.body = body; };
+    const route = hsRoutes({ getCrawl: () => null, send, cors: {}, validKey: () => true, regions: ['eu', 'us'], latestFile });
+    const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } };
+    await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app/hs/wrapped-latest'));
+    const body = res.body ?? JSON.parse(res.raw.toString());
+    assert.equal(body.total, 3, 'fichier (2) + bande (zed)');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
