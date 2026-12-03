@@ -50,6 +50,63 @@ const abs = (base, href) => (href.startsWith('http') ? href : base + href);
 const SVG_SEARCH = s => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${s === 16 ? 2 : 1.8}" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
 const LANG_OPTS = ['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'];
 const RS_OPTS = { en: [[2, 'Normal'], [1, 'PvP'], [3, 'RP'], [15, 'RP-PvP']], fr: [[2, 'Normal'], [1, 'JcJ'], [3, 'Jeu de rôle'], [15, 'Jeu de rôle JcJ']] };
+// recherche en direct des pages statiques (03/12, user : « une recherche ajax dans le wrapped, comme celle du header ») : comme
+// l'en-tête du site, /hs/search après 250 ms de pause, une seule requête en vol (la précédente annulée), 40 caractères au plus ;
+// une ligne par personnage (emblème, nom, région · classe niveau · guilde), jamais sous le niveau 10 ; l'anneau doré pendant
+// l'attente. Servie par l'en-tête des pages statiques (#q → la fiche) et par le champ de /wrapped/ (→ le Wrapped).
+// input : le champ ; box : la liste .suggest ; region() : 'eu' ou 'us' ; href(clé) : la page ouverte au choix
+export function chromeSuggest(input, box, region, href) {
+  var fr = (document.documentElement.lang || '').slice(0, 2) === 'fr';
+  var CN = { 1: ['Warrior', 'Guerrier', 'warrior'], 2: ['Paladin', 'Paladin', 'paladin'], 3: ['Hunter', 'Chasseur', 'hunter'], 4: ['Rogue', 'Voleur', 'rogue'], 5: ['Priest', 'Prêtre', 'priest'], 7: ['Shaman', 'Chaman', 'shaman'], 8: ['Mage', 'Mage', 'mage'], 9: ['Warlock', 'Démoniste', 'warlock'], 11: ['Druid', 'Druide', 'druid'] };
+  var dev = null; try { dev = location.hostname === 'localhost' && localStorage.getItem('dropApi'); } catch (e) { /* rien */ }
+  var api = dev || 'https://api.dropamine.app';
+  var h = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var fold = function (s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+  var key = function () { return fold(input.value.trim().slice(0, 40)); };
+  var hits = [], hl = 0, tm = 0, ctl = null, asked = '', st = '';
+  input.setAttribute('maxlength', '40');
+  function draw() {
+    var on = key().length >= 2;
+    box.classList.toggle('on', on);
+    if (!on) { box.innerHTML = ''; return; }
+    if (st === 'wait' && !hits.length) { box.innerHTML = '<p class="ld-slow" role="status"><i aria-hidden="true"></i>' + (fr ? 'Recherche…' : 'Searching…') + '</p>'; return; }
+    box.innerHTML = hits.length ? hits.map(function (p, i) {
+      var c = CN[p.classId], nm = [p.name, p.surname].filter(Boolean).join(' ') || String(p.key).split('/')[1];
+      return '<a href="' + h(href(p.key)) + '" class="sg-r' + (i === hl ? ' hl' : '') + '" data-key="' + h(p.key) + '" role="option">'
+        + (c ? '<img class="sg-i" src="https://render.worldofwarcraft.com/eu/icons/56/classicon_' + c[2] + '.jpg" width="28" height="28" alt="" referrerpolicy="no-referrer">' : '')
+        + '<span class="sg-n">' + h(nm) + '</span><small>' + h(String(p.region || 'eu').toUpperCase()) + ' · ' + h(c ? c[fr ? 1 : 0] : '') + ' ' + h(p.level) + (p.guild ? ' · ' + h(p.guild) : '') + '</small></a>';
+    }).join('') : '<div class="none">' + (st === 'err' ? (fr ? 'Recherche indisponible, réessaie dans un instant' : 'Search unavailable, try again in a moment') : (fr ? 'Aucun personnage trouvé' : 'No character found')) + '</div>';
+  }
+  function ask() {
+    var q = key(); hl = 0;
+    clearTimeout(tm); if (ctl) ctl.abort(); ctl = null;
+    if (q.length < 2) { hits = []; st = ''; draw(); return; }
+    st = 'wait'; draw();
+    tm = setTimeout(function () {
+      asked = q; ctl = window.AbortController ? new AbortController() : null;
+      fetch(api + '/hs/search?q=' + encodeURIComponent(q) + '&r=' + encodeURIComponent(region()), ctl ? { signal: ctl.signal } : {})
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (asked !== key()) return;
+          st = j ? '' : 'err';
+          hits = ((j && j.results) || []).filter(function (p) { return p && p.key && (p.level || 0) >= 10; }).slice(0, 8);
+          draw();
+        }, function (e) { if (e && e.name === 'AbortError') return; if (asked === key()) { st = 'err'; hits = []; draw(); } });
+    }, 250);
+  }
+  input.addEventListener('input', ask);
+  input.addEventListener('focus', function () { if (key().length >= 2) draw(); });
+  input.addEventListener('keydown', function (e) {
+    if (!box.classList.contains('on')) return;
+    if (e.key === 'ArrowDown') { hl = Math.min(hits.length - 1, hl + 1); draw(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { hl = Math.max(0, hl - 1); draw(); e.preventDefault(); }
+    else if (e.key === 'Enter' && hits[hl]) { e.preventDefault(); location.href = href(hits[hl].key); }
+    else if (e.key === 'Escape') box.classList.remove('on');
+  });
+  box.addEventListener('mousedown', function (e) { var a = e.target.closest && e.target.closest('a[data-key]'); if (a) { e.preventDefault(); location.href = a.getAttribute('href'); } });
+  input.addEventListener('blur', function () { setTimeout(function () { if (!document.body.classList.contains('search-open')) box.classList.remove('on'); }, 150); });   // téléphone, recherche plein écran : la liste reste
+  return ask;   // à rappeler quand la région change
+}
 // compte (03/12, bug « Se connecter » sur /wrapped/) : d'abord la copie du site (dropMe), puis /me avec le cookie de session ;
 // la réponse met à jour dropMe, wrChars (puces de /wrapped/) et wrMe (personnage sélectionné), puis l'évènement « drop:me ».
 // 401 : déconnecté (comme le site : dropMe, wrMe, wrChars effacés). Serveur lent ou muet : la copie reste.
@@ -143,7 +200,8 @@ export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .to
   + "rs.addEventListener('change',function(){LS('rs',rs.value);sum();});"
   + "pb.addEventListener('click',function(){var o=!t.classList.contains('prefs-open');t.classList.toggle('prefs-open',o);pb.setAttribute('aria-expanded',o);});"
   + "function so(o){d.body.classList.toggle('search-open',o);sb.setAttribute('aria-expanded',o);if(o)q.focus();}sb.addEventListener('click',function(){so(true);});sx.addEventListener('click',function(){so(false);});"
-  + "q.addEventListener('keydown',function(e){if(e.key==='Escape')so(false);if(e.key!=='Enter')return;var v=q.value.trim().toLowerCase().replace(/\\s+/g,'-');if(v)location.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(re.value+'/'+v);});"
+  + 'var sgA=(' + chromeSuggest.toString() + ")(q,g('suggest'),function(){return re.value;},function(k){return t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(k);});re.addEventListener('change',sgA);"
+  + "q.addEventListener('keydown',function(e){if(e.key==='Escape')so(false);if(e.key!=='Enter'||e.defaultPrevented)return;var v=q.value.trim().toLowerCase().replace(/\\s+/g,'-');if(v)location.href=t.getAttribute('data-base')+'/?p=char&c='+encodeURIComponent(re.value+'/'+v);});"
   + '(' + chromeMe.toString() + ')(g,LS,t.getAttribute(\'data-base\'));'
   + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
 
@@ -180,6 +238,7 @@ export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {
         <label>${SVG_SEARCH(16)}
           <input id="q" type="search" autocomplete="off" placeholder="${esc(c.sPh)}"></label>
         <button class="search-x" id="search-x" type="button" title="${esc(c.sClose)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <div class="suggest" id="suggest" role="listbox"></div>
       </div>
       <a class="acct" id="acct" href="${esc(base)}/?p=join"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${esc(c.signIn)}</span><span class="acct-sh">${esc(c.signInS)}</span></a>
       <div class="acct-menu" id="acct-menu" role="menu" hidden><div class="am-who" hidden></div>${[['fiche', 'i-user', c.mnFiche, ''], ['chars', 'i-group', c.mnChars, '/?p=join'], ['wrapped', 'i-wrapped', c.mnWrapped, ''], ['news', 'i-scroll', c.news, '/?p=news']].map(([k, id, l, h]) => `<a role="menuitem" data-am="${k}" href="${esc(base + (h || '/'))}">${ico(id)}<span>${esc(l)}</span></a>`).join('')}<hr><button type="button" role="menuitem" data-am="out">${ico('i-out')}<span>${esc(c.signOut)}</span></button></div>

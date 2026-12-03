@@ -7,7 +7,7 @@
 // FAQPage sur l'accueil). La recherche (région + nom) ouvre la carte animée du site ; sans JS, le texte et les liens restent.
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { siteHeader, siteFooter, siteTabbar } from './site-chrome.mjs';
+import { siteHeader, siteFooter, siteTabbar, chromeSuggest } from './site-chrome.mjs';
 
 export const SITE = 'https://dropamine.app', API = 'https://api.dropamine.app', YEAR = 2026, REGIONS = ['eu', 'us'];
 const CURSEFORGE = 'https://www.curseforge.com/wow/addons/dropamine';
@@ -108,10 +108,13 @@ function wlMe(L) {
   draw();
   document.addEventListener('drop:me', draw);
 }
+// suggestions en direct (03/12, user « comme la recherche du header ») : la même fonction que l'en-tête des pages statiques
+// (chromeSuggest : /hs/search, 250 ms, une requête à la fois, niveau 10 et plus, loader doré) ; région : EU/US du formulaire ; clic : le Wrapped
+const SUGGEST_JS = "var wlSg=" + chromeSuggest.toString() + ";document.querySelectorAll('form.wl-sf').forEach(function(f){var b=f.querySelector('.suggest');if(!b)return;var ask=wlSg(f.elements.n,b,function(){var r=f.querySelector('[name=r]:checked');return r?r.value:'eu';},function(k){return '/?p=char&c='+encodeURIComponent(k)+'&w=1';});f.querySelectorAll('[name=r]').forEach(function(r){r.addEventListener('change',ask);});});";
 const ME_JS = lang => '(' + wlMe.toString() + ')(' + JSON.stringify(lang === 'fr' ? { go: 'Mon Wrapped', chars: 'Mes personnages' } : { go: 'My Wrapped', chars: 'My characters' }) + ');';
 const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
 <fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
-<label class="wl-in" for="${id}"><span class="wl-sr">${t.name}</span><svg viewBox="0 0 24 24" class="wl-ti" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="${id}" name="n" type="search" placeholder="${esc(t.ph)}" autocomplete="off" spellcheck="false" maxlength="40"></label>
+<label class="wl-in" for="${id}"><span class="wl-sr">${t.name}</span><svg viewBox="0 0 24 24" class="wl-ti" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="${id}" name="n" type="search" placeholder="${esc(t.ph)}" autocomplete="off" spellcheck="false" maxlength="40" aria-autocomplete="list"><span class="suggest" role="listbox"></span></label>
 <button class="wl-btn" type="submit">${t.go}${ARROW}</button></form>`; };
 const chips = lang => `<div class="wl-chips">${Object.keys(CLASSES).map(c => `<a class="wl-chip" href="${classPath(c, lang)}"><img class="wl-gi" src="${cIcon(c)}" width="34" height="34" alt="" loading="lazy" decoding="async"><span>${esc(T[lang].cw(cName(c, lang)))}</span></a>`).join('')}</div>`;
 const regionChips = lang => `<div class="wl-rgs">${REGIONS.map(r => `<a class="wl-chip wl-rg" href="${regionPath(r, lang)}"><span><b>${REG[r][fr(lang) ? 1 : 0]}</b><span class="wl-mu">${REG[r][fr(lang) ? 3 : 2]}</span></span>${ARROW}</a>`).join('')}</div>`;
@@ -140,7 +143,7 @@ ${cf(lang)}
 </main>
 ${siteFooter({ lang })}
 ${siteTabbar({ lang })}
-<script>${SEARCH_JS}${ME_JS(lang)}</script>
+<script>${SEARCH_JS}${SUGGEST_JS}${ME_JS(lang)}</script>
 </body></html>
 `;
 }

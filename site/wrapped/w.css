@@ -29,7 +29,7 @@
 .wl-seg label{position:relative;display:flex}.wl-seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
 .wl-seg span{display:flex;align-items:center;justify-content:center;padding:0 14px;border-radius:7px;font:600 15px var(--d);letter-spacing:.08em;color:var(--mu);min-width:48px}
 .wl-seg input:checked+span{background:rgba(232,200,138,.14);color:var(--gold)}
-.wl-in{flex:1;height:52px;border:1px solid var(--l2);border-radius:10px;background:var(--ink);display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--fa);min-width:0}
+.wl-in{position:relative;flex:1;height:52px;border:1px solid var(--l2);border-radius:10px;background:var(--ink);display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--fa);min-width:0}
 .wl-in input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--cream);font:400 18px var(--b)}
 .wl-in input::placeholder{color:var(--fa)}.wl-in:focus-within{border-color:var(--rim)}
 .wl-trust{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin-top:16px;font-size:15px;color:var(--mu)}
@@ -79,7 +79,7 @@
 @media(max-width:1100px){.wl-exw{flex-direction:column;gap:14px}.wl-exw>a{flex:none;width:100%;max-width:760px}.wl-ann{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:10px 22px}}
 @media(max-width:900px){.wl-two{grid-template-columns:1fr}.wl-chips{grid-template-columns:repeat(2,minmax(0,1fr))}.wl-nums{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.wl{padding:0 16px}
-  .wl h2{font-size:28px}.wl h3{font-size:21px}.wl-sf{flex-direction:column}.wl-seg{width:100%}.wl-seg label{flex:1}.wl-seg span{flex:1}.wl-sf .wl-btn,.wl-cfb .wl-btn{width:100%}
+  .wl h2{font-size:28px}.wl h3{font-size:21px}.wl-sf{flex-direction:column}.wl-sf .wl-in{flex:none}.wl-seg{width:100%}.wl-seg label{flex:1}.wl-seg span{flex:1}.wl-sf .wl-btn,.wl-cfb .wl-btn{width:100%}
   .wl-hero{padding:30px 0 20px}.wl-hero h1{font-size:40px}.wl-hero h1 span{font-size:22px}.wl-hero.wl-sm{padding-top:30px}.wl-hero.wl-sm h1{font-size:36px}
   .wl-lede{font-size:17px;margin:14px auto 20px}.wl-cls{gap:8px}.wl-cls .wl-gi{width:32px;height:32px}
   .wl-ann{flex-direction:column;align-items:flex-start;gap:8px}.wl-ann li{font-size:14px}

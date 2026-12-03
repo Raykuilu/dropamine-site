@@ -84,6 +84,12 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;color:var(--gol
 .suggest a small{color:var(--faint);font-style:italic}
 .suggest a:hover,.suggest a.hl{background:rgba(196,154,92,.12)}
 .suggest .none{padding:10px 14px;color:var(--faint);font-style:italic}
+/* pages statiques (/wrapped/, /w/) : emblème de classe, nom, région · classe niveau · guilde ; loader doré pendant /hs/search */
+.suggest a.sg-r{justify-content:flex-start;align-items:center;text-align:left}
+.sg-i{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line-2)}
+.sg-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sg-r small{flex:0 1 auto;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.suggest .ld-slow{margin:0;padding:12px 14px;font-size:15px}
 /* le ruban : 3 bandes fines, qui gonflent en vague à chaque changement de page et pendant un chargement */
 .ribbon{position:absolute;left:0;right:0;top:100%;height:44px;pointer-events:none;overflow:visible;overflow-x:clip}   /* les bulles montent au-dessus, mais ne débordent jamais à droite (défilement horizontal passager de 3 à 7 px) */
 .ribbon svg{display:block;width:100%;height:100%}
