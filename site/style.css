@@ -1266,6 +1266,8 @@ html.ready #splash{opacity:0;visibility:hidden;pointer-events:none}
 
 /* ligne collée en attente de l'armurerie : même couleur, plus discret */
 .pend{opacity:.6;font-style:italic}
+/* « En attente d'armurerie » : nom de guilde long, coupé sur le lien lui-même (03/12) */
+.nm small.pd-sub{display:flex;gap:.3em}.pd-sub a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbar{position:relative}
 .sbar i.pend{position:absolute;left:0;top:0;bottom:0;opacity:.35;font-style:normal}
 .pendnote{margin-top:4px;font-size:13px;font-style:italic;color:var(--muted);opacity:.85}

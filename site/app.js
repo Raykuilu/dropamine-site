@@ -746,11 +746,11 @@ const tri = p => {
 const score2 = (v, d) => v == null ? '–' : v.toLocaleString(locale(), { minimumFractionDigits: Math.max(2, d || 2), maximumFractionDigits: Math.max(2, d || 2) });
 const SCORE_SK = { id: 'score', group: null, label: () => t('scoreT'), max: '100', icon: 'inv_misc_trophy_argent',
   get: p => p.ranks?.score?.v ?? null, show: (v, p, d) => score2(v, d), ratio: v => v / 100, note: () => t('scoreNote') };
-// En attente d'armurerie (aperçu admin) : personnages connus par les listes de guilde, jamais lus en détail (pas de compétences).
+// En attente d'armurerie (pour tous depuis le 03/12 ; avant : aperçu admin) : personnages connus par les listes de guilde, jamais lus en détail (pas de compétences).
 // Liste à part (/hs/pending), classée par niveau ; jamais mêlée aux classements ni au Score global.
 const PENDING_SK = { id: 'pending', group: null, pending: true, label: () => t('pendT'), max: '' };
 const HG_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg>';
-const skillById = id => id === 'score' ? SCORE_SK : id === 'pending' && preview() ? PENDING_SK : SKILLS.find(s => s.id === id) || SKILLS[0];
+const skillById = id => id === 'score' ? SCORE_SK : id === 'pending' ? PENDING_SK : SKILLS.find(s => s.id === id) || SKILLS[0];
 // classement : seules les vraies valeurs ont un rang (une arme estimée ne passe jamais devant une arme réelle)
 function rankBy(skill, list) {
   return list.map(p => ({ p, v: skill.get(p) })).filter(x => x.v != null && x.v > 0 && !(skill.est && skill.est(x.p)))
@@ -2404,7 +2404,7 @@ function boardFilters({ sk, rs, cls, dg, dw, a, pre = '', noCls = false }) {
     nav += `<a href="?p=${a.view}&${a.q}=${s.id}" data-${a.skill}="${s.id}" class="${s.id === sk.id ? 'on' : ''}${s.preview ? ' prev' : ''}">${ic}<span class="lb">${s.label()}</span> <span>${s.preview ? '★' : s.max}</span></a>`;
   });
   nav = pre + nav;
-  if (a.view === 'rank' && preview()) nav += `</div><div class="sg pend-sg"><a href="?p=rank&s=pending" data-skill="pending" class="${sk.pending ? 'on' : ''}"><i class="sic hg">${HG_SVG}</i><span class="lb">${t('pendT')}</span> <span></span></a>`;
+  if (a.view === 'rank') nav += `</div><div class="sg pend-sg"><a href="?p=rank&s=pending" data-skill="pending" class="${sk.pending ? 'on' : ''}"><i class="sic hg">${HG_SVG}</i><span class="lb">${t('pendT')}</span> <span></span></a>`;
   const rsChips = RULESETS.map(([id, names]) => `<span class="chip ${rs === id ? 'on' : ''}" data-rs="${id}">${L2(names)}${info?.counts?.[id] ? `<span class="n">${fmt(info.counts[id])}</span>` : ''}</span>`).join('')
     + (sk.pending ? '' : `<span class="chip dg${dg ? ' on' : ''}" data-${a.dg} role="button" tabindex="0" title="${t('dgTip')}">▲ ${t('dgSort')}</span>`
     + `<span class="chip dg${dw ? ' on' : ''}" data-${a.dw} role="button" tabindex="0" title="${t('dwTip')}">▲ ${t('dwSort')}</span>`);
@@ -2549,10 +2549,10 @@ function renderPending(sk) {
   const facChips = `<div class="chips gfacs" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${(state.pfac || '') === f ? ' on' : ''}" data-pfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? '#c0392b' : '#4a7bd0'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('allFactions')}</span>`).join('')}</div>`;
   const rows = j.rows.map(x => { PEND.set(x.key, x); const g = pendGuild(x);
     return `<div class="row${x.r <= 3 ? ' top' : ''}" data-c="${esc(x.key)}" role="row"><span class="rk${rkC(x.r)}">${fmt(x.r)}</span>`
-      + `<span class="nm">${clsIcon(x) ? `<img width="56" height="56" class="ava" src="${clsIcon(x)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)} ${esc(x.surname || '')}</b><small>${esc(L2(CLASS[x.classId]) || '')}${g ? ' · ' + g : ''}</small></span></span>`
+      + `<span class="nm">${clsIcon(x) ? `<img width="56" height="56" class="ava" src="${clsIcon(x)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)} ${esc(x.surname || '')}</b><small class="pd-sub">${esc(L2(CLASS[x.classId]) || '')}${g ? ' · ' + g : ''}</small></span></span>`
       + `<span class="lv${x.level >= 60 ? ' max' : ''}">${x.level}</span><span class="c3"></span><span class="tot">${facTag(x.faction)}</span></div>`; }).join('');
   box.innerHTML = `<div class="pendl">
-    <div class="head"><h2>${t('pendT')}${qtip(t('pendTip'))} ${admBadge()}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
+    <div class="head"><h2>${t('pendT')}${qtip(t('pendTip'))}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>
     ${fbar}
     <div class="chips rk-rs" role="group">${rsChips}</div>
     <div class="board">
@@ -2578,7 +2578,7 @@ document.addEventListener('click', e => {
 // fiche d'un personnage en attente : ce que la liste sait, et l'étiquette « En attente d'armurerie »
 function pendCard(x) {
   const g = pendGuild(x), item = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
-  return `<div class="pendc"><div class="head"><h2>${esc(x.name)} ${esc(x.surname || '')} ${admBadge()}</h2></div>
+  return `<div class="pendc"><div class="head"><h2>${esc(x.name)} ${esc(x.surname || '')}</h2></div>
     <p><span class="pend-tag">${HG_SVG} ${t('pendT')}</span></p>
     <dl class="pend-dl">${item(t('level'), x.level)}${item(t('stColClass'), esc(L2(CLASS[x.classId]) || ''))}${item(t('pendRace'), esc(capF(L2(RACE[x.raceId]) || '')))}${item(t('pendFac'), facTag(x.faction))}${item(t('pendGuild'), g)}</dl>
     <p class="note">${t('pendTip')}</p>
@@ -2882,7 +2882,7 @@ function renderChar() {
     }
     p = SERVER_CHARS.get(want) || undefined;
     // pas encore lu, mais connu de la liste « En attente d'armurerie » (aperçu admin)
-    if (!p && preview() && PEND.has(want)) { $('#char-panel').innerHTML = pendCard(PEND.get(want)); return; }
+    if (!p && PEND.has(want)) { $('#char-panel').innerHTML = pendCard(PEND.get(want)); return; }
     // un de mes personnages, pas encore lu par le relevé : « Lecture en cours… » plutôt que « introuvable »
     if (!p && isMyChar(want)) { $('#char-panel').innerHTML = notRead('char:' + want); return; }
   }
