@@ -116,11 +116,11 @@
       },
       {
         "id": "fishing",
-        "rank": 145
+        "rank": 149
       },
       {
         "id": "firstaid",
-        "rank": 222
+        "rank": 225
       },
       {
         "id": "riding",
@@ -129,7 +129,7 @@
     ],
     "version": "3.16.4",
     "at": "2026-12-03",
-    "played": 638976,
+    "played": 641123,
     "lc": "frFR",
     "collection": {
       "x": 12,
@@ -172,7 +172,7 @@
       ]
     },
     "achievements": {
-      "n": 22,
+      "n": 23,
       "total": 38,
       "ids": [
         "goal1",
@@ -190,6 +190,7 @@
         "prof150",
         "prof225",
         "gather2",
+        "craft2",
         "explorer",
         "run30",
         "run60",
@@ -206,7 +207,7 @@
       "longestCombo": 41,
       "sessions": 104,
       "goalsHit": 5,
-      "playtime": 251090
+      "playtime": 253221
     },
     "hunt": [
       {
