@@ -469,10 +469,13 @@ const SK_ON = true;   // ouverts à tous le 03/12 (« oui open ») ; avant : adm
 const skB = (h, w = '100%', r = 6) => `<i class="sk" style="height:${h}px;width:${w};border-radius:${r}px"></i>`;
 const skLines = (n, w = [92, 78, 64, 85, 70]) => Array.from({ length: n }, (_, i) => skB(12, w[i % w.length] + '%', 4)).join('');
 const skWrap = (cls, html) => `<div class="pskel ${cls}" role="status" aria-busy="true"><span class="sr">${t('loading')}</span>${html}</div>`;
+// puces du tableau de bord pendant le squelette : les personnages du compte (liste gardée avant /me), sans clic
+const dashChipsSk = () => { const acc = Bnet.acct?.() || []; return acc.length > 1 ? `<div class="chips" aria-hidden="true">${acc.map(c => `<span class="chip">${full(c)} <small>${c.level || ''}</small></span>`).join('')}</div>` : ''; };
 const SKEL = {
   // accueil connecté : la mosaïque de l'accueil 2.0, tuiles aux mêmes places
-  dash: () => skWrap('pk-dash', `<div class="a2">
-    <section class="a2-t a2-hero"><div class="pk-in"><i class="sk pk-ring"></i><div class="pk-col">${skB(10, '40%')}${skB(40, '62%')}${skB(14, '70%')}<div class="pk-figs">${skB(48, '30%')}${skB(32, '22%')}${skB(32, '14%')}</div>${skB(60)}</div></div>${skB(110, '100%', 8)}</section>
+  // la rangée des personnages du compte (puces, mêmes noms) et la place de la courbe : le tableau arrive sans pousser ni grandir (03/12, user)
+  dash: () => dashChipsSk() + skWrap('pk-dash', `<div class="a2">
+    <section class="a2-t a2-hero"><div class="pk-in"><i class="sk pk-ring"></i><div class="pk-col">${skB(10, '40%')}${skB(40, '62%')}${skB(14, '70%')}<div class="pk-figs">${skB(48, '30%')}${skB(32, '22%')}${skB(32, '14%')}</div>${skB(80)}${skB(44, '22%', 999)}</div></div>${skB(110, '100%', 8)}</section>
     <section class="a2-t a2-raid">${skB(10, '45%')}${skB(56, '90%')}<div class="pk-cd">${skB(64)}${skB(64)}${skB(64)}${skB(64)}</div>${skLines(4)}</section>
     <section class="a2-t a2-hunt">${skB(10, '22%')}<div class="a2-hg">${skB(96, '100%', 8)}${skB(96, '100%', 8)}${skB(96, '100%', 8)}</div></section>
     <section class="a2-t a2-col">${skB(10, '35%')}${skB(36, '45%')}${skB(10)}</section>
@@ -1125,7 +1128,7 @@ function loadMeDash(force) {
     return MEDASH;
   }).catch(() => { MEDASH_ERR = true; medashLoad = null; return (MEDASH = MEDASH || {}); });   // serveur muet : message, et un nouvel essai possible
 }
-let MEDASH_ERR = false, dashN = 0, dashT = 0;
+let MEDASH_ERR = false, dashN = 0, dashT = 0, DASH_WAIT = null;
 // Tableau de bord protégé : une erreur de dessin ne doit jamais laisser l'accueil vide (la classe « logged » masque
 // l'accueil public) ; on montre un message et l'accueil public reste visible. Garde-fou contre un redessin en boucle.
 function renderDash() {
@@ -1299,7 +1302,15 @@ function renderDashNow(box) {
   if (!LOOT || !ITEMS || !ART || !runsLoad) Promise.all([loadLoot(), loadItems(), loadArt(), loadRuns()]).then(() => { if (state.view === 'home') renderDash(); });
   const LT = LOOT?.dungeons && LOOT.idx ? LOOT : null;   // butin pas (encore) chargé ou en échec ({ failed }) : le tableau se dessine sans
   const p = me.find(x => pkey(x) === selKey()) || [...me].sort((a, b) => b.total - a.total)[0];
-  if (p && !p._full) loadDetail(p).then(() => { if (state.view === 'home') renderDash(); });
+  // premier dessin : la fiche lue (API) et le tableau de bord du compte (/hs/me-dash), squelette en attendant. Sinon la carte montrait
+  // le total de l'index (1 753 figé, niveau 36) puis le vrai (1 506), et grandissait quand arrivaient les autres persos, le score et la courbe (03/12, user)
+  const dashWait = Bnet.logged?.() && !MEDASH && !MEDASH_ERR && (Bnet.keys?.() || []).length;
+  if (p && (!p._full || dashWait)) {
+    if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash');
+    // une seule attente à la fois : chaque redessin en ajoutait une, et toutes redessinaient ensemble à l'arrivée (« renderDash en boucle »)
+    DASH_WAIT ??= Promise.all([loadDetail(p), dashWait ? loadMeDash() : null]).then(() => { DASH_WAIT = null; if (state.view === 'home') renderDash(); });
+    return true;
+  }
   const md = MEDASH?.[pkey(p)] || null;
   const d1 = md ? md.g1 : dayGain(p), d7 = md ? md.g7 : gain7(p);
   const chooser = me.length > 1 ? `<div class="chips">${me.map(x => `<span class="chip ${x === p ? 'on' : ''}" data-dc="${esc(pkey(x))}">${full(x)} <small>${x.level}</small></span>`).join('')}</div>` : '';
@@ -2888,12 +2899,22 @@ function charPreHead(k) {
   return `<section class="chv rk-band gpv-head chv-pre"><div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(x))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(x))}" decoding="async">` : ''}</div>
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${esc(String(x.region || k.split('/')[0]).toUpperCase())}</p><h2>${full({ name: x.name, surname: x.surname || '' })}</h2>${sub ? `<p class="chv-sub">${sub}</p>` : ''}</div></section>`;
 }
+// barre « Mes personnages » (fiche d'un de mes persos) : les personnages affichés du compte, pas seulement ceux déjà dans les données
+// (les autres n'y entrent qu'avec /hs/me-dash : la barre arrivait après la fiche et la poussait, 03/12, user) ; niveau de la fiche lue s'il y en a une
+function minePick(k) {
+  const acc = Bnet.acct(), seen = new Set(acc.map(c => c.key));
+  const list = [...acc.map(c => ({ key: c.key, x: anyPlayer(c.key) || c, c })), ...Bnet.mine().filter(m => !seen.has(pkey(m))).map(m => ({ key: pkey(m), x: m }))];
+  const lvl = ({ x, c }) => x._full || !c ? x.level : Math.max(+c.level || 0, +x.level || 0);
+  if (list.length < 2 || !list.some(m => m.key === k)) return '';
+  return `<div class="mine-pick"><span>${t('myChars')}</span>${list.map(m => `<span class="chip ${m.key === k ? 'on' : ''}" data-c="${esc(m.key)}">${full(m.x)} <small>${lvl(m)}</small></span>`).join('')}</div>`;
+}
 // squelette de la fiche sous l'en-tête provisoire (sans en répéter la tête grise), loader doré après 3 s
 function charWait(k) {
   const panel = $('#char-panel'), head = charPreHead(k);
-  panel.innerHTML = head + pageSkel('char');
+  panel.innerHTML = (head ? minePick(k) : '') + head + pageSkel('char');
   if (head) { panel.querySelector('.pk-char .pk-band')?.remove(); slowNote(panel); }
 }
+let CHAR_ME_WAIT = null;   // une seule attente du compte à la fois
 function renderChar() {
   if (DATA.loading) { $('#char-panel').innerHTML = pageSkel('char'); return; }
   if (DATA.failed) { $('#char-panel').innerHTML = failed(); return; }
@@ -2921,13 +2942,17 @@ function renderChar() {
     loadDetail(p).then(() => { if (state.view === 'char' && state.c === pkey(p)) { renderChar(); animate($('#char')); } });
     return;
   }
+  // un de mes personnages (compte gardé dans ce navigateur) et /me pas encore relu : la fiche attend le compte, sinon elle se dessinait
+  // sans la barre « Mes personnages » ni la ligne en attente, puis sautait (total qui change, fiche poussée) ; le dessin qui suit Bnet.init() la montre
+  if (!Bnet.ready() && Bnet.hintKeys().includes(pkey(p))) {
+    charWait(pkey(p)); if (!CHAR_ME_WAIT) CHAR_ME_WAIT = Bnet.whenReady().then(() => { CHAR_ME_WAIT = null; if (state.view === 'char') { renderChar(); animate($('#char')); } });
+    return;
+  }
   const peers = DATA.players.filter(x => (x.region || 'eu') === (p.region || 'eu'));
   const hist = p.history || [], gained = hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0;
   const nProf = p.professions?.length || 0;
   const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `${esc(className(p))} ${esc(raceName(p))}` : `${esc(raceName(p))} ${esc(className(p))}`;
-  const mine = Bnet.mine();
-  const picker = mine.length > 1 && mine.includes(p)
-    ? `<div class="mine-pick"><span>${t('myChars')}</span>${mine.map(m => `<span class="chip ${m === p ? 'on' : ''}" data-c="${esc(pkey(m))}">${full(m)} <small>${m.level}</small></span>`).join('')}</div>` : '';
+  const picker = minePick(pkey(p));
   $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
   requestAnimationFrame(secSpy);   // fiche redessinée (fiche complète arrivée) : l'onglet de la section visible
   if (p.dropamine?.collection?.items?.length) fillClog(p);
@@ -5440,6 +5465,20 @@ const Bnet = (() => {
   const isMine = key => mine().some(p => pkey(p) === key);
   function header() {
     const a = $('#acct'); if (!a) return;
+    const w0 = a.offsetWidth;
+    // compte gardé dans ce navigateur (dropMe) et /me pas encore relu : le bouton du compte connecté tout de suite (avatar gardé dans dropAv),
+    // sinon « Se connecter », plus large, tenait les outils sur une seconde rangée qui disparaissait ensuite et faisait remonter la page (03/12, user)
+    if (!me && !done && lastMe()) {
+      let av = null; try { av = JSON.parse(localStorage.getItem('dropAv') || 'null'); } catch { av = null; }
+      const sp = a.querySelector('span'); sp.removeAttribute('data-t'); sp.textContent = String(lastMe().battletag || '').split('#')[0] || t('acct.in');
+      a.classList.add('on'); document.body.classList.add('bn-on');
+      let ci = a.querySelector('img.acct-cls');
+      if (av?.src) { if (!ci) { ci = document.createElement('img'); ci.className = 'acct-cls'; ci.alt = ''; ci.width = ci.height = 40; ci.decoding = 'async'; ci.referrerPolicy = 'no-referrer'; a.prepend(ci); }
+        ci.onerror = av.fb && av.fb !== av.src ? () => { ci.onerror = null; ci.src = av.fb; } : null; if (ci.getAttribute('src') !== av.src) ci.src = av.src; }
+      a.classList.toggle('has-cls', !!av?.src);
+      if (a.offsetWidth !== w0) try { placeTools(); } catch { /* en-tête pas encore prêt */ }
+      return;
+    }
     const tag = me?.battletag ? me.battletag.split('#')[0] : '';
     a.classList.toggle('on', !!me);
     // connecté : le BattleTag, que la traduction de la page ne doit pas réécrire en « Se connecter »
@@ -5468,9 +5507,11 @@ const Bnet = (() => {
     document.body.classList.toggle('bn-on', !!me);
     if (!me) { const m = $('#acct-menu'); if (m) m.hidden = true; }
     const tab = $('.tabs [data-view="char"]'); if (tab) tab.hidden = !mine().length;
+    // bouton du compte qui change de largeur (« Se connecter » ↔ avatar) : les outils retrouvent leur rangée tout de suite
+    if (a.offsetWidth !== w0) try { placeTools(); } catch { /* en-tête pas encore prêt */ }
   }
-  let done = false;
-  async function init() { try { if (await probe()) await load(); else { me = lastMe(); if (me) msg = t('apiSlow'); } } finally { done = true; } if (me?.offline) retry(); }
+  let done = false, readyOk; const readyP = new Promise(r => { readyOk = r; });   // compte relu (ou serveur muet) : la fiche qui l'attendait se dessine
+  async function init() { try { if (await probe()) await load(); else { me = lastMe(); if (me) msg = t('apiSlow'); } } finally { done = true; readyOk(); } if (me?.offline) retry(); }
   // compte « hors ligne » : on relit le serveur toutes les 45 s, et on repasse en vrai connecté dès qu'il répond
   function retry() {
     const it = setInterval(async () => {
@@ -5505,8 +5546,12 @@ const Bnet = (() => {
   // /me les rend depuis le registre, souvent avec level 0) ; jamais les masqués
   const keys = () => (me?.characters || []).filter(c => !c.optout && (c.level >= 10 || c.registered)).map(c => c.key);
   const registered = () => (me?.characters || []).some(c => c.registered && !c.optout);
-  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
-  return { show, keys, registered, init, header, mine, best, isMine, refresh, call, upload, chars, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
+  // personnages du compte affichés sur le site (inscrits, ou en aperçu), dans l'ordre du compte : la barre « Mes personnages » de la fiche
+  // se dessine avec eux sans attendre que /hs/me-dash ait ajouté les autres persos aux données (03/12, user : la barre poussait la fiche)
+  const acct = () => ((me || (!done && lastMe()))?.characters || []).filter(c => !c.optout && shown(c));   // avant /me : la liste gardée (dropMe)
+  // clés du compte gardé dans ce navigateur (dropMe), connues avant que /me réponde
+  const hintKeys = () => (lastMe()?.characters || []).map(c => c.key);
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
@@ -5580,7 +5625,7 @@ function animate(view) {
   if (reduce) return;
   $$('[data-n]', view).forEach(el => {
     const n = +el.dataset.n, t0 = performance.now();
-    (function step(now) { const k = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - k, 3);
+    (function step(now) { const k = Math.min(1, Math.max(0, (now - t0) / 900)), e = 1 - Math.pow(1 - k, 3);   // jamais négatif (horloge de rAF antérieure à t0)
       el.firstChild.nodeValue = fmt(n * e); if (k < 1) requestAnimationFrame(step); })(t0);
   });
 }

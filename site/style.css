@@ -2525,6 +2525,8 @@ ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 /* Squelettes de page (admins, 02/12) : la structure tout de suite, mêmes dimensions que le contenu, scintillement des .sk */
 .pskel{display:grid;gap:14px;animation:enter .25s ease-out both}.pskel .sk{flex:none}
 .pskel .a2-t{display:flex;flex-direction:column;gap:12px}.pk-in{display:flex;gap:24px;align-items:flex-start}.pk-col{flex:1;display:grid;gap:10px;min-width:0}
+/* carte « Bon retour » du squelette à la hauteur de la vraie (571 px sur ordinateur, ~740 sur téléphone) : rien ne grandit à l'arrivée (03/12) */
+.pk-dash .a2-hero{min-height:566px}@media (max-width:760px){.pk-dash .a2-hero{min-height:740px}}
 .pk-ring{width:150px;height:150px;border-radius:50%}.pk-figs{display:flex;gap:14px;flex-wrap:wrap}.pk-cd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .pk-band{display:flex;gap:22px;align-items:center;padding:22px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.pk-por{width:120px;height:120px;border-radius:50%}
 .pk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
