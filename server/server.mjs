@@ -39,7 +39,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
-import { SessionMap, makeAccountChars, within, SESSION_DAYS } from './session-store.mjs';
+import { SessionMap, makeAccountChars, within, SESSION_DAYS, adminLoginSession } from './session-store.mjs';
 import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, RSS_GUARD_EVERY } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
 import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
@@ -848,11 +848,15 @@ const server = createServer(async (req, res) => {
         if (!isAdminTag(stored.battletag, CFG.admins)) return fail(403, 'clé inconnue', 'compte plus admin');
         let r; try { r = verifyAuthentication(body, stored, { challenge: ch, origin: PASSKEY.origin, rpId: PASSKEY.rpId }); } catch (e) { return fail(403, 'clé refusée', e.message); }
         PASSKEYS.touch(stored.id, r.signCount);
-        const id = randomBytes(24).toString('base64url');
-        sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: stored.bnetId || 'passkey', battletag: stored.battletag, characters: new Map(), viaPasskey: true });
-        AUDIT.log('login', stored.battletag, `clé d'accès « ${stored.name} »`);
+        // 04/12 : personnages du compte repris (ACCOUNT_CHARS) ; session Battle.net du même compte déjà ouverte : gardée (cookie non écrasé)
+        const bnetId = stored.bnetId || 'passkey';
+        const adm = adminLoginSession({ current: session(req), battletag: stored.battletag, bnetId, owner: bnetId !== 'passkey' ? ownerOf({ bnetId }) : null,
+          accountChars: ACCOUNT_CHARS, hours: SESSION_HOURS, extra: { viaPasskey: true } });
+        AUDIT.log('login', stored.battletag, `clé d'accès « ${stored.name} »${adm.reuse ? ' (session gardée)' : ''}`);
         ERRORS.record('warn', 'auth', `connexion admin par clé d'accès « ${stored.name} »`);
         alertOut(ALERTS.security('passkeyLogin', 'Connexion admin par clé', `Clé d’accès « ${stored.name} » utilisée`));
+        if (adm.reuse) return send(res, 200, { ok: true, to: '/admin/' }, nc);
+        const id = randomBytes(24).toString('base64url'); sessions.set(id, adm.session);
         return send(res, 200, { ok: true, to: '/admin/' }, { ...nc, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
       }
       return send(res, 404, { error: 'introuvable' }, nc);
@@ -936,9 +940,13 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/auth/admin-link' && req.method === 'GET') {
       const tag = [...CFG.admins][0];
       if (!tag || !consumeAdminLink(STATE_DIR, url.searchParams.get('t'))) return send(res, 403, { error: 'lien invalide, expiré ou déjà utilisé' });
-      const id = randomBytes(24).toString('base64url');
-      sessions.set(id, { exp: Date.now() + SESSION_HOURS * 3600e3, bnetId: 'admin-link', battletag: tag, characters: new Map(), viaLink: true });
-      AUDIT.log('login', tag, 'lien admin de secours');
+      // 04/12 : comme la clé d'accès (personnages repris d'après le compte de ses clés, session du même compte gardée)
+      const linkBnet = PASSKEYS.bnetIdOf(tag);
+      const adm = adminLoginSession({ current: session(req), battletag: tag, bnetId: linkBnet ?? 'admin-link', owner: linkBnet ? ownerOf({ bnetId: linkBnet }) : null,
+        accountChars: ACCOUNT_CHARS, hours: SESSION_HOURS, extra: { viaLink: true } });
+      AUDIT.log('login', tag, 'lien admin de secours' + (adm.reuse ? ' (session gardée)' : ''));
+      if (adm.reuse) return send(res, 302, '', { Location: `${CFG.publicUrl}/admin/` });
+      const id = randomBytes(24).toString('base64url'); sessions.set(id, adm.session);
       return send(res, 302, '', { Location: `${CFG.publicUrl}/admin/`, 'Set-Cookie': [cookie('dsid', seal(id), SESSION_HOURS * 3600)] });
     }
     if (url.pathname === '/auth/login' && req.method === 'GET') {

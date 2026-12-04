@@ -56,3 +56,17 @@ export function makeAccountChars(file = null, { now = Date.now, max = ACCOUNTS_M
 }
 // promesse bornée : la valeur, ou `fallback` après ms (la promesse continue de son côté)
 export const within = (p, ms, fallback = null) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => setTimeout(r, ms, fallback).unref?.())]);
+
+// 04/12 (note de DEV SITE) : session admin ouverte par clé d'accès ou par lien de secours. Avant : session sans personnage (/me en
+// 200 avec une liste vide) et son cookie dsid écrasait celui d'une session Battle.net déjà ouverte.
+// - une session valide du même compte (même BattleTag) est déjà là → { reuse: true } : on la garde, pas de nouveau cookie ;
+// - sinon nouvelle session courte, avec la dernière liste de personnages connue du compte (ACCOUNT_CHARS, marquée « stale »).
+// owner : empreinte du compte (ownerOf), null si le compte est inconnu (lien de secours sans clé d'accès enregistrée).
+export function adminLoginSession({ current = null, battletag, bnetId, owner = null, accountChars, now = Date.now(), hours, extra = {} }) {
+  const tag = String(battletag ?? '').toLowerCase();
+  if (current && current.exp > now && tag && String(current.battletag ?? '').toLowerCase() === tag) return { reuse: true };
+  const known = owner ? accountChars?.get(owner) : null, chars = known?.chars ?? [];
+  return { reuse: false, session: { exp: now + hours * 3600e3, bnetId, battletag, loginAt: now, characters: new Map(chars.map(c => [c.key, c])),
+    // aucune liste connue mais compte connu : /me se rabat sur le registre (personnages inscrits de ce compte), comme Blizzard injoignable
+    ...(chars.length ? { charsStale: true, charsAt: known.at } : owner ? { charsBlocked: true } : {}), ...extra } };
+}

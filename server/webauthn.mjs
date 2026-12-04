@@ -151,6 +151,8 @@ export function makePasskeyStore(file) {
     get: id => data.keys.find(k => k.id === id) ?? null,
     list: owner => data.keys.filter(k => owner == null || k.owner === owner).map(pub),
     ids: () => data.keys.map(k => ({ id: k.id, transports: k.transports ?? [] })),
+    // 04/12 : numéro de compte d'un BattleTag d'après ses clés (lien de secours : retrouver ses personnages), null sinon
+    bnetIdOf: tag => data.keys.find(k => String(k.battletag ?? '').toLowerCase() === String(tag ?? '').toLowerCase() && k.bnetId && k.bnetId !== 'passkey')?.bnetId ?? null,
     add(k) { if (data.keys.some(x => x.id === k.id)) throw new Error('clé déjà enregistrée'); if (data.keys.length >= 20) throw new Error('trop de clés'); data.keys.push(k); save(); return pub(k); },
     touch(id, signCount) { const k = data.keys.find(x => x.id === id); if (k) { k.signCount = signCount; k.lastUsedAt = new Date().toISOString(); save(); } },
     remove(id, owner) { const n = data.keys.length; data.keys = data.keys.filter(k => !(k.id === id && (owner == null || k.owner === owner))); if (data.keys.length !== n) { save(); return true; } return false; },

@@ -55,3 +55,22 @@ test('câblage : retour de connexion borné à 6 s avec repli, session longue sa
   assert.match(src, /stale: true, staleAt:/);
   assert.match(src, /const renew = sessions\.touch\(s\)/);
 });
+
+test('session admin par clé ou lien : personnages du compte repris, session du même compte gardée', async () => {
+  const { adminLoginSession } = await import('./session-store.mjs');
+  const acct = makeAccountChars(null, { now: () => 500 });
+  acct.put('bnet:R', [{ key: 'eu/ray', level: 60 }]);
+  const now = 10_000;
+  const a = adminLoginSession({ battletag: 'Ray#1', bnetId: '42', owner: 'bnet:R', accountChars: acct, now, hours: 12, extra: { viaPasskey: true } });
+  assert.equal(a.reuse, false);
+  assert.deepEqual([...a.session.characters.keys()], ['eu/ray']);
+  assert.equal(a.session.charsStale, true); assert.equal(a.session.charsAt, 500); assert.equal(a.session.viaPasskey, true);
+  assert.equal(a.session.exp, now + 12 * 3600e3);
+  const empty = adminLoginSession({ battletag: 'Ray#1', bnetId: '42', owner: 'bnet:X', accountChars: acct, now, hours: 12 });
+  assert.equal(empty.session.characters.size, 0); assert.equal(empty.session.charsBlocked, true, 'repli sur le registre');
+  const anon = adminLoginSession({ battletag: 'Ray#1', bnetId: 'admin-link', owner: null, accountChars: acct, now, hours: 12 });
+  assert.equal(anon.session.charsBlocked, undefined, 'compte inconnu : pas de repli');
+  assert.deepEqual(adminLoginSession({ current: { exp: now + 1, battletag: 'ray#1' }, battletag: 'Ray#1', bnetId: '42', owner: 'bnet:R', accountChars: acct, now, hours: 12 }), { reuse: true });
+  assert.equal(adminLoginSession({ current: { exp: now - 1, battletag: 'Ray#1' }, battletag: 'Ray#1', bnetId: '42', owner: 'bnet:R', accountChars: acct, now, hours: 12 }).reuse, false, 'session expirée');
+  assert.equal(adminLoginSession({ current: { exp: now + 1, battletag: 'Autre#2' }, battletag: 'Ray#1', bnetId: '42', owner: 'bnet:R', accountChars: acct, now, hours: 12 }).reuse, false, 'autre compte');
+});
