@@ -23,7 +23,9 @@
     "us/julia-artorius",
     "eu/ilvyth-flamedrinker",
     "eu/shadowcaster-raehjin",
-    "eu/qillaq-craghoof"
+    "eu/qillaq-craghoof",
+    "us/baltiloca-bienfria",
+    "us/pikus-magnificus"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -53,6 +55,8 @@
     "us/julia-artorius": "v1:Ig6Gs8rzTl69mXKbZQFCBMdc6f43DOcMTwyMdNIhyywVpA5tdhwei_Q9kY5QKq_OqA",
     "eu/ilvyth-flamedrinker": "v1:PU0pCmi2-STMgWqT11zkURsreicQ2gGRUWYW-XaWcXVOv_CbtwdOf6-ZSSS73MqIXg",
     "eu/shadowcaster-raehjin": "v1:BVSYdpCsacTNDR0jorYtGsXdCZbZtwo0bth7mkiO-h_KSa8OYvK9BBfWZT4SZocmnA",
-    "eu/qillaq-craghoof": "v1:MxLBgkh9hsT_UThuCi1d_LUPaoQ04JHbu4H-RqWe3Qqb_HHT6JD_VJfbn-YZbwrr8g"
+    "eu/qillaq-craghoof": "v1:MxLBgkh9hsT_UThuCi1d_LUPaoQ04JHbu4H-RqWe3Qqb_HHT6JD_VJfbn-YZbwrr8g",
+    "us/baltiloca-bienfria": "v1:j9ZjUcfUprPjpIjQe3h4U3NUhYbhtajtW8D-mtNfhIGdnKW3KnS_mSqDCLWtw47QWg",
+    "us/pikus-magnificus": "v1:Xf5znzEMrK9MGq54wEur-4aimwO9H4QffVKEAQZ6-eCks1HHzv5-U-bG_Za6KzSkHw"
   }
 }
