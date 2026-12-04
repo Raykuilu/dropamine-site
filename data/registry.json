@@ -26,7 +26,8 @@
     "eu/qillaq-craghoof",
     "us/baltiloca-bienfria",
     "us/pikus-magnificus",
-    "eu/cochise-splitcreek"
+    "eu/cochise-splitcreek",
+    "eu/muzgash-yellowfang"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -59,6 +60,7 @@
     "eu/qillaq-craghoof": "v1:MxLBgkh9hsT_UThuCi1d_LUPaoQ04JHbu4H-RqWe3Qqb_HHT6JD_VJfbn-YZbwrr8g",
     "us/baltiloca-bienfria": "v1:j9ZjUcfUprPjpIjQe3h4U3NUhYbhtajtW8D-mtNfhIGdnKW3KnS_mSqDCLWtw47QWg",
     "us/pikus-magnificus": "v1:Xf5znzEMrK9MGq54wEur-4aimwO9H4QffVKEAQZ6-eCks1HHzv5-U-bG_Za6KzSkHw",
-    "eu/cochise-splitcreek": "v1:tN1kzMgMlDoXJK-cTHSWHnwlPg9yPCwUgotHh2o0XmD3P5mwd8l6mkluUIVlwa5QUg"
+    "eu/cochise-splitcreek": "v1:tN1kzMgMlDoXJK-cTHSWHnwlPg9yPCwUgotHh2o0XmD3P5mwd8l6mkluUIVlwa5QUg",
+    "eu/muzgash-yellowfang": "v1:nhxu_miOuLyYB80SjR1gSiXypjSPkiMSDxxunieXRCTN71ZFr2L5nDKDXXbrpax2jw"
   }
 }
