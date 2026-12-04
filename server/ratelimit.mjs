@@ -7,6 +7,7 @@
 // 02/12 : /health (sonde de vie du site : un 429 y était lu « serveur muet » / « Battle.net indisponible ») et les requêtes
 // OPTIONS (pré-vols CORS, sans travail) ne sont pas comptés non plus. Au premier refus, les chemins les plus demandés de la
 // minute sont rendus (journal), pour savoir ce qui a rempli le compteur.
+import { isCloudflare, cfClient } from './cloudflare-ip.mjs';
 const FREQUENT = new Set(['/runs', '/hs/search', '/hs/feed', '/hit', '/hs/rank', '/hs/guilds', '/hs/movers', '/hs/me-dash', '/hs/rsinfo', '/hs/char',
   '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending', '/hs/wrapped-latest']);
 const ADMIN = new Set(['/me', '/hs/status', '/hs/stats', '/hs/codex']);
@@ -30,6 +31,11 @@ export function makeClientIp({ sample = 50, window = 1000, share = 0.9, onMode =
   const ip = req => {
     const parts = String(req?.headers?.['x-forwarded-for'] ?? '').split(',').map(s => s.trim()).filter(Boolean);
     const pub = parts.filter(p => !PRIVATE.test(p));
+    // 04/12 (Cloudflare) : pair = l'entrée ajoutée par le proxy d'Infomaniak (la dernière ; l'avant-dernière en mode « hop »),
+    // ou la socket sans en-tête. Pair dans les plages Cloudflare : CF-Connecting-IP, hors des statistiques du mode (sinon ce
+    // trafic à 2 entrées publiques ferait passer en « hop » et laisserait choisir une entrée inventée aux requêtes directes)
+    const peer = pub.length ? pub[mode === 'hop' && pub.length >= 2 ? pub.length - 2 : pub.length - 1] : parts.length ? null : req?.socket?.remoteAddress;
+    if (peer && isCloudflare(peer)) { const cf = cfClient(req); if (cf) return cf.slice(0, 64); }
     n++; if (pub.length >= 2) multi++;
     if ((!decided && n >= sample) || n >= window) {
       const next = multi / n >= share ? 'hop' : 'last', was = mode;
