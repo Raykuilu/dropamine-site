@@ -37,7 +37,7 @@ const T = {
     idxTitle: 'WoW Forever guides: classes, professions and level 60 data', idxDesc: 'Data guides for WoW Forever, written from the Dropamine Codex: the most played class, the most leveled professions and what a typical level 60 looks like.',
     idxH: 'Guides', idxLede: 'Questions players ask about WoW Forever, answered with real numbers from the official armory, read by Dropamine.', other: 'Français', chart: 'Share of characters by class, all levels' },
   fr: { guides: 'Guides', guide: 'Guide', key: 'Chiffres clés', toc: 'Dans ce guide', min: 'min de lecture', updated: 'Données du', eu: 'Europe', addon: 'Installer l’addon', hs: 'Voir les Hiscores',
-    ctaT: 'Suis ton propre personnage', ctaS: 'Dropamine affiche chaque compétence à l’écran, fête chaque +1 et place ton personnage dans les Hiscores.',
+    ctaT: 'Suivez votre propre personnage', ctaS: 'Dropamine affiche chaque compétence à l’écran, fête chaque +1 et place votre personnage dans les Hiscores.',   // vouvoiement, comme les textes
     ai: 'Rédigé avec l’aide d’une IA à partir des données de Dropamine.', latest: 'Dernier guide', all: 'Tous les guides', read: 'Lire le guide',
     idxTitle: 'Guides WoW Forever : classes, métiers et niveau 60 en chiffres', idxDesc: 'Des guides chiffrés sur WoW Forever, tirés du Codex de Dropamine : la classe la plus jouée, les métiers les plus montés et le portrait d’un niveau 60 type.',
     idxH: 'Guides', idxLede: 'Les questions que se posent les joueurs de WoW Forever, avec de vrais chiffres de l’armurerie officielle, lus par Dropamine.', other: 'English', chart: 'Part des personnages par classe, tous niveaux' },
@@ -61,7 +61,9 @@ const slugId = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,
 
 // ---- markdown (le sous-ensemble des textes : titres, paragraphes, listes, tableaux, gras, italique, liens)
 const local = href => href.replace(/^https:\/\/dropamine\.app\//, '/');
-const inline = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>')
+// espaces insécables (04/12, capture 390 px) : milliers « 162 577 », « 14,0 % » et ponctuation double française ne se coupent pas
+const nb = s => String(s).replace(/(\d) (?=\d{3}\b)/g, '$1 ').replace(/ (?=[%?!:;»])/g, ' ').replace(/« /g, '« ');
+const inline = s => esc(nb(s)).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>')
   .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, t, h) => `<a href="${esc(local(h.replace(/&amp;/g, '&')))}"${h.startsWith('http') && !h.startsWith(SITE) ? ' rel="noopener"' : ''}>${t}</a>`);
 const pct = s => { const m = /^(\d+(?:[.,]\d+)?)\s?%$/.exec(s.trim()); return m ? +m[1].replace(',', '.') : null; };
 function table(rows) {
