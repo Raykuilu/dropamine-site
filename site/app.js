@@ -5609,23 +5609,92 @@ addEventListener('pageshow', e => {
 // balises de la page (adresse de référence, description, Open Graph) mises à jour à chaque vue : sans elles, toutes les
 // pages se déclaraient être l'accueil. Lues dans le titre déjà dessiné (fiche, guilde), donc toujours dans la langue choisie.
 const META0 = $('meta[name="description"]')?.content || '';
+// ---- SEO : début (04/12, user : « faut monter notre site sur Google ») ----
+// Une description propre à chaque vue et à chaque classement par compétence (?p=rank&s=…), 140 à 160 signes, en anglais et en
+// français, avec les mots qu'on cherche (WoW Forever, hiscores, collection log, addon) ; la région dans le titre et la description
+// des vues US. Fonction pure, testée dans scripts/seo-meta.test.mjs.
+// Chaque texte : [phrase de base, compléments…] ; les compléments s'ajoutent tant que le tout reste sous 160 signes, jusqu'à 140.
+const SEO_VIEW = {
+  home: [['Dropamine, the free WoW Forever {r} addon: hiscores for every skill, a collection log, wanted items, Hardcore alerts', ' and groups for the same dungeons.', ' and dungeon groups.'],
+    ['Dropamine, l’addon gratuit de WoW Forever {r} : hiscores de chaque compétence, carnet de collection, objets recherchés, alertes Hardcore', ' et groupes de donjon.', ' et groupes.']],
+  guilds: [['WoW Forever {r} guild hiscores: every guild ranked by members, levels, professions and weekly progress', ', read from the official armory by Dropamine.', ', by Dropamine.'],
+    ['Classement des guildes de WoW Forever {r} : membres, niveaux, métiers et progression de la semaine', ', lus sur l’armurerie officielle par Dropamine.', ', par Dropamine.']],
+  raids: [['WoW Forever {r} raids on Dropamine: opening dates, bosses killed, guild progress and the loot you still hunt', ' in Onyxia’s Lair and Hyjal Summit.', '.'],
+    ['Les raids de WoW Forever {r} sur Dropamine : dates d’ouverture, boss tués, progression des guildes et butin à chasser', ' au Repaire d’Onyxia et au Sommet d’Hyjal.', '.']],
+  runs: [['Find a group on WoW Forever {r}: Dropamine matches players who need the same dungeon, with roles, levels and times.', ' Plan a run or join one in a click.', ' Join one in a click.'],
+    ['Trouve un groupe sur WoW Forever {r} : Dropamine réunit les joueurs qui doivent faire le même donjon, avec rôles, niveaux et horaires.', ' Propose ou rejoins.']],
+  news: [['What’s new in Dropamine, the WoW Forever addon: every release, new hiscores, collection log updates and site features', ', with the full changelog.', '.'],
+    ['Les nouveautés de Dropamine, l’addon de WoW Forever : chaque version, nouveaux hiscores, carnet de collection et fonctions du site', ', avec le journal.', '.']],
+  get: [['Download Dropamine, the free WoW Forever addon on CurseForge: skill +1 alerts, collection log, wanted items and hiscores.', ' Install guide inside.', ' Open source.'],
+    ['Télécharge Dropamine, l’addon gratuit de WoW Forever sur CurseForge : alertes +1 de compétence, carnet de collection, objets recherchés', ' et hiscores.']],
+  join: [['Join the WoW Forever {r} hiscores: sign in with Battle.net, tick your characters and Dropamine ranks them from the armory.', ' Leave whenever you want.', ' Leave anytime.'],
+    ['Rejoins les hiscores de WoW Forever {r} : connecte-toi avec Battle.net, coche tes personnages et Dropamine les classe d’après l’armurerie.', ' Retrait libre.']],
+  privacy: [['Dropamine privacy policy: what the WoW Forever hiscores read from the Blizzard armory, what the addon sends, how long it is kept', ' and how to opt out.', '.'],
+    ['Confidentialité de Dropamine : ce que les hiscores de WoW Forever lisent sur l’armurerie Blizzard, ce que l’addon envoie', ' et comment se retirer.', '.']],
+  about: [['About Dropamine: a fan-made WoW Forever addon and hiscores site, Old School RuneScape style, free and open source', ', not affiliated with Blizzard.', '.'],
+    ['À propos de Dropamine : un addon et un site de hiscores pour WoW Forever faits par un joueur, façon Old School RuneScape', ', gratuits et open source.', ', gratuits.']],
+};
+// classements par compétence, par groupe ; {s} : nom de la compétence, {l} : le même en minuscules
+const SEO_FILL = [[' Read from the official armory.', ' With this week’s biggest gains.', ' Free Dropamine addon.', ' By Dropamine.', ' Updated daily.'],
+  [' Lu sur l’armurerie officielle.', ' Avec les plus gros gains de la semaine.', ' Addon Dropamine gratuit.', ' Par Dropamine.', ' Mis à jour chaque jour.']];
+// carnet Dropamine : déclaré par les joueurs, pas lu sur l'armurerie
+const SEO_FILL_BOOK = [[' Collection log, achievements and records.', ' Free addon.', ' Updated daily.'], [' Carnet de collection, succès et records.', ' Addon gratuit.', ' Chaque jour.']];
+const SEO_SKILL = {
+  score: ['WoW Forever {r} hiscores by overall score: every skill, level and record weighed into one ranking.', 'Hiscores de WoW Forever {r} au score global : compétences, niveau et records pesés en un seul classement.'],
+  total: ['WoW Forever {r} hiscores by total level: the sum of every weapon skill, profession and level, up to 2,460.', 'Hiscores de WoW Forever {r} au niveau total : la somme des armes, des métiers et du niveau, jusqu’à 2 460.'],
+  lvl: ['WoW Forever {r} hiscores by level: who reached 60 first and who is climbing fastest.', 'Hiscores de WoW Forever {r} par niveau : qui a atteint le 60 en premier et qui monte le plus vite.'],
+  wpn: ['{s} hiscores on WoW Forever {r}: the highest weapon skill, up to 300.', 'Classement {s} de WoW Forever {r} : la meilleure compétence d’arme, jusqu’à 300.'],
+  def: ['Defense hiscores on WoW Forever {r}: the toughest tanks, defense skill up to 300.', 'Classement Défense de WoW Forever {r} : les tanks les plus solides, défense jusqu’à 300.'],
+  prf: ['{s} hiscores on WoW Forever {r}: the highest {l} skill, up to 300.', 'Classement {s} de WoW Forever {r} : les meilleurs en {l}, jusqu’à 300.'],
+  pvp: ['WoW Forever {r} PvP hiscores by {l}, alongside PvP ranks, duels and honor per kill.', 'Hiscores JcJ de WoW Forever {r} : {l}, avec les rangs JcJ, les duels et l’honneur par victoire.'],
+  stat: ['WoW Forever {r} hiscores by {l}: armory statistics for every character, ranked.', 'Hiscores de WoW Forever {r} : {l}, les statistiques d’armurerie de chaque personnage, classées.'],
+  book: ['WoW Forever {r} hiscores by {l}, from the /drop hiscores line each player sends with the Dropamine addon.', 'Hiscores de WoW Forever {r} : {l}, d’après la ligne /drop hiscores que chaque joueur envoie avec l’addon Dropamine.'],
+};
+const SEO_TITLE = { guilds: ['Guild hiscores', 'Classement des guildes'] };
+// vues sans région (même page pour l'Europe et l'Amérique) : adresse canonique sans &r=
+const SEO_NOREGION = ['news', 'get', 'privacy', 'about'];
+function seoFit(parts) {
+  let d = parts[0];
+  for (const f of parts.slice(1)) { if (d.length >= 140) break; if ((d + f).length <= 160) d += f; }
+  return d;
+}
+// minuscule en tête, sauf sigle (« K/D ratio » reste tel quel)
+const seoLow = (s, li) => /^.[a-zà-ÿ]/.test(s) ? s[0].toLocaleLowerCase(li ? 'fr' : 'en') + s.slice(1) : s;
+function seoMeta(view, R, sk, li, base) {
+  const fill = s => s.replace(/\{r\}/g, R).replace(/\{s\}/g, sk?.label || '').replace(/\{l\}/g, seoLow(sk?.label || '', li));
+  const us = R !== 'EU' && !SEO_NOREGION.includes(view) ? ` · Forever ${R}` : '';
+  if (view === 'rank' && sk) {
+    const g = sk.id === 'score' ? 'score' : sk.id === 'total' ? 'total' : sk.id === 'defense' ? 'def' : sk.group;
+    return { title: `${sk.id === 'score' ? 'Hiscores' : sk.label + ' · Hiscores'} WoW Forever ${R} · Dropamine`, desc: seoFit([fill((SEO_SKILL[g] || SEO_SKILL.stat)[li]), ...(g === 'book' ? SEO_FILL_BOOK : SEO_FILL)[li]]) };
+  }
+  const d = SEO_VIEW[view]; if (!d) return null;
+  return { title: SEO_TITLE[view] ? `${SEO_TITLE[view][li]} · WoW Forever ${R} · Dropamine` : base + us, desc: seoFit(d[li].map(fill)) };
+}
+// ---- SEO : fin ----
 const setTag = (sel, attr, val) => { const el = $(sel); if (el && el.getAttribute(attr) !== val) el.setAttribute(attr, val); };
 function setMeta() {
   if (SHOT) return;
   const q = new URLSearchParams();
   if (state.view !== 'home') q.set('p', state.view);
-  if (state.region !== 'eu') q.set('r', state.region);
+  if (state.region !== 'eu' && !SEO_NOREGION.includes(state.view)) q.set('r', state.region);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rank' && state.skill !== 'score') q.set('s', state.skill);
   if (state.rs && ['rank', 'guild', 'stats'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
   const url = 'https://dropamine.app/' + (q.toString() ? '?' + q : ''), r = state.region.toUpperCase();
   const h2 = $('#' + state.view + '-panel h2')?.textContent.trim(), sub = $('#' + state.view + '-panel h2 + p')?.textContent.trim();
-  let title = document.title, desc = META0;
-  if (state.view === 'char' && h2 && sub) { title = `${h2} · Hiscores · Dropamine`; desc = `${h2}${LANG === 'fr' ? ' : ' : ': '}${sub}. ${t('metaChar', { r })}`; }
-  else if (state.view === 'guild' && state.g && h2) { title = `${h2} · ${t('tab.guild')} · Dropamine`; desc = t('metaGuild', { n: h2, r }); }
-  else if (state.view === 'rank') desc = t('metaRank', { r });
-  else if (state.view === 'stats') desc = t('metaCodex', { r });
+  // setMeta peut repasser sans nouveau rendu : la région déjà ajoutée au titre est d'abord retirée
+  let title = document.title.replace(/ · Forever [A-Z]{2}(?= · Dropamine$|$)/, ''), desc = META0;
+  const li = LANG === 'fr' ? 1 : 0, us = r !== 'EU' ? ` · Forever ${r}` : '';
+  if (state.view === 'char' && h2 && sub) { title = `${h2} · Hiscores${us} · Dropamine`; desc = `${h2}${LANG === 'fr' ? ' : ' : ': '}${sub}. ${t('metaChar', { r })}`; }
+  else if (state.view === 'guild' && state.g && h2) { title = `${h2} · ${t('tab.guild')}${us} · Dropamine`; desc = t('metaGuild', { n: h2, r }); }
+  else if (state.view === 'stats') { desc = t('metaCodex', { r }); if (us) title = title.replace(/ · Dropamine$/, us + ' · Dropamine'); }
+  else {
+    // vues sans description propre jusqu'ici (accueil, guildes, raids, groupes…) et classements par compétence : seoMeta
+    const sk = state.view === 'rank' ? (state.skill === 'score' ? { id: 'score', label: t('scoreT') } : (s0 => s0 && { id: s0.id, group: s0.group, label: s0.label() })(SKILLS.find(x => x.id === state.skill))) : null;
+    const m = seoMeta(state.view === 'guild' ? 'guilds' : state.view, r, sk, li, title.replace(/ · Dropamine$/, ''));
+    if (m) { title = /Dropamine/.test(m.title) ? m.title : m.title + (/^Dropamine/.test(m.title) ? '' : ' · Dropamine'); desc = m.desc; }
+  }
   document.title = title;
   setTag('link[rel="canonical"]', 'href', url); setTag('meta[property="og:url"]', 'content', url);
   setTag('meta[name="description"]', 'content', desc); setTag('meta[property="og:description"]', 'content', desc);
