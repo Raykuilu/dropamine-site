@@ -53,7 +53,8 @@ export function ogSvg(w, { lang = 'fr', portrait = null, logo = null, demo = fal
   const line = (txt, { size = 21, fill = C.cream, family = GA, weight = 400, italic = false, ls = 0, gap = 30, anchor = null } = {}) =>
     rows.push([gap, y => `<text x="${anchor === 'end' ? tipR - 32 : inX}" y="${y}" font-family="${family}" font-size="${size}" font-weight="${weight}"${italic ? ' font-style="italic"' : ''}${ls ? ` letter-spacing="${ls}"` : ''}${anchor ? ` text-anchor="${anchor}"` : ''} fill="${fill}">${txt}</text>`]);
   // nom et titre (violet épique), sur deux lignes
-  line(esc(full) + ',', { size: 40, fill: C.ep, weight: 600, gap: 0 });
+  // 04/12 (contrôle nom long) : nom + surnom trop long pour la bulle : coupé sur deux lignes, comme le titre
+  for (const [i, l] of wrap(full + ',', Math.floor(maxCh * 0.55)).entries()) line(esc(l), { size: 40, fill: C.ep, weight: 600, gap: i ? 40 : 0 });
   for (const [i, l] of wrap(title, Math.floor(maxCh * 0.55)).entries()) line(esc(l), { size: 40, fill: C.ep, weight: 600, gap: i ? 40 : 42 });
   line(esc(en ? 'Item of the Year · Forever 2026' : 'Objet de l’année · Forever 2026'), { size: 16, fill: C.gold, family: SC, weight: 600, ls: 2.2, gap: 32 });
   if (w?.guild) line(esc((en ? 'Soulbound to ' : 'Lié à ') + w.guild), { gap: 32 });
@@ -106,7 +107,7 @@ ${portrait ? `<svg x="60" y="40" width="353" height="520" viewBox="0 0 353 520" 
 ${body}
 ${logo ? `<image x="${tipX}" y="566" width="34" height="34" xlink:href="${logo}"/>` : ''}
 <text x="${tipX + (logo ? 44 : 0)}" y="592" font-family="${SC}" font-size="22" font-weight="700" letter-spacing="1.1" fill="${C.gold}">Dropamine</text>
-<text x="${tipR}" y="590" font-family="${SC}" font-size="18" font-weight="600" letter-spacing="2.5" text-anchor="end" fill="${C.mu}">dropamine.app</text>
+<text x="${tipR}" y="590" font-family="${SC}" font-size="18" font-weight="600" letter-spacing="2.5" text-anchor="end" fill="${C.mu}">dropamine.app/wrapped</text>
 ${demo ? `<rect x="48" y="582" width="74" height="24" rx="4" fill="#0b0806" fill-opacity="0.85" stroke="${C.gold}" stroke-dasharray="3 2"/><text x="85" y="599" font-family="${SC}" font-size="12" font-weight="700" letter-spacing="2.4" text-anchor="middle" fill="${C.gold}">${en ? 'DEMO' : 'DÉMO'}</text>` : ''}
 </svg>`;
 }

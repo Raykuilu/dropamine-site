@@ -146,3 +146,15 @@ test('/w/ : rangée de partage (wrShareRow) sous l’image, lien /w/ public, nom
   }
   assert.ok(!sharePage(null, { key: 'eu/x-y', lang: 'fr', siteUrl: 's', publicUrl: 'p' }).includes('class="wr-soc'));
 });
+
+// 04/12 (CHEF) : pied de l'image « dropamine.app/wrapped » (petites capitales), FR et EN ; nom + surnom long coupé dans la bulle
+test('image d’aperçu : adresse dropamine.app/wrapped en bas à droite ; nom long sur deux lignes', () => {
+  for (const lang of ['fr', 'en']) {
+    const s = ogSvg(w, { lang });
+    assert.ok(s.includes('text-anchor="end" fill="#') && s.includes('>dropamine.app/wrapped</text>'), lang);
+    assert.ok(!s.includes('>dropamine.app</text>'), lang);
+  }
+  const long = ogSvg({ ...w, name: 'Sombrelamedelaube', surname: 'Gardien des Terres Désolées' }, { lang: 'fr' });
+  assert.ok(long.includes('>Sombrelamedelaube Gardien des</text>') && long.includes('>Terres Désolées,</text>'), 'coupé en deux lignes');
+  assert.ok(ogSvg(w, { lang: 'fr' }).includes('>Gue Rrier,</text>'), 'nom court : une ligne, inchangé');
+});
