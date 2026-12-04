@@ -72,7 +72,7 @@
       }
     ],
     "defense": 196,
-    "level": 40,
+    "level": 41,
     "professions": [
       {
         "id": "alchemy",
@@ -96,7 +96,7 @@
       },
       {
         "id": "leatherworking",
-        "rank": 150
+        "rank": 158
       },
       {
         "id": "mining",
@@ -120,7 +120,7 @@
       },
       {
         "id": "firstaid",
-        "rank": 230
+        "rank": 232
       },
       {
         "id": "riding",
@@ -129,10 +129,10 @@
     ],
     "version": "3.17.0",
     "at": "2026-12-04",
-    "played": 621130,
+    "played": 624960,
     "lc": "frFR",
     "equipped": [
-      "unarmed"
+      "maces2h"
     ],
     "collection": {
       "x": 12,
@@ -208,9 +208,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 108,
+      "sessions": 110,
       "goalsHit": 5,
-      "playtime": 275954
+      "playtime": 277060
     },
     "hunt": [
       {
