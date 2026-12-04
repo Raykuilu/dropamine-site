@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 717,
+    "weapons": 729,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 132
+        "rank": 137
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 192
+        "rank": 199
       },
       {
         "id": "bows",
@@ -71,7 +71,7 @@
         "rank": 0
       }
     ],
-    "defense": 191,
+    "defense": 196,
     "level": 40,
     "professions": [
       {
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 237
+        "rank": 239
       },
       {
         "id": "tailoring",
@@ -116,23 +116,23 @@
       },
       {
         "id": "fishing",
-        "rank": 152
+        "rank": 157
       },
       {
         "id": "firstaid",
-        "rank": 225
+        "rank": 230
       },
       {
         "id": "riding",
         "rank": 0
       }
     ],
-    "version": "3.16.5",
+    "version": "3.17.0",
     "at": "2026-12-04",
-    "played": 669800,
+    "played": 621130,
     "lc": "frFR",
     "equipped": [
-      "maces2h"
+      "unarmed"
     ],
     "collection": {
       "x": 12,
@@ -210,7 +210,7 @@
       "longestCombo": 41,
       "sessions": 108,
       "goalsHit": 5,
-      "playtime": 259434
+      "playtime": 275954
     },
     "hunt": [
       {
@@ -240,7 +240,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 153,
+        "tries": 188,
         "drops": 0
       },
       {
@@ -264,7 +264,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 153,
+        "tries": 188,
         "drops": 0
       },
       {
