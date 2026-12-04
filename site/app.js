@@ -1287,12 +1287,15 @@ function renderDashNow(box) {
   const me = Bnet.mine();
   $('#home').classList.toggle('logged', !!me.length);
   if (!me.length) {
-    if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.add('logged'); box.innerHTML = pageSkel('dash', 4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
+    // 04/12 : l'accueil n'est caché qu'avec au moins un personnage affiché sur le site (inscrit ou en aperçu) ; connecté sans personnage
+    // (session sans liste, compte neuf) : « Bien démarrer » au-dessus de la présentation, qui reste visible
+    const hide = !!(Bnet.acct?.() || []).length;
+    if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.toggle('logged', hide); box.innerHTML = pageSkel('dash', 4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
     if (Bnet.logged?.()) {
       // compte connecté sans personnage affichable : serveur muet, ou personnages pas encore relevés → on le dit
       const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && acc.every(c => !MEDASH[c.key]);
-      box.hidden = false; $('#home').classList.add('logged');
-      box.innerHTML = Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
+      box.hidden = false; $('#home').classList.toggle('logged', hide);
+      box.innerHTML = Bnet.noList?.() ? `<div class="empty oops bn-nolist" role="status">${noListHtml(false)}</div>` + startCard(me) : Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
         : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : '') + startCard(me); return true;
     }
     if (SK_ON && !Bnet.ready?.() && Bnet.hint?.()) { box.hidden = false; $('#home').classList.add('logged'); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash'); return true; }
@@ -5270,6 +5273,9 @@ Object.assign(I18N, {
     'Le lien entre ton compte et tes personnages est chiffré sur notre serveur : rien n\'est stocké en clair, et ton jeton Battle.net n\'est jamais conservé.'],
   bnLogin: ['Sign in with Battle.net', 'Se connecter avec Battle.net'],
   bnLost: ['Sign-in worked, but this browser did not receive your session. Close the other Dropamine windows, then tap Try again.', 'La connexion a réussi, mais ce navigateur n\'a pas reçu ta session. Ferme les autres fenêtres Dropamine, puis touche Réessayer.'],
+  bnNoList: ['This session doesn’t include your character list (sign-in with a passkey or a recovery link).', 'Cette session ne contient pas ta liste de personnages (connexion par clé d’accès ou lien de secours).'],
+  bnNoListKept: ['The last list seen in this browser is shown.', 'La dernière liste vue dans ce navigateur est affichée.'],
+  bnNoListGo: ['Sign in with Battle.net again to read it.', 'Reconnecte-toi avec Battle.net pour la relire.'],
   bnRetry: ['Try again', 'Réessayer'], bnRelog: ['sign in again', 'se reconnecter'], bnLogout: ['Sign out', 'Se déconnecter'],
   bnBlocked: ["Blizzard can’t be reached right now: your characters will show up as soon as it’s back.", "Blizzard est momentanément injoignable : tes personnages s’afficheront dès que ça revient."],
   bnNone: ['No Forever character on this account (level 10+, logged out at least once).', 'Aucun personnage Forever sur ce compte (niveau 10 minimum, déconnecté au moins une fois).'],
@@ -5327,6 +5333,8 @@ Object.assign(I18N, {
 const BNET_RET = new URLSearchParams(location.search).get('bnet');
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // connexion lancée il y a moins de 10 min (sinon oubliée) : clic « Sign in » retenu (loginPending)
+// session sans liste de personnages (connexion par clé d'accès ou lien de secours) : le dire, et le bouton Battle.net pour la relire
+const noListHtml = kept => `<p>${t('bnNoList')} ${kept ? t('bnNoListKept') + ' ' : ''}${t('bnNoListGo')}</p><a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a>`;
 const bnPend = () => { try { const p = JSON.parse(localStorage.getItem('loginPending') || 'null'); return p && Date.now() - p.at < 10 * 60e3 ? p : null; } catch (e) { return null; } };
 const Bnet = (() => {
   let alive = null, me = null, msg = '', upMsg = '', scMsg = '', retDone = false, lost = false;
@@ -5379,6 +5387,11 @@ const Bnet = (() => {
       try {
         if (me?.characters?.length) localStorage.setItem('dropChars', JSON.stringify({ bt: me.battletag, c: me.characters }));
         else if (me?.charsBlocked) { const k = JSON.parse(localStorage.getItem('dropChars') || 'null'); if (k && k.bt === me.battletag && k.c?.length) me.characters = k.c; }
+        // 04/12 : session sans liste de personnages : connexion admin par clé d'accès ou par lien de secours (le serveur ne relit pas
+        // Battle.net), ou liste vide alors que ce navigateur en connaissait une pour ce compte. Le site se croyait connecté « sans
+        // personnage » et cachait l'accueil. On reprend la dernière liste connue, en lecture seule, avec « reconnecte-toi avec Battle.net »
+        else if (me && !me.characters?.length) { const k = JSON.parse(localStorage.getItem('dropChars') || 'null');
+          if (k && k.bt === me.battletag && k.c?.length) { me.characters = k.c; me.noList = true; me.noListKept = true; } else if (me.admin) me.noList = true; }
       } catch {}
       saveMe(me);   // après le repli : /wrapped/ et /w/ voient le compte même quand Blizzard bloque la liste (03/12)
       if (msg === t('apiSlow')) msg = '';
@@ -5397,7 +5410,7 @@ const Bnet = (() => {
         <a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><p class="bnsafe"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>${t('bnSafe')}</p>`;
       return;
     }
-    const chars = me.charsBlocked ? [] : me.characters || [];
+    const chars = me.charsBlocked || me.noList ? [] : me.characters || [];
     const stD = me.stale && me.staleAt ? new Date(me.staleAt) : null;
     const stale = [me.stale ? (stD && !isNaN(stD) ? t('bnStale', { d: stD.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : t('bnStale0')) : '', me.registryStale ? t('bnRegStale') : ''].filter(Boolean).join(' ');
     b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b><a data-bn="logout">${t('bnLogout')}</a></div>${stale ? `<p class="note bn-stale">${stale}</p>` : ''}
@@ -5405,6 +5418,7 @@ const Bnet = (() => {
         <span><b>${esc(c.name || c.slug)} ${esc(c.surname || '')}</b><small>${esc(c.region.toUpperCase())} · ${esc(L2(CLASS[c.classId]) || '')} ${c.level}${c.level < 10 ? ' · ' + t('bnLow') : ''}</small></span>
         ${c.registered ? `<span class="tagged">${t('bnListed')}</span>` : previewed(c) ? `<span class="tagged pv">${t('bnPreview')}</span>` : c.optout ? `<span class="tagged off">${t('bnHidden')}</span>` : ''}</label>`).join('')}</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" data-bn="claim">${t('bnAdd')}</button><button class="btn ghost" data-bn="release">${t('bnRemove')}</button></div>`
+        : me.noList ? `<div class="msg bn-nolist">${noListHtml(me.noListKept)}</div>`
         : `<p class="msg">${t(me.charsBlocked ? 'bnBlocked' : 'bnNone')}</p>`}
       ${msg ? `<p class="msg">${msg}</p>` : ''}
       ${chars.length ? `<div class="paste"><h3>${t('upTitle')}</h3>${fsyncHtml()}<p>${esc(t('upPitch')).replace('/drop hiscores', '<code>/drop hiscores</code>')}</p>
@@ -5553,7 +5567,7 @@ const Bnet = (() => {
   const acct = () => ((me || (!done && lastMe()))?.characters || []).filter(c => !c.optout && shown(c));   // avant /me : la liste gardée (dropMe)
   // clés du compte gardé dans ce navigateur (dropMe), connues avant que /me réponde
   const hintKeys = () => (lastMe()?.characters || []).map(c => c.key);
-  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked };
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked, noList: () => !!me?.noList };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
