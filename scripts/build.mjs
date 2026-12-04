@@ -777,11 +777,15 @@ async function main() {
     wrUrls = await writeWrapped(ROOT, agg?.groups ? agg : null, today);
     console.log(`Forever Wrapped : ${wrUrls.length} page(s)${agg?.groups ? '' : ' (agrégats du serveur absents : pages sans chiffres)'}`);
   } catch (err) { console.warn(`· Forever Wrapped : ${err.message}`); }
+  // guides (04/12) : pages statiques /guides/ et /fr/guides/, tirées de docs/guides/*.md (scripts/guides-pages.mjs) ; ne bloque pas le relevé
+  let gdUrls = [];
+  try { const { writeGuides } = await import('./guides-pages.mjs'); gdUrls = await writeGuides(ROOT); console.log(`guides : ${gdUrls.length} page(s)`); }
+  catch (err) { console.warn(`· guides : ${err.message}`); }
   // classements statiques (03/12) : top 1000 de chaque liste, redécoupé quand le serveur a recalculé (scripts/static-ranks.mjs) ;
   // ne fait jamais échouer la publication
   try { const { writeStaticRanks } = await import('./static-ranks.mjs'); console.log(await writeStaticRanks(ROOT)); }
   catch (err) { console.warn(`· classements statiques : ${err.message}`); }
-  for (const [name, x] of Object.entries(sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls], today))) await writeFile(join(ROOT, 'site', name), x);
+  for (const [name, x] of Object.entries(sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);
   await stampAssets();

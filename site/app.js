@@ -148,7 +148,7 @@ const I18N = {
   hTies: ['{n} characters tied at the top, {v}', '{n} personnages ex æquo au sommet, à {v}'], hTiesMin: ['At least {n} characters tied at the top, {v}', 'Au moins {n} personnages ex æquo au sommet, à {v}'],
   hFirst: ['No. 1 in the overall score', 'N° 1 au score global'], hMedian: ['Halfway down the {n} ranked: the median character', 'À mi-chemin des {n} classés : le personnage médian'], alsoAll: ['See all {n}', 'Tout voir ({n})'],
   runsKfPlanned: ['planned outings', 'sorties prévues'], runsKfShared: ['dungeons in common', 'donjons en commun'], rkOrd1: ['1st', '1er'], rkOrd2: ['2nd', '2e'], rkOrd3: ['3rd', '3e'],
-  'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
+  'foot.addon': ['THE ADDON', "L'ADDON"], 'foot.join': ['Join or leave', "S'inscrire ou se retirer"], 'foot.privacy': ['Privacy', 'Confidentialité'], 'foot.about': ['About', 'À propos'], 'foot.guides': ['Guides', 'Guides'], newsEnOnly: ['', 'en anglais'], 'foot.code': ['Site source (open source, MIT)', 'Code du site (open source, MIT)'], 'foot.coffee': ['Buy me a coffee', "M'offrir un café"],
   total: ['Total level', 'Niveau total'], level: ['Level', 'Niveau'], defense: ['Defense', 'Défense'],
   'g.lvl': ['LEVEL', 'NIVEAU'], 'g.wpn': ['WEAPONS & DEFENSE', 'ARMES ET DÉFENSE'], 'g.prf': ['PROFESSIONS', 'MÉTIERS'], 'g.pvp': ['PVP', 'JCJ'], duelsWonT: ['Duels won', 'Duels gagnés'],
   hpkT: ['Honor per kill', 'Honneur par victoire'], hpkNote: ['this week, from 10 honorable kills · high = opponents your size or stronger', 'cette semaine, dès 10 victoires honorables · élevé = des adversaires à ta taille ou plus forts'],
@@ -5165,6 +5165,7 @@ function applyStatic() {
   $$('[data-t-title]').forEach(el => { el.title = t(el.dataset.tTitle); el.setAttribute('aria-label', t(el.dataset.tTitle)); });
   $$('[data-t-ph]').forEach(el => { el.placeholder = t(el.dataset.tPh); el.setAttribute('aria-label', t(el.dataset.tPh)); });
   if ($('#lang')) $('#lang').value = LANG;
+  if ($('#gdlink')) $('#gdlink').href = LANG === 'fr' ? '/fr/guides/' : '/guides/';   // guides statiques (04/12) : en français sous /fr/guides/
   const fb = $('#trfb');
   if (fb) {
     const title = `[${LANG}] ${t('trfbTitle')}`, body = `${t('trfbBody')}\n\n${t('trfbPage')} ${location.href}\n${t('trfbLang')} ${LANG_NAMES[LANG] || LANG}\n\n${t('trfbWrong')} \n${t('trfbRight')} \n`;

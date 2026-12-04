@@ -38,6 +38,9 @@ site/sitemap-*.xml
 site/wrapped/*/
 site/wrapped/index.html
 site/fr/
+# Guides (04/12) : pages écrites par le relevé (scripts/guides-pages.mjs) ; g.css est versionné
+site/guides/*/
+site/guides/index.html
 
 # classements statiques (03/12) : top 1000 découpé par le build (scripts/static-ranks.mjs), publié avec le site, jamais versionné
 site/data/rk/

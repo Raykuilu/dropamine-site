@@ -28,11 +28,11 @@ export const CH = {
   en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', prefs: 'Settings: language, region, realm type', mode: 'Realm type', sOpen: 'Find a character', sClose: 'Close the search', sPh: 'Find a character…', download: 'Download', mnFiche: 'My character', mnChars: 'My characters', mnWrapped: 'My Wrapped 2026', signOut: 'Sign out', other: 'Français',
     tabs: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups'], bar: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
     about: 'The Old School RuneScape-style addon for WoW Forever (unaffiliated, no Jagex assets). Visual inspiration: FlareUI by Malkkav. Thanks to Exehn (Dungeon Journal) and cjber (SkillUp Forever). Game data: Blizzard Entertainment, official API, provided "as is".',
-    addon: 'THE ADDON', news: "What's new", coffee: 'Buy me a coffee', join: 'Join or leave', privacy: 'Privacy', aboutL: 'About', code: 'Site source (open source, MIT)', trfb: 'Report a translation mistake' },
+    addon: 'THE ADDON', news: "What's new", coffee: 'Buy me a coffee', join: 'Join or leave', privacy: 'Privacy', aboutL: 'About', guides: 'Guides', code: 'Site source (open source, MIT)', trfb: 'Report a translation mistake' },
   fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', prefs: 'Réglages : langue, région, type de royaume', mode: 'Type de royaume', sOpen: 'Chercher un personnage', sClose: 'Fermer la recherche', sPh: 'Chercher un personnage…', download: 'Télécharger', mnFiche: 'Mon personnage', mnChars: 'Mes personnages', mnWrapped: 'Mon Wrapped 2026', signOut: 'Se déconnecter', other: 'English',
     tabs: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes'], bar: ['Accueil', 'Classements', 'Raids', 'Groupes', 'Codex'], barS: { 1: 'Scores' },
     about: 'L\'addon WoW Forever façon Old School RuneScape (projet non affilié, aucun contenu Jagex). Inspiration visuelle : FlareUI de Malkkav. Merci à Exehn (Dungeon Journal) et cjber (SkillUp Forever). Données de jeu : Blizzard Entertainment, API officielle, fournies « telles quelles ».',
-    addon: 'L\'ADDON', news: 'Nouveautés', coffee: 'M\'offrir un café', join: 'S\'inscrire ou se retirer', privacy: 'Confidentialité', aboutL: 'À propos', code: 'Code du site (open source, MIT)', trfb: 'Signaler une erreur de traduction' },
+    addon: 'L\'ADDON', news: 'Nouveautés', coffee: 'M\'offrir un café', join: 'S\'inscrire ou se retirer', privacy: 'Confidentialité', aboutL: 'À propos', guides: 'Guides', code: 'Code du site (open source, MIT)', trfb: 'Signaler une erreur de traduction' },
 };
 // barre du haut (ordinateur) : comme .tabs d'index.html (ni Wrapped ni Nouveautés : toast, menu du compte et pied de page, 03/12)
 export const TABS = [['/', 'i-drop', 'home'], ['/?p=rank', 'i-trophy', 'rank'], ['/?p=stats', 'i-codex', 'stats'], ['/?p=raids', 'i-swords', 'raids'], ['/?p=runs', 'i-group', 'runs']];
@@ -346,7 +346,7 @@ export function siteFooter({ lang = 'en', base = '' } = {}) {
   <div class="wrap">
     <div><b>DROPAMINE</b><p>${esc(c.about)}</p></div>
     <div><b>${esc(c.addon)}</b>${a('https://www.curseforge.com/wow/addons/dropamine', 'CurseForge')}${a('https://github.com/Raykuilu/Dropamine', 'GitHub')}${a('/?p=news', c.news)}${a('https://buymeacoffee.com/raykuilu', c.coffee)}</div>
-    <div><b>HISCORES</b>${a('/?p=join', c.join)}${a('/?p=privacy', c.privacy)}${a('/?p=about', c.aboutL)}${a('https://github.com/Raykuilu/dropamine-site', c.code)}${a('https://github.com/Raykuilu/Dropamine/issues/new', c.trfb)}</div>
+    <div><b>HISCORES</b>${a(lang === 'fr' ? '/fr/guides/' : '/guides/', c.guides)}${a('/?p=join', c.join)}${a('/?p=privacy', c.privacy)}${a('/?p=about', c.aboutL)}${a('https://github.com/Raykuilu/dropamine-site', c.code)}${a('https://github.com/Raykuilu/Dropamine/issues/new', c.trfb)}</div>
   </div>
 </footer>
 <script>${CHROME_JS}</script>`;

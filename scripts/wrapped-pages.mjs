@@ -209,7 +209,7 @@ function wlLatest(L) {
 }
 const LATEST_JS = lang => '(' + wlLatest.toString() + ')(' + latestCfg(lang) + ');';
 const latestCfg = lang => { const L = LW[fr(lang) ? 'fr' : 'en']; return '{lang:' + JSON.stringify(fr(lang) ? 'fr' : 'en') + ',k:' + JSON.stringify(L.k) + ',now:' + JSON.stringify(L.now) + ',u:' + JSON.stringify(L.u) + ',ago:' + L.ago.toString() + ',cls:' + JSON.stringify(L.cls) + ',race:' + JSON.stringify(L.race) + ',tot:' + JSON.stringify(LW_TOT) + ',totKey:' + JSON.stringify(TOT_KEY) + '}'; };
-const ME_JS = lang => '(' + wlMe.toString() + ')(' + JSON.stringify(lang === 'fr' ? { go: 'Mon Wrapped', chars: 'Mes personnages' } : { go: 'My Wrapped', chars: 'My characters' }) + ');';
+export const ME_JS = lang => '(' + wlMe.toString() + ')(' + JSON.stringify(lang === 'fr' ? { go: 'Mon Wrapped', chars: 'Mes personnages' } : { go: 'My Wrapped', chars: 'My characters' }) + ');';
 const search = (lang, id) => { const t = T[lang]; return `<form class="wl-sf" role="search" action="/" method="get" aria-label="${esc(t.go)}">
 <fieldset class="wl-seg"><legend class="wl-sr">${t.region}</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="r" value="${r}"${i ? '' : ' checked'}><span>${r.toUpperCase()}</span></label>`).join('')}</fieldset>
 <label class="wl-in" for="${id}"><span class="wl-sr">${t.name}</span><svg viewBox="0 0 24 24" class="wl-ti" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input id="${id}" name="n" type="search" placeholder="${esc(t.ph)}" autocomplete="off" spellcheck="false" maxlength="40" aria-autocomplete="list"><span class="suggest" role="listbox"></span></label>

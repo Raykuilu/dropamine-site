@@ -82,7 +82,7 @@ test('site : w.css versionné, pages générées ignorées par git, build les é
   assert.ok(gi.includes('site/wrapped/*/') && gi.includes('site/wrapped/index.html') && gi.includes('site/fr/'));
   assert.ok((await readFile(new URL('../site/wrapped/w.css', import.meta.url), 'utf8')).includes('.wl-sf{'));
   const b = await readFile(new URL('./build.mjs', import.meta.url), 'utf8');
-  assert.ok(b.includes("fetch('https://api.dropamine.app/hs/wrapped-agg'") && b.includes('sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls], today)'));
+  assert.ok(b.includes("fetch('https://api.dropamine.app/hs/wrapped-agg'") && b.includes('sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today)'));   // + guides (04/12)
 });
 
 test('IndexNow : clé publiée (site/<clé>.txt), pages /wrapped/ changées depuis la veille seulement, une fois par jour après la publication', async () => {
@@ -122,7 +122,7 @@ test('barre du haut = navigation du site (index.html) : mêmes liens, ordre, ic�
     assert.ok(h.includes(`<html lang="${lang}" data-lang="${lang}">`) && h.includes('<main class="wl">'));
     const foot = h.slice(h.indexOf('<footer>'), h.indexOf('</footer>')), sfoot = idx.slice(idx.indexOf('<footer>'), idx.indexOf('</footer>'));
     for (const k of ['foot.addon', 'tab.news', 'foot.coffee', 'foot.join', 'foot.privacy', 'foot.about', 'foot.code', 'foot.trfb']) assert.ok(foot.includes('>' + lab(k)[i].replace(/'/g, '&#39;') + '<'), k);
-    for (const href of [...sfoot.matchAll(/href="([^"]+)"/g)].map(m => m[1])) assert.ok(foot.includes(`href="${href.startsWith('?') ? '/' + href : href}"`), href);
+    for (const href of [...sfoot.matchAll(/href="([^"]+)"/g)].map(m => m[1])) assert.ok(foot.includes(`href="${href.startsWith('?') ? '/' + href : href === '/guides/' && i ? '/fr/guides/' : href}"`), href);   // guides en français sous /fr/guides/ (04/12)
     const about = /<p lang="en" data-k="b18">([^<]*)<\/p>/.exec(idx)[1], aboutFr = /<p lang="fr">(L'addon WoW Forever[^<]*)<\/p>/.exec(idx)[1];
     assert.ok(foot.includes((i ? aboutFr : about).replace(/'/g, '&#39;').replace(/"/g, '&quot;')), 'texte du pied');
     for (const id of new Set([...nav.map(m => m[3]), ...tb.map(m => m[2])])) {
