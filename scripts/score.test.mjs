@@ -288,3 +288,19 @@ test('canne à pêche : ligne Dropamine datée du jour (at = AAAA-MM-JJ) compté
   assert.equal(dropNewer('2026-12-03', '2026-12-04T10:00:00.000Z'), false);
   assert.equal(dropNewer('2026-12-03', null), true); assert.equal(dropNewer(null, null), false);
 });
+
+test('plan du site (04/12) : pages publiques (Codex, Raids, Groupes, à propos…), EU et US, lastmod seulement sur les pages de données', async () => {
+  const { sitemapFiles, sitemapPages, sitemapUrls } = await import('./build.mjs');
+  const pages = sitemapPages('2026-12-04'), locs = pages.map(p => p.loc);
+  for (const p of ['stats', 'raids', 'runs', 'rank', 'guild']) {
+    assert.ok(locs.includes(`https://dropamine.app/?p=${p}`), p); assert.ok(locs.includes(`https://dropamine.app/?p=${p}&r=us`), p + ' US');
+  }
+  assert.ok(locs.includes('https://dropamine.app/') && locs.includes('https://dropamine.app/?r=us'));
+  for (const p of ['news', 'get', 'join', 'privacy', 'about']) assert.ok(locs.includes(`https://dropamine.app/?p=${p}`), p);
+  assert.equal(new Set(locs).size, locs.length, 'sans doublon');
+  assert.ok(!locs.some(l => /[?&]cl=/.test(l)), 'pas de classe (absente de l’adresse canonique)');
+  const x = sitemapFiles(pages, '2026-12-04')['sitemap-1.xml'];
+  assert.ok(x.includes('<loc>https://dropamine.app/?p=raids&amp;r=us</loc><lastmod>2026-12-04</lastmod>'));
+  assert.ok(x.includes('<url><loc>https://dropamine.app/?p=about</loc></url>'), 'page fixe : sans lastmod');
+  assert.deepEqual(sitemapUrls([]), [], 'les pages fixes ne sont plus dans sitemapUrls (pas de doublon)');
+});

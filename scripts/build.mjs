@@ -547,15 +547,25 @@ export function sitemapFiles(urls, day, site = 'https://dropamine.app/') {
   for (let i = 0; i < urls.length; i += SITEMAP_MAX) {
     const name = `sitemap-${names.length + 1}.xml`; names.push(name);
     files[name] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
-      + urls.slice(i, i + SITEMAP_MAX).map(u => `  <url><loc>${xmlEsc(u.loc)}</loc><lastmod>${u.lastmod || day}</lastmod></url>`).join('\n') + '\n</urlset>\n';
+      + urls.slice(i, i + SITEMAP_MAX).map(u => `  <url><loc>${xmlEsc(u.loc)}</loc>${u.lastmod === false ? '' : `<lastmod>${u.lastmod || day}</lastmod>`}</url>`).join('\n') + '\n</urlset>\n';
   }
   files['sitemap.xml'] = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
     + names.map(n => `  <sitemap><loc>${site}${n}</loc><lastmod>${day}</lastmod></sitemap>`).join('\n') + '\n</sitemapindex>\n';
   return files;
 }
+// 04/12 (go du user, « monter le site sur Google ») : pages publiques du site, sous l'adresse canonique que le site leur donne
+// (setMeta de site/app.js : p, puis r hors EU). Pages de données (classements, guildes, Codex, raids, groupes) : lastmod du jour ;
+// pages fixes (nouveautés, téléchargement, inscription, confidentialité, à propos) : sans lastmod (false) plutôt qu'une date fausse.
+// Pas de ?cl= (classe) : le site ne la met pas dans l'adresse canonique.
+export const SITE_DATA_PAGES = ['', 'rank', 'guild', 'stats', 'raids', 'runs'], SITE_FIXED_PAGES = ['news', 'get', 'join', 'privacy', 'about'];
+export function sitemapPages(day) {
+  const SITE = 'https://dropamine.app/', q = (p, r) => { const s = [p && 'p=' + p, r && 'r=' + r].filter(Boolean).join('&'); return SITE + (s ? '?' + s : ''); };
+  return [...SITE_DATA_PAGES.flatMap(p => [{ loc: q(p), lastmod: day }, { loc: q(p, 'us'), lastmod: day }]),
+    ...SITE_FIXED_PAGES.map(p => ({ loc: q(p), lastmod: false }))];
+}
 export function sitemapUrls(players) {
   const SITE = 'https://dropamine.app/';
-  const urls =['', '?p=rank', '?p=guild', '?p=stats', '?p=news', '?p=get', '?p=join', '?p=privacy'].map(q => SITE + q);
+  const urls = [];
   for (const p of players) urls.push(`${SITE}?p=char&c=${encodeURIComponent(p.key)}`);
   const guilds = new Set(players.filter(p => p.guild?.slug).map(p => `${p.region !== 'eu' ? `r=${p.region}&` : ''}g=${encodeURIComponent(p.guild.slug)}`));
   for (const g of guilds) urls.push(`${SITE}?p=guild&${g}`);
@@ -785,7 +795,7 @@ async function main() {
   // ne fait jamais échouer la publication
   try { const { writeStaticRanks } = await import('./static-ranks.mjs'); console.log(await writeStaticRanks(ROOT)); }
   catch (err) { console.warn(`· classements statiques : ${err.message}`); }
-  for (const [name, x] of Object.entries(sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
+  for (const [name, x] of Object.entries(sitemapFiles([...sitemapPages(today), ...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);
   await stampAssets();

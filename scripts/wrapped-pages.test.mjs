@@ -82,7 +82,7 @@ test('site : w.css versionné, pages générées ignorées par git, build les é
   assert.ok(gi.includes('site/wrapped/*/') && gi.includes('site/wrapped/index.html') && gi.includes('site/fr/'));
   assert.ok((await readFile(new URL('../site/wrapped/w.css', import.meta.url), 'utf8')).includes('.wl-sf{'));
   const b = await readFile(new URL('./build.mjs', import.meta.url), 'utf8');
-  assert.ok(b.includes("fetch('https://api.dropamine.app/hs/wrapped-agg'") && b.includes('sitemapFiles([...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today)'));   // + guides (04/12)
+  assert.ok(b.includes("fetch('https://api.dropamine.app/hs/wrapped-agg'") && b.includes('sitemapFiles([...sitemapPages(today), ...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today)'));   // + pages du site et guides (04/12)
 });
 
 test('IndexNow : clé publiée (site/<clé>.txt), pages /wrapped/ changées depuis la veille seulement, une fois par jour après la publication', async () => {
