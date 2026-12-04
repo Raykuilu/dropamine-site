@@ -492,5 +492,176 @@
       "hkToday": 0,
       "honorToday": 0
     }
+  },
+  "eu/megalcarwen-windsmile": {
+    "weapons": 741,
+    "weaponList": [
+      {
+        "id": "axes",
+        "rank": 1
+      },
+      {
+        "id": "axes2h",
+        "rank": 0
+      },
+      {
+        "id": "maces",
+        "rank": 72
+      },
+      {
+        "id": "maces2h",
+        "rank": 0
+      },
+      {
+        "id": "swords",
+        "rank": 179
+      },
+      {
+        "id": "swords2h",
+        "rank": 0
+      },
+      {
+        "id": "polearms",
+        "rank": 0
+      },
+      {
+        "id": "staves",
+        "rank": 0
+      },
+      {
+        "id": "fist",
+        "rank": 0
+      },
+      {
+        "id": "daggers",
+        "rank": 178
+      },
+      {
+        "id": "unarmed",
+        "rank": 88
+      },
+      {
+        "id": "feral",
+        "rank": 0
+      },
+      {
+        "id": "bows",
+        "rank": 91
+      },
+      {
+        "id": "guns",
+        "rank": 27
+      },
+      {
+        "id": "crossbows",
+        "rank": 0
+      },
+      {
+        "id": "thrown",
+        "rank": 105
+      },
+      {
+        "id": "wands",
+        "rank": 0
+      }
+    ],
+    "defense": 176,
+    "level": 36,
+    "professions": [
+      {
+        "id": "alchemy",
+        "rank": 0
+      },
+      {
+        "id": "blacksmithing",
+        "rank": 0
+      },
+      {
+        "id": "enchanting",
+        "rank": 0
+      },
+      {
+        "id": "engineering",
+        "rank": 0
+      },
+      {
+        "id": "herbalism",
+        "rank": 0
+      },
+      {
+        "id": "leatherworking",
+        "rank": 100
+      },
+      {
+        "id": "mining",
+        "rank": 0
+      },
+      {
+        "id": "skinning",
+        "rank": 196
+      },
+      {
+        "id": "tailoring",
+        "rank": 0
+      },
+      {
+        "id": "cooking",
+        "rank": 150
+      },
+      {
+        "id": "fishing",
+        "rank": 151
+      },
+      {
+        "id": "firstaid",
+        "rank": 225
+      },
+      {
+        "id": "riding",
+        "rank": 0
+      }
+    ],
+    "version": "3.17.0",
+    "at": "2026-12-04",
+    "played": 363406,
+    "lc": "enUS",
+    "equipped": [
+      "swords"
+    ],
+    "collection": {
+      "x": 0,
+      "y": 1505,
+      "dungeons": []
+    },
+    "achievements": {
+      "n": 6,
+      "total": 38,
+      "ids": [
+        "total100",
+        "total500",
+        "total1000",
+        "prof150",
+        "prof225",
+        "gather2"
+      ]
+    },
+    "records": {
+      "bestSession": 0,
+      "bestHour": 0,
+      "bestDay": 0,
+      "longestCombo": 0,
+      "sessions": 2,
+      "goalsHit": 0,
+      "playtime": 122
+    },
+    "pvp": {
+      "hkWeek": 0,
+      "honorWeek": 0,
+      "honor": 237,
+      "dkLife": 0,
+      "highest": 0,
+      "hkToday": 3,
+      "honorToday": 0
+    }
   }
 }
