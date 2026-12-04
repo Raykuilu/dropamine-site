@@ -2781,3 +2781,273 @@ html.static .wr-s{animation:none}
 .wr-sb.ok{border-color:#7fb069;color:#bfe3a8}
 .wr-sb-n,.wr-sb-c{padding:0 calc(14*var(--u))}
 .wsoc{--u:1px;justify-content:center}   /* page /w/ (hors du dialogue Wrapped) */
+/* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
+:root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
+  --t-label-min:14px;--t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-min:14px;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700}
+@media (max-width:600px){:root{--t-body-size:16px}}
+/* podium de la semaine (390 px) : « Démoniste … » tronqué, la ligne passe à la ligne */
+.wk-p .wk-who small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
+/* % de l'anneau : pastille or, lisible sur le portrait */
+.a2-pc{left:50%;right:auto;transform:translateX(-50%);bottom:-10px;padding:0 10px;border-radius:999px;background:var(--gold);color:#1a120a;font-family:var(--num);font-weight:700;font-size:17px;line-height:1.3;white-space:nowrap}
+.region{font-weight:var(--t-label-w)}
+.suggest .none{font-family:var(--num);font-size:var(--t-empty-size);font-weight:var(--t-empty-w)}
+.btn{font-weight:var(--t-pill-w);letter-spacing:var(--t-pill-track)}
+.nav .btn{font-weight:var(--t-pill-w)}
+.chip{font-weight:var(--t-pill-w);letter-spacing:var(--t-pill-track)}
+.empty{font-family:var(--num);font-size:var(--t-empty-size);font-weight:var(--t-empty-w)}
+.skills .grp{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.skills a span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.row.th{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.nm small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.tot em{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.legend{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.seal{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.score .r{font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.split .k{font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.split .s{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.feat .k{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.feat .s{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.back{font-weight:var(--t-label-w)}
+.kicker{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.intro .meta{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.feature .new{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.release .ver small{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.release h4{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+footer{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+footer b{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.lang-btn{font-size:var(--t-pill-min);font-weight:var(--t-pill-w);letter-spacing:var(--t-pill-track)}
+.bnet .who-bn a{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.bnet .tagged{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.fine{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.pv-note{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.acct{font-weight:var(--t-label-w)}
+.mine-pick>span:first-child{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.you-sep{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.estnote{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.snm small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.sv small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.spl{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.more{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.share{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.gt small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.pulse{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.dbook .db-when{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.db-note{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.db-list.hunt em{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.gsort .note{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.secnav a{font-weight:var(--t-label-w)}
+.cathead .src{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.cathead .cx2{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.stile .stl{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.stile small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.kd small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.tier{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.run .nm em{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.runs-src{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.cband{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.cbn{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.itip{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.itip .src{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.itip .ok{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.itip .no{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.prun em,.run em{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.badges span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.run .miss{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.fit{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.gp{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.pform label{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.dblock .dw,.dblock .dm{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.dblock .dt{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.comp .cnt{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.myrole select{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.lnk{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.pfil select{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.pfil .pcount{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.dcard h4{font-weight:var(--t-label-w)}
+.drun span{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+@media (max-width:720px){.tabbar :is(button,a){font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}}
+.lv-count span{font-weight:var(--t-label-w)}
+.lv-feed time{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.podium b{font-weight:var(--t-label-w)}
+.hs-t small{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.hs-t b{font-weight:var(--t-label-w)}
+.hs-t em{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.hmid .hsm{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.hlist .rt{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.hsg h4 small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.hopt b{font-weight:var(--t-pill-w)}
+.hopt small{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}
+.hcode code{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.dh-last{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.loot b{font-weight:var(--t-label-w)}
+.loot small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.rb-c span{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.rday small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.rr-when small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.rr-t .lvl{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rr-t small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.rr-need small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.rr-act .btn{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}
+@media (max-width:560px){.rr-act .btn{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}}
+.rr-x .nm em{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+@media (max-width:560px){.rtabs button{font-weight:var(--t-pill-w)}}
+@media (max-width:640px){.secnav a{font-size:var(--t-body-size);font-weight:var(--t-body-w)}}
+.fresh{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.start small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.skills button.grp{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.skills .sgn{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.hsite code{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.vchk{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.rcompo .rc{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.pvweeks li span{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.pvweeks li small{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.pendnote{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+@media (max-width:720px){.fbtn small{font-size:var(--t-pill-min);font-weight:var(--t-pill-w);letter-spacing:var(--t-pill-track)}}
+@media (max-width:720px){.fbtn b{font-weight:var(--t-pill-w)}}
+@media (max-width:720px){.nm>span>.plus{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+@media (max-width:420px){#sub,.brand .sub{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+@media (max-width:420px){.row.th{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+@media (max-width:720px){.dgon{font-size:var(--t-body-size);font-weight:var(--t-body-w)}}
+@media (max-width:420px){.rtabs button{font-weight:var(--t-pill-w)}}
+@media (max-width:420px){.kdsw .chip{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}}
+.wk-lbl{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.wk-how{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.wk-rk{font-size:var(--t-num-min);font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.wk-who small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.wk-empty{font-family:var(--num);font-size:var(--t-empty-size);font-weight:var(--t-empty-w)}
+.wk-big small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.wk-wn{font-weight:var(--t-label-w);color:var(--t-label-color)}
+.wk-foot{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.wk-badge{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.wk-all{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.wk-day span{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.wk-lbl.sm{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+@media (max-width:420px){.wk-day em{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+.xd small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.xgrp>summary.xband span{font-size:var(--t-num-min);font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+@media (max-width:560px){.rtabs button{font-weight:var(--t-pill-w)}}
+.pg-x{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.st-tile span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rows.rk-lv .row.th .lv{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.gfac{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.gunread h3 small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.glist2 .row small .gfac{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.bnet .bnsafe{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+@media (max-width:720px){.nav .tools .region{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+.suggest .rs-b{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.qlist em{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.adm-b{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.pausebar{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.start.sm .st-n{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.start.sm li>i{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.start.sm li>span{font-weight:var(--t-label-w)}
+.start.sm li .btn{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}
+.qtip{font-size:var(--t-num-min);font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.qpop{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.pend-tag{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.pend-dl dt{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.cx-eye{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.cx-note{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.cx-meta{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-pill{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}
+.cx-cnt span{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.cx-chip{font-size:var(--t-pill-min);font-weight:var(--t-pill-w);letter-spacing:var(--t-pill-track)}
+.cx-chip .num{font-weight:var(--t-pill-w)}
+.cx-toc button{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.cx-card h3 small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.cx-chn{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.cx-me-h p{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-rb .cx-rp{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-fs b{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.cx-fbar em{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+@media (min-width:861px){.cx-toc b{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}}
+@media (min-width:861px){.cx-toc button i{font-size:var(--t-body-size);font-weight:var(--t-body-w)}}
+.cx-sm{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-axis{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-hm{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-hm td .num{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-totl span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+@media (max-width:860px){.cx-hm td .num{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+@media (max-width:860px){.cx-hm .cx-tot{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+.cx-gn{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-gs{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.cx-tro-h{font-weight:var(--t-label-w)}
+.cx-tro-p small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-mode dt{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-base{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.cx-card h4{font-weight:var(--t-label-w)}
+.cx-dl{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-dr{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-g{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-sm2{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-vb .num{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-vk{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.cx-fp{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-tab{font-size:var(--t-pill-min);font-weight:var(--t-pill-w);letter-spacing:var(--t-pill-track)}
+.cx-tab small{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}
+.cx-tabs-n{font-weight:var(--t-pill-w)}
+.cx-more{font-size:var(--t-label-min);font-weight:var(--t-label-w);color:var(--t-label-color)}
+.cx-t10 li .cx-nm{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-t10 li .cx-g{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.cx-pot-l{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+@media (max-width:860px){.cx-fp{font-size:var(--t-body-size);font-weight:var(--t-body-w)}}
+.rk.rk6{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+@media (max-width:720px){.rk.rk5{font-size:var(--t-body-size);font-weight:var(--t-body-w)}}
+@media (max-width:720px){.rk.rk6{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+.rows .row .tot .kdd{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+@media (max-width:560px){.nav .tools .acct:not(.on):not(.install){font-size:var(--t-body-size);font-weight:var(--t-body-w)}}
+.acct-menu small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.am-who small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.wb-k{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+@media (min-width:861px){.cx-toc b.cx-tg{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}}
+.cx-part b{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.cx-hk span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.cx-hk .cx-hd{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+#bnet .bn-stale{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.d2-id small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.d2-kpis span{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.d2-big span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.d2-empty{font-family:var(--num);font-size:var(--t-empty-size);font-weight:var(--t-empty-w)}
+.d2-dry small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.a2-eb{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.a2-lk{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.a2-fnt{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.a2-lb{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.a2-rl span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.a2-w{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.a2-lt{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.a2-when span:last-child{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.a2-what>span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.a2-need{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.a2-feed small{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.a2-guild>h3{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.a2-guild h4{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.a2-guild .dlist .up{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rf-msg{font-style:normal;font-family:var(--serif);font-size:var(--t-sub-size);font-weight:var(--t-sub-w)}
+.rd-k{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track);color:var(--t-label-color)}
+.rd-none{font-family:var(--num);font-size:var(--t-empty-size);font-weight:var(--t-empty-w)}
+.rd-mb{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.rd-more{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-f .chip small{font-size:var(--t-pill-min);font-weight:var(--t-pill-w)}
+.rd-lh b{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.rd-lh a{font-size:var(--t-label-min);font-weight:var(--t-label-w)}
+.rd-live time{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.rd-live li span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-md{font-weight:var(--t-label-w)}
+.rd-md.sm{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.rd-key span{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-b{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.rd-th{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.rd-bo small,.rd-fk small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-fk time{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-fk.none{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-rg{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.rd-ph{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.rd-ph .rd-gr small{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.rd-n{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-gn small{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.rd-gr em,.rd-ml em{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-il li span:not(.rd-b){font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rd-cd small{font-size:var(--t-label-min);font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+@media (max-width:760px){.rd-ph .rd-gr small{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+/* ==== fin charte typo D2 ==== */
