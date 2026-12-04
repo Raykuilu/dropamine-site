@@ -172,6 +172,8 @@ const I18N = {
   stLead: ['Four steps, and the site can match you with players who need the same dungeons.', 'Quatre étapes, et le site peut te mettre en relation avec ceux qui doivent faire les mêmes donjons.'],
   st1: ['Sign in with Battle.net', 'Connexion Battle.net'], st1d: ['Done: the site knows your Forever characters.', 'C’est fait : le site connaît tes personnages Forever.'],
   st2: ['Register your character', 'Inscrire ton personnage'], st2d: ['Level 10 or more, visible on the armory. It shows up after the next armory read.', 'Niveau 10 ou plus, visible sur l’armurerie. Il apparaît au relevé suivant.'], st2a: ['Register', 'Inscrire'],
+  // 04/12 (user, téléphone) : la ligne d'explication sous l'étape 2
+  st2x: ['Tick it on the “Join” page: level 10 or more, visible on the armory. It appears after the next read.', 'Coche-le sur la page « S’inscrire » : niveau 10 ou plus, visible sur l’armurerie. Il apparaît au relevé suivant.'],
   st3: ['Send your game export', 'Envoyer ton export du jeu'], st3d: ['Install the addon, type /drop hiscores in game and paste the line.', 'Installe l’addon, tape /drop hiscores en jeu et colle la ligne.'], st3a: ['Paste my line', 'Coller ma ligne'],
   st4: ['Show what you need', 'Montrer ce qu’il te manque'], st4d: ['Your collection log and wanted items: others who need the same dungeons can then find you.', 'Ton carnet et tes objets recherchés : ceux qui ont besoin des mêmes donjons te trouvent.'], st4a: ['See the same dungeons', 'Voir les mêmes donjons'],
   agoLt1h: ['less than an hour ago', 'il y a moins d’une heure'], agoH: ['{n} h ago', 'il y a {n} h'], freshArm: ['Armory read {d} (once a day)', 'Armurerie relue {d} (une fois par jour)'],
@@ -1107,7 +1109,7 @@ function startCard(me) {
   if (done === steps.length) return '';
   const next = steps.findIndex(x => !x[0]);
   return `<section class="start sm${state.stOpen ? ' open' : ''}" title="${esc(t('stLead'))}"><button type="button" class="st-tg" data-sttg aria-expanded="${!!state.stOpen}"><b>${t('stT')}</b><span class="st-n">${done} / ${steps.length}</span><i class="chev" aria-hidden="true"></i></button>
-    <ol>${steps.map(([ok, title, desc, act], i) => `<li class="${ok ? 'ok' : i === next ? 'now' : ''}" title="${esc(desc)}"><i>${ok ? '✓' : i + 1}</i><span>${title}</span>${!ok && i === next ? act : ''}</li>`).join('')}</ol></section>`;
+    <ol>${steps.map(([ok, title, desc, act], i) => `<li class="${ok ? 'ok' : i === next ? 'now' : ''}" title="${esc(desc)}"><i>${ok ? '✓' : i + 1}</i><span>${title}${i === 1 && !ok ? `<small class="st-x">${t('st2x')}</small>` : ''}</span>${!ok && i === next ? act : ''}</li>`).join('')}</ol></section>`;
 }
 
 // ---------- Accueil personnel (connecté) : tout ce qui sert au quotidien, en un coup d'œil ----------

@@ -31,10 +31,36 @@ test('seulement les 3 polices de la charte, aucune nouvelle police', () => {
 });
 
 test('rôles : libellés, chiffres, lignes de classe, descriptions, phrases vides (raccourci font: compris)', () => {
-  assert.match(block, /\n\.a2-eb\{font-size:var\(--t-label-min\);font-weight:var\(--t-label-w\);letter-spacing:var\(--t-label-track\);color:var\(--t-label-color\)\}/);
+  assert.match(block, /\n\.a2-eb\{font-size:max\(12px,var\(--t-sc-min\)\);font-weight:var\(--t-label-w\);letter-spacing:var\(--t-label-track\);color:var\(--t-label-color\)\}/);
   assert.match(block, /\n\.wk-who small\{font-style:normal;font-family:var\(--serif\);font-size:var\(--t-sub-size\);font-weight:var\(--t-sub-w\)\}/);   // couleur : --faint redéfini dans :root
   assert.match(block, /\n\.wk-empty\{font-family:var\(--num\);font-size:var\(--t-empty-size\);font-weight:var\(--t-empty-w\)\}/);
-  assert.match(block, /\n\.chip\{font-weight:var\(--t-pill-w\);letter-spacing:var\(--t-pill-track\)\}/);
+  assert.match(block, /\n\.chip\{font-size:max\(14px,var\(--t-sc-min\)\);font-weight:var\(--t-pill-w\);letter-spacing:var\(--t-pill-track\)\}/);
+  // sous-titres du PC (04/12) : bouton, sous-titre du logo (règle sans famille, celle du HTML), clamp() et !important compris
+  assert.match(block, /\n\.btn\{font-size:max\(15px,var\(--t-sc-min\)\);/);
+  assert.match(block, /\n\.brand p\{font-size:max\(clamp\(12px,1vw,15px\),var\(--t-sc-min\)\);font-weight:var\(--t-label-w\)/);
+  assert.match(block, /\{#sub,\.brand \.sub\{font-size:max\(11px,var\(--t-sc-min\)\);font-weight:var\(--t-label-w\)/);
+  assert.match(block, /\n\.cx-small\{font-size:var\(--t-sub-size\)!important;/);
+  assert.match(block, /\n\.ci\.xi em\{font-size:var\(--t-num-min\);/, 'raccourci font: 700 11px\/13px');
+});
+
+// plancher : 14 px pour tout texte ; petites capitales 15 px (téléphone) et 16 px dès 1024 px ; variables jamais sous 14 px
+const FLOOR = /^(var\(--t-(floor|sub-size|body-size|num-min|empty-size)\)|max\([^;]*,var\(--t-sc-min\)\))(!important)?$/;
+test('taille effective jamais sous 14 px (petites capitales : 15 px, 16 px dès 1024 px)', () => {
+  const root = block.match(/\n:root\{([^}]*)\}/)[1];
+  for (const [, k, v] of root.matchAll(/--(t-(?:floor|sub-size|body-size|num-min|empty-size|sc-min)):(\d+)px/g)) assert.ok(+v >= 14, `--${k} ${v}px`);
+  assert.match(root, /--t-sc-min:15px/); assert.match(block, /@media \(min-width:1024px\)\{:root\{--t-sc-min:16px\}\}/);
+  // chaque règle d'origine sous 14 px (ou en petites capitales sous 16 px) est reprise dans le bloc, même sélecteur, même @media
+  const src = css.slice(0, B).replace(/\/\*[\s\S]*?\*\//g, ''), miss = [];
+  const walk = (text, wrap) => { let i = 0; while (i < text.length) { const o = text.indexOf('{', i); if (o < 0) break; const head = text.slice(i, o).trim(); let d = 1, j = o + 1;
+    while (j < text.length && d) { if (text[j] === '{') d++; else if (text[j] === '}') d--; j++; } const body = text.slice(o + 1, j - 1);
+    if (head.startsWith('@media')) walk(body, head);
+    else if (!head.startsWith('@')) { const m = /(?:^|;)\s*font-size:\s*([\d.]+)px/.exec(body) || /(?:^|;)\s*font:\s*(?:italic\s+)?(?:\d{3}\s+|bold\s+)?([\d.]+)px/.exec(body);
+      if (m && +m[1] < 14) { const re = new RegExp((wrap ? esc(wrap) + '\\{' : '\\n') + esc(head) + '\\{[^}]*?font-size:([^;}]+)'); const got = re.exec(block)?.[1];
+        if (!got || !FLOOR.test(got)) miss.push(`${wrap} ${head} ${m[1]}px → ${got || 'rien'}`); } }
+    i = j; } };
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  walk(src, null);
+  assert.deepEqual(miss, []);
 });
 
 test('podium : « Démoniste … » n\'est plus tronqué, % de l\'anneau en pastille', () => {
