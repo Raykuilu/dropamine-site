@@ -77,8 +77,8 @@ Il ne couvre que la région EU, les parts sont arrondies à une décimale, et le
 
 ## Quel métier monter ensuite ?
 
-Prenez ces chiffres comme une carte, pas comme un verdict. Un métier très répandu signifie un marché chargé pour ses produits, et un métier rarement au maximum peut cacher un coin tranquille du jeu. Pour voir où en sont vos propres rangs :
+Prends ces chiffres comme une carte, pas comme un verdict. Un métier très répandu signifie un marché chargé pour ses produits, et un métier rarement au maximum peut cacher un coin tranquille du jeu. Pour voir où en sont tes propres rangs :
 
 - [Hiscores](https://dropamine.app/?p=rank) : classements par compétence, métiers compris.
 - [Codex](https://dropamine.app/?p=stats) : la version en direct de ces chiffres.
-- [Addon Dropamine](https://www.curseforge.com/wow/addons/dropamine) : gratuit. Il allume les métiers qui peuvent encore gagner des points sur votre cible, affiche l'origine des recettes et les entraîneurs, et envoie vos rangs de métier aux Hiscores.
+- [Addon Dropamine](https://www.curseforge.com/wow/addons/dropamine) : gratuit. Il allume les métiers qui peuvent encore gagner des points sur ta cible, affiche l'origine des recettes et les entraîneurs, et envoie tes rangs de métier aux Hiscores.

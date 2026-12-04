@@ -78,8 +78,8 @@ Nous utilisons les médianes pour les valeurs typiques, car quelques personnages
 
 Il ne couvre que la région EU. Les tableaux de morts par classe portent sur les niveaux 60, alors que le ratio de morts par donjon porte sur tous les personnages lus. Le Codex en direct s'éloignera de ces chiffres avec le temps.
 
-## Comment vous situez-vous par rapport à un niveau 60 type ?
+## Où te situes-tu par rapport à un niveau 60 type ?
 
-- [Hiscores](https://dropamine.app/?p=rank) : voyez où se classe votre personnage.
+- [Hiscores](https://dropamine.app/?p=rank) : vois où se classe ton personnage.
 - [Codex](https://dropamine.app/?p=stats) : la version en direct de ces chiffres.
-- [Addon Dropamine](https://www.curseforge.com/wow/addons/dropamine) : gratuit. Il suit votre progression en jeu et envoie votre ligne aux Hiscores.
+- [Addon Dropamine](https://www.curseforge.com/wow/addons/dropamine) : gratuit. Il suit ta progression en jeu et envoie ta ligne aux Hiscores.

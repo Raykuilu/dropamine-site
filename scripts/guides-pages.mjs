@@ -37,7 +37,7 @@ const T = {
     idxTitle: 'WoW Forever guides: classes, professions and level 60 data', idxDesc: 'Data guides for WoW Forever, written from the Dropamine Codex: the most played class, the most leveled professions and what a typical level 60 looks like.',
     idxH: 'Guides', idxLede: 'Questions players ask about WoW Forever, answered with real numbers from the official armory, read by Dropamine.', other: 'Français', chart: 'Share of characters by class, all levels' },
   fr: { guides: 'Guides', guide: 'Guide', key: 'Chiffres clés', toc: 'Dans ce guide', min: 'min de lecture', updated: 'Données du', eu: 'Europe', addon: 'Installer l’addon', hs: 'Voir les Hiscores',
-    ctaT: 'Suivez votre propre personnage', ctaS: 'Dropamine affiche chaque compétence à l’écran, fête chaque +1 et place votre personnage dans les Hiscores.',   // vouvoiement, comme les textes
+    ctaT: 'Suis ton propre personnage', ctaS: 'Dropamine affiche chaque compétence à l’écran, fête chaque +1 et place ton personnage dans les Hiscores.',   // tutoiement, comme le site (CHEF, 04/12)
     ai: 'Rédigé avec l’aide d’une IA à partir des données de Dropamine.', latest: 'Dernier guide', all: 'Tous les guides', read: 'Lire le guide',
     idxTitle: 'Guides WoW Forever : classes, métiers et niveau 60 en chiffres', idxDesc: 'Des guides chiffrés sur WoW Forever, tirés du Codex de Dropamine : la classe la plus jouée, les métiers les plus montés et le portrait d’un niveau 60 type.',
     idxH: 'Guides', idxLede: 'Les questions que se posent les joueurs de WoW Forever, avec de vrais chiffres de l’armurerie officielle, lus par Dropamine.', other: 'English', chart: 'Part des personnages par classe, tous niveaux' },

@@ -35,7 +35,7 @@ L'écart est faible. Au niveau 60, la classe la plus jouée (Paladin, 14,0 %) es
 
 Parce qu'une plus petite part des Chasseurs a atteint le niveau 60. Parmi tous les Chasseurs connus, 12,7 % sont niveau 60. C'est 18,2 % chez les Chamans et 17,4 % chez les Guerriers. Le Mage (13,4 %) et le Démoniste (13,7 %) sont les suivants les plus bas.
 
-Les données montrent l'écart, pas la raison. Plus de Chasseurs secondaires, une montée en niveau plus lente ou autre chose : tout est possible, et on ne voit que la position actuelle des personnages. Gardez en tête que seuls 15,6 % des personnages connus sont niveau 60 pour l'instant : la plupart de la population est encore en train de monter.
+Les données montrent l'écart, pas la raison. Plus de Chasseurs secondaires, une montée en niveau plus lente ou autre chose : tout est possible, et on ne voit que la position actuelle des personnages. Garde en tête que seuls 15,6 % des personnages connus sont niveau 60 pour l'instant : la plupart de la population est encore en train de monter.
 
 ## Quelles classes choisissent l'Alliance et la Horde ?
 
@@ -55,7 +55,7 @@ Dans ces mêmes fiches, les Chasseurs ont en moyenne le plus de victoires honora
 
 Non. La popularité mesure ce que les joueurs choisissent, pas la puissance d'une classe. On choisit une classe pour son look, son rôle ou parce que des amis y jouent. Ces données ne disent rien des dégâts, des soins ou de la survie.
 
-Pour vous comparer aux autres joueurs de votre classe, les Hiscores permettent de filtrer par classe et de voir votre position.
+Pour te comparer aux autres joueurs de ta classe, les Hiscores permettent de filtrer par classe et de voir ta position.
 
 ## Ces chiffres sont-ils fiables ?
 
@@ -66,8 +66,8 @@ Deux couches alimentent cet article, toutes deux construites à partir de l'API 
 
 Tout concerne la région EU uniquement. Les parts sont arrondies à une décimale, et le Codex en direct s'éloignera de cet article au fil des nouveaux personnages.
 
-## Où vous classez-vous dans votre classe ?
+## Où te classes-tu dans ta classe ?
 
 - [Hiscores](https://dropamine.app/?p=rank) : classements par compétence, classe et guilde.
 - [Codex](https://dropamine.app/?p=stats) : la version en direct de ces chiffres.
-- [Addon Dropamine](https://www.curseforge.com/wow/addons/dropamine) : gratuit, affiche chaque gain de compétence en jeu et envoie votre ligne aux Hiscores.
+- [Addon Dropamine](https://www.curseforge.com/wow/addons/dropamine) : gratuit, affiche chaque gain de compétence en jeu et envoie ta ligne aux Hiscores.
