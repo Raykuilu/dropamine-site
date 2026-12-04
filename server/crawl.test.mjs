@@ -223,3 +223,18 @@ test('découverte par région (30/11, nuit) : prorata des non-lus avec plancher 
   assert.match(src, /regionPick\.order\(regionShares\(countsNow\(\)\.waitingBy\), open\)/);
   assert.match(src, /pickFresh\(db, inflight, \[r\], s => probes\[r\]\?\.next\(s\)\)/);
 });
+
+test('knownCounts : total, niveau 60, classes et tranches tirés du même comptage (04/12, trois totaux différents)', () => {
+  const db = openCrawlDb(':memory:');
+  addChars(db, [
+    { key: 'eu/aa-realm', level: 60, name: 'A', cls: 8, race: 8, faction: 'HORDE' }, { key: 'eu/bb-realm', level: 60, name: 'B', cls: 1, race: 1, faction: 'ALLIANCE' },
+    { key: 'eu/cc-realm', level: 59, name: 'C', cls: 8, race: 8, faction: 'HORDE' }, { key: 'eu/dd-realm', level: 12, name: 'D', cls: 1, race: 1, faction: 'ALLIANCE' },
+    { key: 'us/ee-realm', level: 60, name: 'E', cls: 8, race: 8, faction: 'HORDE' },
+  ], 'guild', 140);
+  const k = knownCounts(db, 'eu');
+  assert.equal(k.n, 4); assert.equal(k.lvl60, 2);
+  assert.deepEqual(k.classes, { 1: 2, 8: 2 }); assert.deepEqual(k.classes60, { 1: 1, 8: 1 });
+  assert.deepEqual(k.levels, [{ a: 10, b: 19, n: 1 }, { a: 50, b: 59, n: 1 }, { a: 60, b: 60, n: 2 }]);
+  assert.equal(Object.values(k.classes60).reduce((a, b) => a + b, 0), k.lvl60);
+  assert.equal(k.levels.find(l => l.a === 60).n, k.lvl60);
+});

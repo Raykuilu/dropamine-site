@@ -605,14 +605,18 @@ export function searchChars(db, q, limit = 20, rs = 0) {
 export function knownCounts(db, region) {
   const q = sql => db.prepare(sql).all(region);
   const base = "FROM chars WHERE region = ? AND gone = 0 AND cls IS NOT NULL";
-  const n = db.prepare(`SELECT COUNT(*) AS n, SUM(level >= 60) AS l60 ${base}`).get(region);
+  // 04/12 (COMMUNICATION : trois totaux de niveau 60 différents, 180 475 / 180 507 / 180 536) : total, niveau 60, classes et tranches
+  // tirés d'un seul comptage (classe × tranche). Avant : une requête chacun, et le relevé (autre connexion) écrivait entre deux.
+  const cl = q(`SELECT cls, CASE WHEN level >= 60 THEN 60 ELSE (level / 10) * 10 END AS k, COUNT(*) AS n ${base} GROUP BY cls, k`);
+  const sumBy = (rows, key) => { const o = {}; for (const r of rows) o[r[key]] = (o[r[key]] ?? 0) + r.n; return o; };
+  const at60 = cl.filter(r => r.k === 60), byLevel = sumBy(cl.filter(r => r.k != null), 'k');
   return {
-    n: n.n ?? 0, lvl60: n.l60 ?? 0,
-    classes: Object.fromEntries(q(`SELECT cls AS k, COUNT(*) AS n ${base} GROUP BY cls`).map(r => [r.k, r.n])),
-    classes60: Object.fromEntries(q(`SELECT cls AS k, COUNT(*) AS n ${base} AND level >= 60 GROUP BY cls`).map(r => [r.k, r.n])),
+    n: cl.reduce((t, r) => t + r.n, 0), lvl60: at60.reduce((t, r) => t + r.n, 0),
+    classes: sumBy(cl, 'cls'),
+    classes60: sumBy(at60, 'cls'),
     races: Object.fromEntries(q(`SELECT race AS k, COUNT(*) AS n ${base} AND race IS NOT NULL GROUP BY race`).map(r => [r.k, r.n])),
     factions: Object.fromEntries(q(`SELECT faction AS k, COUNT(*) AS n ${base} AND faction IS NOT NULL GROUP BY faction`).map(r => [r.k, r.n])),
-    levels: q(`SELECT CASE WHEN level >= 60 THEN 60 ELSE (level / 10) * 10 END AS k, COUNT(*) AS n ${base} GROUP BY k`).map(r => ({ a: r.k, b: r.k === 60 ? 60 : r.k + 9, n: r.n })),
+    levels: Object.entries(byLevel).map(([k, n]) => ({ a: +k, b: +k === 60 ? 60 : +k + 9, n })).sort((x, y) => x.a - y.a),
     guilds: db.prepare("SELECT COUNT(DISTINCT gname) AS n FROM chars WHERE region = ? AND gone = 0 AND gname IS NOT NULL").get(region).n,
   };
 }
