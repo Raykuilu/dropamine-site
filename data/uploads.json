@@ -72,7 +72,7 @@
       }
     ],
     "defense": 191,
-    "level": 39,
+    "level": 40,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 236
+        "rank": 237
       },
       {
         "id": "tailoring",
@@ -116,7 +116,7 @@
       },
       {
         "id": "fishing",
-        "rank": 149
+        "rank": 152
       },
       {
         "id": "firstaid",
@@ -127,10 +127,13 @@
         "rank": 0
       }
     ],
-    "version": "3.16.4",
-    "at": "2026-12-03",
-    "played": 641123,
+    "version": "3.16.5",
+    "at": "2026-12-04",
+    "played": 669800,
     "lc": "frFR",
+    "equipped": [
+      "maces2h"
+    ],
     "collection": {
       "x": 12,
       "y": 1514,
@@ -205,9 +208,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 104,
+      "sessions": 108,
       "goalsHit": 5,
-      "playtime": 253221
+      "playtime": 259434
     },
     "hunt": [
       {
@@ -237,7 +240,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 151,
+        "tries": 153,
         "drops": 0
       },
       {
@@ -261,7 +264,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 151,
+        "tries": 153,
         "drops": 0
       },
       {
