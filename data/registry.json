@@ -28,7 +28,10 @@
     "us/pikus-magnificus",
     "eu/cochise-splitcreek",
     "eu/muzgash-yellowfang",
-    "eu/megalcarwen-windsmile"
+    "eu/megalcarwen-windsmile",
+    "eu/nimhe-stargazer",
+    "eu/teldir-stormblade",
+    "eu/arialynn-nightclaw"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -63,6 +66,9 @@
     "us/pikus-magnificus": "v1:Xf5znzEMrK9MGq54wEur-4aimwO9H4QffVKEAQZ6-eCks1HHzv5-U-bG_Za6KzSkHw",
     "eu/cochise-splitcreek": "v1:tN1kzMgMlDoXJK-cTHSWHnwlPg9yPCwUgotHh2o0XmD3P5mwd8l6mkluUIVlwa5QUg",
     "eu/muzgash-yellowfang": "v1:nhxu_miOuLyYB80SjR1gSiXypjSPkiMSDxxunieXRCTN71ZFr2L5nDKDXXbrpax2jw",
-    "eu/megalcarwen-windsmile": "v1:frLuF8kcN6fgoUjNjJMqR1rO14zzn2D_R-_DsV-1ErpXLrMwS5jZiSMClsXqrd0H7g"
+    "eu/megalcarwen-windsmile": "v1:frLuF8kcN6fgoUjNjJMqR1rO14zzn2D_R-_DsV-1ErpXLrMwS5jZiSMClsXqrd0H7g",
+    "eu/nimhe-stargazer": "v1:-deP1uTsndP-LVw8W6H9uH43tnIv-zHwymUGUPDgu5M8VfJ2fdICMYF68qLniOgECQ",
+    "eu/teldir-stormblade": "v1:GNdxFTnasYZSDSDDp9zTmf4Tvf0EzZ1OJeFXnCfdO27d0BRbonj5F-YEW1oWsZB96Q",
+    "eu/arialynn-nightclaw": "v1:DBnAGA-12JiJLtzr7V6xJFU58RI3SnZAE0_Yr-q4iEoBm7Q_IllzLW2tX_mLFxvzMw"
   }
 }
