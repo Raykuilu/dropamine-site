@@ -225,3 +225,23 @@ test('Derniers Wrapped (03/12, maquette A) : sur /wrapped/ seulement, à la plac
   assert.ok(src.includes("sc.addEventListener('touchstart'"));
   assert.match(src, /\}, 60e3\);/);
 });
+
+test('titres et partage (04/12, user) : « World of Warcraft: Forever », plus « Classic » ; image générique, pas la carte d\'un joueur', () => {
+  for (const lang of ['en', 'fr']) {
+    const pages = [landingPage(lang), ...Object.keys(CLASSES).map(c => classPage(+c, G, lang)), regionPage('eu', G, lang), regionPage('us', G, lang)];
+    for (const h of pages) {
+      const hd = head(h);
+      assert.doesNotMatch(hd, /Classic/, 'plus « Classic » dans <head>');
+      assert.ok(hd.includes(`<meta property="og:image" content="${SITE}/img/og-wrapped-${lang}.png">`), 'og:image générique');
+      assert.match(hd, /<meta property="og:image:alt" content="WoW Forever Wrapped 2026[^"]+">/);
+      assert.match(hd, /<meta name="twitter:card" content="summary_large_image">/);
+      assert.doesNotMatch(hd, /gue-rrier\.png/, 'pas la carte d\'un vrai joueur en aperçu');
+    }
+    const title = head(landingPage(lang)).match(/<title>([^<]+)<\/title>/)[1].replace(/&amp;/g, '&');
+    assert.ok(title.startsWith('WoW Forever Wrapped 2026'), title);
+    assert.ok(title.length >= 60 && title.length <= 65, `${title.length} signes : ${title}`);
+    assert.match(title, /World of Warcraft: Forever$/);
+    assert.ok(head(landingPage(lang)).includes(`<meta property="og:title" content="${title}">`));
+    assert.ok(head(landingPage(lang)).includes(`"@type":"WebPage","name":"${title}"`), 'JSON-LD WebPage');
+  }
+});

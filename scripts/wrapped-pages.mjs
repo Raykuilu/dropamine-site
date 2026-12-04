@@ -37,7 +37,7 @@ export const regionPath = (r, lang = 'en') => `${pre(lang)}/wrapped/${r}/`;
 export const charUrl = (k, lang = 'en') => { const i = k.indexOf('/'); return `${API}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr(lang) ? '?l=fr' : ''}`; };
 const other = lang => (fr(lang) ? 'en' : 'fr');
 
-// ---- textes (maquette B, notes wrapped-2026/seo-landing) ; « World of Warcraft Classic » seulement dans <title> et les descriptions (03/12, user)
+// ---- textes (maquette B, notes wrapped-2026/seo-landing) ; le jeu s'appelle « World of Warcraft: Forever » dans <title> et les descriptions (04/12, user ; « Classic » avant)
 const T = {
   en: { sub: 'Your year in World of Warcraft Forever', lede: 'Look up any WoW Forever character and get its 2026 recap: where it ranks, the stats where it beats its class, a personality title and a card to share.',
     region: 'Region', name: 'Character name', ph: 'e.g. Gue Rrier', go: 'See my Wrapped', trust: ['Free', 'Official armory data', 'No addon required'], browse: 'Or browse a class',
@@ -219,8 +219,11 @@ const regionChips = lang => `<div class="wl-rgs">${REGIONS.map(r => `<a class="w
 const browse = lang => `<section class="wl-sec"><div class="wl-two"><div><h2>${T[lang].byClass}</h2><p class="wl-mu wl-sub2">${T[lang].byClassS}</p>${chips(lang)}</div><div><h2>${T[lang].byRegion}</h2>${regionChips(lang)}</div></div></section>`;
 const cf = lang => `<section class="wl-cfw"><div class="wl-card wl-cfb"><img src="/img/dropamine-logo.svg" alt="" width="56" height="56" loading="lazy"><div class="wl-cft"><h3>${T[lang].cfT}</h3><p class="wl-mu">${T[lang].cfS}</p></div><a class="wl-btn" href="${CURSEFORGE}" rel="noopener">${T[lang].cfGo}</a></div></section>`;
 
+// image de partage générique (04/12 : plus la carte d'un vrai joueur), 1200 × 630, par langue (graphiste, variante A)
+export const OG_IMG = lang => `${SITE}/img/og-wrapped-${fr(lang) ? 'fr' : 'en'}.png`;
+const OG_ALT = { en: 'WoW Forever Wrapped 2026: your rank, your top stats and your title of the year, on dropamine.app/wrapped', fr: 'WoW Forever Wrapped 2026 : ton rang, tes stats phares et ton titre de l’année, sur dropamine.app/wrapped' };
 function page({ lang, path, alt, title, desc, body, json = [], img }) {
-  const t = T[lang], url = SITE + path, en = fr(lang) ? alt : path, frp = fr(lang) ? path : alt, image = img || `${API}/wrapped/eu/gue-rrier.png${fr(lang) ? '' : '?l=en'}`;
+  const t = T[lang], url = SITE + path, en = fr(lang) ? alt : path, frp = fr(lang) ? path : alt, image = img || OG_IMG(lang);
   return `<!doctype html>
 <html lang="${lang}" data-lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
@@ -229,8 +232,8 @@ function page({ lang, path, alt, title, desc, body, json = [], img }) {
 <link rel="alternate" hreflang="en" href="${esc(SITE + en)}"><link rel="alternate" hreflang="fr" href="${esc(SITE + frp)}"><link rel="alternate" hreflang="x-default" href="${esc(SITE + en)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Dropamine"><meta property="og:locale" content="${fr(lang) ? 'fr_FR' : 'en_US'}">
 <meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
-<meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(image)}">
+<meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(OG_ALT[lang])}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(image)}"><meta name="twitter:image:alt" content="${esc(OG_ALT[lang])}">
 <meta name="theme-color" content="#110d09"><link rel="icon" type="image/png" href="/Dropamine-Logo.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wrapped/w.css">
 ${[{ '@context': 'https://schema.org', '@type': 'WebPage', name: title, description: desc, url, inLanguage: lang, isPartOf: { '@type': 'WebSite', name: 'Dropamine', url: SITE + '/' } }, ...json].map(ld).join('\n')}
 </head><body>
@@ -249,7 +252,8 @@ ${siteTabbar({ lang })}
 // ---- accueil /wrapped/
 export function landingPage(lang) {
   const t = T[lang], path = landingPath(lang), alt = landingPath(other(lang)), faq = FAQ[lang];
-  const title = fr(lang) ? `WoW Forever Wrapped ${YEAR} : ton année dans World of Warcraft Classic` : `WoW Forever Wrapped ${YEAR}: your year in World of Warcraft Classic`;
+  // 60 à 65 signes, mot-clé en tête (le français, plus long, prend une virgule)
+  const title = fr(lang) ? `WoW Forever Wrapped ${YEAR} : ton année, World of Warcraft: Forever` : `WoW Forever Wrapped ${YEAR}: your year in World of Warcraft: Forever`;
   const img = `${API}/wrapped/eu/gue-rrier.png${fr(lang) ? '' : '?l=en'}`;
   const body = `<section class="wl-hero"><p class="wl-k">Forever Wrapped · ${YEAR}</p><h1>WoW Forever Wrapped ${YEAR}<span>${t.sub}</span></h1><p class="wl-lede">${t.lede}</p>
 ${search(lang, 'q-hero')}
@@ -260,7 +264,7 @@ ${latestBlock(lang)}<section class="wl-ex" id="wl-ex"><p class="wl-k">${t.ex}</p
 <section class="wl-sec"><h2 class="wl-ctr">${t.disc}</h2><div class="wl-c3">${t.d.map(([h, p], i) => `<div><b class="wl-n">${i + 1}</b><h3>${h}</h3><p class="wl-mu">${p}</p></div>`).join('')}</div><p class="wl-mu wl-ctr wl-card-l">${t.card}</p></section>
 ${browse(lang)}
 <section class="wl-sec wl-faqw"><h2 class="wl-ctr">${t.faqT}</h2><div class="wl-faq">${faq.map(([q, a]) => `<div><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}</div></section>`;
-  return page({ lang, path, alt, title, desc: t.lede, body, img,
+  return page({ lang, path, alt, title, desc: t.lede, body,
     json: [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] });
 }
 
@@ -281,8 +285,8 @@ const lastmodOf = agg => String(agg?.updated || '').slice(0, 10) || null;
 export function classPage(c, G, lang) {
   const t = T[lang], path = classPath(c, lang), alt = classPath(c, other(lang)), P = cPl(c, lang);
   const title = fr(lang) ? `Wrapped ${cName(c, lang)} ${YEAR} · les ${P} de WoW Forever` : `${cName(c, lang)} Wrapped ${YEAR} · ${P} of WoW Forever`;
-  const desc = fr(lang) ? `L’année ${YEAR} des ${P} de WoW Forever (World of Warcraft Classic) : leurs chiffres, leurs titres de l’année et les 50 premiers. Cherche ton ${cName(c, lang)} et vois son Wrapped.`
-    : `The ${YEAR} of ${P} on WoW Forever (World of Warcraft Classic): their numbers, their titles of the year and the top 50. Look up your ${cName(c, lang)} and see its Wrapped.`;
+  const desc = fr(lang) ? `L’année ${YEAR} des ${P} de WoW Forever (World of Warcraft: Forever) : leurs chiffres, leurs titres de l’année et les 50 premiers. Cherche ton ${cName(c, lang)} et vois son Wrapped.`
+    : `The ${YEAR} of ${P} on WoW Forever (World of Warcraft: Forever): their numbers, their titles of the year and the top 50. Look up your ${cName(c, lang)} and see its Wrapped.`;
   const body = `<section class="wl-hero wl-sm"><p class="wl-k">Forever Wrapped · ${YEAR}</p><h1><img class="wl-gi wl-h1i" src="${cIcon(c)}" width="48" height="48" alt="">${esc(t.cw(cName(c, lang)))} ${YEAR}</h1><p class="wl-lede">${esc(desc)}</p>${search(lang, 'q-cls')}</section>
 ${groupBody(G, lang)}
 ${browse(lang)}`;
@@ -291,8 +295,8 @@ ${browse(lang)}`;
 export function regionPage(r, G, lang) {
   const t = T[lang], path = regionPath(r, lang), alt = regionPath(r, other(lang)), R = REG[r][fr(lang) ? 1 : 0];
   const title = fr(lang) ? `Wrapped ${YEAR} de WoW Forever ${r.toUpperCase()} · ${R}` : `WoW Forever ${r.toUpperCase()} Wrapped ${YEAR} · ${R}`;
-  const desc = fr(lang) ? `L’année ${YEAR} des ${REG[r][3].toLowerCase()} de WoW Forever (World of Warcraft Classic) : chiffres, titres de l’année et les 50 premiers. Cherche ton personnage et vois son Wrapped.`
-    : `The ${YEAR} of ${REG[r][2]} on WoW Forever (World of Warcraft Classic): numbers, titles of the year and the top 50. Look up your character and see its Wrapped.`;
+  const desc = fr(lang) ? `L’année ${YEAR} des ${REG[r][3].toLowerCase()} de WoW Forever (World of Warcraft: Forever) : chiffres, titres de l’année et les 50 premiers. Cherche ton personnage et vois son Wrapped.`
+    : `The ${YEAR} of ${REG[r][2]} on WoW Forever (World of Warcraft: Forever): numbers, titles of the year and the top 50. Look up your character and see its Wrapped.`;
   const body = `<section class="wl-hero wl-sm"><p class="wl-k">Forever Wrapped · ${YEAR}</p><h1>${esc(R)} · Wrapped ${YEAR}<span>${esc(REG[r][fr(lang) ? 3 : 2])}</span></h1><p class="wl-lede">${esc(desc)}</p>${search(lang, 'q-reg')}</section>
 ${groupBody(G, lang)}
 ${browse(lang)}`;
