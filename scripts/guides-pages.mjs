@@ -110,7 +110,7 @@ function page({ lang, path, alt, title, desc, body, json, type = 'website' }) {
 <meta property="og:type" content="${type}"><meta property="og:site_name" content="Dropamine"><meta property="og:locale" content="${fr(lang) ? 'fr_FR' : 'en_US'}">
 <meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${img}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
-<meta name="theme-color" content="#110d09"><link rel="icon" type="image/png" href="/Dropamine-Logo.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/guides/g.css">
+<meta name="theme-color" content="#110d09"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/guides/g.css">
 ${json.map(ld).join('\n')}
 </head><body class="pv gd-page">
 ${siteHeader({ lang, alt })}

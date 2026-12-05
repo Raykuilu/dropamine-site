@@ -234,7 +234,7 @@ function page({ lang, path, alt, title, desc, body, json = [], img }) {
 <meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(image)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(OG_ALT[lang])}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(image)}"><meta name="twitter:image:alt" content="${esc(OG_ALT[lang])}">
-<meta name="theme-color" content="#110d09"><link rel="icon" type="image/png" href="/Dropamine-Logo.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wrapped/w.css">
+<meta name="theme-color" content="#110d09"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/wrapped/w.css">
 ${[{ '@context': 'https://schema.org', '@type': 'WebPage', name: title, description: desc, url, inLanguage: lang, isPartOf: { '@type': 'WebSite', name: 'Dropamine', url: SITE + '/' } }, ...json].map(ld).join('\n')}
 </head><body>
 ${siteHeader({ lang, alt, active: 'wrapped' })}

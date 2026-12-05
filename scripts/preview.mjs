@@ -27,6 +27,7 @@ function stubHtml({ title, desc, img, path, url, type = 'website', large = false
 <meta property="og:url" content="${esc(SITE + path)}">
 <meta name="twitter:card" content="${large ? 'summary_large_image' : 'summary'}">
 <meta name="theme-color" content="#110d09">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192">
 <meta name="robots" content="noindex">
 <link rel="canonical" href="${esc(url)}">
 <meta http-equiv="refresh" content="0; url=${esc(url)}">
