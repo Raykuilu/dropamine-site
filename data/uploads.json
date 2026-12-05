@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 729,
+    "weapons": 747,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 137
+        "rank": 153
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 199
+        "rank": 201
       },
       {
         "id": "bows",
@@ -71,7 +71,7 @@
         "rank": 0
       }
     ],
-    "defense": 196,
+    "defense": 199,
     "level": 41,
     "professions": [
       {
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 239
+        "rank": 244
       },
       {
         "id": "tailoring",
@@ -128,11 +128,11 @@
       }
     ],
     "version": "3.17.0",
-    "at": "2026-12-04",
-    "played": 624960,
+    "at": "2026-12-05",
+    "played": 710726,
     "lc": "frFR",
     "equipped": [
-      "maces2h"
+      "unarmed"
     ],
     "collection": {
       "x": 12,
@@ -208,9 +208,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 110,
+      "sessions": 112,
       "goalsHit": 5,
-      "playtime": 277060
+      "playtime": 282284
     },
     "hunt": [
       {
@@ -240,7 +240,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 188,
+        "tries": 202,
         "drops": 0
       },
       {
@@ -264,7 +264,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 188,
+        "tries": 202,
         "drops": 0
       },
       {
@@ -301,7 +301,7 @@
     "pvp": {
       "hkWeek": 0,
       "honorWeek": 0,
-      "honor": 73,
+      "honor": 74,
       "dkLife": 0,
       "highest": 0,
       "hkToday": 0,
