@@ -665,7 +665,7 @@
     }
   },
   "eu/voljaeya-spiritward": {
-    "weapons": 138,
+    "weapons": 144,
     "weaponList": [
       {
         "id": "axes",
@@ -705,7 +705,7 @@
       },
       {
         "id": "daggers",
-        "rank": 56
+        "rank": 58
       },
       {
         "id": "unarmed",
@@ -717,7 +717,7 @@
       },
       {
         "id": "bows",
-        "rank": 60
+        "rank": 64
       },
       {
         "id": "guns",
@@ -736,8 +736,8 @@
         "rank": 0
       }
     ],
-    "defense": 54,
-    "level": 12,
+    "defense": 55,
+    "level": 13,
     "professions": [
       {
         "id": "alchemy",
@@ -761,7 +761,7 @@
       },
       {
         "id": "leatherworking",
-        "rank": 20
+        "rank": 31
       },
       {
         "id": "mining",
@@ -769,7 +769,7 @@
       },
       {
         "id": "skinning",
-        "rank": 29
+        "rank": 61
       },
       {
         "id": "tailoring",
@@ -777,7 +777,7 @@
       },
       {
         "id": "cooking",
-        "rank": 6
+        "rank": 11
       },
       {
         "id": "fishing",
@@ -792,10 +792,10 @@
         "rank": 0
       }
     ],
-    "version": "3.17.0",
+    "version": "3.17.1",
     "at": "2026-12-05",
-    "played": 48252,
-    "lc": "frFR",
+    "played": 50188,
+    "lc": "enUS",
     "equipped": [
       "unarmed"
     ],
@@ -805,11 +805,12 @@
       "dungeons": []
     },
     "achievements": {
-      "n": 6,
+      "n": 7,
       "total": 38,
       "ids": [
         "goal1",
         "sess25",
+        "sess50",
         "hour10",
         "combo10",
         "total100",
@@ -817,13 +818,13 @@
       ]
     },
     "records": {
-      "bestSession": 49,
-      "bestHour": 46,
+      "bestSession": 55,
+      "bestHour": 49,
       "bestDay": 49,
-      "longestCombo": 14,
-      "sessions": 10,
-      "goalsHit": 1,
-      "playtime": 8593
+      "longestCombo": 38,
+      "sessions": 14,
+      "goalsHit": 2,
+      "playtime": 12180
     },
     "pvp": {
       "hkWeek": 0,
