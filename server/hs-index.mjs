@@ -126,7 +126,7 @@ export function mergeWith(data, r) {
   // le relevé est plus frais pour l'armurerie ; l'inscrit apporte ce que l'armurerie n'a pas
   if (!data) return r;
   const m = { ...data, ...pick(r, ['weaponList', 'weapons', 'weaponsSource', 'complete', 'parts', 'total', 'max', 'dropamine', 'dropamineAt', 'played', 'playedAt',
-    'pvpArmory', 'loots', 'reps', 'render', 'avatar', 'inset']),
+    'pvpArmory', 'loots', 'reps', 'render', 'avatar', 'inset', 'line']),   // line (05/12) : dernière ligne de l'addon, en attente de l'armurerie
     // présent dans le fichier des inscrits : inscrit, donc jamais un « aperçu » du relevé
     preview: r.preview ?? false, via: r.via ?? undefined };
   // 04/12 (bug eu/ray-kuilu : total et parts figés à l'envoi du fichier Dropamine) : refaits à chaque relecture avec le niveau,

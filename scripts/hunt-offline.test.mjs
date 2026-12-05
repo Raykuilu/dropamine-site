@@ -66,3 +66,14 @@ test('inscrit repris sans relecture, canne en main : arme d\'avant (masses 2M), 
   const off = withServer({ ...prev, fishingPole: true, meleeAt: 'x' }, RAY_SRV);
   assert.equal(off.fishingPole, undefined); assert.equal(off.meleeAt, undefined, 'canne rangée : marqueurs retirés');
 });
+
+test('ligne de l\'addon rendue avec la fiche (p.line, 05/12) : métiers traduits en ids Blizzard, armes estimées et rangs nuls omis', async () => {
+  const { lineOf } = await import('./build.mjs');
+  const up = { at: '2026-12-05', level: 41, defense: 199, professions: [{ id: 'skinning', rank: 244 }, { id: 'mining', rank: 0 }, { id: 'riding', rank: 150 }, { id: 'firstaid', rank: 232 }],
+    weaponList: [{ id: 'maces2h', rank: 153 }, { id: 'axes', rank: 0 }, { id: 'bows', rank: 80, est: true }] };
+  assert.deepEqual(lineOf(up), { at: '2026-12-05', level: 41, defense: 199, prof: { 393: 244, 129: 232 }, w: { maces2h: 153 } });
+  assert.deepEqual(upFields(up).line, lineOf(up));
+  assert.equal(lineOf({ at: '2026-12-05', hunt: [] }), null, 'envoi sans niveau (chasse seule) : pas de ligne');
+  assert.equal('line' in upFields({ at: '2026-12-05', hunt: [] }), false);
+  assert.equal(withUpload({ key: 'k' }, up).line.level, 41);
+});

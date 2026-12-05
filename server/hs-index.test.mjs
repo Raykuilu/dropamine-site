@@ -255,3 +255,9 @@ test('canne à pêche : mêlée de la ligne Dropamine plus récente, sinon gard�
   assert.deepEqual(mergeWith({ ...pole, equipped: ['feral'], meleeAt: null }, RAY_OV).equipped, ['polearms', 'feral'], 'rien de connu : meilleure mêlée du fichier (mains nues exclues)');
   assert.deepEqual(mergeWith({ ...RAY_CRAWL, equipped: ['unarmed', 'feral'] }, ov).equipped, ['unarmed', 'feral'], 'sans canne : inchangé');
 });
+
+test('mergeWith rend la ligne de l\'addon en attente (p.line, 05/12)', () => {
+  const line = { at: '2026-12-05', level: 42, defense: 200, prof: { 393: 245 }, w: { maces2h: 155 } };
+  assert.deepEqual(mergeWith({ key: 'eu/x', level: 41 }, { key: 'eu/x', line }).line, line);
+  assert.equal('line' in mergeWith({ key: 'eu/x', level: 41 }, { key: 'eu/x' }), false);
+});

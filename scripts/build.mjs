@@ -451,9 +451,23 @@ export function slimIndex(players, updated) {
 }
 // liste précédente : l'index réduit (inscrits + talons des aperçus) ou l'ancien index complet
 // ce que la ligne Dropamine (data/uploads.json) apporte à la fiche d'un inscrit ; huntSite : liste modifiée sur le site (pas encore dans le jeu)
+// 05/12 (user : « encore des chiffres différents ici », 1 609 sur le PC, 1 553 sur le téléphone) : la dernière ligne de l'addon,
+// rendue avec la fiche (p.line) pour que tous les appareils l'affichent « en attente de l'armurerie », pas seulement le navigateur
+// qui l'a envoyée. Format lu par le site (pendingOf, site/app.js) : { at, level, defense, prof: { id Blizzard: rang }, w: { arme: rang } } ;
+// codes de métier de la ligne traduits comme PROF_OF du site (la monte n'est pas un métier compté) ; armes estimées et rangs nuls omis
+export const LINE_PROF = { alchemy: 171, blacksmithing: 164, enchanting: 333, engineering: 202, herbalism: 182, leatherworking: 165, mining: 186,
+  skinning: 393, tailoring: 197, cooking: 185, fishing: 356, firstaid: 129 };
+export function lineOf(up) {
+  if (!up || !up.at || !(up.level > 0)) return null;
+  const prof = {}, w = {};
+  for (const x of Array.isArray(up.professions) ? up.professions : []) if (LINE_PROF[x?.id] && x.rank > 0) prof[LINE_PROF[x.id]] = +x.rank;
+  for (const x of Array.isArray(up.weaponList) ? up.weaponList : []) if (x?.id && !x.est && x.rank > 0) w[x.id] = +x.rank;
+  return { at: up.at, level: +up.level, defense: +up.defense || 0, prof, w };
+}
 export function upFields(up) {
   if (!up) return {};
-  return { ...(up.played > 0 ? { played: up.played, playedAt: up.at ?? null } : {}),
+  const line = lineOf(up);
+  return { ...(up.played > 0 ? { played: up.played, playedAt: up.at ?? null } : {}), ...(line ? { line } : {}),
     dropamine: Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'huntSite', 'pvp', 'lc', 'version', 'equipped'].filter(k => up[k]).map(k => [k, up[k]])), dropamineAt: up.at ?? null };
 }
 // 04/12 (bug eu/ray-kuilu : total 1 753 du 25/11 sur le site, 1 506 dans l'API) : fiche d'inscrit reprise sans relecture (BLIZZARD=off),
