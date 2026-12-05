@@ -2732,6 +2732,7 @@ const Refresh = (() => {
       if (p) Object.assign(p, fresh, { _full: true }); else SERVER_CHARS.set(k, Object.assign(fresh, { _full: true, _server: true }));
     } else if (!fresh) SERVER_CHARS.delete(k);
     if (state.view === 'char') { SOFT = true; renderChar(); SOFT = false; }
+    acctMenuRefresh();   // le total du menu suit la fiche relue
   }
   function set(k, st) { S.set(k, st); $$(`[data-rfw="${CSS.escape(k)}"]`).forEach(w => { w.outerHTML = button(k, w.dataset.mode); }); }
   function read(k, j, status) {
@@ -5557,7 +5558,7 @@ const Bnet = (() => {
       res = { ok: r.ok, msg: r.ok ? t('upOk', { w: fmt(j.weapons), n: j.count }) : L2(I18N.upErr[j.error] || I18N.bnError) };
       if (r.ok) { Ribbon.swell(.8); if (j.key) { try { localStorage.setItem(pendKey(j.key), JSON.stringify(parsePendingLine(line))); } catch (e) { /* stockage indisponible */ } } }
     } catch { /* message d'erreur par défaut */ }
-    await load(); header();
+    await load(); header(); acctMenuRefresh();   // total du menu : avec la ligne envoyée
     return res;
   }
   const chars = () => (me?.characters || []).filter(c => c.level >= 10);
@@ -6136,12 +6137,17 @@ const AM_SVG = { wrapped: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7
   out: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8l-4 4 4 4M6 12h9"/>' };
 function acctMenuHtml() {
   // le personnage sélectionné, comme l'avatar (03/12)
-  const bk = selKey() || Bnet.best(), p = bk ? DATA.players.find(x => pkey(x) === bk) : null, n = (Bnet.chars?.() || []).length;
+  // total et maximum : ceux de la fiche (05/12, user : « menu pas a jour ? ») : la fiche lue sur l'API (relecture du jour), plus la
+  // ligne en attente (pendTot), pas le classement figé du dernier build ; pas encore lue : on la lit et le menu se redessine
+  const bk = selKey() || Bnet.best(), p = bk ? anyPlayer(bk) : null, n = (Bnet.chars?.() || []).length;
+  if (p && !p._full) loadDetail(p).then(acctMenuRefresh);
+  else if (!p && bk && bk.includes('/') && !SERVER_CHARS.has(bk) && !SERVER_FAIL.has(bk)) loadServerChar(bk).then(acctMenuRefresh);
+  const T = p?.total ? pendTot(p) : null;
   const use = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>`, raw = k => `<svg class="ti" viewBox="0 0 24 24" aria-hidden="true">${AM_SVG[k]}</svg>`;
   const item = (k, ic, label, extra = '') => `<button type="button" role="menuitem" data-am="${k}">${ic}<span>${label}</span>${extra}</button>`;
   const ci = p && clsIcon(p);
   return (p ? `<div class="am-who">${ci ? `<img src="${esc(ci)}" alt="" width="40" height="40" referrerpolicy="no-referrer">` : ''}<div><b>${esc([p.name, p.surname].filter(Boolean).join(' '))}</b><small>${esc([p.guild?.name, (p.region || 'eu').toUpperCase()].filter(Boolean).join(' · '))}</small></div></div>` : '')
-    + (bk ? item('fiche', use('i-user'), t('tab.mine'), p?.total ? `<small class="num">${fmt(p.total)} / ${fmt(p.max || 2460)}</small>` : '') : '')
+    + (bk ? item('fiche', use('i-user'), t('tab.mine'), T ? `<small class="num${T.cls}"${T.tip}>${fmt(T.shown)} / ${fmt(p.max || 2460)}</small>` : '') : '')
     + item('chars', use('i-group'), t('mnChars'), n ? `<small class="num">${n}</small>` : '')
     + (bk && wrKey() ? item('wrapped', raw('wrapped'), t('mnWrapped')) : '')   // Wrapped : un personnage de niveau 10 au moins
     + item('news', use('i-scroll'), t('tab.news'))
@@ -6149,6 +6155,8 @@ function acctMenuHtml() {
     + ($('#install') && !$('#install').hidden ? item('install', raw('install'), t('install')) : '')   // seulement si le navigateur le propose
     + '<hr>' + item('out', raw('out'), t('acct.out'));
 }
+// menu ouvert : redessiné quand la fiche arrive, après « Rafraîchir » et après l'envoi d'une ligne (fermé : il se refait à l'ouverture)
+function acctMenuRefresh() { const m = $('#acct-menu'); if (m && !m.hidden && Bnet.logged?.()) m.innerHTML = acctMenuHtml(); }
 const closeAcctMenu = () => { const m = $('#acct-menu'); if (m && !m.hidden) { m.hidden = true; $('#acct')?.setAttribute('aria-expanded', 'false'); } };
 document.addEventListener('click', e => {
   const m = $('#acct-menu'); if (!m) return;
