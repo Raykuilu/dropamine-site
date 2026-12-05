@@ -2633,7 +2633,11 @@ function parsePendingLine(line) {
 }
 const pendKey = k => 'pendline:' + k;
 function pendingOf(p) {
-  let x = null; try { x = JSON.parse(localStorage.getItem(pendKey(pkey(p))) || 'null'); } catch (e) { return null; }
+  let x = null; try { x = JSON.parse(localStorage.getItem(pendKey(pkey(p))) || 'null'); } catch (e) { x = null; }
+  // 05/12 (user : « encore des chiffres différents ici ») : la ligne n'était connue que du navigateur qui l'avait envoyée (1 609 sur le PC,
+  // 1 553 sur le téléphone). Si le serveur la rend avec la fiche (p.line : { at, level, defense, prof, w }), elle compte partout ; la plus récente gagne
+  const sv = p?.line && typeof p.line === 'object' ? { level: +p.line.level || 0, defense: +p.line.defense || 0, prof: p.line.prof || {}, w: p.line.w || {}, at: typeof p.line.at === 'number' ? p.line.at : Date.parse(p.line.at) } : null;
+  if (sv && Number.isFinite(sv.at) && !(x?.at >= sv.at)) x = sv;
   if (!x) return null;
   // Gardée tant qu'elle dépasse l'armurerie (chaque case n'affiche que ce qui est au-dessus de l'officiel) ; oubliée après 7 jours.
   // Pas de test sur DATA.updated : le serveur reconstruit les données juste après l'envoi, avec l'armurerie encore en retard.
