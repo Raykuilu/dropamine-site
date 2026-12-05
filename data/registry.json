@@ -33,7 +33,8 @@
     "eu/teldir-stormblade",
     "eu/arialynn-nightclaw",
     "eu/lisa-ayla",
-    "us/kaladin-strmblesd"
+    "us/kaladin-strmblesd",
+    "eu/emrik-celesgarde"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -73,6 +74,7 @@
     "eu/teldir-stormblade": "v1:GNdxFTnasYZSDSDDp9zTmf4Tvf0EzZ1OJeFXnCfdO27d0BRbonj5F-YEW1oWsZB96Q",
     "eu/arialynn-nightclaw": "v1:DBnAGA-12JiJLtzr7V6xJFU58RI3SnZAE0_Yr-q4iEoBm7Q_IllzLW2tX_mLFxvzMw",
     "eu/lisa-ayla": "v1:F2ZOx9Sgr_4m6O7qeifSXmAZT2qouFL_GF8k7hXTvGFUCfmQn5-5aX5P3R88uSx_RA",
-    "us/kaladin-strmblesd": "v1:7rrC3YBNGcIkilSlQUY-x4PNlTyXMZBMYXOfeMii-eZnC603rqGZ31le_oLEyLhBZw"
+    "us/kaladin-strmblesd": "v1:7rrC3YBNGcIkilSlQUY-x4PNlTyXMZBMYXOfeMii-eZnC603rqGZ31le_oLEyLhBZw",
+    "eu/emrik-celesgarde": "v1:xd4uje77DgutLdhSV4x6P4fVT9oRNrkX1JGkZ6uagNFndes6QXyrsNxl4s-A2eI30Q"
   }
 }
