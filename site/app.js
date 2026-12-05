@@ -472,7 +472,7 @@ const skB = (h, w = '100%', r = 6) => `<i class="sk" style="height:${h}px;width:
 const skLines = (n, w = [92, 78, 64, 85, 70]) => Array.from({ length: n }, (_, i) => skB(12, w[i % w.length] + '%', 4)).join('');
 const skWrap = (cls, html) => `<div class="pskel ${cls}" role="status" aria-busy="true"><span class="sr">${t('loading')}</span>${html}</div>`;
 // puces du tableau de bord pendant le squelette : les personnages du compte (liste gardée avant /me), sans clic
-const dashChipsSk = () => { const acc = Bnet.acct?.() || []; return acc.length > 1 ? `<div class="chips" aria-hidden="true">${acc.map(c => `<span class="chip">${full(c)} <small>${c.level || ''}</small></span>`).join('')}</div>` : ''; };
+const dashChipsSk = () => { const acc = Bnet.acct?.() || []; return acc.length > 1 ? `<div class="chips" aria-hidden="true">${acc.map(c => `<span class="chip">${full(c)} <small>${myLevel(c.key, c)}</small></span>`).join('')}</div>` : ''; };
 const SKEL = {
   // accueil connecté : la mosaïque de l'accueil 2.0, tuiles aux mêmes places
   // la rangée des personnages du compte (puces, mêmes noms) et la place de la courbe : le tableau arrive sans pousser ni grandir (03/12, user)
@@ -1219,7 +1219,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
       ${p.raceId && raceIcon(p.raceId) ? `<img class="a2-race" src="${esc(raceIcon(p.raceId))}" alt="" width="42" height="42" decoding="async" referrerpolicy="no-referrer">` : ''}<span class="a2-pc num">${cxPct(pc, 1)} %</span></div>
     <div class="a2-id"><span class="a2-eb">${t('a2Back', { r: esc((p.region || 'eu').toUpperCase()), m: esc(rsLabel(md?.rs || p.rulesetId || 1)) })}</span>
       <h1><a href="?p=char&c=${esc(encodeURIComponent(pkey(p)))}" data-c="${esc(pkey(p))}">${full(p)}</a></h1>
-      <p class="a2-mt">${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}</p>
+      <p class="a2-mt">${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${myLevel(pkey(p)) || p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}</p>
       <div class="a2-figs">${sc?.r ? `<div><span class="num a2-big">${fmt(sc.r)}<sup>${ord(sc.r).replace(/^[\d\s  .,]+/, '')}</sup></span><span class="a2-lb">${t('scoreT')} · ${SCORE_SK.show(sc.v)} / 100</span></div>` : ''}
         <div><span class="num${T.cls}"${T.tip}>${fmt(T.shown)}<small> / ${fmt(p.max || 2460)}</small></span><span class="a2-lb">${t('total')}</span></div>
         <div><span class="num a2-up">${d7 > 0 ? '+' + fmt(d7) : '0'}</span><span class="a2-lb">${t('d2Week7')}</span></div>
@@ -1318,7 +1318,7 @@ function renderDashNow(box) {
   }
   const md = MEDASH?.[pkey(p)] || null;
   const d1 = md ? md.g1 : dayGain(p), d7 = md ? md.g7 : gain7(p);
-  const chooser = me.length > 1 ? `<div class="chips">${me.map(x => `<span class="chip ${x === p ? 'on' : ''}" data-dc="${esc(pkey(x))}">${full(x)} <small>${x.level}</small></span>`).join('')}</div>` : '';
+  const chooser = me.length > 1 ? `<div class="chips">${me.map(x => `<span class="chip ${x === p ? 'on' : ''}" data-dc="${esc(pkey(x))}">${full(x)} <small>${myLevel(pkey(x))}</small></span>`).join('')}</div>` : '';
   const d = p.dropamine || {};
   const old = p.dropamineAt ? (Date.now() - Date.parse(p.dropamineAt)) / 864e5 : null;
   // ligne d'export Dropamine : trop ancienne (> 7 jours) ou ce qu'elle contient
@@ -2864,7 +2864,7 @@ function charPv(p, peers, { picker, desc, hist }) {
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${full(p)}</h2>
-      <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
+      <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: myLevel(pkey(p)) || p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
       <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${pcls}"${ptip} data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}</span></div>
@@ -2907,14 +2907,20 @@ function charPreHead(k) {
   return `<section class="chv rk-band gpv-head chv-pre"><div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(x))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(x))}" decoding="async">` : ''}</div>
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${esc(String(x.region || k.split('/')[0]).toUpperCase())}</p><h2>${full({ name: x.name, surname: x.surname || '' })}</h2>${sub ? `<p class="chv-sub">${sub}</p>` : ''}</div></section>`;
 }
+// niveau à jour d'un de mes personnages (05/12, user : « corrige le lvl dans le menu personnage ») : la fiche lue sur l'API (relecture
+// du jour) si elle est là, sinon le plus haut connu (liste Battle.net de /me, classement du build) ; relevé par la ligne de l'addon en attente
+function myLevel(k, c = (Bnet.chars?.() || []).find(y => y.key === k)) {
+  const x = anyPlayer(k), base = x?._full ? +x.level || 0 : Math.max(+c?.level || 0, +x?.level || 0);
+  const pend = (Bnet.keys?.() || []).includes(k) ? pendingOf(x || { key: k }) : null;
+  return Math.max(base, +pend?.level || 0) || '';
+}
 // barre « Mes personnages » (fiche d'un de mes persos) : les personnages affichés du compte, pas seulement ceux déjà dans les données
 // (les autres n'y entrent qu'avec /hs/me-dash : la barre arrivait après la fiche et la poussait, 03/12, user) ; niveau de la fiche lue s'il y en a une
 function minePick(k) {
   const acc = Bnet.acct(), seen = new Set(acc.map(c => c.key));
   const list = [...acc.map(c => ({ key: c.key, x: anyPlayer(c.key) || c, c })), ...Bnet.mine().filter(m => !seen.has(pkey(m))).map(m => ({ key: pkey(m), x: m }))];
-  const lvl = ({ x, c }) => x._full || !c ? x.level : Math.max(+c.level || 0, +x.level || 0);
   if (list.length < 2 || !list.some(m => m.key === k)) return '';
-  return `<div class="mine-pick"><span>${t('myChars')}</span>${list.map(m => `<span class="chip ${m.key === k ? 'on' : ''}" data-c="${esc(m.key)}">${full(m.x)} <small>${lvl(m)}</small></span>`).join('')}</div>`;
+  return `<div class="mine-pick"><span>${t('myChars')}</span>${list.map(m => `<span class="chip ${m.key === k ? 'on' : ''}" data-c="${esc(m.key)}">${full(m.x)} <small>${myLevel(m.key, m.c)}</small></span>`).join('')}</div>`;
 }
 // squelette de la fiche sous l'en-tête provisoire (sans en répéter la tête grise), loader doré après 3 s
 function charWait(k) {
@@ -5419,7 +5425,7 @@ const Bnet = (() => {
     const stale = [me.stale ? (stD && !isNaN(stD) ? t('bnStale', { d: stD.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : t('bnStale0')) : '', me.registryStale ? t('bnRegStale') : ''].filter(Boolean).join(' ');
     b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b><a data-bn="logout">${t('bnLogout')}</a></div>${stale ? `<p class="note bn-stale">${stale}</p>` : ''}
       ${chars.length ? `<div class="list">${chars.map(c => `<label class="${c.level < 10 ? 'off' : ''}${shown(c) ? ' on' : ''}"><input type="checkbox" value="${esc(c.key)}" ${c.level < 10 ? 'disabled' : ''} ${shown(c) ? 'checked' : ''}>
-        <span><b>${esc(c.name || c.slug)} ${esc(c.surname || '')}</b><small>${esc(c.region.toUpperCase())} · ${esc(L2(CLASS[c.classId]) || '')} ${c.level}${c.level < 10 ? ' · ' + t('bnLow') : ''}</small></span>
+        <span><b>${esc(c.name || c.slug)} ${esc(c.surname || '')}</b><small>${esc(c.region.toUpperCase())} · ${esc(L2(CLASS[c.classId]) || '')} ${myLevel(c.key, c) || c.level}${c.level < 10 ? ' · ' + t('bnLow') : ''}</small></span>
         ${c.registered ? `<span class="tagged">${t('bnListed')}</span>` : previewed(c) ? `<span class="tagged pv">${t('bnPreview')}</span>` : c.optout ? `<span class="tagged off">${t('bnHidden')}</span>` : ''}</label>`).join('')}</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn gold" data-bn="claim">${t('bnAdd')}</button><button class="btn ghost" data-bn="release">${t('bnRemove')}</button></div>`
         : me.noList ? `<div class="msg bn-nolist">${noListHtml(me.noListKept)}</div>`
@@ -6209,7 +6215,7 @@ function wrBanner() {
     if (Bnet.logged?.() && !bk) { localStorage.removeItem('wrMe'); localStorage.removeItem('wrChars'); }
     if (bk) {
       localStorage.setItem('wrMe', bk);
-      localStorage.setItem('wrChars', JSON.stringify((Bnet.chars?.() || []).filter(wrOk).slice(0, 12).map(c => ({ k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: c.level || 0 }))));
+      localStorage.setItem('wrChars', JSON.stringify((Bnet.chars?.() || []).filter(wrOk).slice(0, 12).map(c => ({ k: c.key, n: [c.name, c.surname].filter(Boolean).join(' ') || c.key.split('/')[1], l: +myLevel(c.key, c) || 0 }))));
     }
   } catch { /* stockage indisponible */ }
   const box = $('#wrban'); if (!box) return;
