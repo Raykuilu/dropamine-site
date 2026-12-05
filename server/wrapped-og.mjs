@@ -208,7 +208,7 @@ ${w ? '' : '<meta name="robots" content="noindex">\n'}${retry ? '<meta http-equi
 <meta property="og:title" content="${attr((w ? name + ' · ' : '') + 'Forever Wrapped 2026')}"><meta property="og:description" content="${attr(desc)}">
 ${w ? `<meta property="og:image" content="${attr(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/png"><meta property="og:image:alt" content="${attr(name)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${attr(img)}">` : '<meta name="twitter:card" content="summary">'}
-<link rel="preconnect" href="${attr(siteUrl)}"><link rel="stylesheet" href="${attr(siteUrl)}/style.css">
+<link rel="icon" href="${attr(siteUrl)}/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="${attr(siteUrl)}/icons/icon-192.png" sizes="192x192"><link rel="preconnect" href="${attr(siteUrl)}"><link rel="stylesheet" href="${attr(siteUrl)}/style.css">
 <style>${W_CSS}</style></head>
 <body>${siteHeader({ lang: L, alt: en ? frUrl : base, base: siteUrl, active: 'wrapped' })}
 <main class="wl-main"><div class="wl-in">
