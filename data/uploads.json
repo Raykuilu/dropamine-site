@@ -834,5 +834,196 @@
       "hkToday": 0,
       "honorToday": 0
     }
+  },
+  "eu/emrik-celesgarde": {
+    "weapons": 993,
+    "weaponList": [
+      {
+        "id": "axes",
+        "rank": 0
+      },
+      {
+        "id": "axes2h",
+        "rank": 0
+      },
+      {
+        "id": "maces",
+        "rank": 220
+      },
+      {
+        "id": "maces2h",
+        "rank": 0
+      },
+      {
+        "id": "swords",
+        "rank": 223
+      },
+      {
+        "id": "swords2h",
+        "rank": 0
+      },
+      {
+        "id": "polearms",
+        "rank": 0
+      },
+      {
+        "id": "staves",
+        "rank": 0
+      },
+      {
+        "id": "fist",
+        "rank": 0
+      },
+      {
+        "id": "daggers",
+        "rank": 129
+      },
+      {
+        "id": "unarmed",
+        "rank": 105
+      },
+      {
+        "id": "feral",
+        "rank": 0
+      },
+      {
+        "id": "bows",
+        "rank": 0
+      },
+      {
+        "id": "guns",
+        "rank": 175
+      },
+      {
+        "id": "crossbows",
+        "rank": 0
+      },
+      {
+        "id": "thrown",
+        "rank": 141
+      },
+      {
+        "id": "wands",
+        "rank": 0
+      }
+    ],
+    "defense": 220,
+    "level": 45,
+    "professions": [
+      {
+        "id": "alchemy",
+        "rank": 0
+      },
+      {
+        "id": "blacksmithing",
+        "rank": 0
+      },
+      {
+        "id": "enchanting",
+        "rank": 0
+      },
+      {
+        "id": "engineering",
+        "rank": 0
+      },
+      {
+        "id": "herbalism",
+        "rank": 0
+      },
+      {
+        "id": "leatherworking",
+        "rank": 0
+      },
+      {
+        "id": "mining",
+        "rank": 0
+      },
+      {
+        "id": "skinning",
+        "rank": 17
+      },
+      {
+        "id": "tailoring",
+        "rank": 0
+      },
+      {
+        "id": "cooking",
+        "rank": 61
+      },
+      {
+        "id": "fishing",
+        "rank": 162
+      },
+      {
+        "id": "firstaid",
+        "rank": 282
+      },
+      {
+        "id": "riding",
+        "rank": 75
+      }
+    ],
+    "version": "3.17.0",
+    "at": "2026-12-05",
+    "lc": "enUS",
+    "equipped": [
+      "swords"
+    ],
+    "collection": {
+      "x": 3,
+      "y": 1513,
+      "dungeons": [
+        {
+          "name": "The Drowned City",
+          "x": 1,
+          "y": 34
+        },
+        {
+          "name": "Razorfen Downs",
+          "x": 1,
+          "y": 32
+        },
+        {
+          "name": "Krol'dok Stronghold",
+          "x": 1,
+          "y": 31
+        }
+      ],
+      "items": [
+        274385,
+        274602,
+        275002
+      ]
+    },
+    "achievements": {
+      "n": 6,
+      "total": 38,
+      "ids": [
+        "total100",
+        "total500",
+        "total1000",
+        "prof150",
+        "prof225",
+        "gather2"
+      ]
+    },
+    "records": {
+      "bestSession": 0,
+      "bestHour": 0,
+      "bestDay": 0,
+      "longestCombo": 0,
+      "sessions": 0,
+      "goalsHit": 0,
+      "playtime": 245
+    },
+    "pvp": {
+      "hkWeek": 0,
+      "honorWeek": 0,
+      "honor": 429,
+      "dkLife": 0,
+      "highest": 0,
+      "hkToday": 0,
+      "honorToday": 0
+    }
   }
 }
