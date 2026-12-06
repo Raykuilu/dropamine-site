@@ -27,7 +27,7 @@
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile, rm, readdir, stat, copyFile, rename } from 'node:fs/promises';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join, normalize, extname, dirname } from 'node:path';
 import { tmpdir, homedir, setPriority, constants } from 'node:os';
 import { changedGroups, pagesFor, groupOf, ALL } from './check-layout-map.mjs';
@@ -481,7 +481,16 @@ async function connect(b) {
   return c;
 }
 async function closeAll() {
-  for (const b of browsers) { try { b.br.kill(); } catch { /* déjà fermé */ } }
+  // Edge laisse ses processus enfants si on ne tue que celui qu'on a lancé (vu le 06/12 : 13 processus restés ouverts) :
+  // fermeture propre par CDP (Browser.close), puis tout l'arbre (taskkill /T sous Windows)
+  for (const b of browsers) {
+    if (b.port) try { const v = await fetch(`http://127.0.0.1:${b.port}/json/version`, { signal: AbortSignal.timeout(2000) }).then(r => r.json()); const c = await cdp(v.webSocketDebuggerUrl); await Promise.race([c.send('Browser.close').catch(() => {}), sleep(2000)]); } catch { /* déjà fermé */ }
+  }
+  await sleep(600);
+  for (const b of browsers) {
+    if (process.platform === 'win32' && b.br.pid) spawnSync('taskkill', ['/PID', String(b.br.pid), '/T', '/F'], { stdio: 'ignore' });
+    try { b.br.kill(); } catch { /* déjà fermé */ }
+  }
   await sleep(600);
   for (const b of browsers) await rm(b.prof, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => {});
   browsers.clear();
