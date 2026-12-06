@@ -873,13 +873,19 @@
         "drops": 0
       },
       {
+        "id": 6448,
+        "name": "Dard",
+        "tries": 0,
+        "drops": 0
+      },
+      {
         "id": 6469,
         "name": "Frappe-venin",
         "tries": 0,
         "drops": 0
       }
     ],
-    "huntSite": "2026-12-05"
+    "huntSite": "2026-12-06"
   },
   "eu/emrik-celesgarde": {
     "weapons": 993,
