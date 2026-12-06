@@ -261,3 +261,18 @@ test('mergeWith rend la ligne de l\'addon en attente (p.line, 05/12)', () => {
   assert.deepEqual(mergeWith({ key: 'eu/x', level: 41 }, { key: 'eu/x', line }).line, line);
   assert.equal('line' in mergeWith({ key: 'eu/x', level: 41 }, { key: 'eu/x' }), false);
 });
+
+test('06/12 lenteur des classements : types comptés dans sk (1 min en mémoire), guilde lue dans chars_kguild', () => {
+  const db = openCrawlDb(':memory:'), today = 20785, t0 = 1e12;
+  saveChar(db, P('eu/a-b'), today); saveChar(db, P('eu/e-f', { rulesetId: 2 }), today);
+  const old = () => { const by = { 1: 0, 2: 0, 3: 0, 15: 0 }; for (const r of db.prepare('SELECT rs, COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL AND rs > 0 GROUP BY rs').all('eu')) by[r.rs] = r.n; return by; };
+  assert.deepEqual(rulesetCounts(db, 'eu', t0).counts, old(), 'mêmes chiffres que l’ancien parcours de chars');
+  saveChar(db, P('eu/i-j', { rulesetId: 2 }), today); saveChar(db, P('eu/k-l', { rulesetId: 2 }), today);
+  assert.equal(rulesetCounts(db, 'eu', t0 + 30e3).def, 1, 'gardé 1 min');
+  const fresh = rulesetCounts(db, 'eu', t0 + 61e3);
+  assert.equal(fresh.def, 2, 'recompté après 1 min'); assert.deepEqual(fresh.counts, old());
+  fresh.counts[2] = 99; assert.equal(rulesetCounts(db, 'eu', t0 + 62e3).counts[2], 3, 'copie : le cache ne se modifie pas de l’extérieur');
+  const plan = db.prepare("EXPLAIN QUERY PLAN SELECT c.guild FROM sk s JOIN chars c ON c.key = s.key WHERE s.region = 'eu' AND s.rs = 1 AND s.skill = 'total' AND c.guild IS NOT NULL").all().map(r => r.detail).join(' | ');
+  assert.match(plan, /COVERING INDEX chars_kguild/, 'guilde sans relire la ligne chars');
+  assert.deepEqual(guildSkillList(db, { region: 'eu', rs: 2, skill: 'total' }).rows, [], 'moins de 5 classés : pas de guilde');
+});

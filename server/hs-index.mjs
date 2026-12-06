@@ -116,6 +116,9 @@ export function openIndex(db) {
   // 02/12 (prod : guildes agrégées en tranches de plusieurs secondes) : index couvrant des seules fiches lues, dans l'ordre des
   // guildes : l'agrégat ne relit plus les lignes de chars (fiche JSON de ~2 Ko chacune, lues au hasard dans 2,35 Go)
   db.exec('CREATE INDEX IF NOT EXISTS chars_gagg ON chars (guild, rs, faction, region, level, total, hk, prof, g7) WHERE data IS NOT NULL AND guild IS NOT NULL AND rs > 0');
+  // 06/12 (lenteur des classements, go du user) : guilde de chaque classé lue dans un index couvrant (clé → guilde) ; avant, le
+  // classement des guildes par compétence relisait la ligne chars de chaque classé (7 à 20 s en prod). Toujours à jour : aucun double.
+  db.exec('CREATE INDEX IF NOT EXISTS chars_kguild ON chars (key, guild) WHERE guild IS NOT NULL');
 }
 
 // données servies pour un personnage : la fiche du relevé, enrichie par celle des inscrits (ov) quand elle existe
@@ -349,11 +352,19 @@ const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowe
 
 // --------------------------------------------------------------------------------------------- lectures
 // nombre de personnages lus par type, et type par défaut (le plus peuplé) d'une région
-export function rulesetCounts(db, region) {
+// 06/12 (lenteur des classements, go du user) : compté dans l'index des classements (une ligne « total » par fiche lue de ce type,
+// index sk_rank) au lieu de parcourir toute la table chars (12 s en prod à chaque requête sans rs) ; gardé 1 min par base et région
+const RSC = new WeakMap(), RSC_TTL = 60e3;
+export function rulesetCounts(db, region, now = Date.now()) {
+  let m = RSC.get(db); if (!m) RSC.set(db, m = new Map());
+  const hit = m.get(region);
+  if (hit && now - hit.at < RSC_TTL && hit.list === RULESETS.join()) return { counts: { ...hit.v.counts }, def: hit.v.def };
   const by = Object.fromEntries(RULESETS.map(r => [r, 0]));
-  for (const r of db.prepare('SELECT rs, COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL AND rs > 0 GROUP BY rs').all(region)) by[r.rs] = r.n;
+  const q = st(db, "SELECT COUNT(*) AS n FROM sk WHERE region = ? AND rs = ? AND skill = 'total'");
+  for (const r of RULESETS) by[r] = q.get(region, r).n;
   const def = Number(Object.entries(by).sort((a, b) => b[1] - a[1])[0][0]);
-  return { counts: by, def };
+  m.set(region, { at: now, list: RULESETS.join(), v: { counts: by, def } });
+  return { counts: { ...by }, def };
 }
 export const pickRs = (db, region, rs) => RULESETS.includes(+rs) ? +rs : rulesetCounts(db, region).def;
 
