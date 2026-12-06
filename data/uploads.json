@@ -761,7 +761,7 @@
       },
       {
         "id": "leatherworking",
-        "rank": 31
+        "rank": 32
       },
       {
         "id": "mining",
@@ -793,8 +793,8 @@
       }
     ],
     "version": "3.17.1",
-    "at": "2026-12-05",
-    "played": 50188,
+    "at": "2026-12-06",
+    "played": 50568,
     "lc": "enUS",
     "equipped": [
       "unarmed"
@@ -820,11 +820,11 @@
     "records": {
       "bestSession": 55,
       "bestHour": 49,
-      "bestDay": 49,
+      "bestDay": 50,
       "longestCombo": 38,
-      "sessions": 14,
+      "sessions": 16,
       "goalsHit": 2,
-      "playtime": 12180
+      "playtime": 12196
     },
     "pvp": {
       "hkWeek": 0,
