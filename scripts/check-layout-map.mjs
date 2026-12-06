@@ -214,7 +214,7 @@ export function changedGroups(root, baseRef = 'origin/main', head = null, known 
       for (const n of del) look(ol, n);
     }
     else if (/^scripts\/check-layout-/.test(path)) why.push('outillage du contrôle : aucune page');
-    else if (path === 'scripts/wrapped-pages.mjs') put(['wrapped-land'], 'pages /wrapped/ statiques → wrapped-land');
+    else if (path === 'scripts/wrapped-pages.mjs' || path.startsWith('site/wrapped/')) put(['wrapped-land'], 'pages /wrapped/ statiques → wrapped-land');
     else if (!path.startsWith('site/')) { /* hors du site : aucune page */ }
     else if (path.startsWith('site/data/i18n/') && !/\/(en|fr)\.json$/.test(path)) why.push('langue jamais affichée par le contrôle (FR et EN seulement)');
     else if (path === 'site/app.js') {
