@@ -1077,5 +1077,204 @@
       "hkToday": 0,
       "honorToday": 0
     }
+  },
+  "us/saizon-dawnlight": {
+    "weapons": 652,
+    "weaponList": [
+      {
+        "id": "axes",
+        "rank": 109
+      },
+      {
+        "id": "axes2h",
+        "rank": 214
+      },
+      {
+        "id": "maces",
+        "rank": 1
+      },
+      {
+        "id": "maces2h",
+        "rank": 234
+      },
+      {
+        "id": "swords",
+        "rank": 1
+      },
+      {
+        "id": "swords2h",
+        "rank": 1
+      },
+      {
+        "id": "polearms",
+        "rank": 1
+      },
+      {
+        "id": "staves",
+        "rank": 0
+      },
+      {
+        "id": "fist",
+        "rank": 0
+      },
+      {
+        "id": "daggers",
+        "rank": 0
+      },
+      {
+        "id": "unarmed",
+        "rank": 91
+      },
+      {
+        "id": "feral",
+        "rank": 0
+      },
+      {
+        "id": "bows",
+        "rank": 0
+      },
+      {
+        "id": "guns",
+        "rank": 0
+      },
+      {
+        "id": "crossbows",
+        "rank": 0
+      },
+      {
+        "id": "thrown",
+        "rank": 0
+      },
+      {
+        "id": "wands",
+        "rank": 0
+      }
+    ],
+    "defense": 232,
+    "level": 48,
+    "professions": [
+      {
+        "id": "alchemy",
+        "rank": 0
+      },
+      {
+        "id": "blacksmithing",
+        "rank": 182
+      },
+      {
+        "id": "enchanting",
+        "rank": 0
+      },
+      {
+        "id": "engineering",
+        "rank": 0
+      },
+      {
+        "id": "herbalism",
+        "rank": 0
+      },
+      {
+        "id": "leatherworking",
+        "rank": 0
+      },
+      {
+        "id": "mining",
+        "rank": 182
+      },
+      {
+        "id": "skinning",
+        "rank": 0
+      },
+      {
+        "id": "tailoring",
+        "rank": 0
+      },
+      {
+        "id": "cooking",
+        "rank": 225
+      },
+      {
+        "id": "fishing",
+        "rank": 115
+      },
+      {
+        "id": "firstaid",
+        "rank": 237
+      },
+      {
+        "id": "riding",
+        "rank": 75
+      }
+    ],
+    "version": "3.18.0",
+    "at": "2026-12-06",
+    "lc": "enUS",
+    "equipped": [
+      "maces2h"
+    ],
+    "collection": {
+      "x": 4,
+      "y": 1521,
+      "dungeons": [
+        {
+          "name": "The Deadmines",
+          "x": 1,
+          "y": 36
+        },
+        {
+          "name": "Scarlet Monastery Cathedral",
+          "x": 1,
+          "y": 32
+        },
+        {
+          "name": "Krol'dok Stronghold",
+          "x": 1,
+          "y": 31
+        },
+        {
+          "name": "Zul'Farrak",
+          "x": 1,
+          "y": 41
+        }
+      ],
+      "items": [
+        7724,
+        8766,
+        274651,
+        275003,
+        284715
+      ]
+    },
+    "achievements": {
+      "n": 7,
+      "total": 38,
+      "ids": [
+        "total100",
+        "total500",
+        "total1000",
+        "prof150",
+        "prof225",
+        "gather2",
+        "craft2"
+      ]
+    },
+    "records": {
+      "bestSession": 0,
+      "bestHour": 0,
+      "bestDay": 0,
+      "longestCombo": 0,
+      "sessions": 0,
+      "goalsHit": 0,
+      "playtime": 402
+    },
+    "pvp": {
+      "hkWeek": 0,
+      "honorWeek": 0,
+      "honor": 11,
+      "dkLife": 0,
+      "highest": 0,
+      "hkToday": 0,
+      "honorToday": 0
+    }
   }
 }
