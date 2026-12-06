@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { pctTables, wrappedOf, bandOf, ratiosOf, guildColumns, guildRanksOf, LVL_MIN_CLS } from './wrapped-lib.mjs';
 import { guildStatRanks } from './hs-index.mjs';
+import { withUnz } from './zdata.mjs';
 
 test('tranches de niveau', () => {
   assert.deepEqual([5, 10, 19, 20, 39, 40, 59, 60, null].map(bandOf), ['1-19', '1-19', '1-19', '20-39', '20-39', '40-59', '40-59', '60', null]);
@@ -85,7 +86,7 @@ test('faits : 3 plus rares, une stat une fois, rangs de guilde comptés à parti
 });
 
 test('guildStatRanks : index chars_guild, cache 1 h, même type de royaume', () => {
-  const db = new DatabaseSync(':memory:');
+  const db = withUnz(new DatabaseSync(':memory:'));   // unz(data) : comme chaque connexion du serveur (zdata.mjs)
   db.exec('CREATE TABLE chars (key TEXT PRIMARY KEY, guild TEXT, rs INTEGER, data TEXT); CREATE INDEX chars_guild ON chars (guild);');
   const ins = db.prepare('INSERT INTO chars VALUES (?, ?, ?, ?)');
   for (let i = 0; i < 6; i++) ins.run(`eu/r-m${i}`, 'eu/r/g', 1, JSON.stringify({ stats: { drinks: i * 10, food: 10 } }));
