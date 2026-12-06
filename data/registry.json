@@ -35,7 +35,10 @@
     "eu/lisa-ayla",
     "us/kaladin-strmblesd",
     "eu/emrik-celesgarde",
-    "us/saizon-dawnlight"
+    "us/saizon-dawnlight",
+    "us/saiza-firzan",
+    "us/saiza-felsorrow",
+    "us/saizon-witherbloom"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -77,6 +80,9 @@
     "eu/lisa-ayla": "v1:F2ZOx9Sgr_4m6O7qeifSXmAZT2qouFL_GF8k7hXTvGFUCfmQn5-5aX5P3R88uSx_RA",
     "us/kaladin-strmblesd": "v1:7rrC3YBNGcIkilSlQUY-x4PNlTyXMZBMYXOfeMii-eZnC603rqGZ31le_oLEyLhBZw",
     "eu/emrik-celesgarde": "v1:xd4uje77DgutLdhSV4x6P4fVT9oRNrkX1JGkZ6uagNFndes6QXyrsNxl4s-A2eI30Q",
-    "us/saizon-dawnlight": "v1:0iGM_2ecRg64a3anUwySeAZTAZByvJBIRzCbIbNjiyZpBIH7st9aei8LCF3PaCy01g"
+    "us/saizon-dawnlight": "v1:0iGM_2ecRg64a3anUwySeAZTAZByvJBIRzCbIbNjiyZpBIH7st9aei8LCF3PaCy01g",
+    "us/saiza-firzan": "v1:KraUH5p1NbcjTZe9Wyhg1p_89tWJKCMqMZymvRpv5xD2pSdfK878LCjG9ujd22L6rw",
+    "us/saiza-felsorrow": "v1:9XA6Oj11mvVpi_hU9InCAJ3t3H9qMK34FbOjygoHo-2N47oD_tmZ_1alDvvYJ8A0Rg",
+    "us/saizon-witherbloom": "v1:fB-_goB1qO5K6og2lSU4-cqYRunuUaBwQR4lc9bFSPOv8vt-OzgtKemvKdkO6wjv3w"
   }
 }
