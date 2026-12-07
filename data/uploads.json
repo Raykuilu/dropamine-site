@@ -796,8 +796,8 @@
       }
     ],
     "version": "3.17.1",
-    "at": "2026-12-06",
-    "played": 50568,
+    "at": "2026-12-07",
+    "played": 50580,
     "lc": "enUS",
     "equipped": [
       "unarmed"
@@ -825,9 +825,9 @@
       "bestHour": 49,
       "bestDay": 50,
       "longestCombo": 38,
-      "sessions": 16,
+      "sessions": 18,
       "goalsHit": 2,
-      "playtime": 12196
+      "playtime": 12556
     },
     "pvp": {
       "hkWeek": 0,
