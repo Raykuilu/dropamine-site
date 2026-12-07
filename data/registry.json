@@ -38,12 +38,12 @@
     "us/saiza-firzan",
     "us/saiza-felsorrow",
     "us/saizon-witherbloom",
-    "eu/veline-rotwind"
+    "eu/veline-rotwind",
+    "eu/voljaeya-spiritward"
   ],
   "optout": [
     "eu/malanor-runeweaver",
-    "eu/alodár-springclaw",
-    "eu/voljaeya-spiritward"
+    "eu/alodár-springclaw"
   ],
   "owners": {},
   "ownersEnc": {
@@ -84,6 +84,7 @@
     "us/saiza-firzan": "v1:KraUH5p1NbcjTZe9Wyhg1p_89tWJKCMqMZymvRpv5xD2pSdfK878LCjG9ujd22L6rw",
     "us/saiza-felsorrow": "v1:9XA6Oj11mvVpi_hU9InCAJ3t3H9qMK34FbOjygoHo-2N47oD_tmZ_1alDvvYJ8A0Rg",
     "us/saizon-witherbloom": "v1:fB-_goB1qO5K6og2lSU4-cqYRunuUaBwQR4lc9bFSPOv8vt-OzgtKemvKdkO6wjv3w",
-    "eu/veline-rotwind": "v1:ke60ythIw4OAylm1hJQsBBw1onXaWw9X17ZJenrc9lGwa6OAunkmBXhlpmHCpwBrRQ"
+    "eu/veline-rotwind": "v1:ke60ythIw4OAylm1hJQsBBw1onXaWw9X17ZJenrc9lGwa6OAunkmBXhlpmHCpwBrRQ",
+    "eu/voljaeya-spiritward": "v1:thzITKHW89RLuTNCWWP7lVCwkMjaUbhNEPugLFDgwLh5BvD2_djeml5VoeMO0dQ6_Q"
   }
 }
