@@ -17,7 +17,6 @@
     "us/hermaguito-croos",
     "us/gunter-croos",
     "us/galarian-croos",
-    "eu/voljaeya-spiritward",
     "us/alana-aecius",
     "us/fe-lipe",
     "us/julia-artorius",
@@ -43,7 +42,8 @@
   ],
   "optout": [
     "eu/malanor-runeweaver",
-    "eu/alodár-springclaw"
+    "eu/alodár-springclaw",
+    "eu/voljaeya-spiritward"
   ],
   "owners": {},
   "ownersEnc": {
@@ -63,7 +63,6 @@
     "us/hermaguito-croos": "v1:cyO_FoSgmCC5T52bJenv6t8daEkIxtUUM1TFukW3kGU-cvHtCrHqZa18wtyrNFuPsw",
     "us/gunter-croos": "v1:0miOMiNcsjtWqJ_2jI9rWCC1qzYFTHjtnjw2y-mJHkYz5w06y8W6F4ZzDfCZXlb8ew",
     "us/galarian-croos": "v1:pFWn0cuoQIVjcbOQMOmDxz16hNHYQH2Qv6fsoZpQZ_u6Po8q5mjCzFtdr1jiiaBc1g",
-    "eu/voljaeya-spiritward": "v1:YPUzfXUtXGoQsZh9KmzLO2WTWzpGlSk9JQxtscWfjSy3PXWUMSB1ATb8TJCtMvFPoQ",
     "us/alana-aecius": "v1:jhmicJPkCPUaxliWcRtg8acVKuozx5oTFOHSnb2GJUrRtEGhtD69Stf1hgvw7Zjxow",
     "us/fe-lipe": "v1:47NsS_do8OiQJ4Sr9cS_pZBEz3dIqyOEDhex_hHBQTS9QBNslyNnWSbNSsOhMBfM-Q",
     "us/julia-artorius": "v1:Ig6Gs8rzTl69mXKbZQFCBMdc6f43DOcMTwyMdNIhyywVpA5tdhwei_Q9kY5QKq_OqA",
