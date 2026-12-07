@@ -436,13 +436,16 @@
         "rank": 0
       }
     ],
-    "version": "3.14.1",
-    "at": "2026-12-06",
-    "played": 42200,
+    "version": "3.18.0",
+    "at": "2026-12-07",
+    "played": 43441,
     "lc": "frFR",
+    "equipped": [
+      "unarmed"
+    ],
     "collection": {
       "x": 0,
-      "y": 1499,
+      "y": 1513,
       "dungeons": []
     },
     "achievements": {
@@ -459,9 +462,9 @@
       "bestHour": 7,
       "bestDay": 7,
       "longestCombo": 5,
-      "sessions": 26,
+      "sessions": 28,
       "goalsHit": 0,
-      "playtime": 27237
+      "playtime": 28522
     },
     "hunt": [
       {
