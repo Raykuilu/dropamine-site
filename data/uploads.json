@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 756,
+    "weapons": 762,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 162
+        "rank": 163
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 201
+        "rank": 206
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 200,
-    "level": 41,
+    "defense": 205,
+    "level": 42,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 245
+        "rank": 247
       },
       {
         "id": "tailoring",
@@ -116,7 +116,7 @@
       },
       {
         "id": "fishing",
-        "rank": 157
+        "rank": 163
       },
       {
         "id": "firstaid",
@@ -127,16 +127,16 @@
         "rank": 0
       }
     ],
-    "version": "3.17.2",
-    "at": "2026-12-06",
-    "played": 793572,
+    "version": "3.18.1",
+    "at": "2026-12-07",
+    "played": 878193,
     "lc": "frFR",
     "equipped": [
-      "maces2h"
+      "unarmed"
     ],
     "collection": {
       "x": 12,
-      "y": 1514,
+      "y": 1521,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -208,9 +208,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 116,
+      "sessions": 126,
       "goalsHit": 5,
-      "playtime": 288396
+      "playtime": 306306
     },
     "hunt": [
       {
@@ -240,7 +240,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 202,
+        "tries": 232,
         "drops": 0
       },
       {
@@ -264,7 +264,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 202,
+        "tries": 232,
         "drops": 0
       },
       {
