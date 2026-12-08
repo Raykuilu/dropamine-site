@@ -46,7 +46,7 @@ test('textes : EN et FR dans app.js, de/es/it/pt/ru dans data/i18n', () => {
 
 test('option E, retouches du graphiste : icône Raids (portail et tourbillon), « LFG » en anglais, lien « Progression raid → » dans Classements, en 7 langues', () => {
   assert.ok(html.includes('<symbol id="i-raid" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1'), 'icône de menu-mobile/icone-raids.svg');
-  assert.ok(app.includes("'tb.hunt': ['LFG', 'Groupes']") && html.includes('<span data-t="tb.hunt">LFG</span>'));
+  assert.ok(app.includes("'tb.hunt': ['LFG', 'LFG']") && html.includes('<span data-t="tb.hunt">LFG</span>'));
   assert.ok(app.includes("<p class=\"rk-raidl\"><a href=\"?p=raids\">${t('rkRaidL')}</a></p>"));
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) assert.ok(JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui.rkRaidL?.endsWith('→'), l);
 });

@@ -53,7 +53,7 @@ export function guildPreviewHtml(g, rank) {
 export const SECTIONS = [
   { dir: 'classements', p: 'rank', img: 'og.jpg', title: 'Classements · Dropamine Hiscores', desc: n => `${num(n.players)} personnages de WoW Forever classés compétence par compétence, vérifiés par l’armurerie officielle.` },
   { dir: 'guildes', p: 'guild', img: 'og-guild.png', title: 'Classement des guildes · Dropamine', desc: n => `${num(n.guilds)} guildes de WoW Forever classées : niveau total, niveaux 60, victoires honorables, métiers.` },
-  { dir: 'groupes', p: 'runs', img: 'og.jpg', title: 'Groupes de donjon · Dropamine', desc: () => 'Trouve ceux qui doivent faire les mêmes donjons que toi : sorties prévues, rôles, rappels.' },
+  { dir: 'groupes', p: 'runs', img: 'og.jpg', title: 'LFG, groupes de donjon · Dropamine', desc: () => 'Trouve ceux qui doivent faire les mêmes donjons que toi : sorties prévues, rôles, rappels.' },
   { dir: 'nouveautes', p: 'news', img: 'og.jpg', title: 'Nouveautés de l’addon · Dropamine', desc: () => 'Les dernières versions de Dropamine, l’addon WoW Forever qui fête chaque +1.' },
 ];
 export const sectionHtml = (sec, counts) => stubHtml({ title: sec.title, desc: sec.desc(counts), img: `${SITE}/img/${sec.img}`, path: `/${sec.dir}/`, url: `${SITE}/?p=${sec.p}`, large: true });

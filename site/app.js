@@ -60,8 +60,8 @@ const I18N = {
   bnStale0: ['Character list from your last visit: Battle.net is slow, it will refresh on its own.', 'Liste de personnages de ta dernière visite : Battle.net est lent, elle se mettra à jour toute seule.'],
   bnRegStale: ['Registrations are being refreshed.', 'Les inscriptions se mettent à jour.'],
   tipEstDef: ['Estimated: Defense counted at its maximum until the armory is read again (when the character logs in)', 'Estimée : Défense comptée au maximum jusqu’à la prochaine lecture de l’armurerie (à la reconnexion du personnage)'],
-  estSepDef: ['ESTIMATED · NOT RANKED UNTIL THE ARMORY IS READ AGAIN', 'ESTIMÉES · SANS RANG JUSQU’À LA PROCHAINE LECTURE DE L’ARMURERIE'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['Groups', 'Groupes'],
-  runsT: ['Find a group', 'Trouver un groupe'],
+  estSepDef: ['ESTIMATED · NOT RANKED UNTIL THE ARMORY IS READ AGAIN', 'ESTIMÉES · SANS RANG JUSQU’À LA PROCHAINE LECTURE DE L’ARMURERIE'], 'tab.guild': ['Guilds', 'Guildes'], hsSubChars: ['Characters', 'Personnages'], 'tab.runs': ['LFG', 'LFG'],
+  runsT: ['LFG', 'LFG'], runsSub: ['LFG — where to hunt your items', 'LFG — où chasser tes objets'],
   runsPlanned: ['Planned outings', 'Sorties prévues'], runsNone: ['No outing planned yet: propose one below.', 'Aucune sortie prévue pour l’instant : propose-en une plus bas.'],
   runsApiDown: ['service unavailable', 'service indisponible'], runsIdeas: ['Worth running', 'À faire en groupe'],
   runsIdeasNote: ['who needs which dungeon: wanted items and collection gaps', 'qui a besoin de quel donjon : objets recherchés et trous du carnet'],
@@ -271,7 +271,7 @@ const I18N = {
   'slot.FINGER': ['Finger', 'Doigt'], 'slot.TRINKET': ['Trinket', 'Bijou'], 'slot.MAIN': ['Weapon', 'Arme'], 'slot.OFF': ['Off hand', 'Main gauche'], 'slot.RANGED': ['Ranged', 'Distance'],
   hsSub: ['the items I want, slot by slot', 'les objets que je veux, emplacement par emplacement'], hsMore: ['+{n} more', '+{n} autre{s}'],
   hsFound: ['items from the list found', 'objets de la liste trouvés'], hsTries: ['{n} tries in total', '{n} essais au total'], hsSlots: ['{n} slot{s} targeted', '{n} emplacement{s} visé{s}'],
-  hsOrganise: ['Find a group', 'Trouver un groupe'], hsRate: ['{r} per try', '{r} par essai'], hsRateNo: ['rate unknown', 'taux inconnu'], hsToTry: ['to try', 'à tenter'],
+  hsOrganise: ['LFG', 'LFG'], hsRate: ['{r} per try', '{r} par essai'], hsRateNo: ['rate unknown', 'taux inconnu'], hsToTry: ['to try', 'à tenter'],
   hsEmpty: ['No wanted item yet: pick some below, or add them in game (Hunt tab).', 'Aucun objet recherché pour l’instant : choisis-en ci-dessous, ou ajoute-les en jeu (onglet Chasse).'],
   hsSugT: ['Suggested items', 'Objets suggérés'], hsSugSub: ['best items within reach, slot by slot · you choose', 'les meilleurs objets à ta portée, par emplacement · tu choisis'],
   hsSugHow: ['Dungeon drops your class can use, at your level, better than what you wear (item level). Tick what you want, then paste the command in game.', 'Des objets de donjon que ta classe peut porter, à ton niveau, meilleurs que ce que tu portes (niveau d’objet). Coche ce que tu veux, puis colle la commande en jeu.'],
@@ -282,7 +282,7 @@ const I18N = {
   hsSaved: ['Saved: your list is on the site now. Copy it for the game to keep both the same.', 'Enregistré : ta liste est sur le site. Copie-la pour le jeu pour garder les deux pareilles.'],
   hsRemoved: ['Removed on the site. Also remove it in game (Hunt tab), or your next /drop hiscores brings it back.', 'Retiré sur le site. Retire-le aussi en jeu (onglet Chasse), sinon ton prochain /drop hiscores le remettra.'],
   hsErr: ['Could not save, try again in a moment.', 'Enregistrement impossible, réessaie dans un instant.'], hsFull: ['Your list is full (20 items).', 'Ta liste est pleine (20 objets).'],
-  hsSiteNote: ['List changed on the site on {d}, not in the game yet.', 'Liste modifiée sur le site le {d}, pas encore dans le jeu.'], hsCodeHow: ['In game: paste it in the chat box and press Enter.', 'En jeu : colle-la dans le chat et valide.'], 'tb.home': ['Home', 'Accueil'], 'tb.hunt': ['LFG', 'Groupes'], 'tb.me': ['Me', 'Moi'],
+  hsSiteNote: ['List changed on the site on {d}, not in the game yet.', 'Liste modifiée sur le site le {d}, pas encore dans le jeu.'], hsCodeHow: ['In game: paste it in the chat box and press Enter.', 'En jeu : colle-la dans le chat et valide.'], 'tb.home': ['Home', 'Accueil'], 'tb.hunt': ['LFG', 'LFG'], 'tb.me': ['Me', 'Moi'],
   lvTitle: ['Right now on Forever', 'En ce moment sur Forever'], lvSub: ['the last 7 days', 'les 7 derniers jours'],
   lvUp: ['<b>{n}</b> +{d} {s} <em>→ {v}</em>', '<b>{n}</b> +{d} {s} <em>→ {v}</em>'],
   lvFound: ['<b>{n}</b> got <em>{i}</em>', '<b>{n}</b> a obtenu <em>{i}</em>'], lvLoots: ['Latest loot', 'Derniers loots'], lvLootsSub: ['what players got, dated by their export', 'ce que les joueurs ont obtenu, daté par leur export'],
@@ -298,7 +298,7 @@ const I18N = {
   dashLast: ['last sent {d}', 'dernier envoi : {d}'], dashNoLine: ['Nothing sent from the game yet: type /drop hiscores in game and paste the line.', 'Rien d’envoyé depuis le jeu : tape /drop hiscores en jeu et colle la ligne.'],
   dashOldLine: ['Your game export is {n} days old: paste it again to update your collection log and wanted items.', 'Ton export du jeu date de {n} jours : recolle-le pour mettre à jour ton carnet et tes objets recherchés.'],
   dashRuns: ['My outings', 'Mes sorties'], dashNoRun: ['You are not in any outing yet.', 'Tu n’es inscrit à aucune sortie.'], dashOpenRuns: ['Open outings for you', 'Sorties ouvertes pour toi'],
-  dashAllRuns: ['Find a group →', 'Trouver un groupe →'], dashHunt: ['My wanted items', 'Mes objets recherchés'], dashNoHunt: ['No wanted item yet: add some in the addon (Hunt tab) or from your sheet.', 'Aucun objet recherché : ajoute-en dans l’addon (onglet Chasse) ou depuis ta fiche.'],
+  dashAllRuns: ['LFG →', 'LFG →'], dashHunt: ['My wanted items', 'Mes objets recherchés'], dashNoHunt: ['No wanted item yet: add some in the addon (Hunt tab) or from your sheet.', 'Aucun objet recherché : ajoute-en dans l’addon (onglet Chasse) ou depuis ta fiche.'],
   dashAlso: ['{n} others need this dungeon', '{n} autres ont besoin de ce donjon'], dashNear: ['Almost done', 'Presque finis'],
   dashNoLog: ['Paste your game export to see your collection log.', 'Colle ton export du jeu pour voir ton carnet de collection.'],
   dashGuildRank: ['{r} of {n} in the guild', '{r} sur {n} dans la guilde'], dashGuild: ['Guild page →', 'Page de la guilde →'],
@@ -4955,7 +4955,7 @@ function renderRuns() {
       <div class="rf"><span class="glabel">${t('runsGroup')}</span>${gp('tank', g.tank)}${gp('heal', g.heal)}${g.dps.map(p => gp('dps', p)).join('')}${form}</div></div>`;
   };
   const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : huntItemOn() ? 'explore' : (filtered.length ? 'planned' : 'ideas');
-  const headR = `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
+  const headR = `<div class="rk-band"><p class="rk-eye">Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''}</p><h2>${t('runsT')}</h2><p class="rk-sub">${t('runsSub')}</p>
       <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`;
   box.innerHTML = `${headR}
     <div class="rtabs seg" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
@@ -6035,7 +6035,7 @@ const TITLES = { raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 't
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.view === nv && (b.dataset.view !== 'char' || Bnet.isMine(state.c))));
-  // barre du bas (option E, 03/12) : Accueil · Classements · Raids · Groupes · Codex ; « Moi » est passé dans l'en-tête (avatar)
+  // barre du bas (option E, 03/12) : Accueil · Classements · Raids · LFG (ex-Groupes, 08/12) · Codex ; « Moi » est passé dans l'en-tête (avatar)
   $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === nv && state.view !== 'char'));
   if (state.view === 'raids') try { localStorage.setItem('rdSeen', '1'); } catch { /* rien */ }
   let seen = true; try { seen = !!localStorage.getItem('rdSeen'); } catch { /* stockage refusé : pas de pastille */ }
