@@ -39,7 +39,11 @@
     "us/saiza-felsorrow",
     "us/saizon-witherbloom",
     "eu/veline-rotwind",
-    "eu/voljaeya-spiritward"
+    "eu/voljaeya-spiritward",
+    "us/bergein-falcorn",
+    "us/bramley-falcorn",
+    "us/volen-falcorn",
+    "us/alistair-falcorn"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -85,6 +89,10 @@
     "us/saiza-felsorrow": "v1:9XA6Oj11mvVpi_hU9InCAJ3t3H9qMK34FbOjygoHo-2N47oD_tmZ_1alDvvYJ8A0Rg",
     "us/saizon-witherbloom": "v1:fB-_goB1qO5K6og2lSU4-cqYRunuUaBwQR4lc9bFSPOv8vt-OzgtKemvKdkO6wjv3w",
     "eu/veline-rotwind": "v1:ke60ythIw4OAylm1hJQsBBw1onXaWw9X17ZJenrc9lGwa6OAunkmBXhlpmHCpwBrRQ",
-    "eu/voljaeya-spiritward": "v1:thzITKHW89RLuTNCWWP7lVCwkMjaUbhNEPugLFDgwLh5BvD2_djeml5VoeMO0dQ6_Q"
+    "eu/voljaeya-spiritward": "v1:thzITKHW89RLuTNCWWP7lVCwkMjaUbhNEPugLFDgwLh5BvD2_djeml5VoeMO0dQ6_Q",
+    "us/bergein-falcorn": "v1:aIBBK7lXFLm2Gezl8i3CasCa9p_Lm7iSbzAheQU6FvpZXQkMIx5Uvljvg_SGvATdQA",
+    "us/bramley-falcorn": "v1:iDeUPqj9v-f5UYyZeDpllsqG3SBHk5auOArOBeZh11SL_jor2TouISyNr1pbQSteYg",
+    "us/volen-falcorn": "v1:OVy1MOUXG5WaO9IktcMKc4bMVNq6GAnD57RO_WqeRIfsG9AYAGQWDGahieGzAgB4_w",
+    "us/alistair-falcorn": "v1:8HR4_JA_-UaBm9A4noLuT7eKCLYq0WkFuepESdogBgf4fbmTqjqhgCnJp_1ltVYv3w"
   }
 }
