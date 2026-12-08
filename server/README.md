@@ -61,6 +61,7 @@ it goes to `optout` in `data/registry.json` and is never shown again unless they
    | `GITHUB_TOKEN` | un jeton GitHub *fine-grained* limité au dépôt `dropamine-site` : **Contents** lecture/écriture, **Actions** lecture/écriture |
    | `PUBLIC_URL` | `https://api.dropamine.app` |
    | `SITE_URL` | `https://dropamine.app` |
+   | `WCL_CLIENT_ID`, `WCL_CLIENT_SECRET` | facultatif : le client Warcraft Logs « dropamine » (forever.warcraftlogs.com) ; sans eux, /hs/raids ne montre que les kills de l’addon |
 
 5. **Battle.net** : sur develop.battle.net, dans le client, ajouter l'adresse de retour `https://api.dropamine.app/auth/callback`.
 6. **Démarrer**, puis vérifier `https://api.dropamine.app/health` → `ok`. Le bouton « Se connecter avec Battle.net » apparaît alors sur la page Inscription du site.

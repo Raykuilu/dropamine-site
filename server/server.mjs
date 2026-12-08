@@ -30,6 +30,7 @@ import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids } from './raids.mjs';
+import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
 import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
 import * as nodeFs from 'node:fs';
@@ -279,6 +280,16 @@ const updateUploads = (fn, message) => updateFile('data/uploads.json', {}, fn, m
 // sur disque (fichier temporaire puis renommage), les écritures passent une par une (file), et une copie de secours
 // part sur GitHub (data/runs.json) au plus toutes les 15 minutes s'il y a eu du changement.
 const STATE_DIR = fileURLToPath(new URL('./.state/', import.meta.url));
+// 08/12 (CHEF) : course aux raids d'après Warcraft Logs, seulement si WCL_CLIENT_ID et WCL_CLIENT_SECRET sont dans server/.env.
+// Résultats calculés seuls dans .state/wcl-raids.json ; une passe toutes les 12 min, 1 min après le démarrage.
+const WCL_FILE = STATE_DIR + 'wcl-raids.json';
+const WCLT = process.env.WCL_CLIENT_ID && process.env.WCL_CLIENT_SECRET ? makeWclTracker({
+  client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
+  load: () => existsSync(WCL_FILE) ? JSON.parse(readFileSync(WCL_FILE, 'utf8')) : null,
+  save: st => { try { writeFileSync(WCL_FILE + '.tmp', JSON.stringify(st)); renameSync(WCL_FILE + '.tmp', WCL_FILE); } catch (err) { console.warn('Warcraft Logs (disque) :', err.message); } },
+  log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
+}) : null;
+if (WCLT) setTimeout(() => { WCLT.run(); setInterval(() => WCLT.run(), WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
@@ -801,9 +812,10 @@ const server = createServer(async (req, res) => {
     // 02/12 (page Raids, contrat avec DEV SITE) : premiers kills, guildes, flux et butin d'une région ; aucun appel Blizzard
     if (url.pathname === '/hs/raids' && req.method === 'GET') {
       const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu';
-      const uploads = await within(UPL.get(), 4e3, null);
+      const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);   // 08/12 : sans uploads.json, les kills Warcraft Logs restent servis
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
-      return send(res, 200, raidsView(uploads, { region }), { ...cors, 'Cache-Control': 'public, max-age=60' });
+      const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
+      return send(res, 200, raidsView(uploads, { region, ...wcl }), { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
     if (await ogRoute(req, res, url)) return;
     if (await huntShareRoute(req, res, url)) return;

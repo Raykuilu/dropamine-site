@@ -1,0 +1,153 @@
+// 08/12 (CHEF) : course aux raids de Forever d'après Warcraft Logs (forever.warcraftlogs.com, API v2, client « dropamine »).
+// Toutes les WCL.EVERY_MS : rapports des zones de raid Forever (Barrow Deeps, Hyjal Summit, Onyxia) depuis la dernière passe,
+// kills de boss → premier kill par guilde, région et boss (avec royaume et heure). Seuls nos résultats calculés sont gardés
+// (.state/wcl-raids.json), jamais les réponses brutes. Quota : rateLimitData lu à chaque passe, jamais plus de WCL.MAX_SHARE
+// du quota horaire (3 600 points/h aujourd'hui). Secrets : WCL_CLIENT_ID et WCL_CLIENT_SECRET (server/.env), jamais écrits ailleurs.
+// Schéma : API publique v2 de Warcraft Logs (reportData.reports, worldData.zones, rateLimitData) ; les ID de boss de Warcraft Logs
+// pour Classic sont les encounterID du jeu, ceux que l'addon envoie (Onyxia 1084) : les deux sources se fusionnent sur cet ID.
+
+export const WCL = {
+  host: 'https://forever.warcraftlogs.com',
+  EVERY_MS: 12 * 60e3,                         // une passe toutes les 12 min (10 à 15 demandées)
+  FIRST_MS: 60e3,                              // première passe 1 min après le démarrage (jamais pendant le démarrage du relevé)
+  MAX_SHARE: 0.5,                              // au plus la moitié du quota horaire
+  SINCE: Date.parse('2026-12-08T00:00:00Z'),   // rapports d'avant : sans intérêt (ouverture 9/12 US, 10/12 EU)
+  OVERLAP_MS: 12 * 3600e3,                     // un rapport en direct gagne des combats après son début : la fenêtre recouvre 12 h
+  PAGES: 10, LIMIT: 100,                       // au plus 10 pages de 100 rapports par zone et par passe
+  RAIDS: [{ id: 'ony', re: /onyxia/i }, { id: 'barrow', re: /barrow/i }, { id: 'hyjal', re: /hyjal/i }],
+  REGIONS: ['eu', 'us', 'tw'],
+};
+
+const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
+export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters { id name } } } }`;
+export const Q_REPORTS = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
+  reportData { reports(zoneID: $zone, startTime: $start, page: $page, limit: $limit) { has_more_pages
+    data { code startTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } } } }`;
+
+// Client OAuth (client credentials) + GraphQL ; fetchImpl injecté (tests : réponses enregistrées)
+export function makeWclClient({ clientId, clientSecret, fetchImpl = fetch, now = Date.now, host = WCL.host }) {
+  let tok = null;
+  const headers = { 'Cache-Control': 'no-cache', 'User-Agent': 'Dropamine (dropamine.app)' };
+  async function token() {
+    if (tok && tok.until > now() + 60e3) return tok.v;
+    const res = await fetchImpl(host + '/oauth/token', { method: 'POST', signal: AbortSignal.timeout(20e3),
+      headers: { ...headers, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=client_credentials' });
+    if (!res.ok) throw new Error(`jeton Warcraft Logs : HTTP ${res.status}`);
+    const j = await res.json();
+    if (!j?.access_token) throw new Error('jeton Warcraft Logs : réponse sans jeton');
+    tok = { v: j.access_token, until: now() + (Number(j.expires_in) || 3600) * 1000 };
+    return tok.v;
+  }
+  async function gql(query, variables = {}) {
+    const res = await fetchImpl(host + '/api/v2/client', { method: 'POST', signal: AbortSignal.timeout(30e3),
+      headers: { ...headers, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+    if (res.status === 401) tok = null;   // jeton refusé : redemandé à la prochaine requête
+    if (!res.ok) throw new Error(`Warcraft Logs : HTTP ${res.status}`);
+    const j = await res.json();
+    if (j?.errors?.length) throw new Error('Warcraft Logs : ' + String(j.errors[0]?.message ?? 'erreur').slice(0, 200));
+    return j.data ?? {};
+  }
+  return { gql };
+}
+
+// quota : peut-on encore dépenser ? (au plus MAX_SHARE du quota horaire)
+export const underBudget = (rl, share = WCL.MAX_SHARE) => !rl || !(rl.limitPerHour > 0) || rl.pointsSpentThisHour < rl.limitPerHour * share;
+
+// zones de raid Forever reconnues par leur nom → { raid, zone, name, encounters: [{ e, name }] }
+export function raidZones(zones, raids = WCL.RAIDS) {
+  const out = [];
+  for (const z of zones ?? []) {
+    const r = raids.find(x => x.re.test(String(z?.name ?? '')));
+    if (r && Number.isInteger(z.id)) out.push({ raid: r.id, zone: z.id, name: String(z.name), encounters: (z.encounters ?? []).filter(e => Number.isInteger(e?.id)).map(e => ({ e: e.id, name: String(e.name ?? '').slice(0, 80) })) });
+  }
+  return out;
+}
+
+// kills d'une page de rapports (rapports sans guilde ignorés) : { e, t (s), guild, realm, realmName, region, code }
+export function killsOfReports(reports, encounters = null) {
+  const out = [];
+  for (const r of reports ?? []) {
+    const g = r?.guild, region = String(g?.server?.region?.slug ?? '').toLowerCase();
+    if (!g?.name || !WCL.REGIONS.includes(region) || !Number.isFinite(r.startTime)) continue;
+    for (const f of r.fights ?? []) {
+      if (f?.kill === false || !Number.isInteger(f?.encounterID) || f.encounterID === 0 || !Number.isFinite(f.endTime)) continue;
+      if (encounters && !encounters.has(f.encounterID)) continue;
+      out.push({ e: f.encounterID, t: Math.floor((r.startTime + f.endTime) / 1000), guild: String(g.name).slice(0, 60),
+        realm: g.server?.slug ? String(g.server.slug) : null, realmName: g.server?.name ? String(g.server.name) : null, region, code: String(r.code ?? '').slice(0, 32) || null });
+    }
+  }
+  return out;
+}
+
+// premier kill par guilde, région et boss (clé région|guilde en minuscules|boss) ; garde le plus ancien
+export const killKey = k => `${k.region}|${String(k.guild).toLowerCase()}|${k.e}`;
+export function mergeFirsts(map, kills) {
+  let added = 0;
+  for (const k of kills) {
+    const id = killKey(k), prev = map.get(id);
+    if (!prev || k.t < prev.t) { map.set(id, k); if (!prev) added++; }
+  }
+  return added;
+}
+
+// Suivi : une passe = découverte des zones (une fois), puis rapports de chaque zone depuis la dernière passe
+export function makeWclTracker({ client, now = Date.now, load = () => null, save = () => {}, log = () => {} }) {
+  const st = { zones: null, firsts: new Map(), lastRun: 0, at: null, rate: null, err: null, running: false };
+  try {
+    const s = load();
+    if (s?.firsts) for (const k of s.firsts) st.firsts.set(killKey(k), k);
+    if (Array.isArray(s?.zones)) st.zones = s.zones;
+    if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
+    st.at = s?.at ?? null;
+  } catch { /* état illisible : on repart de zéro */ }
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zones: st.zones, firsts: [...st.firsts.values()] });
+  async function run() {
+    if (st.running) return { skipped: 'en cours' };
+    st.running = true;
+    const t0 = now();
+    try {
+      if (!st.zones?.length) {
+        const d = await client.gql(Q_ZONES);
+        st.rate = d.rateLimitData ?? st.rate;
+        st.zones = raidZones(d.worldData?.zones);
+        if (!st.zones.length) { st.err = 'zones de raid introuvables'; log('Warcraft Logs : aucune zone de raid Forever reconnue', 'warn'); return { zones: 0 }; }
+      }
+      const start = Math.max(WCL.SINCE, (st.lastRun || 0) - WCL.OVERLAP_MS);
+      let reports = 0, added = 0, pages = 0, stopped = null;
+      for (const z of st.zones) {
+        const encs = new Set(z.encounters.map(x => x.e));
+        for (let page = 1; page <= WCL.PAGES; page++) {
+          if (!underBudget(st.rate)) { stopped = 'quota'; break; }
+          const d = await client.gql(Q_REPORTS, { zone: z.zone, start, page, limit: WCL.LIMIT });
+          pages++;
+          st.rate = d.rateLimitData ?? st.rate;
+          const r = d.reportData?.reports;
+          reports += r?.data?.length ?? 0;
+          added += mergeFirsts(st.firsts, killsOfReports(r?.data, encs.size ? encs : null));
+          if (!r?.has_more_pages) break;
+        }
+        if (stopped) break;
+      }
+      if (!stopped) st.lastRun = t0;   // fenêtre avancée seulement si tout a été lu
+      st.at = new Date(now()).toISOString(); st.err = null;
+      persist();
+      const rl = st.rate;
+      log(`Warcraft Logs : ${pages} page(s), ${reports} rapport(s), ${added} premier(s) kill(s) nouveau(x)${stopped ? ' (arrêt : quota)' : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
+      return { pages, reports, added, stopped };
+    } catch (err) {
+      st.err = String(err?.message ?? err).slice(0, 200);
+      log('Warcraft Logs : ' + st.err, 'warn');
+      return { error: st.err };
+    } finally { st.running = false; }
+  }
+  return {
+    run,
+    // kills d'une région, au format de raids.mjs (source wcl)
+    killsFor: region => [...st.firsts.values()].filter(k => k.region === region),
+    // boss des zones découvertes, par raid (noms anglais de Warcraft Logs)
+    bosses: () => Object.fromEntries((st.zones ?? []).map(z => [z.raid, z.encounters])),
+    info: () => ({ at: st.at, err: st.err, zones: (st.zones ?? []).map(z => ({ raid: z.raid, zone: z.zone, bosses: z.encounters.length })), firsts: st.firsts.size,
+      rate: st.rate ? { limit: st.rate.limitPerHour, spent: st.rate.pointsSpentThisHour, resetIn: st.rate.pointsResetIn } : null }),
+  };
+}

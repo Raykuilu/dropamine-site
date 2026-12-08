@@ -28,7 +28,7 @@ export function raidKills(uploads, region) {
     const realm = realmOf(key);
     for (const k of u.raid.kills) {
       const guild = k.g || u.guild || null;
-      raw.push({ e: k.e, t: k.t, d: k.d ?? 0, n: k.n ?? null, guild, realm, char: u.name ?? null, key, gk: guild ? `guild|${guild}` : `char|${key}` });
+      raw.push({ e: k.e, t: k.t, d: k.d ?? 0, n: k.n ?? null, guild, realm, char: u.name ?? null, key, gk: guild ? `guild|${String(guild).toLowerCase()}` : `char|${key}`, source: 'addon' });
     }
   }
   raw.sort((a, b) => a.t - b.t);
@@ -42,18 +42,44 @@ export function raidKills(uploads, region) {
   return out;
 }
 
+// 08/12 (CHEF, Warcraft Logs) : kills de wcl-raids.mjs (premier kill par guilde, région et boss) fusionnés aux kills de l'addon.
+// Même guilde (sans casse), même boss, à RAID_MERGE_S près : un seul kill, source « both », royaume et heure la plus ancienne gardés.
+export const RAID_MERGE_S = 1800;
+export function mergeKills(addon, wcl) {
+  const out = addon.map(k => ({ ...k }));
+  for (const w of wcl ?? []) {
+    if (!w?.guild || !Number.isInteger(w.e) || !Number.isFinite(w.t)) continue;
+    const gk = `guild|${String(w.guild).toLowerCase()}`;
+    const a = out.find(k => k.gk === gk && k.e === w.e && Math.abs(k.t - w.t) <= RAID_MERGE_S);
+    if (a) { a.source = a.source === 'wcl' ? 'wcl' : 'both'; a.realm ??= w.realm ?? null; a.realmName ??= w.realmName ?? null; a.t = Math.min(a.t, w.t); a.code ??= w.code ?? null; continue; }
+    out.push({ e: w.e, t: w.t, d: 0, n: null, guild: w.guild, realm: w.realm ?? null, realmName: w.realmName ?? null, char: null, key: null, gk, keys: [], source: 'wcl', code: w.code ?? null });
+  }
+  return out.sort((x, y) => x.t - y.t);
+}
+// boss découverts par Warcraft Logs (raid → [{ e, name }]) ajoutés à la table fixe (ceux déjà présents gardent leur nom)
+export function tableWith(table, bosses) {
+  if (!bosses) return table;
+  return table.map(r => {
+    const extra = (bosses[r.id] ?? []).filter(b => Number.isInteger(b?.e) && !r.bosses.some(x => x.e === b.e));
+    return extra.length ? { ...r, bosses: [...r.bosses, ...extra.map((b, i) => ({ e: b.e, order: r.bosses.length + i + 1, name: { en: b.name, fr: b.name } }))] } : r;
+  });
+}
+
 // verify(kill) → true si l'armurerie le confirme (un des personnages de keys) ; worn(key, itemId) → true si l'objet est porté
-export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() / 1000), table = RAIDS, verify = () => false, worn = () => false, opensAt = RAIDS_OPEN_AT } = {}) {
-  const kills = raidKills(uploads, region);
-  const status = k => (verify(k) ? 'verified' : 'declared');
+// wcl : kills Warcraft Logs de la région ; bosses : boss découverts par Warcraft Logs ; wclInfo : { at } de la dernière passe (ou null)
+export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() / 1000), table: table0 = RAIDS, verify = () => false, worn = () => false, opensAt = RAIDS_OPEN_AT, wcl = [], bosses = null, wclInfo = null } = {}) {
+  const table = tableWith(table0, bosses);
+  const kills = mergeKills(raidKills(uploads, region), wcl);
+  // 08/12 : « logged » = vu dans un rapport Warcraft Logs (le site affiche tout ce qui n'est pas « verified » comme déclaré)
+  const status = k => (k.keys?.length && verify(k) ? 'verified' : k.source === 'addon' ? 'declared' : 'logged');
   const firstBy = new Map();
   for (const k of kills) if (!firstBy.has(k.e)) firstBy.set(k.e, k);
   const known = new Set(table.flatMap(r => r.bosses.map(b => b.e)));
   const other = [...firstBy.keys()].filter(e => !known.has(e));
   const raids = [...table, ...(other.length ? [{ id: 'other', order: 99, size: null, name: null, bosses: other.map((e, i) => ({ e, order: i + 1, name: null })) }] : [])]
     .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: firstBy.has(b.e) ? b.name : null })) }));
-  const pub = k => ({ guild: k.guild, realm: k.realm, realmName: realmName(k.realm) });
-  const firsts = [...firstBy.values()].map(k => ({ e: k.e, ...pub(k), t: k.t, status: status(k) }));
+  const pub = k => ({ guild: k.guild, realm: k.realm ?? null, realmName: k.realmName ?? realmName(k.realm) });
+  const firsts = [...firstBy.values()].map(k => ({ e: k.e, ...pub(k), t: k.t, status: status(k), source: k.source }));
   const gmap = new Map();
   for (const k of kills) {
     if (!k.guild) continue;
@@ -69,13 +95,15 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   }
   loot.sort((a, b) => b.t - a.t);
   const live = [
-    ...kills.map(k => ({ type: firstBy.get(k.e) === k ? 'first' : 'kill', t: k.t, e: k.e, guild: k.guild, realm: k.realm, char: k.guild ? null : k.char, item: null, status: status(k) })),
+    ...kills.map(k => ({ type: firstBy.get(k.e) === k ? 'first' : 'kill', t: k.t, e: k.e, guild: k.guild, realm: k.realm ?? null, char: k.guild ? null : k.char, item: null, status: status(k), source: k.source })),
     ...loot.slice(0, 5).map(x => ({ type: 'item', t: x.t, e: x.e, guild: uploads[x.key]?.guild ?? null, realm: x.realm, char: x.char, item: x.item, status: x.status })),
   ].sort((a, b) => b.t - a.t).slice(0, 5);
   const bossesTotal = raids.reduce((n, r) => n + r.bosses.length, 0);
   return {
     v: 1, region, at: now, opensAt, open: now >= opensAt, raids,
-    keys: { bossesFound: firstBy.size, bossesTotal, guilds: gmap.size, kills: kills.length, verified: kills.filter(k => verify(k)).length, items: loot.length },
+    keys: { bossesFound: firstBy.size, bossesTotal, guilds: gmap.size, kills: kills.length, verified: kills.filter(k => status(k) === 'verified').length, items: loot.length },
+    // 08/12 : sources (le site affiche « Data: Warcraft Logs » quand wcl n'est pas null)
+    sources: { addon: true, wcl: wclInfo ? { at: wclInfo.at ?? null, url: 'https://forever.warcraftlogs.com', credit: 'Data: Warcraft Logs' } : null },
     firsts, guilds, live, loot: loot.slice(0, 50).map(({ key, ...x }) => x),
   };
 }

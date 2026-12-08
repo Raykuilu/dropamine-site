@@ -1,0 +1,133 @@
+// 08/12 : module Warcraft Logs testé avec des réponses enregistrées (aucun appel réseau, aucun secret réel)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL } from './wcl-raids.mjs';
+import { raidsView, RAIDS_OPEN_AT } from './raids.mjs';
+
+const T0 = Date.parse('2026-12-09T20:00:00Z');
+const ZONES = { data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: 10, pointsResetIn: 3000 },
+  worldData: { zones: [
+    { id: 2001, name: 'Onyxia', encounters: [{ id: 1084, name: 'Onyxia' }] },
+    { id: 2002, name: 'The Barrow Deeps', encounters: [{ id: 3101, name: 'Barrow King' }, { id: 3102, name: 'Grave Warden' }] },
+    { id: 2003, name: 'Hyjal Summit', encounters: [{ id: 3201, name: 'Rage Winterchill' }] },
+    { id: 1, name: 'Deadmines', encounters: [{ id: 9, name: 'VanCleef' }] },
+  ] } } };
+const rep = (code, start, guild, region, fights) => ({ code, startTime: start, guild: guild && { name: guild, server: { name: 'Doomhowl', slug: 'doomhowl', region: { slug: region } } }, fights });
+const PAGES = {
+  '2001:1': { has_more_pages: true, data: [
+    rep('aaa', T0, 'Les Braves', 'EU', [{ encounterID: 1084, endTime: 600e3, kill: true }]),
+    rep('bbb', T0, null, 'EU', [{ encounterID: 1084, endTime: 100e3, kill: true }]),                      // sans guilde : ignoré
+    rep('ccc', T0, 'Yanks', 'US', [{ encounterID: 1084, endTime: 900e3, kill: true }, { encounterID: 9, endTime: 1e3, kill: true }]),
+  ] },
+  '2001:2': { has_more_pages: false, data: [rep('ddd', T0 - 3600e3, 'les braves', 'EU', [{ encounterID: 1084, endTime: 60e3, kill: true }])] },   // même guilde, plus tôt
+  '2002:1': { has_more_pages: false, data: [rep('eee', T0, 'Autres', 'EU', [{ encounterID: 3101, endTime: 1200e3, kill: true }, { encounterID: 3102, endTime: 1300e3, kill: false }])] },
+  '2003:1': { has_more_pages: false, data: [rep('fff', T0, 'Loin', 'KR', [{ encounterID: 3201, endTime: 1e3, kill: true }])] },   // région hors liste
+};
+
+function fakeFetch({ spent = 10 } = {}) {
+  const calls = [];
+  const json = (status, body) => ({ ok: status < 300, status, json: async () => body });
+  const f = async (url, opt) => {
+    calls.push({ url, opt });
+    assert.equal(opt.headers['Cache-Control'], 'no-cache');
+    if (url.endsWith('/oauth/token')) {
+      assert.match(opt.headers.Authorization, /^Basic /);
+      assert.equal(opt.body, 'grant_type=client_credentials');
+      return json(200, { access_token: 'tok-test', expires_in: 3600, token_type: 'Bearer' });
+    }
+    assert.ok(url.endsWith('/api/v2/client'));
+    assert.equal(opt.headers.Authorization, 'Bearer tok-test');
+    const { query, variables } = JSON.parse(opt.body);
+    if (query.includes('worldData')) return json(200, ZONES);
+    const page = PAGES[`${variables.zone}:${variables.page}`] ?? { has_more_pages: false, data: [] };
+    return json(200, { data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: spent, pointsResetIn: 2000 }, reportData: { reports: page } } });
+  };
+  return { f, calls };
+}
+
+test('wcl : zones de raid Forever reconnues par leur nom, donjons ignorés', () => {
+  const z = raidZones(ZONES.data.worldData.zones);
+  assert.deepEqual(z.map(x => [x.raid, x.zone, x.encounters.length]), [['ony', 2001, 1], ['barrow', 2002, 2], ['hyjal', 2003, 1]]);
+});
+
+test('wcl : kills d\'un rapport (sans guilde, hors région, wipe, boss hors zone ignorés) et premier kill gardé', () => {
+  const k = killsOfReports([...PAGES['2001:1'].data, ...PAGES['2002:1'].data, ...PAGES['2003:1'].data], new Set([1084, 3101, 3102]));
+  assert.deepEqual(k.map(x => [x.guild, x.region, x.e, x.realm]), [['Les Braves', 'eu', 1084, 'doomhowl'], ['Yanks', 'us', 1084, 'doomhowl'], ['Autres', 'eu', 3101, 'doomhowl']]);
+  assert.equal(k[0].t, Math.floor((T0 + 600e3) / 1000));
+  const m = new Map();
+  assert.equal(mergeFirsts(m, k), 3);
+  assert.equal(mergeFirsts(m, killsOfReports(PAGES['2001:2'].data)), 0);   // même guilde (casse différente) : pas de nouveau kill…
+  assert.equal(m.get('eu|les braves|1084').t, Math.floor((T0 - 3600e3 + 60e3) / 1000));   // …mais l'heure la plus ancienne gagne
+});
+
+test('wcl : quota — au plus la moitié du quota horaire', () => {
+  assert.ok(underBudget({ limitPerHour: 3600, pointsSpentThisHour: 1799 }));
+  assert.ok(!underBudget({ limitPerHour: 3600, pointsSpentThisHour: 1800 }));
+  assert.ok(underBudget(null));
+});
+
+test('wcl : une passe complète (jeton, zones, pages) puis état persistant sans réponse brute', async () => {
+  const { f, calls } = fakeFetch();
+  let saved = null; const logs = [];
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 'secret-test', fetchImpl: f, now: () => T0 }), now: () => T0, save: s => { saved = s; }, log: m => logs.push(m) });
+  const r = await tr.run();
+  assert.equal(r.stopped, null);
+  assert.equal(r.pages, 4);
+  assert.equal(calls.filter(c => c.url.endsWith('/oauth/token')).length, 1, 'jeton demandé une seule fois');
+  assert.equal(tr.killsFor('eu').length, 2);
+  assert.equal(tr.killsFor('us').length, 1);
+  assert.deepEqual(Object.keys(tr.bosses()), ['ony', 'barrow', 'hyjal']);
+  assert.equal(saved.lastRun, T0);
+  const txt = JSON.stringify(saved);
+  assert.ok(!/secret-test|tok-test|fights|startTime|has_more_pages|rateLimitData/.test(txt), 'ni secret ni réponse brute');
+  assert.equal(tr.info().rate.limit, 3600);
+  // rechargement : mêmes premiers kills, zones déjà connues (pas de nouvelle requête zones)
+  const { f: f2, calls: c2 } = fakeFetch();
+  const tr2 = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 'x', fetchImpl: f2, now: () => T0 }), now: () => T0, load: () => saved });
+  assert.equal(tr2.killsFor('eu').length, 2);
+  await tr2.run();
+  assert.ok(!c2.some(c => c.opt.body?.includes?.('worldData')));
+  // la fenêtre suivante recouvre 12 h
+  const v = JSON.parse(c2.find(c => c.opt.body?.includes?.('reportData')).opt.body).variables;
+  assert.equal(v.start, Math.max(WCL.SINCE, T0 - WCL.OVERLAP_MS));
+});
+
+test('wcl : arrêt au quota — fenêtre non avancée, rien perdu', async () => {
+  const { f } = fakeFetch({ spent: 1900 });
+  let saved = null;
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => T0 }), now: () => T0, save: s => { saved = s; } });
+  const r = await tr.run();
+  assert.equal(r.stopped, 'quota');
+  assert.equal(r.pages, 1);
+  assert.equal(saved.lastRun, 0);
+});
+
+test('wcl : erreur GraphQL ou HTTP → passe en échec, message court, jeton redemandé après 401', async () => {
+  let n = 0;
+  const f = async url => url.endsWith('/oauth/token') ? (n++, { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 3600 }) }) : { ok: false, status: 401, json: async () => ({}) };
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => T0 }), now: () => T0 });
+  assert.match((await tr.run()).error, /HTTP 401/);
+  await tr.run();
+  assert.equal(n, 2);
+  assert.match(tr.info().err, /401/);
+});
+
+test('raids : fusion addon + Warcraft Logs (même guilde et boss à 30 min près = un seul kill « both »), boss WCL ajoutés', () => {
+  const t = RAIDS_OPEN_AT + 3600;
+  const up = { 'eu/ray-kuilu': { name: 'Ray', guild: 'Les Braves', raid: { kills: [{ e: 1084, d: 0, t, n: 40 }], loot: [] } } };
+  const wcl = [
+    { e: 1084, t: t - 120, guild: 'les braves', realm: 'doomhowl', realmName: 'Doomhowl', region: 'eu', code: 'aaa' },
+    { e: 1084, t: t + 600, guild: 'Autres', realm: 'doomhowl', realmName: 'Doomhowl', region: 'eu', code: 'bbb' },
+    { e: 3101, t: t + 900, guild: 'Autres', realm: 'doomhowl', realmName: 'Doomhowl', region: 'eu', code: 'bbb' },
+  ];
+  const v = raidsView(up, { region: 'eu', now: t + 2000, wcl, bosses: { barrow: [{ e: 3101, name: 'Barrow King' }] }, wclInfo: { at: '2026-12-09T20:00:00Z' } });
+  const ony = v.firsts.find(f => f.e === 1084);
+  assert.equal(ony.source, 'both');
+  assert.equal(ony.t, t - 120);
+  assert.equal(ony.realmName, 'Doomhowl');
+  assert.equal(v.firsts.find(f => f.e === 3101).source, 'wcl');
+  assert.equal(v.firsts.find(f => f.e === 3101).status, 'logged');
+  assert.ok(v.raids.find(r => r.id === 'barrow').bosses.some(b => b.e === 3101 && b.name?.en === 'Barrow King'));
+  assert.equal(v.sources.wcl.credit, 'Data: Warcraft Logs');
+  assert.equal(raidsView(up, { region: 'eu', now: t + 2000 }).sources.wcl, null);
+});
