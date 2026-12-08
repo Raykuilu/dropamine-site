@@ -43,7 +43,19 @@
     "us/bergein-falcorn",
     "us/bramley-falcorn",
     "us/volen-falcorn",
-    "us/alistair-falcorn"
+    "us/alistair-falcorn",
+    "us/aldous-spellslinger",
+    "us/all-canadïan",
+    "us/hania-evermore",
+    "us/ceres-galestrike",
+    "us/justaw-fleshwound",
+    "us/father-jesüs",
+    "us/aethel-galestrike",
+    "us/bethany-biscuit",
+    "us/mari-fentasmal",
+    "us/floré-exanguina",
+    "us/eimi-harrow",
+    "us/vesper-voodoo"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -93,6 +105,18 @@
     "us/bergein-falcorn": "v1:aIBBK7lXFLm2Gezl8i3CasCa9p_Lm7iSbzAheQU6FvpZXQkMIx5Uvljvg_SGvATdQA",
     "us/bramley-falcorn": "v1:iDeUPqj9v-f5UYyZeDpllsqG3SBHk5auOArOBeZh11SL_jor2TouISyNr1pbQSteYg",
     "us/volen-falcorn": "v1:OVy1MOUXG5WaO9IktcMKc4bMVNq6GAnD57RO_WqeRIfsG9AYAGQWDGahieGzAgB4_w",
-    "us/alistair-falcorn": "v1:8HR4_JA_-UaBm9A4noLuT7eKCLYq0WkFuepESdogBgf4fbmTqjqhgCnJp_1ltVYv3w"
+    "us/alistair-falcorn": "v1:8HR4_JA_-UaBm9A4noLuT7eKCLYq0WkFuepESdogBgf4fbmTqjqhgCnJp_1ltVYv3w",
+    "us/aldous-spellslinger": "v1:xtTb0MW3Iex1dCh1CgCGaJMx5sDWe-fNfuriVYEZx0BR9N_MuRyz26MVgs1LBN3-zQ",
+    "us/all-canadïan": "v1:HJDhK6hPJ69EDtmMNC0b4AJHSOxW6ZORPF_sSGUVYrgjagb-5CDK9g7_oSh6G4Yp-w",
+    "us/hania-evermore": "v1:271-CEpsSFRuVXWfX4IKFNKpW5HszSgYGqrKFckQIfIkIvWYeGYfXXw1M4DZMRSzVQ",
+    "us/ceres-galestrike": "v1:Y2r8wCSpU1xfMF_yCBmBg_4wwOG19kq_u0BuVK6EkZ7-zWwe8OR-A3HBgQKofc7Ayw",
+    "us/justaw-fleshwound": "v1:KoTBE-IMKQ_i7JYUq3gFVtA2NTheISb2NFxNbSzGdsW2trU9prXIpW_pdVaozMoa6w",
+    "us/father-jesüs": "v1:nVhxASkdsOSnv0LfXs2ejNyj6Z2yu5d3ZaTe4Fzs2Vzkxvn0MIDJRyNFjdoF1xES1Q",
+    "us/aethel-galestrike": "v1:aRMHsQI0_lIlPWuo58War4IqnGJyVW7HHVkIBv_Xcf0Wx50jPCYROsqhSq6lr-HC2A",
+    "us/bethany-biscuit": "v1:eQig7W0yOg4aexT4WEltus4wawcY87qE5fsedQOSsCYfCfK0uXB3N1Tkb7fCDPtA5A",
+    "us/mari-fentasmal": "v1:R6Hsmoy-muP1Xun4ZahHWYfdJkrHYw_QMoGNw4NYDbsauAD6u1tYW1CKWx9sE-dIOg",
+    "us/floré-exanguina": "v1:eConaKVgvzNrkbocGKDDNn3Ft_yIbk8bNWFsQNJwAXAr4QkEXSn0g-elDk3cep2y7A",
+    "us/eimi-harrow": "v1:1dw-1SSFfEh6o5BIEdv_ye_57_uLYqnBZbDJZe9-UFzTxyjicqC6O2kf85lz583onA",
+    "us/vesper-voodoo": "v1:EtZ7ThfY_T_yOSROTEDpxbHkVl5o9TghpUXAOugru0t0raiYGj4x944QB6Uvd3luog"
   }
 }
