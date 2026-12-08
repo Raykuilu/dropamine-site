@@ -2,6 +2,7 @@
 import { createCipheriv, createDecipheriv, randomBytes as rnd } from 'node:crypto';
 import { setDefaultResultOrder, getDefaultResultOrder } from 'node:dns';
 import { setDefaultAutoSelectFamily, getDefaultAutoSelectFamily } from 'node:net';
+import { checkTwitchSettings } from './twitch-live.mjs';
 
 // Chiffrement (AES-256-GCM) des données sensibles gardées dans le dépôt public : seul le serveur a la clé.
 // Un aléa neuf à chaque chiffrement : deux fois la même valeur ne donnent jamais le même texte (aucun lien visible).
@@ -166,6 +167,10 @@ export function applySettings(cur, body) {
     if (!Array.isArray(v) || v.length > 20 || v.some(n => !Number.isInteger(n) || n <= 0 || n >= 10000) || (k === 'rulesets' && !v.length)) return { error: k };
     out[k] = [...new Set(v)];
   }
+  // 08/12 (lives Twitch) : twitchLogins (liste de logins) et twitchGuilds (login → guilde), voir twitch-live.mjs
+  const tw = checkTwitchSettings(body);
+  if (tw.error) return { error: tw.error };
+  Object.assign(out, tw.value);
   return { registry: out, changed: JSON.stringify(out) !== JSON.stringify(cur ?? {}) };
 }
 // Vidage automatique de la file : le serveur relance la mise à jour toutes les heures tant qu'il reste

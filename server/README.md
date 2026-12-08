@@ -62,6 +62,7 @@ it goes to `optout` in `data/registry.json` and is never shown again unless they
    | `PUBLIC_URL` | `https://api.dropamine.app` |
    | `SITE_URL` | `https://dropamine.app` |
    | `WCL_CLIENT_ID`, `WCL_CLIENT_SECRET` | facultatif : le client Warcraft Logs « dropamine » (forever.warcraftlogs.com) ; sans eux, /hs/raids ne montre que les kills de l’addon |
+   | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | facultatif : l’application Twitch (dev.twitch.tv) pour les lives de /hs/live ; sans eux, /hs/live montre les logins du réglage `twitchLogins` |
 
 5. **Battle.net** : sur develop.battle.net, dans le client, ajouter l'adresse de retour `https://api.dropamine.app/auth/callback`.
 6. **Démarrer**, puis vérifier `https://api.dropamine.app/health` → `ok`. Le bouton « Se connecter avec Battle.net » apparaît alors sur la page Inscription du site.

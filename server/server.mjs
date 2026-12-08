@@ -31,6 +31,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids } from './raids.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
+import { makeTwitchClient, makeTwitchLive, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
 import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
 import * as nodeFs from 'node:fs';
@@ -289,6 +290,17 @@ const WCLT = process.env.WCL_CLIENT_ID && process.env.WCL_CLIENT_SECRET ? makeWc
   save: st => { try { writeFileSync(WCL_FILE + '.tmp', JSON.stringify(st)); renameSync(WCL_FILE + '.tmp', WCL_FILE); } catch (err) { console.warn('Warcraft Logs (disque) :', err.message); } },
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
 }) : null;
+// 08/12 (CHEF, page Raids) : lives Twitch de WoW Forever ; API Helix si TWITCH_CLIENT_ID et TWITCH_CLIENT_SECRET sont dans server/.env,
+// sinon logins du réglage twitchLogins (sans état en direct). Seul le format public est gardé (.state/twitch-live.json).
+const LIVE_FILE = STATE_DIR + 'twitch-live.json';
+const LIVE = makeTwitchLive({
+  client: process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET ? makeTwitchClient({ clientId: process.env.TWITCH_CLIENT_ID, clientSecret: process.env.TWITCH_CLIENT_SECRET }) : null,
+  settings: () => SETTINGS.get(),
+  load: () => existsSync(LIVE_FILE) ? JSON.parse(readFileSync(LIVE_FILE, 'utf8')) : null,
+  save: st => { try { writeFileSync(LIVE_FILE + '.tmp', JSON.stringify(st)); renameSync(LIVE_FILE + '.tmp', LIVE_FILE); } catch (err) { console.warn('Twitch (disque) :', err.message); } },
+  log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
+});
+setTimeout(() => { LIVE.run(); setInterval(() => LIVE.run(), TWITCH.EVERY_MS).unref(); }, TWITCH.FIRST_MS).unref();
 if (WCLT) setTimeout(() => { WCLT.run(); setInterval(() => WCLT.run(), WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
@@ -817,6 +829,8 @@ const server = createServer(async (req, res) => {
       const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
       return send(res, 200, raidsView(uploads, { region, ...wcl }), { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
+    // 08/12 (page Raids, option B) : lives Twitch de WoW Forever { live: [{ login, name, title, viewers, thumb, guild? }], at, mode }
+    if (url.pathname === '/hs/live' && req.method === 'GET') return send(res, 200, LIVE.view(), { ...cors, 'Cache-Control': 'public, max-age=60' });
     if (await ogRoute(req, res, url)) return;
     if (await huntShareRoute(req, res, url)) return;
     if (await crawlRoute(req, res, url)) return;
