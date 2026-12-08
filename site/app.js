@@ -213,6 +213,7 @@ const I18N = {
   gNoRanked: ['No guild has {n} ranked members in this skill yet.', 'Aucune guilde n’a encore {n} membres classés dans cette compétence.'],
   pgNav: ['Pages of the ranking', 'Pages du classement'], pgPrev: ['Previous page', 'Page précédente'], pgNext: ['Next page', 'Page suivante'],
   pgInfo: ['{a}–{b} of {n}', '{a} à {b} sur {n}'], pgGo: ['Go to rank', 'Aller au rang'], pgMine: ['My rank', 'Mon rang'],
+  xHuntItem: ['Where <b>{i}</b> drops: {n} dungeon{s}', 'Où tombe <b>{i}</b> : {n} donjon{s}'], xHuntAll: ['All dungeons', 'Tous les donjons'],
   rtabRuns: ['Planned outings', 'Sorties prévues'], rtabIdeas: ['Same dungeons', 'Mêmes donjons'], rtabExplore: ['All dungeons', 'Tous les donjons'],
   scPitch: ['Admin only. Paste the line from /scout (Dropamine Scout, private addon): those players show up as previews at the next update.', 'Réservé à l’administrateur. Colle la ligne de /scout (Dropamine Scout, addon privé) : ces joueurs apparaissent en aperçu au prochain relevé.'],
   scSend: ['Send', 'Envoyer'], scOk: ['Received {n} players, {a} new · {t} in the list.', 'Reçu : {n} joueurs, {a} nouveaux · {t} dans la liste.'],
@@ -4743,10 +4744,13 @@ function keepXList(fn) {
   const y = $('.xlist')?.scrollTop; fn();
   const l = $('.xlist'); if (l && y != null) l.scrollTop = y;
 }
+// Lien de chasse de l'addon sans personnage connu (/h/<objet>.<essais>, 08/12) → ?p=runs&h=<id> : « Tous les donjons » limité à ceux où
+// tombe l'objet, le meilleur taux choisi, l'objet mis en avant. Admins seulement, comme le reste du partage de chasse.
+const huntItemOn = () => state.view === 'runs' && state.hh && HUNT_SHARE() && LOOT?.idx?.get(state.hh)?.length ? state.hh : 0;
 function exploreBlock(me) {
-  const dr = Draft.get();
-  const list = LOOT.dungeons.filter(d => d.bosses?.length && lvlMatch(d, me) && (!state.ht || dunType(d) === state.ht) && (!state.hd || d.key === state.hd) && textMatch(dunText(d)));
-  const sel = LOOT.dungeons.find(d => d.key === (state.xd || state.hd || dr.dun)) || null;
+  const dr = Draft.get(), hh = huntItemOn(), hsrc = hh ? [...LOOT.idx.get(hh)].sort((a, b) => (b.rate || 0) - (a.rate || 0)) : [], hduns = new Set(hsrc.map(x => x.d.key));
+  const list = LOOT.dungeons.filter(d => d.bosses?.length && (hh ? hduns.has(d.key) : lvlMatch(d, me) && (!state.ht || dunType(d) === state.ht) && (!state.hd || d.key === state.hd) && textMatch(dunText(d))));
+  const sel = LOOT.dungeons.find(d => d.key === (hh && !hduns.has(state.xd) ? hsrc[0].d.key : state.xd || state.hd || dr.dun)) || null;
   // chiffres de la communauté : qui a l'objet (carnet envoyé), qui le chasse encore
   const base = DATA.players.filter(p => p.dropamine?.collection?.items?.length), own = new Map(), hunt = new Map();
   base.forEach(p => p.dropamine.collection.items.forEach(id => own.set(id, (own.get(id) || 0) + 1)));
@@ -4756,7 +4760,7 @@ function exploreBlock(me) {
     return [base.length >= 10 ? t('xOwnPct', { p: Math.round(100 * o / base.length) }) : base.length ? t('xOwnN', { n: o, t: base.length }) : '', h ? t('xHunt', { n: h }) : ''].filter(Boolean).join(' · '); };
   // tranches repliables (Donjons niv. 10-29…, Raids), comme le carnet de collection en jeu ; la liste suit l'ordre de LOOT.dungeons (byLevel).
   // Ouverte : ce que le visiteur a choisi (XBANDS), sinon la tranche du donjon choisi (la première sans choix) ; tout ouvert pendant une recherche.
-  const filtering = !!(state.hq || state.hl || state.ht || state.hd);
+  const filtering = !!(hh || state.hq || state.hl || state.ht || state.hd);
   const isOpen = r => XBANDS.has(r) ? XBANDS.get(r) : filtering || (sel ? dunRank(sel) === r : r === dunRank(list[0] || {}));
   const xrow = d => { const [, , hi] = d.lvl || [], lo = dunFrom(d), hn = huntersIn(d);
     return `<button type="button" class="xd${sel?.key === d.key ? ' on' : ''}" data-xd="${esc(d.key)}"><b>${esc(d.name)}</b><small>${lo ? t('runsLvl', { a: lo, b: hi }) : t('optRaid')}${hn ? ' · ' + t('xHunters', { n: hn }) : ''}</small></button>`; };
@@ -4766,7 +4770,7 @@ function exploreBlock(me) {
   const bossName = b => isTrash(b) ? t('runsTrash') : (L2(b.n) || b.n[0]);
   const detail = sel ? `<div class="xdet"${artStyle(sel.key)}><div class="xh"><h3>${esc(sel.name)}</h3>${dunFrom(sel) ? `<span class="lv">${t('runsLvl', { a: dunFrom(sel), b: (sel.lvl || [])[2] })}</span>` : ''}</div>
       ${sel.bosses.map(b => `<div class="cb"><span class="cbn">${esc(bossName(b))}</span><div class="cgrid">${b.i.map(e => { const id = Array.isArray(e) ? e[0] : e, rate = Array.isArray(e) ? e[1] : null, hn = hunt.get(id) || 0;
-        return `<button type="button" class="ci xi${dr.items.includes(id) ? ' pick' : ''}" data-xpick="${id}" data-item="${id}" data-boss="${esc(bossName(b))}"${rate != null ? ` data-rate="${rate}"` : ''} data-stat="${esc(stat(id))}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}" aria-pressed="${dr.items.includes(id)}"><img width="56" height="56" src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${hn ? `<em>${hn}</em>` : ''}</button>`; }).join('')}</div></div>`).join('')}</div>` : `<p class="note xpick">${t('xPickDun')}</p>`;
+        return `<button type="button" class="ci xi${dr.items.includes(id) ? ' pick' : ''}${id === hh ? ' hl' : ''}" data-xpick="${id}" data-item="${id}" data-boss="${esc(bossName(b))}"${rate != null ? ` data-rate="${rate}"` : ''} data-stat="${esc(stat(id))}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}" aria-pressed="${dr.items.includes(id)}"><img width="56" height="56" src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${hn ? `<em>${hn}</em>` : ''}</button>`; }).join('')}</div></div>`).join('')}</div>` : `<p class="note xpick">${t('xPickDun')}</p>`;
   // le formulaire : identique pour tous ; le personnage n'apparaît qu'une fois connecté
   const chars = Bnet.chars();
   const picked = dr.items.length ? `<div class="cgrid xpicked">${dr.items.map(id => `<button type="button" class="ci got" data-xpick="${id}" data-item="${id}" style="--q:${QCOL[ITEMS?.[id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(id)}" alt="${esc(itemName(id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></button>`).join('')}</div>
@@ -4784,7 +4788,8 @@ function exploreBlock(me) {
       <h3 id="xgate-t">${t('xGateT')}</h3><p>${t('xGate')}</p>
       <p class="xsum"><b>${esc(sel?.name || '')}</b>${when ? ' · ' + esc(when) : ''}${dr.items.length ? ' · ' + t('xItems', { n: dr.items.length }) : ''}</p>
       <div class="xgate-a"><a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><button type="button" class="btn ghost" data-xgate-close>${t('xLater')}</button></div></div></div>` : '';
-  return `<p class="note rideas-n">${t('xIntro')}</p>${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}
+  const hbar = hh ? `<p class="xhunt" role="status">${itemChip(hh)}<span class="xh-t">${t('xHuntItem', { i: esc(itemName(hh)), n: hduns.size, s: hduns.size > 1 ? 's' : '' })}</span><button type="button" class="lnk" data-hh-clear>${t('xHuntAll')}</button></p>` : '';
+  return `${hbar}<p class="note rideas-n">${t('xIntro')}</p>${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}
     <div class="xwrap"><div class="xlist">${rows || `<p class="note">${t('hsNone')}</p>`}</div><div class="xmain">${detail}${draft}</div></div>`;
 }
 // état vide vivant (aperçu admin, audit point 8) : picto, titre, phrase qui dit quoi faire, actions
@@ -4947,7 +4952,7 @@ function renderRuns() {
       <ul>${rows}</ul>
       <div class="rf"><span class="glabel">${t('runsGroup')}</span>${gp('tank', g.tank)}${gp('heal', g.heal)}${g.dps.map(p => gp('dps', p)).join('')}${form}</div></div>`;
   };
-  const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : (filtered.length ? 'planned' : 'ideas');
+  const rtab = ['ideas', 'planned', 'explore'].includes(state.rtab) ? state.rtab : huntItemOn() ? 'explore' : (filtered.length ? 'planned' : 'ideas');
   const headR = `<div class="rk-band"><p class="rk-eye">${esc(t('tab.runs'))} · Forever ${state.region.toUpperCase()}${state.rs ? ' · ' + esc(rsLabel(state.rs)) : ''}</p><h2>${t('runsT')}</h2><p class="rk-sub">${capF(t('runsNote'))}</p>
       <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`;
   box.innerHTML = `${headR}
@@ -4958,6 +4963,8 @@ function renderRuns() {
   { let g = document.getElementById('xgate-root');
     if (!g) { g = document.createElement('div'); g.id = 'xgate-root'; document.body.append(g); }
     g.innerHTML = rtab === 'explore' && state.xgate ? exploreBlock.gate || '' : ''; }
+  // arrivée par un lien de chasse : l'objet mis en avant à l'écran, une seule fois
+  if (state.hhGo && huntItemOn()) { const el = $('#runs-panel .ci.xi.hl'); if (el) { state.hhGo = false; requestAnimationFrame(() => el.scrollIntoView({ block: 'center' })); } }
   if (state.runFocus && !state.runFocused) { const el = document.getElementById('run-' + state.runFocus); if (el) { state.runFocused = true; el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); } }
 }
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-ropen]')) { e.preventDefault(); e.target.click(); } });
@@ -4974,7 +4981,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('click', e => {
   if (!e.target.closest('[data-hreset]')) return;
-  Object.assign(state, { hq: '', hl: '', ht: '', hd: '', hr: '', hw: '', pf: 'all', plimit: 30, ilimit: 8 }); renderRuns(); writeUrl(false);
+  Object.assign(state, { hq: '', hl: '', ht: '', hd: '', hr: '', hw: '', pf: 'all', plimit: 30, ilimit: 8, hh: 0 }); renderRuns(); writeUrl(false);
 });
 // actions : filtres, proposer, rejoindre, quitter
 async function runAction(path, body) {
@@ -5028,6 +5035,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-rlvl]')) { state.rlvl = !state.rlvl; renderRuns(); return; }
   const pfc = e.target.closest('[data-pf]'); if (pfc) { state.pf = pfc.dataset.pf; state.plimit = 30; renderRuns(); return; }
   if (e.target.closest('[data-pmore]')) { state.plimit = (state.plimit || 30) + 30; renderRuns(); return; }
+  if (e.target.closest('[data-hh-clear]')) { state.hh = 0; renderRuns(); writeUrl(false); return; }
   const tb = e.target.closest('[data-rtab]'); if (tb) { state.rtab = tb.dataset.rtab; renderRuns(); writeUrl(false); return; }
   const ro = e.target.closest('[data-ropen]');
   if (ro) { const id = ro.dataset.ropen, wasOpen = ro.closest('.rrow').classList.contains('open'); state.ropen = wasOpen ? null : id; renderRuns();
@@ -5773,7 +5781,7 @@ function readUrl() {
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
-  if (state.view === 'runs') Object.assign(state, { rtab: ['ideas', 'planned', 'explore'].includes(q.get('tab')) ? q.get('tab') : undefined, hq: q.get('q') || '', hl: q.get('lv') || '', ht: q.get('ty') || '', hd: q.get('d') || '', hr: q.get('role') || '', hw: q.get('when') || '', pf: q.get('f') || state.pf || 'all' });
+  if (state.view === 'runs') Object.assign(state, { rtab: ['ideas', 'planned', 'explore'].includes(q.get('tab')) ? q.get('tab') : undefined, hq: q.get('q') || '', hl: q.get('lv') || '', ht: q.get('ty') || '', hd: q.get('d') || '', hr: q.get('role') || '', hw: q.get('when') || '', pf: q.get('f') || state.pf || 'all', hh: +q.get('h') || 0, hhGo: !!q.get('h') });
 }
 function writeUrl(push) {
   if (SHOT) return;
@@ -5786,7 +5794,7 @@ function writeUrl(push) {
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
-  if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); }
+  if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
 }
 /* ---------- Page Raids (02/12, maquette hybride validée par le user ; ouverte à tous) ----------

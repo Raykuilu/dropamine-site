@@ -43,3 +43,18 @@ test('partage de chasse : téléphone → menu de partage ; sinon copie et bulle
   assert.match(css, /\.hlist li:hover \.hshare,\.hlist \.hshare:focus-visible\{opacity:1\}/);
   assert.match(css, /@media \(hover:none\)\{\.hlist \.hshare\{opacity:1\}\}/);
 });
+
+test('partage de chasse : lien de l\'addon sans personnage (?p=runs&h=<id>) : « Tous les donjons » limité à ceux de l\'objet, objet mis en avant (admins)', () => {
+  assert.match(app, /hw: q\.get\('when'\) \|\| '', pf: q\.get\('f'\) \|\| state\.pf \|\| 'all', hh: \+q\.get\('h'\) \|\| 0, hhGo: !!q\.get\('h'\) \}\);/);
+  assert.match(app, /if \(state\.hh\) q\.set\('h', state\.hh\);/);
+  assert.match(app, /const huntItemOn = \(\) => state\.view === 'runs' && state\.hh && HUNT_SHARE\(\) && LOOT\?\.idx\?\.get\(state\.hh\)\?\.length \? state\.hh : 0;/);
+  assert.match(app, /: huntItemOn\(\) \? 'explore' : \(filtered\.length \? 'planned' : 'ideas'\);/);
+  const x = body('exploreBlock');
+  assert.match(x, /\(hh \? hduns\.has\(d\.key\) : lvlMatch/);
+  assert.match(x, /hh && !hduns\.has\(state\.xd\) \? hsrc\[0\]\.d\.key/);   // le donjon au meilleur taux
+  assert.match(x, /\$\{id === hh \? ' hl' : ''\}/);
+  assert.match(x, /data-hh-clear>\$\{t\('xHuntAll'\)\}/);
+  assert.match(app, /xHuntItem: \['Where <b>\{i\}<\/b> drops: \{n\} dungeon\{s\}', 'Où tombe <b>\{i\}<\/b> : \{n\} donjon\{s\}'\]/);
+  assert.match(app, /if \(state\.hhGo && huntItemOn\(\)\) \{ const el = \$\('#runs-panel \.ci\.xi\.hl'\); if \(el\) \{ state\.hhGo = false;/);
+  assert.match(css, /\.ci\.xi\.hl\{/);
+});
