@@ -1364,9 +1364,8 @@
         "rank": 0
       }
     ],
-    "version": "3.17.1",
-    "at": "2026-12-07",
-    "played": 50580,
+    "version": "3.19.0",
+    "at": "2026-12-08",
     "lc": "enUS",
     "equipped": [
       "unarmed"
@@ -1377,26 +1376,20 @@
       "dungeons": []
     },
     "achievements": {
-      "n": 7,
+      "n": 1,
       "total": 38,
       "ids": [
-        "goal1",
-        "sess25",
-        "sess50",
-        "hour10",
-        "combo10",
-        "total100",
-        "run30"
+        "total100"
       ]
     },
     "records": {
-      "bestSession": 55,
-      "bestHour": 49,
-      "bestDay": 50,
-      "longestCombo": 38,
-      "sessions": 18,
-      "goalsHit": 2,
-      "playtime": 12556
+      "bestSession": 0,
+      "bestHour": 0,
+      "bestDay": 0,
+      "longestCombo": 0,
+      "sessions": 6,
+      "goalsHit": 0,
+      "playtime": 436
     },
     "pvp": {
       "hkWeek": 0,
