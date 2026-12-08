@@ -1,4 +1,4 @@
-// Partage de chasse v1, côté site (08/12, maquette 3B) : admins d'abord. Icône au survol de chaque ligne de « Wanted items »
+// Partage de chasse v1, côté site (08/12, maquette 3B) : ouvert à tous le 08/12 (admins d'abord avant). Icône au survol de chaque ligne de « Wanted items »
 // (toujours visible au toucher), bouton « Partager ma liste », lien court /h/… copié (ou menu de partage du téléphone), bulle « Lien copié ».
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
 const body = f => app.slice(app.indexOf(`function ${f}(`), app.indexOf('\n}', app.indexOf(`function ${f}(`)) + 2);
 
-test('partage de chasse : admins seulement, sur ma propre liste', () => {
-  assert.match(app, /const HUNT_SHARE = \(\) => !!Bnet\.admin\?\.\(\);/);
+test('partage de chasse : ouvert à tous (08/12), sur ma propre liste', () => {
+  assert.match(app, /const HUNT_SHARE = \(\) => true;/);
   const h = body('huntPanel');
   assert.match(h, /share = mine && HUNT_SHARE\(\)/);
   assert.match(h, /\$\{share \? `<button class="hshare" type="button" data-hshare="\$\{h\.id\}"/);
@@ -46,7 +46,7 @@ test('partage de chasse : téléphone → menu de partage ; sinon copie et bulle
   assert.match(css, /@media \(hover:none\)\{\.hlist \.hshare\{opacity:1\}\}/);
 });
 
-test('partage de chasse : lien de l\'addon sans personnage (?p=runs&h=<id>) : « Tous les donjons » limité à ceux de l\'objet, objet mis en avant (admins)', () => {
+test('partage de chasse : lien de l\'addon sans personnage (?p=runs&h=<id>) : « Tous les donjons » limité à ceux de l\'objet, objet mis en avant', () => {
   assert.match(app, /hw: q\.get\('when'\) \|\| '', pf: q\.get\('f'\) \|\| state\.pf \|\| 'all', hh: \+q\.get\('h'\) \|\| 0, hhGo: !!q\.get\('h'\) \}\);/);
   assert.match(app, /if \(state\.hh\) q\.set\('h', state\.hh\);/);
   assert.match(app, /const huntItemOn = \(\) => state\.view === 'runs' && state\.hh && HUNT_SHARE\(\) && LOOT\?\.idx\?\.get\(state\.hh\)\?\.length \? state\.hh : 0;/);

@@ -3764,9 +3764,9 @@ function huntPanel(p) {
     ? `<p>${t('hsSiteNote', { d: new Date(p.dropamine.huntSite).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) })}</p><code>${'/drop DROP-CH1:' + hunt.filter(h => !h.drops).map(h => b36(h.id)).join('.')}</code><button class="btn ghost" type="button" data-hsync>${t('hsCmdCopy')}</button>` : ''}</div>` : '';
   return `<section class="cat hunt" id="sec-hunt">${catHead('hunt', t('dbHunt'), 'decl', t('hsSub'), share && hunt.length ? `<button class="btn ghost hshare-all" type="button" data-hshare="all">${SHARE_SVG}<span>${t('hsShareList')}</span></button>` : '')}${doll}${siteNote}${list}${mine ? huntBuilder(p, hunt) : ''}</section>`;
 }
-// Partage de chasse v1 (08/12, décision « trois piliers », maquette 3B) : admins d'abord. Une icône au survol de chaque ligne
+// Partage de chasse v1 (08/12, décision « trois piliers », maquette 3B) : ouvert à tous le 08/12 (admins d'abord jusque-là). Une icône au survol de chaque ligne
 // (toujours visible au toucher), un bouton « Partager ma liste » ; le lien /h/… mène à une page d'aperçu (carte, nombre d'essais).
-const HUNT_SHARE = () => !!Bnet.admin?.();
+const HUNT_SHARE = () => true;   // ouvert à tous le 08/12 (« Oui, ouvre », addon 3.20.0) ; avant : admins seulement (Bnet.admin)
 const SHARE_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 // lien court (09/12, format de DEV SERVEUR, partage-chasse/FORMAT-H.md) : /h/<perso><objet> ou /h/<perso> pour toute la liste ;
 // perso = FNV-1a de la clé, base 32 de Crockford sur 7 caractères ; objet = son id en base 32 ; ni tiret ni ?l= (la langue suit le navigateur)
