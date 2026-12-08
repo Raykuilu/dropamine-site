@@ -9,24 +9,48 @@
 //   /h/<personnage>-<objet> pour un objet, /h/<personnage> pour toute la liste (site : données de la liste des inscrits)
 //   /h/<objet>.<essais>[.<personnage>] (addon, essais en base 36, portés par le lien : l'addon ne parle jamais au site) ;
 //   sans personnage, ou personnage inconnu du site : carte anonyme (« Hunting … ») et renvoi vers « Trouver un groupe »
+// 09/12 (go du user du 08/12) : format court, un seul bloc, base 32 de Crockford en minuscules (sans i, l, o, u ; à la lecture :
+//   majuscules acceptées, o → 0, i et l → 1). Personnage = FNV-1a sur 7 caractères fixes (zéros à gauche), objet = 4 au plus.
+//   /h/<perso7><objet> (8 à 11 caractères), /h/<perso7> (7 : toute la liste), /h/<objet> (1 à 4 : carte anonyme).
+//   Essais et malchance lus dans les données du personnage (jamais dans le lien) ; anonyme : ni l'un ni l'autre.
+//   Les formats ci-dessus (avec « - » ou « . ») restent valables. Un ancien lien de liste sans séparateur (/h/<base 36>) ne l'est plus.
 
 export function fnv1a(s) {
   let h = 0x811c9dc5;
   for (const b of Buffer.from(String(s), 'utf8')) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
   return h >>> 0;
 }
+export const B32 = '0123456789abcdefghjkmnpqrstvwxyz';
+export function b32(n, width = 0) { let v = Math.floor(Number(n)), o = ''; do { o = B32[v % 32] + o; v = Math.floor(v / 32); } while (v > 0); return o.padStart(width, '0'); }
+export function unb32(str) {
+  let v = 0;
+  for (const ch of String(str).toLowerCase().replace(/o/g, '0').replace(/[il]/g, '1')) { const d = B32.indexOf(ch); if (d < 0) return null; v = v * 32 + d; }
+  return v;
+}
+export const charCode32 = key => b32(fnv1a(String(key).toLowerCase()), 7);
+export const ITEM32_MAX = 32 ** 4 - 1;
+// lien court : personnage (facultatif) puis objet (facultatif) ; au moins l'un des deux
+export const shortCode = (key = null, itemId = null) => (key ? charCode32(key) : '') + (itemId != null ? b32(itemId) : '');
 export const charCode = key => fnv1a(String(key).toLowerCase()).toString(36);
 export const shareCode = (key, itemId = null) => charCode(key) + (itemId != null ? '-' + Number(itemId).toString(36) : '');
 export const addonCode = (itemId, tries, key = null) => Number(itemId).toString(36) + '.' + Math.max(0, Math.floor(Number(tries) || 0)).toString(36) + (key ? '.' + charCode(key) : '');
 export const ADDON_TRIES_MAX = 36 ** 4 - 1;
 const ADDON_RE = /^([0-9a-z]{1,6})\.([0-9a-z]{1,4})(?:\.([0-9a-z]{1,7}))?$/;
 export function parseShareCode(code) {
+  const raw = String(code ?? '');
+  if (/^[0-9a-z]{1,11}$/i.test(raw)) {   // format court (aucun séparateur)
+    const n = raw.length;
+    if (n === 5 || n === 6) return null;
+    const ch = n >= 7 ? unb32(raw.slice(0, 7)) : null, it = n === 7 ? null : unb32(n >= 7 ? raw.slice(7) : raw);
+    if ((n >= 7 && ch == null) || (n !== 7 && !(it > 0 && it <= ITEM32_MAX))) return null;
+    return { form: 'short', char: ch, item: it };
+  }
   const a = ADDON_RE.exec(String(code ?? '').toLowerCase());
-  if (a) { const item = parseInt(a[1], 36); return item > 0 ? { form: 'addon', item, tries: parseInt(a[2], 36), char: a[3] ?? null } : null; }
+  if (a) { const item = parseInt(a[1], 36); return item > 0 ? { form: 'addon', item, tries: parseInt(a[2], 36), char: a[3] != null ? parseInt(a[3], 36) : null } : null; }
   const m = /^([0-9a-z]{1,7})(?:-([0-9a-z]{1,6}))?$/.exec(String(code ?? '').toLowerCase());
   if (!m) return null;
   const item = m[2] != null ? parseInt(m[2], 36) : null;
-  return { form: 'site', char: m[1], item: item != null && item > 0 ? item : m[2] != null ? undefined : null };
+  return { form: 'site', char: parseInt(m[1], 36), item: item != null && item > 0 ? item : m[2] != null ? undefined : null };
 }
 // « plus malchanceux que X % » : part des chasseurs qui l'auraient déjà eu en n essais au taux p (en %), 1 - (1 - p)^n,
 // arrondie vers le bas (jamais « 100 % ») ; null sans taux, sans essai ou sous 1 %
@@ -76,6 +100,11 @@ export function makeHuntData({ fetchImpl = fetch, siteUrl = 'https://dropamine.a
 // partage venu de l'addon : essais portés par le lien (sur parole, plafonnés), personnage facultatif (seulement son nom)
 export const huntShareAddon = (p, itemId, tries, data, lang = 'en') =>
   huntShare({ key: p?.key ?? null, name: p?.name, surname: p?.surname, dropamine: { hunt: [{ id: itemId, tries: Math.min(Math.max(0, Math.floor(Number(tries) || 0)), ADDON_TRIES_MAX) }] } }, itemId, data, lang);
+// lien court : objet hors de la liste publiée, ou personnage inconnu (anonyme) → carte avec le seul nom de l'objet (essais inconnus)
+export function huntShareBare(p, itemId, data, lang = 'en') {
+  const s = huntShare({ key: p?.key ?? null, name: p?.name, surname: p?.surname, dropamine: { hunt: [{ id: itemId }] } }, itemId, data, lang);
+  return s && { ...s, tries: null, drops: 0, unlucky: null };
+}
 // fiche d'un partage : le personnage, l'objet (ou la liste), tout ce que la carte affiche
 export function huntShare(p, itemId, data, lang = 'en') {
   const hunt = Array.isArray(p?.dropamine?.hunt) ? p.dropamine.hunt : [];
@@ -107,7 +136,7 @@ const T = {
 export function shareTexts(s, lang = 'en') {
   const t = T[lang === 'fr' ? 'fr' : 'en'];
   if (s.kind === 'list') return { title: t.list(s.who, s.n), desc: [s.open ? s.items.map(i => i.name).join(', ') + (s.open > s.items.length ? '…' : '') : null, s.tries ? t.tries(s.tries) : null, t.trust].filter(Boolean).join(' · ') };
-  const line = s.drops ? t.after(s.tries) : [s.tries ? t.tries(s.tries) : t.toTry, s.unlucky ? t.unlucky(s.unlucky) : null].filter(Boolean).join(' · ');
+  const line = s.tries == null ? '' : s.drops ? t.after(s.tries) : [s.tries ? t.tries(s.tries) : t.toTry, s.unlucky ? t.unlucky(s.unlucky) : null].filter(Boolean).join(' · ');
   return { title: (s.drops ? t.found : t.hunting)(s.who, s.name), line, desc: [line, [s.boss, s.dungeon].filter(Boolean).join(' · ') || null, t.trust].filter(Boolean).join(' · ') };
 }
 
@@ -118,8 +147,8 @@ export function huntShareSvg(s, { lang = 'en', logo = null, icon = null } = {}) 
   const SC = 'Cormorant SC', GA = 'Cormorant Garamond';
   const cut = (v, n) => (v.length > n ? v.slice(0, n - 1) + '…' : v);
   const name = s.kind === 'list' ? t.list(s.who, s.n) : s.name, nameCol = s.kind === 'item' ? QCOL[s.q] || cream : cream;
-  const sub = s.kind === 'list' ? (s.tries ? t.tries(s.tries) : t.toTry) : s.drops ? t.after(s.tries) : (s.tries ? t.tries(s.tries) : t.toTry);
-  const sub2 = s.kind === 'item' && !s.drops ? (s.unlucky ? t.unlucky(s.unlucky) : t.still) : '';
+  const sub = s.kind === 'list' ? (s.tries ? t.tries(s.tries) : t.toTry) : s.tries == null ? '' : s.drops ? t.after(s.tries) : (s.tries ? t.tries(s.tries) : t.toTry);
+  const sub2 = s.kind === 'item' && !s.drops && s.tries != null ? (s.unlucky ? t.unlucky(s.unlucky) : t.still) : '';   // essais inconnus : nom seul
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${HS_W}" height="${HS_H}" viewBox="0 0 ${HS_W} ${HS_H}">
 <defs><radialGradient id="g" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#241a10"/><stop offset="1" stop-color="#110d09"/></radialGradient></defs>
 <rect width="${HS_W}" height="${HS_H}" fill="url(#g)"/>
@@ -134,12 +163,13 @@ ${sub2 ? `<text x="315" y="540" font-family="${GA}" font-size="26" font-style="i
 }
 
 // page de partage : balises Open Graph pour les robots, renvoi immédiat d'une personne vers la fiche (section Wanted items)
-export function huntSharePage(s, { code, key, lang = 'en', siteUrl, publicUrl, img = null }) {
-  const fr = lang === 'fr', t = T[fr ? 'fr' : 'en'], x = s ? shareTexts(s, lang) : null;
-  const self = `${publicUrl}/h/${code}${fr ? '?l=fr' : ''}`;
+export function huntSharePage(s, { code, key, lang = 'en', siteUrl, publicUrl, img = null, pinned = true }) {
+  // pinned : langue imposée par ?l= (reportée dans le renvoi) ; sinon le site suit le navigateur
+  const fr = lang === 'fr', t = T[fr ? 'fr' : 'en'], x = s ? shareTexts(s, lang) : null, lq = fr && pinned;
+  const self = `${publicUrl}/h/${code}${lq ? '?l=fr' : ''}`;
   // sans personnage connu : « Trouver un groupe » avec l'objet (h=)
-  const card = key ? `${siteUrl}/?p=char&c=${encodeURIComponent(key)}${s?.kind === 'item' ? '&h=' + s.id : ''}${fr ? '&l=fr' : ''}#sec-hunt`
-    : s?.kind === 'item' ? `${siteUrl}/?p=runs&h=${s.id}${fr ? '&l=fr' : ''}` : siteUrl + '/';
+  const card = key ? `${siteUrl}/?p=char&c=${encodeURIComponent(key)}${s?.kind === 'item' ? '&h=' + s.id : ''}${lq ? '&l=fr' : ''}#sec-hunt`
+    : s?.kind === 'item' ? `${siteUrl}/?p=runs&h=${s.id}${lq ? '&l=fr' : ''}` : siteUrl + '/';
   const title = x ? x.title : 'Dropamine';
   return `<!doctype html><html lang="${fr ? 'fr' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Dropamine</title><meta name="robots" content="noindex"><link rel="canonical" href="${attr(self)}">
@@ -172,6 +202,8 @@ export async function iconData(url, fetchImpl = fetch) {
 // GET /h/<code>[?l=fr] (page) et /h/<code>.png[?l=fr] (image, cache disque 1 h, une à la fois, HOUR_MAX rendus par heure)
 // Le code donne le personnage par sa clé : liste des inscrits (ov) relue au plus toutes les 10 min (1 min après un code inconnu)
 export const HS_TTL_MS = 3600e3, HS_HOUR_MAX = 120;
+// langue de la carte : première langue d'Accept-Language (fr… → français), sinon anglais
+export const langOf = h => (/^\s*fr\b/i.test(String(h || '').split(',').map(x => x.trim()).sort((a, b) => (parseFloat(b.split('q=')[1] ?? 1) - parseFloat(a.split('q=')[1] ?? 1)))[0] || '') ? 'fr' : 'en');
 export function makeHuntShareRoute({ getCrawl, send, cors, renderer, cacheDir, fs, data, logo = null, fetchImpl = fetch, now = Date.now,
   siteUrl = 'https://dropamine.app', publicUrl = 'https://api.dropamine.app' }) {
   let keys = null, keysAt = 0, keysMiss = 0, chain = Promise.resolve(), hour = 0, n = 0;
@@ -180,7 +212,7 @@ export function makeHuntShareRoute({ getCrawl, send, cors, renderer, cacheDir, f
     const stale = !keys || now() - keysAt > 600e3, miss = keys && !keys.has(c) && now() - keysMiss > 60e3;
     if (stale || miss) {
       const list = await crawl.call('ovKeys');
-      keys = new Map(); for (const k of list || []) { const h = charCode(k); keys.set(h, [...(keys.get(h) || []), k]); }
+      keys = new Map(); for (const k of list || []) { const h = fnv1a(String(k).toLowerCase()); keys.set(h, [...(keys.get(h) || []), k]); }   // par valeur : base 36 (anciens liens) ou 32
       keysAt = now(); if (miss) keysMiss = now();
     }
     return keys.get(c) || [];
@@ -189,6 +221,17 @@ export function makeHuntShareRoute({ getCrawl, send, cors, renderer, cacheDir, f
   const resolve = async (code, lang) => {
     const pc = parseShareCode(code); if (!pc || pc.item === undefined) return { s: null, key: null };
     const crawl = getCrawl(), d = await data.get();
+    if (pc.form === 'short') {
+      if (pc.char == null) return { s: huntShareBare(null, pc.item, d, lang), key: null };   // objet seul : anonyme
+      let first = null;
+      for (const key of await keyOf(pc.char)) {
+        const p = await crawl.call('char', key); if (!p) continue;
+        const s = huntShare({ ...p, key }, pc.item, d, lang); if (s) return { s, key };
+        first ??= { p: { ...p, key }, key };
+      }
+      if (pc.item == null) return { s: null, key: null };   // liste d'un personnage inconnu
+      return first ? { s: huntShareBare(first.p, pc.item, d, lang), key: first.key } : { s: huntShareBare(null, pc.item, d, lang), key: null };
+    }
     if (pc.form === 'addon') {
       for (const key of pc.char ? await keyOf(pc.char) : []) { const p = await crawl.call('char', key); if (p) return { s: huntShareAddon({ ...p, key }, pc.item, pc.tries, d, lang), key }; }
       return { s: huntShareAddon(null, pc.item, pc.tries, d, lang), key: null };   // anonyme : toujours une carte
@@ -210,13 +253,15 @@ export function makeHuntShareRoute({ getCrawl, send, cors, renderer, cacheDir, f
     const c = /^\/h\/([0-9a-z.-]{1,24})$/i.exec(path);
     if (!c || !parseShareCode(c[1])) return false;
     const m = [null, c[1], isPng];
-    const code = m[1].toLowerCase(), lang = url.searchParams.get('l') === 'fr' ? 'fr' : 'en', head = req.method === 'HEAD';
+    // code court : forme canonique (minuscules, o → 0, i et l → 1) ; langue : ?l=, sinon Accept-Language, sinon anglais
+    const code = /[.-]/.test(m[1]) ? m[1].toLowerCase() : m[1].toLowerCase().replace(/o/g, '0').replace(/[il]/g, '1');
+    const lq = url.searchParams.get('l'), pinned = lq === 'fr' || lq === 'en', lang = pinned ? lq : langOf(req.headers?.['accept-language']), head = req.method === 'HEAD';
     if (!m[2]) {
       let r = { s: null, key: null }, retry = false;
       try { r = await resolve(code, lang); } catch { retry = true; }
-      const img = `${publicUrl}/h/${code}.png${lang === 'fr' ? '?l=fr' : ''}`;
-      res.writeHead(r.s ? 200 : retry ? 503 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': r.s ? 'public, max-age=600' : 'no-store', ...(retry ? { 'Retry-After': '10' } : {}) });
-      res.end(head ? undefined : huntSharePage(r.s, { code, key: r.key, lang, siteUrl, publicUrl, img }));
+      const img = `${publicUrl}/h/${code}.png?l=${lang}`;   // langue toujours écrite : le robot qui lit l'image n'envoie pas forcément la même
+      res.writeHead(r.s ? 200 : retry ? 503 : 404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': r.s ? 'public, max-age=600' : 'no-store', Vary: 'Accept-Language', ...(retry ? { 'Retry-After': '10' } : {}) });
+      res.end(head ? undefined : huntSharePage(r.s, { code, key: r.key, lang, siteUrl, publicUrl, img, pinned }));
       return true;
     }
     const file = fileOf(code, lang);

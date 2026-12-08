@@ -4,6 +4,7 @@ import * as nodeFs from 'node:fs';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { unb32, charCode32 } from './hunt-share.mjs';
 import { fnv1a, charCode, shareCode, parseShareCode, unluckyPct, huntShare, shareTexts, huntSharePage, huntShareSvg, makeHuntShareRoute, makeHuntData, iconAllowed } from './hunt-share.mjs';
 import { makeOgRenderer } from './wrapped-og.mjs';
 const RENDERER = makeOgRenderer();   // moteur WebAssembly : une seule initialisation par processus
@@ -15,10 +16,10 @@ test('code de partage : FNV-1a 32 bits (vecteurs officiels), base 36, objet en b
   assert.equal(shareCode('eu/ray-kuilu', 7726), charCode('eu/ray-kuilu') + '-5ym');
   assert.equal(shareCode('eu/ray-kuilu'), charCode('eu/ray-kuilu'), 'toute la liste');
   assert.ok(fnv1a('eu/élise-x') !== fnv1a('eu/elise-x'), 'octets UTF-8');
-  assert.deepEqual(parseShareCode(shareCode('eu/ray-kuilu', 7726)), { form: 'site', char: charCode('eu/ray-kuilu'), item: 7726 });
-  assert.deepEqual(parseShareCode('abc'), { form: 'site', char: 'abc', item: null });
+  assert.deepEqual(parseShareCode(shareCode('eu/ray-kuilu', 7726)), { form: 'site', char: fnv1a('eu/ray-kuilu'), item: 7726 });
+  assert.deepEqual(parseShareCode('abc'), { form: 'short', char: null, item: unb32('abc') }, '09/12 : sans séparateur, c’est le format court');
   assert.equal(parseShareCode('abc-0').item, undefined, 'objet 0 refusé');
-  assert.equal(parseShareCode('../x'), null); assert.equal(parseShareCode('abcdefgh'), null);
+  assert.equal(parseShareCode('../x'), null); assert.equal(parseShareCode('abcdefghjkmn'), null, '12 caractères');
 });
 
 test('plus malchanceux que : 1 - (1 - p)^n, arrondi vers le bas, jamais 100 %', () => {
@@ -68,7 +69,7 @@ test('route /h/ : code → clé (ov), page 200, inconnu 404, relevé en échec 5
   const route = makeHuntShareRoute({ getCrawl: () => crawl, send, cors: {}, renderer: RENDERER, cacheDir: dir, fs: nodeFs, fetchImpl, data: { get: async () => DATA } });
   const code = shareCode('eu/ray-kuilu', 7726);
   let r = res(); assert.equal(await route({ method: 'GET' }, r, new URL(`http://x/h/${code}`)), true); assert.equal(r.statusCode, 200); assert.match(r.body, /is hunting Aegis/);
-  r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${shareCode('eu/ray-kuilu')}?l=fr`)); assert.equal(r.statusCode, 200); assert.match(r.body, /chasse 3 objets/);
+  r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${charCode32('eu/ray-kuilu')}?l=fr`)); assert.equal(r.statusCode, 200); assert.match(r.body, /chasse 3 objets/);
   r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${shareCode('eu/ray-kuilu', 1234)}`)); assert.equal(r.statusCode, 404);
   r = res(); await route({ method: 'GET' }, r, new URL('http://x/h/zzzz-5ym')); assert.equal(r.statusCode, 404, 'code inconnu');
   assert.equal(await route({ method: 'GET' }, res(), new URL('http://x/w/eu/x')), false, 'autres chemins : pas cette route');
@@ -101,7 +102,7 @@ test('format de l’addon : /h/<objet>.<essais>[.<perso>] (essais portés par le
   assert.equal(addonCode(8817, 232), '6sx.6g', 'exemple de DEV ADDON');
   assert.equal(addonCode(7756, 4, 'eu/ray-kuilu'), '5zg.4.1hlct6l');
   assert.deepEqual(parseShareCode('6sx.6g'), { form: 'addon', item: 8817, tries: 232, char: null });
-  assert.deepEqual(parseShareCode('5zg.4.1hlct6l'), { form: 'addon', item: 7756, tries: 4, char: '1hlct6l' });
+  assert.deepEqual(parseShareCode('5zg.4.1hlct6l'), { form: 'addon', item: 7756, tries: 4, char: fnv1a('eu/ray-kuilu') });
   assert.equal(parseShareCode('0.4'), null); assert.equal(parseShareCode('5zg.12345'), null, 'essais : 4 chiffres au plus');
   const a = huntShareAddon(null, 7726, 4, DATA);
   assert.equal(a.who, null); assert.equal(a.tries, 4); assert.equal(a.unlucky, 59);
@@ -118,4 +119,41 @@ test('format de l’addon : /h/<objet>.<essais>[.<perso>] (essais portés par le
   r = res(); await route({ method: 'GET' }, r, new URL('http://x/h/5ym.4.png')); assert.equal(r.headers['Content-Type'], 'image/png');
   assert.ok(nodeFs.existsSync(join(dir, 'h-5ym_4.en.png')));
   assert.equal(await route({ method: 'GET' }, res(), new URL('http://x/h/a.b.c.d')), false);
+});
+
+test('09/12 format court (base 32 de Crockford, un bloc) : vecteurs, lecture tolérante, longueurs', async () => {
+  const { b32, unb32, charCode32, shortCode, langOf } = await import('./hunt-share.mjs');
+  assert.equal(charCode32('eu/ray-kuilu'), '30jehxx', 'FNV-1a 3240576957 sur 7 caractères');
+  assert.equal(b32(7756), '7jc'); assert.equal(shortCode('eu/ray-kuilu', 7756), '30jehxx7jc'); assert.equal(shortCode(null, 7756), '7jc');
+  assert.equal(charCode32('eu/a-b'), '07wexb8', 'zéros à gauche'); assert.equal(charCode32('us/élise-moon'), '1qjee51');
+  assert.equal(unb32('7JC'), 7756); assert.equal(unb32('7jo'), unb32('7j0')); assert.equal(unb32('il'), unb32('11')); assert.equal(unb32('u'), null);
+  assert.deepEqual(parseShareCode('30jehxx7jc'), { form: 'short', char: 3240576957, item: 7756 });
+  assert.deepEqual(parseShareCode('30JEHXX'), { form: 'short', char: 3240576957, item: null }, '7 : toute la liste');
+  assert.deepEqual(parseShareCode('7jc'), { form: 'short', char: null, item: 7756 }, '≤ 4 : objet seul');
+  assert.equal(parseShareCode('7jc00'), null); assert.equal(parseShareCode('30jehx'), null, '5 et 6 : invalides');
+  assert.equal(parseShareCode('0'), null); assert.equal(parseShareCode('30jehxx7jc000'), null, '12 et plus');
+  assert.equal(parseShareCode('1hlct6l-5zg').form, 'site'); assert.equal(parseShareCode('79o.0.1hlct6l').form, 'addon', 'anciens formats');
+  assert.equal(langOf('fr-FR,fr;q=0.9,en;q=0.8'), 'fr'); assert.equal(langOf('en-US,fr;q=0.5'), 'en'); assert.equal(langOf(''), 'en'); assert.equal(langOf('de;q=0.4,fr;q=0.9'), 'fr');
+});
+
+test('09/12 route du format court : liste, objet (essais lus dans la fiche), objet hors liste, anonyme, langue du navigateur', async () => {
+  const { charCode32, shortCode } = await import('./hunt-share.mjs');
+  const crawl = { call: async (fn, k) => (fn === 'ovKeys' ? ['eu/ray-kuilu'] : fn === 'char' && k === 'eu/ray-kuilu' ? P : null) };
+  const dir = mkdtempSync(join(tmpdir(), 'hs-')), res = () => ({ writeHead(c, h) { this.statusCode = c; this.headers = h; }, end(b) { this.body = b; } });
+  const route = makeHuntShareRoute({ getCrawl: () => crawl, send: (r, c) => { r.statusCode = c; }, cors: {}, renderer: RENDERER, cacheDir: dir, fs: nodeFs, fetchImpl: async () => ({ ok: false }), data: { get: async () => DATA } });
+  const get = async (path, al) => { const r = res(); await route({ method: 'GET', headers: al ? { 'accept-language': al } : {} }, r, new URL('http://x' + path)); return r; };
+  let r = await get('/h/' + shortCode('eu/ray-kuilu', 7726));
+  assert.equal(r.statusCode, 200); assert.match(r.body, /is hunting Aegis/); assert.match(r.body, /4 tries · unluckier than 59%/, 'essais de la fiche');
+  assert.match(r.body, /c=eu%2Fray-kuilu&amp;h=7726#sec-hunt"/, 'renvoi sans l= : le site suit le navigateur'); assert.equal(r.headers.Vary, 'Accept-Language');
+  assert.ok(r.body.includes(`/h/${shortCode('eu/ray-kuilu', 7726)}.png?l=en`));
+  r = await get('/h/' + shortCode('eu/ray-kuilu', 7726).toUpperCase(), 'fr-FR,fr;q=0.9'); assert.match(r.body, /Ray &lt;Kuilu&gt; chasse Égide/, 'majuscules et Accept-Language'); assert.ok(r.body.includes('.png?l=fr'));
+  r = await get('/h/' + shortCode('eu/ray-kuilu', 4242)); assert.equal(r.statusCode, 200, 'objet hors de la liste publiée : jamais 404');
+  assert.match(r.body, /og:description" content="Dropamine · on trust"/, 'sans essais ni malchance'); assert.match(r.body, /c=eu%2Fray-kuilu&amp;h=4242/);
+  r = await get('/h/' + charCode32('eu/ray-kuilu')); assert.match(r.body, /is hunting 3 items/);
+  r = await get('/h/zzzzzzz'); assert.equal(r.statusCode, 404, 'liste d’un inconnu');
+  r = await get('/h/zzzzzzz' + '7jc'); assert.equal(r.statusCode, 200); assert.match(r.body, /Hunting #7756/, 'perso inconnu : anonyme');
+  r = await get('/h/7jc?l=fr'); assert.match(r.body, /À la chasse/); assert.match(r.body, /p=runs&amp;h=7756&amp;l=fr/);
+  r = await get('/h/' + shortCode('eu/ray-kuilu', 7726) + '.png'); assert.equal(r.headers['Content-Type'], 'image/png');
+  assert.ok(nodeFs.existsSync(join(dir, `h-${shortCode('eu/ray-kuilu', 7726)}.en.png`)));
+  r = await get('/h/1hlct6l-5ym'); assert.equal(r.statusCode, 200, 'ancien lien du site toujours valable');
 });
