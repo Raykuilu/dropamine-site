@@ -6,7 +6,9 @@
 // Code (calculé à l'identique par l'addon, le site et le serveur, sans appel ni stockage) :
 //   personnage : FNV-1a 32 bits des octets UTF-8 de la clé du site (« eu/ray-kuilu », en minuscules), écrit en base 36
 //   objet      : identifiant de l'objet en base 36
-//   /h/<personnage>-<objet> pour un objet, /h/<personnage> pour toute la liste. Ex. eu/ray-kuilu + 7726 → /h/<p>-5ym
+//   /h/<personnage>-<objet> pour un objet, /h/<personnage> pour toute la liste (site : données de la liste des inscrits)
+//   /h/<objet>.<essais>[.<personnage>] (addon, essais en base 36, portés par le lien : l'addon ne parle jamais au site) ;
+//   sans personnage, ou personnage inconnu du site : carte anonyme (« Hunting … ») et renvoi vers « Trouver un groupe »
 
 export function fnv1a(s) {
   let h = 0x811c9dc5;
@@ -15,11 +17,16 @@ export function fnv1a(s) {
 }
 export const charCode = key => fnv1a(String(key).toLowerCase()).toString(36);
 export const shareCode = (key, itemId = null) => charCode(key) + (itemId != null ? '-' + Number(itemId).toString(36) : '');
+export const addonCode = (itemId, tries, key = null) => Number(itemId).toString(36) + '.' + Math.max(0, Math.floor(Number(tries) || 0)).toString(36) + (key ? '.' + charCode(key) : '');
+export const ADDON_TRIES_MAX = 36 ** 4 - 1;
+const ADDON_RE = /^([0-9a-z]{1,6})\.([0-9a-z]{1,4})(?:\.([0-9a-z]{1,7}))?$/;
 export function parseShareCode(code) {
+  const a = ADDON_RE.exec(String(code ?? '').toLowerCase());
+  if (a) { const item = parseInt(a[1], 36); return item > 0 ? { form: 'addon', item, tries: parseInt(a[2], 36), char: a[3] ?? null } : null; }
   const m = /^([0-9a-z]{1,7})(?:-([0-9a-z]{1,6}))?$/.exec(String(code ?? '').toLowerCase());
   if (!m) return null;
   const item = m[2] != null ? parseInt(m[2], 36) : null;
-  return { char: m[1], item: item != null && item > 0 ? item : m[2] != null ? undefined : null };
+  return { form: 'site', char: m[1], item: item != null && item > 0 ? item : m[2] != null ? undefined : null };
 }
 // « plus malchanceux que X % » : part des chasseurs qui l'auraient déjà eu en n essais au taux p (en %), 1 - (1 - p)^n,
 // arrondie vers le bas (jamais « 100 % ») ; null sans taux, sans essai ou sous 1 %
@@ -66,30 +73,34 @@ export function makeHuntData({ fetchImpl = fetch, siteUrl = 'https://dropamine.a
   };
 }
 
+// partage venu de l'addon : essais portés par le lien (sur parole, plafonnés), personnage facultatif (seulement son nom)
+export const huntShareAddon = (p, itemId, tries, data, lang = 'en') =>
+  huntShare({ key: p?.key ?? null, name: p?.name, surname: p?.surname, dropamine: { hunt: [{ id: itemId, tries: Math.min(Math.max(0, Math.floor(Number(tries) || 0)), ADDON_TRIES_MAX) }] } }, itemId, data, lang);
 // fiche d'un partage : le personnage, l'objet (ou la liste), tout ce que la carte affiche
 export function huntShare(p, itemId, data, lang = 'en') {
   const hunt = Array.isArray(p?.dropamine?.hunt) ? p.dropamine.hunt : [];
   const fr = lang === 'fr', L = fr ? 1 : 0;
-  const who = [p?.name, p?.surname].filter(Boolean).join(' ') || String(p?.key || '').split('/')[1] || '?';
+  const who = p?.key ? [p.name, p.surname].filter(Boolean).join(' ') || String(p.key).split('/')[1] : null;   // null : partage anonyme (addon)
   const info = id => { const x = data?.items?.[id], h = hunt.find(y => Number(y.id) === Number(id)), s = data?.best?.get(Number(id)) ?? null;
     return { id: Number(id), name: x?.n?.[L] || x?.n?.[0] || h?.name || '#' + id, q: x?.q || null, icon: x?.ic ? 'https://render.worldofwarcraft.com/' + x.ic : null,
       tries: Math.max(0, Math.floor(Number(h?.tries) || 0)), drops: Math.max(0, Math.floor(Number(h?.drops) || 0)), rate: s?.rate ?? null,
       boss: s ? (s.boss[0] === 'trash' ? (fr ? 'ennemis' : 'trash') : s.boss[L] || s.boss[0]) : null, dungeon: s ? s.dungeon[L] || s.dungeon[0] : null }; };
   if (itemId == null) {
     const open = hunt.filter(h => !(Number(h.drops) > 0));
+    if (!p?.key) return null;
     return { kind: 'list', key: p.key, who, n: hunt.length, open: open.length, tries: hunt.reduce((n, h) => n + (Math.floor(Number(h.tries) || 0)), 0),
       items: open.slice(0, 3).map(h => info(h.id)) };
   }
   if (!hunt.some(h => Number(h.id) === Number(itemId))) return null;
   const it = info(itemId);
-  return { kind: 'item', key: p.key, who, ...it, unlucky: it.drops ? null : unluckyPct(it.rate, it.tries) };
+  return { kind: 'item', key: p?.key ?? null, who, ...it, unlucky: it.drops ? null : unluckyPct(it.rate, it.tries) };
 }
 
 const T = {
-  en: { hunting: (w, i) => `${w} is hunting ${i}`, found: (w, i) => `${w} found ${i}`, list: (w, n) => `${w} is hunting ${n} item${n > 1 ? 's' : ''}`,
+  en: { hunting: (w, i) => (w ? `${w} is hunting ${i}` : `Hunting ${i}`), found: (w, i) => `${w} found ${i}`, list: (w, n) => `${w} is hunting ${n} item${n > 1 ? 's' : ''}`,
     tries: n => `${n.toLocaleString('en-US')} ${n === 1 ? 'try' : 'tries'}`, toTry: 'not tried yet', unlucky: x => `unluckier than ${x}% of hunters`, after: n => `after ${n.toLocaleString('en-US')} ${n === 1 ? 'try' : 'tries'}`,
     still: 'still not found', trust: 'Dropamine · on trust', see: 'See the wanted items', gone: 'This item is no longer in this wanted list.', kick: 'Wanted' },
-  fr: { hunting: (w, i) => `${w} chasse ${i}`, found: (w, i) => `${w} a trouvé ${i}`, list: (w, n) => `${w} chasse ${n} objet${n > 1 ? 's' : ''}`,
+  fr: { hunting: (w, i) => (w ? `${w} chasse ${i}` : `À la chasse : ${i}`), found: (w, i) => `${w} a trouvé ${i}`, list: (w, n) => `${w} chasse ${n} objet${n > 1 ? 's' : ''}`,
     tries: n => `${n.toLocaleString('en-US').replace(/,/g, ' ')} essai${n > 1 ? 's' : ''}`, toTry: 'pas encore tenté', unlucky: x => `plus malchanceux que ${x} % des chasseurs`, after: n => `après ${n.toLocaleString('en-US').replace(/,/g, ' ')} essai${n > 1 ? 's' : ''}`,
     still: 'toujours pas trouvé', trust: 'Dropamine · sur parole', see: 'Voir les objets recherchés', gone: 'Cet objet n’est plus dans cette liste de chasse.', kick: 'Recherché' },
 };
@@ -112,7 +123,7 @@ export function huntShareSvg(s, { lang = 'en', logo = null, icon = null } = {}) 
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${HS_W}" height="${HS_H}" viewBox="0 0 ${HS_W} ${HS_H}">
 <defs><radialGradient id="g" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#241a10"/><stop offset="1" stop-color="#110d09"/></radialGradient></defs>
 <rect width="${HS_W}" height="${HS_H}" fill="url(#g)"/>
-<text x="315" y="52" font-family="${SC}" font-size="20" font-weight="700" letter-spacing="5" text-anchor="middle" fill="${'#c49a5c'}">${esc(cut(`${t.kick} · ${s.who}`, 34))}</text>
+<text x="315" y="52" font-family="${SC}" font-size="20" font-weight="700" letter-spacing="5" text-anchor="middle" fill="${'#c49a5c'}">${esc(cut(s.who ? `${t.kick} · ${s.who}` : t.kick, 34))}</text>
 ${logo ? `<image x="165" y="78" width="300" height="300" xlink:href="${logo}"/>` : ''}
 ${icon ? `<rect x="352" y="262" width="136" height="136" rx="14" fill="#0b0806" stroke="${s.kind === 'item' ? QCOL[s.q] || gold : gold}" stroke-width="6"/><image x="358" y="268" width="124" height="124" xlink:href="${icon}"/>` : ''}
 <text x="315" y="452" font-family="${GA}" font-size="${name.length > 26 ? 34 : 42}" font-weight="700" text-anchor="middle" fill="${nameCol}">${esc(cut(name, 36))}</text>
@@ -126,7 +137,9 @@ ${sub2 ? `<text x="315" y="540" font-family="${GA}" font-size="26" font-style="i
 export function huntSharePage(s, { code, key, lang = 'en', siteUrl, publicUrl, img = null }) {
   const fr = lang === 'fr', t = T[fr ? 'fr' : 'en'], x = s ? shareTexts(s, lang) : null;
   const self = `${publicUrl}/h/${code}${fr ? '?l=fr' : ''}`;
-  const card = key ? `${siteUrl}/?p=char&c=${encodeURIComponent(key)}${s?.kind === 'item' ? '&h=' + s.id : ''}${fr ? '&l=fr' : ''}#sec-hunt` : siteUrl + '/';
+  // sans personnage connu : « Trouver un groupe » avec l'objet (h=)
+  const card = key ? `${siteUrl}/?p=char&c=${encodeURIComponent(key)}${s?.kind === 'item' ? '&h=' + s.id : ''}${fr ? '&l=fr' : ''}#sec-hunt`
+    : s?.kind === 'item' ? `${siteUrl}/?p=runs&h=${s.id}${fr ? '&l=fr' : ''}` : siteUrl + '/';
   const title = x ? x.title : 'Dropamine';
   return `<!doctype html><html lang="${fr ? 'fr' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · Dropamine</title><meta name="robots" content="noindex"><link rel="canonical" href="${attr(self)}">
@@ -176,6 +189,10 @@ export function makeHuntShareRoute({ getCrawl, send, cors, renderer, cacheDir, f
   const resolve = async (code, lang) => {
     const pc = parseShareCode(code); if (!pc || pc.item === undefined) return { s: null, key: null };
     const crawl = getCrawl(), d = await data.get();
+    if (pc.form === 'addon') {
+      for (const key of pc.char ? await keyOf(pc.char) : []) { const p = await crawl.call('char', key); if (p) return { s: huntShareAddon({ ...p, key }, pc.item, pc.tries, d, lang), key }; }
+      return { s: huntShareAddon(null, pc.item, pc.tries, d, lang), key: null };   // anonyme : toujours une carte
+    }
     for (const key of await keyOf(pc.char)) {
       const p = await crawl.call('char', key);
       if (!p) continue;
@@ -188,8 +205,11 @@ export function makeHuntShareRoute({ getCrawl, send, cors, renderer, cacheDir, f
   const sendPng = (res, buf, age) => { res.writeHead(200, { ...cors, 'Content-Type': 'image/png', 'Cache-Control': `public, max-age=${age}`, 'Content-Length': buf.length }); res.end(buf); };
   return async function huntShareRoute(req, res, url) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
-    const m = /^\/h\/([0-9a-z]{1,7}(?:-[0-9a-z]{1,6})?)(\.png)?\/?$/i.exec(url.pathname);
-    if (!m) return false;
+    // « .png » retiré d'abord : un code de l'addon contient lui-même des points (/h/6sx.6g.png)
+    const isPng = /\.png$/i.test(url.pathname), path = isPng ? url.pathname.slice(0, -4) : url.pathname.replace(/\/$/, '');
+    const c = /^\/h\/([0-9a-z.-]{1,24})$/i.exec(path);
+    if (!c || !parseShareCode(c[1])) return false;
+    const m = [null, c[1], isPng];
     const code = m[1].toLowerCase(), lang = url.searchParams.get('l') === 'fr' ? 'fr' : 'en', head = req.method === 'HEAD';
     if (!m[2]) {
       let r = { s: null, key: null }, retry = false;

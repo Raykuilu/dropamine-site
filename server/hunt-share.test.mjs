@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fnv1a, charCode, shareCode, parseShareCode, unluckyPct, huntShare, shareTexts, huntSharePage, huntShareSvg, makeHuntShareRoute, makeHuntData, iconAllowed } from './hunt-share.mjs';
 import { makeOgRenderer } from './wrapped-og.mjs';
+const RENDERER = makeOgRenderer();   // moteur WebAssembly : une seule initialisation par processus
 
 test('code de partage : FNV-1a 32 bits (vecteurs officiels), base 36, objet en base 36', () => {
   assert.equal(fnv1a(''), 0x811c9dc5); assert.equal(fnv1a('a'), 0xe40c292c); assert.equal(fnv1a('foobar'), 0xbf9cf968);
@@ -14,8 +15,8 @@ test('code de partage : FNV-1a 32 bits (vecteurs officiels), base 36, objet en b
   assert.equal(shareCode('eu/ray-kuilu', 7726), charCode('eu/ray-kuilu') + '-5ym');
   assert.equal(shareCode('eu/ray-kuilu'), charCode('eu/ray-kuilu'), 'toute la liste');
   assert.ok(fnv1a('eu/élise-x') !== fnv1a('eu/elise-x'), 'octets UTF-8');
-  assert.deepEqual(parseShareCode(shareCode('eu/ray-kuilu', 7726)), { char: charCode('eu/ray-kuilu'), item: 7726 });
-  assert.deepEqual(parseShareCode('abc'), { char: 'abc', item: null });
+  assert.deepEqual(parseShareCode(shareCode('eu/ray-kuilu', 7726)), { form: 'site', char: charCode('eu/ray-kuilu'), item: 7726 });
+  assert.deepEqual(parseShareCode('abc'), { form: 'site', char: 'abc', item: null });
   assert.equal(parseShareCode('abc-0').item, undefined, 'objet 0 refusé');
   assert.equal(parseShareCode('../x'), null); assert.equal(parseShareCode('abcdefgh'), null);
 });
@@ -64,7 +65,7 @@ test('route /h/ : code → clé (ov), page 200, inconnu 404, relevé en échec 5
   const fetchImpl = async u => (String(u).startsWith('https://render.worldofwarcraft.com/') ? { ok: true, arrayBuffer: async () => jpeg } : { ok: false });
   const sent = []; const send = (res, code, body) => { res.statusCode = code; res.body = body; sent.push(code); };
   const dir = mkdtempSync(join(tmpdir(), 'hs-')), res = () => { const r = { headers: {}, writeHead(c, h) { this.statusCode = c; this.headers = h; }, end(b) { this.body = b; } }; return r; };
-  const route = makeHuntShareRoute({ getCrawl: () => crawl, send, cors: {}, renderer: makeOgRenderer(), cacheDir: dir, fs: nodeFs, fetchImpl, data: { get: async () => DATA } });
+  const route = makeHuntShareRoute({ getCrawl: () => crawl, send, cors: {}, renderer: RENDERER, cacheDir: dir, fs: nodeFs, fetchImpl, data: { get: async () => DATA } });
   const code = shareCode('eu/ray-kuilu', 7726);
   let r = res(); assert.equal(await route({ method: 'GET' }, r, new URL(`http://x/h/${code}`)), true); assert.equal(r.statusCode, 200); assert.match(r.body, /is hunting Aegis/);
   r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${shareCode('eu/ray-kuilu')}?l=fr`)); assert.equal(r.statusCode, 200); assert.match(r.body, /chasse 3 objets/);
@@ -93,4 +94,28 @@ test('icônes : Blizzard seulement ; données : site publié puis secours local'
 test('image : texte échappé, sans icône ni logo', () => {
   const svg = huntShareSvg(huntShare(P, 7726, DATA), { lang: 'fr' });
   assert.ok(svg.includes('&lt;Kuilu&gt;') && svg.includes('plus malchanceux que 59 %') && svg.includes('sur parole'));
+});
+
+test('format de l’addon : /h/<objet>.<essais>[.<perso>] (essais portés par le lien), carte anonyme sans perso', async () => {
+  const { addonCode, huntShareAddon } = await import('./hunt-share.mjs');
+  assert.equal(addonCode(8817, 232), '6sx.6g', 'exemple de DEV ADDON');
+  assert.equal(addonCode(7756, 4, 'eu/ray-kuilu'), '5zg.4.1hlct6l');
+  assert.deepEqual(parseShareCode('6sx.6g'), { form: 'addon', item: 8817, tries: 232, char: null });
+  assert.deepEqual(parseShareCode('5zg.4.1hlct6l'), { form: 'addon', item: 7756, tries: 4, char: '1hlct6l' });
+  assert.equal(parseShareCode('0.4'), null); assert.equal(parseShareCode('5zg.12345'), null, 'essais : 4 chiffres au plus');
+  const a = huntShareAddon(null, 7726, 4, DATA);
+  assert.equal(a.who, null); assert.equal(a.tries, 4); assert.equal(a.unlucky, 59);
+  assert.equal(shareTexts(a).title, 'Hunting Aegis of the Scarlet Commander'); assert.equal(shareTexts(huntShareAddon(null, 7726, 4, DATA, 'fr'), 'fr').title, 'À la chasse : Égide du commandant écarlate');
+  assert.equal(huntShareAddon(P, 7726, 9, DATA).tries, 9, 'essais du lien, pas de la liste');
+  assert.equal(huntShareAddon(P, 4242, 3, DATA).name, '#4242', 'objet hors liste : accepté (sur parole)');
+  const h = huntSharePage(a, { code: '5ym.4', key: null, siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app', img: 'i' });
+  assert.ok(h.includes('https://dropamine.app/?p=runs&amp;h=7726'), 'renvoi vers Trouver un groupe');
+  const crawl = { call: async (fn, k) => (fn === 'ovKeys' ? ['eu/ray-kuilu'] : fn === 'char' && k === 'eu/ray-kuilu' ? P : null) };
+  const dir = mkdtempSync(join(tmpdir(), 'hs-')), res = () => ({ writeHead(c, h) { this.statusCode = c; this.headers = h; }, end(b) { this.body = b; } });
+  const route = makeHuntShareRoute({ getCrawl: () => crawl, send: (r, c) => { r.statusCode = c; }, cors: {}, renderer: RENDERER, cacheDir: dir, fs: nodeFs, fetchImpl: async () => ({ ok: false }), data: { get: async () => DATA } });
+  let r = res(); await route({ method: 'GET' }, r, new URL('http://x/h/5ym.4.1hlct6l')); assert.equal(r.statusCode, 200); assert.match(r.body, /Ray &lt;Kuilu&gt; is hunting Aegis/); assert.match(r.body, /c=eu%2Fray-kuilu&amp;h=7726#sec-hunt/);
+  r = res(); await route({ method: 'GET' }, r, new URL('http://x/h/5ym.4.zzzz')); assert.equal(r.statusCode, 200, 'perso inconnu : carte anonyme'); assert.match(r.body, /Hunting Aegis/);
+  r = res(); await route({ method: 'GET' }, r, new URL('http://x/h/5ym.4.png')); assert.equal(r.headers['Content-Type'], 'image/png');
+  assert.ok(nodeFs.existsSync(join(dir, 'h-5ym_4.en.png')));
+  assert.equal(await route({ method: 'GET' }, res(), new URL('http://x/h/a.b.c.d')), false);
 });
