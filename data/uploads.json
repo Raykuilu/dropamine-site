@@ -1234,7 +1234,34 @@
       "highest": 0,
       "hkToday": 0,
       "honorToday": 0
-    }
+    },
+    "hunt": [
+      {
+        "id": 14149,
+        "name": "Cape souterraine",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 14150,
+        "name": "Robe d'évocation",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 14148,
+        "name": "Crispins cristallins",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 14151,
+        "name": "Lame psalmodiante",
+        "tries": 0,
+        "drops": 0
+      }
+    ],
+    "huntSite": "2026-12-08"
   },
   "eu/voljaeya-spiritward": {
     "weapons": 144,
