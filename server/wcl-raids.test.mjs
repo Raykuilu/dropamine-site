@@ -112,6 +112,15 @@ test('wcl : erreur GraphQL ou HTTP → passe en échec, message court, jeton red
   assert.match(tr.info().err, /401/);
 });
 
+test('raids : boss provisoires remplacés par les vrais ID de Warcraft Logs (nom proche), ordre et nombre gardés', () => {
+  const v = raidsView({}, { region: 'eu', now: RAIDS_OPEN_AT + 10, bosses: { hyjal: [{ e: 3201, name: 'Nythus the Dreadbound' }, { e: 3202, name: 'Elder Minderei' }, { e: 3203, name: 'Bandalar' }], barrow: [{ e: 3101, name: 'Sonya Darkhallow' }] } });
+  const hy = v.raids.find(r => r.id === 'hyjal').bosses;
+  assert.equal(hy.length, 13);
+  assert.deepEqual(hy.filter(b => b.e > 0).map(b => [b.e, b.order, b.name.en, !!b.provisional]), [[3203, 1, 'Bandalar', false], [3202, 9, 'Elder Minderei', false], [3201, 12, 'Nythus the Dreadbound', false]]);
+  assert.equal(v.raids.find(r => r.id === 'barrow').bosses[7].e, 3101);
+  assert.equal(v.raids.find(r => r.id === 'barrow').bosses.length, 8);
+});
+
 test('raids : fusion addon + Warcraft Logs (même guilde et boss à 30 min près = un seul kill « both »), boss WCL ajoutés', () => {
   const t = RAIDS_OPEN_AT + 3600;
   const up = { 'eu/ray-kuilu': { name: 'Ray', guild: 'Les Braves', raid: { kills: [{ e: 1084, d: 0, t, n: 40 }], loot: [] } } };
@@ -127,7 +136,7 @@ test('raids : fusion addon + Warcraft Logs (même guilde et boss à 30 min près
   assert.equal(ony.realmName, 'Doomhowl');
   assert.equal(v.firsts.find(f => f.e === 3101).source, 'wcl');
   assert.equal(v.firsts.find(f => f.e === 3101).status, 'logged');
-  assert.ok(v.raids.find(r => r.id === 'barrow').bosses.some(b => b.e === 3101 && b.name?.en === 'Barrow King'));
+  assert.ok(v.raids.find(r => r.id === 'barrow').bosses.some(b => b.e === 3101 && b.name?.en === 'Barrow King' && b.order === 9));
   assert.equal(v.sources.wcl.credit, 'Data: Warcraft Logs');
   assert.equal(raidsView(up, { region: 'eu', now: t + 2000 }).sources.wcl, null);
 });

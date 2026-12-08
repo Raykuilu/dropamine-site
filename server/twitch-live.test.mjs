@@ -46,6 +46,8 @@ test('twitch : guilde seulement depuis le réglage, logins choisis gardés même
 
 test('twitch : réglages de l\'admin validés (logins propres, guildes), erreurs refusées', () => {
   assert.equal(cleanLogin('https://www.twitch.tv/Alpha_1'), 'alpha_1');
+  for (const x of ['twitch.tv/Alpha_1', 'www.twitch.tv/alpha_1/', 'https://twitch.tv/alpha_1//', 'm.twitch.tv/alpha_1?ref=x', '@Alpha_1 ', 'alpha_1/']) assert.equal(cleanLogin(x), 'alpha_1', x);
+  assert.equal(cleanLogin('youtube.com/alpha_1'), null);
   assert.equal(cleanLogin('a b'), null);
   assert.deepEqual(applySettings({}, { twitchLogins: ['@Alpha', 'alpha', 'beta_2'], twitchGuilds: { Alpha: 'Les Braves' } }).registry, { twitchLogins: ['alpha', 'beta_2'], twitchGuilds: { alpha: 'Les Braves' } });
   assert.equal(applySettings({}, { twitchLogins: ['ok', 'x'] }).error, 'twitchLogins');

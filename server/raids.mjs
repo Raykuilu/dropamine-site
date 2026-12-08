@@ -5,13 +5,19 @@
 export const RAIDS_OPEN_AT = Date.parse('2026-12-09T00:00:00+01:00') / 1000;   // comme site/data/raids.json (minuit, heure de Paris)
 export const RAID_DEDUP_S = 600;   // même guilde, même boss, à 10 min près : un seul kill (chaque membre envoie le sien)
 
+// 08/12 (CHEF, page Raids B) : boss de Barrow Deeps (8) et Hyjal Summit (13) connus avant l'ouverture, noms anglais seulement,
+// liste provisoire de sites de fans (GRAPHIC DESIGNER, recherche du 08/12) : ordre de ces listes, pas forcément celui des kills.
+// Sans encounterID connu : ID provisoire négatif (-2001…, -3001…), jamais pris par un vrai kill, provisional: true.
+// tableWith le remplace par le vrai ID quand Warcraft Logs donne un boss du même raid au nom (presque) identique.
+function provisional(base, names) { return names.map((n, i) => ({ e: -(base + i + 1), order: i + 1, name: { en: n, fr: n }, provisional: true })); }
+
 // Table fixe (DEV ADDON, 02/12) : ordre des raids et des boss ; e = encounterID que l'addon met dans rk.
 // Onyxia 1084 = ID Classic, à confirmer sur Forever ; Barrow Deeps et Hyjal : boss ajoutés quand leurs IDs seront relevés.
 // Un encounterID inconnu de la table n'est jamais rejeté : il apparaît dans le raid « other », dans l'ordre de découverte.
 export const RAIDS = [
   { id: 'ony', order: 1, size: 40, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' } }] },
-  { id: 'barrow', order: 2, size: 10, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: [] },
-  { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: [] },
+  { id: 'barrow', order: 2, size: 10, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: provisional(2000, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', "Del'lynar Songwood", 'Sonya Darkhallow']) },
+  { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: provisional(3000, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']) },
 ];
 
 // 08/12 (CHEF, veille de l'ouverture) : la clé d'un personnage Forever est « région/prénom-nom » (ex. eu/ray-kuilu), sans royaume.
@@ -57,11 +63,33 @@ export function mergeKills(addon, wcl) {
   return out.sort((x, y) => x.t - y.t);
 }
 // boss découverts par Warcraft Logs (raid → [{ e, name }]) ajoutés à la table fixe (ceux déjà présents gardent leur nom)
+// 08/12 : un boss provisoire prend l'ID réel du boss Warcraft Logs de même nom (casse, espaces et ponctuation ignorés, 2 lettres d'écart
+// tolérées : « Dreambound »/« Dreadbound », « Minderel »/« Minderei ») ; le nom de Warcraft Logs devient le nom anglais.
+const normName = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function nearName(a, b) {
+  a = normName(a); b = normName(b);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 8 || Math.abs(a.length - b.length) > 2) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length] <= 2;
+}
 export function tableWith(table, bosses) {
   if (!bosses) return table;
   return table.map(r => {
-    const extra = (bosses[r.id] ?? []).filter(b => Number.isInteger(b?.e) && !r.bosses.some(x => x.e === b.e));
-    return extra.length ? { ...r, bosses: [...r.bosses, ...extra.map((b, i) => ({ e: b.e, order: r.bosses.length + i + 1, name: { en: b.name, fr: b.name } }))] } : r;
+    const list = r.bosses.map(b => ({ ...b }));
+    for (const w of bosses[r.id] ?? []) {
+      if (!Number.isInteger(w?.e) || list.some(x => x.e === w.e)) continue;
+      const p = list.find(x => x.provisional && nearName(x.name?.en, w.name));
+      if (p) { p.e = w.e; p.provisional = false; if (w.name) p.name = { en: w.name, fr: p.name?.fr === p.name?.en ? w.name : p.name.fr }; continue; }
+      list.push({ e: w.e, order: list.length + 1, name: { en: w.name, fr: w.name } });
+    }
+    return { ...r, bosses: list };
   });
 }
 
@@ -77,7 +105,7 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   const known = new Set(table.flatMap(r => r.bosses.map(b => b.e)));
   const other = [...firstBy.keys()].filter(e => !known.has(e));
   const raids = [...table, ...(other.length ? [{ id: 'other', order: 99, size: null, name: null, bosses: other.map((e, i) => ({ e, order: i + 1, name: null })) }] : [])]
-    .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: firstBy.has(b.e) ? b.name : null })) }));
+    .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: b.name ?? null, ...(b.provisional ? { provisional: true } : {}) })) }));   // 08/12 : noms donnés dès l'ouverture
   const pub = k => ({ guild: k.guild, realm: k.realm ?? null, realmName: k.realmName ?? realmName(k.realm) });
   const firsts = [...firstBy.values()].map(k => ({ e: k.e, ...pub(k), t: k.t, status: status(k), source: k.source }));
   const gmap = new Map();

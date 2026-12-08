@@ -16,7 +16,8 @@ export const TWITCH = {
   TITLE: /(^|[^a-z])forever([^a-z]|$)|#wowforever/i,
 };
 
-export const cleanLogin = l => { const s = String(l ?? '').trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?twitch\.tv\//, ''); return /^[a-z0-9_]{3,25}$/.test(s) ? s : null; };
+// login Twitch sous ses formes courantes : « Alpha », « @alpha », « twitch.tv/alpha », « https://www.twitch.tv/alpha/ », « m.twitch.tv/alpha?x=1 »
+export const cleanLogin = l => { const s = String(l ?? '').trim().toLowerCase().replace(/^@/, '').replace(/^(https?:\/\/)?((www|m)\.)?twitch\.tv\//, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); return /^[a-z0-9_]{3,25}$/.test(s) ? s : null; };
 
 // réglages de l'admin : twitchLogins (liste) et twitchGuilds (login → guilde) ; { value } ou { error }
 export function checkTwitchSettings(body) {

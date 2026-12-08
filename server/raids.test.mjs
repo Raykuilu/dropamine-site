@@ -39,7 +39,7 @@ test('raids : vue de région (premiers kills, guildes, boss inconnu gardé, chif
   assert.deepEqual(v.raids.map(r => r.size), [40, 10, 20, null]);
   assert.deepEqual(v.raids.find(r => r.id === 'other').bosses.map(b => b.e), [777]);
   assert.deepEqual(v.guilds.map(g => g.guild), ['Les Braves', 'Autres']);
-  assert.deepEqual(v.keys, { bossesFound: 2, bossesTotal: 2, guilds: 2, kills: 3, verified: 1, items: 1 });
+  assert.deepEqual(v.keys, { bossesFound: 2, bossesTotal: 23, guilds: 2, kills: 3, verified: 1, items: 1 });
   assert.equal(v.live.length, 4);
   assert.equal(v.live[0].type, 'first');
   assert.equal(v.live.find(x => x.guild === 'Autres').status, 'verified');
@@ -47,12 +47,16 @@ test('raids : vue de région (premiers kills, guildes, boss inconnu gardé, chif
   assert.ok(!JSON.stringify(v).includes('eu/ray-kuilu'), 'pas de clé interne');
 });
 
-test('raids : avant l\'ouverture, structure complète, noms null, listes vides, opensAt', () => {
+test('raids : avant l\'ouverture, structure complète, noms des boss déjà donnés, listes vides, opensAt', () => {
   const v = raidsView({}, { region: 'eu', now: RAIDS_OPEN_AT - 10 });
   assert.equal(v.open, false);
   assert.equal(v.opensAt, RAIDS_OPEN_AT);
   assert.equal(new Date(RAIDS_OPEN_AT * 1000).toISOString(), '2026-12-08T23:00:00.000Z');
-  assert.equal(v.raids.find(r => r.id === 'ony').bosses[0].name, null);
+  assert.equal(v.raids.find(r => r.id === 'ony').bosses[0].name.en, 'Onyxia');
+  assert.deepEqual(v.raids.slice(0, 3).map(r => r.bosses.length), [1, 8, 13]);
+  const hy = v.raids.find(r => r.id === 'hyjal').bosses;
+  assert.deepEqual([hy[0].e, hy[0].name.en, hy[0].provisional, hy[12].name.en], [-3001, 'Bandalar', true, 'The Wild King']);
+  assert.ok(v.raids.flatMap(r => r.bosses).every(b => b.name?.en));
   assert.deepEqual([v.firsts, v.guilds, v.live, v.loot], [[], [], [], []]);
   assert.equal(v.keys.kills, 0);
 });
