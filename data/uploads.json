@@ -1065,7 +1065,7 @@
     }
   },
   "eu/veline-rotwind": {
-    "weapons": 37,
+    "weapons": 41,
     "weaponList": [
       {
         "id": "axes",
@@ -1097,7 +1097,7 @@
       },
       {
         "id": "staves",
-        "rank": 35
+        "rank": 39
       },
       {
         "id": "fist",
@@ -1136,8 +1136,8 @@
         "rank": 1
       }
     ],
-    "defense": 43,
-    "level": 9,
+    "defense": 52,
+    "level": 11,
     "professions": [
       {
         "id": "alchemy",
@@ -1177,7 +1177,7 @@
       },
       {
         "id": "cooking",
-        "rank": 40
+        "rank": 46
       },
       {
         "id": "fishing",
@@ -1185,16 +1185,16 @@
       },
       {
         "id": "firstaid",
-        "rank": 39
+        "rank": 54
       },
       {
         "id": "riding",
         "rank": 0
       }
     ],
-    "version": "3.18.0",
-    "at": "2026-12-07",
-    "played": 26547,
+    "version": "3.19.0",
+    "at": "2026-12-08",
+    "played": 40213,
     "lc": "enUS",
     "equipped": [
       "unarmed"
@@ -1210,21 +1210,21 @@
       "ids": [
         "goal1",
         "sess25",
-        "sess50",
         "hour10",
         "combo10",
         "total100",
-        "run30"
+        "run30",
+        "run60"
       ]
     },
     "records": {
-      "bestSession": 85,
-      "bestHour": 59,
-      "bestDay": 102,
-      "longestCombo": 25,
-      "sessions": 16,
-      "goalsHit": 2,
-      "playtime": 26161
+      "bestSession": 37,
+      "bestHour": 23,
+      "bestDay": 31,
+      "longestCombo": 18,
+      "sessions": 28,
+      "goalsHit": 1,
+      "playtime": 11602
     },
     "pvp": {
       "hkWeek": 0,
