@@ -10,6 +10,7 @@
 // Le site publie ensuite ceux qui sont actifs (export /hs/active) et peut chercher dans tout le serveur (/hs/search, /hs/char).
 import { DatabaseSync } from 'node:sqlite';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { Worker } from 'node:worker_threads';
 import { heapInfo } from './mem-watch.mjs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
@@ -21,7 +22,7 @@ import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { skFor, dropScorePointer } from './score-db.mjs';
 import { makeScheduler } from './scheduler.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, setWriteDiff, writeDiffOn, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
 import { SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
@@ -87,6 +88,10 @@ export function openCrawlDb(file) {
   // seules ces 20 lignes sont lues ensuite. chars_nf / chars_sf gardés ; après openIndex (colonne rs) (pop-lib.mjs force chars_sf).
   db.exec(`CREATE INDEX IF NOT EXISTS chars_nfs ON chars (nf, gone, (data IS NOT NULL), rs, guild, total, level, key);
     CREATE INDEX IF NOT EXISTS chars_sfs ON chars (sf, gone, (data IS NOT NULL), rs, guild, total, level, key);`);
+  // 08/12 (gels du fil du relevé dans pickFresh) : la sonde de guilde cherchait le meilleur membre jamais lu de chaque guilde en lisant
+  // la ligne de CHAQUE membre (index chars_guild, puis la fiche pour fetched / gone / level) : ≈ 5 000 lectures au hasard par lot de
+  // 200 guildes (≈ 15 s sur le disque réseau). Cet index porte la réponse : une seule entrée lue par guilde (fetched, gone : toujours NULL, 0, pour que la fiche ne soit pas lue). Mêmes choix qu'avant.
+  db.exec('CREATE INDEX IF NOT EXISTS chars_probe ON chars (guild, level DESC, key, fetched, gone) WHERE fetched IS NULL AND gone = 0 AND guild IS NOT NULL');
   openPop(db);     // 01/12 : Codex, couche population (pop_day, seen_at, guilds.n60)
   db.exec('CREATE TABLE IF NOT EXISTS refresh_log (key TEXT PRIMARY KEY, at INTEGER NOT NULL, found INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID');   // 02/12 : bouton « Rafraîchir »
   // 02/12 (raids) : chaque horodatage de boss vu à une lecture complète (dernier kill selon l'armurerie), gardé pour vérifier les kills
@@ -139,6 +144,10 @@ export function addChars(db, items, src, today = dayOf()) {
 export const rosterSignal = { up: 0, idle: 0 };   // depuis le démarrage : relus le lendemain (niveau monté), repoussés à 28 jours
 export function addGuild(db, region, slug, name, src) {
   if (!slug) return;
+  if (writeDiffOn()) {   // 08/12 : déjà là avec ce nom (ou sans nom donné) : rien à écrire
+    const g = db.prepare('SELECT name FROM guilds WHERE key = ?').get(`${region}/${String(slug).toLowerCase()}`);
+    if (g && (name == null || g.name === name)) return;
+  }
   db.prepare(`INSERT INTO guilds (key, region, slug, name, src) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = COALESCE(excluded.name, name)`)
     .run(`${region}/${String(slug).toLowerCase()}`, region, String(slug).toLowerCase(), name ?? null, src);
 }
@@ -205,7 +214,57 @@ export function saveChar(db, player, today = dayOf(), now = Date.now(), { full =
   try { const r = saveCharTx(db, player, today, now, full); db.exec('RELEASE save_char'); return r; }
   catch (err) { try { db.exec('ROLLBACK TO save_char'); db.exec('RELEASE save_char'); } catch { /* déjà annulée */ } throw err; }
 }
+// 08/12 (gels du fil du relevé) : réglage writeDiff (hs-index.mjs) à 1 : la ligne du personnage, son point du jour et sa guilde ne
+// sont réécrits que si quelque chose change, et seulement les colonnes qui changent (chaque colonne écrite déplace aussi ses index :
+// chars en a une vingtaine). Une relecture sans changement n'écrit plus que fetched et next_at. Contenu final identique (testé).
+const CHAR_COLS = 'data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at, active_at, prio, level, fetched, next_at, gone, fails, guild, nf, sf, total, name, surname, cls, race, faction, gname';
+const sameBytes = (a, b) => {
+  if (a === b || (a == null && b == null)) return true;
+  if (typeof a === 'string' || typeof b === 'string' || a == null || b == null) return false;
+  return Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+};
 function saveCharTx(db, player, today, now, full = true) {
+  if (!writeDiffOn()) return saveCharTxFull(db, player, today, now, full);
+  const cur = db.prepare(`SELECT ${CHAR_COLS} FROM chars WHERE key = ?`).get(player.key);
+  // mêmes objets qu'avant : before (fiche lue, colonnes Hardcore et relecture rapprochée) ; old (toute ligne)
+  const before = cur?.data != null ? { data: cur.data, hot_at: cur.hot_at, hot_n: cur.hot_n, hc: cur.hc, hc_mode: cur.hc_mode, hc_state: cur.hc_state, alive_at: cur.alive_at } : undefined;
+  const old = cur ? { active_at: cur.active_at, prio: cur.prio } : undefined;
+  const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
+  const hot = keen ? hotNext(progressed(before ? parseData(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now) : { at: null, n: 0 };
+  const pt = histPoint(player);
+  const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
+  const prevPt = prev ? { t: prev.t, s: JSON.parse(prev.s), ...(prev.hk != null ? { hk: prev.hk } : {}) } : null;
+  const active = moved(prevPt, pt) ? today : (old?.active_at ?? null);
+  // point du jour : r = MAX(r, lecture complète) comme l'upsert ; rien d'écrit s'il est déjà là, identique
+  const h = { t: pt.t, s: JSON.stringify(pt.s), hk: pt.hk ?? null, ll: Number(player.lastLogin) || null }, r = full ? 1 : 0;
+  const was = db.prepare('SELECT t, s, hk, r, ll FROM hist WHERE key = ? AND d = ?').get(player.key, today);
+  if (!was || !sameVal(was.t, h.t) || was.s !== h.s || !sameVal(was.hk, h.hk) || !sameVal(was.ll, h.ll) || was.r !== Math.max(was.r ?? 0, r))
+    db.prepare('INSERT INTO hist (key, d, t, s, hk, r, ll) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key, d) DO UPDATE SET t = excluded.t, s = excluded.s, hk = excluded.hk, r = MAX(IFNULL(hist.r, 0), excluded.r), ll = excluded.ll')
+      .run(player.key, today, h.t, h.s, h.hk, r, h.ll);
+  const gkey = player.guild?.slug ? `${player.region}/${player.guild.slug.toLowerCase()}` : null;
+  const next = nextVisit(today, active, !prevPt, { keen, level: player.level });
+  if (!cur) {   // nouvelle ligne : comme avant
+    db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, fetched, next_at, active_at, gone, fails, guild, nf, sf, total, data)
+        VALUES (?, ?, ?, 'site', 3, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`)
+      .run(player.key, player.region, player.slug, player.level, today, today, next, active, gkey, fold(player.name), fold(player.surname), player.total, packData(player));
+    db.prepare('UPDATE chars SET name = ?, surname = ?, cls = ?, race = ?, faction = ?, gname = ?, hot_at = ?, hot_n = ? WHERE key = ?')
+      .run(player.name ?? null, player.surname ?? null, player.classId ?? null, player.raceId ?? null, player.faction ?? null, player.guild?.name ?? null, hot.at, hot.n, player.key);
+  } else {
+    const want = { level: player.level, fetched: today, next_at: next, active_at: active, gone: 0, fails: 0, guild: gkey, nf: fold(player.name), sf: fold(player.surname),
+      total: player.total, data: packData(player), name: player.name ?? null, surname: player.surname ?? null, cls: player.classId ?? null, race: player.raceId ?? null,
+      faction: player.faction ?? null, gname: player.guild?.name ?? null, hot_at: hot.at, hot_n: hot.n };
+    const ch = Object.keys(want).filter(c => (c === 'data' ? !sameBytes(cur.data, want.data) : !sameVal(cur[c], want[c])));
+    if (ch.length) db.prepare(`UPDATE chars SET ${ch.map(c => `${c} = ?`).join(', ')} WHERE key = ?`).run(...ch.map(c => want[c]), player.key);
+  }
+  if (gkey) addGuild(db, player.region, player.guild.slug, player.guild.name, 'char');
+  indexChar(db, player.key);
+  recordCaps(db, player, prevPt, pt, today);
+  const hc = saveHc(db, player, before, now);
+  return { hc, active: active != null && today - active <= CRAWL.ACTIVE_DAYS, hot: hot.at != null };
+}
+const sameVal = (a, b) => a === b || (a == null && b == null);
+// chemin d'avant (writeDiff = 0) : tout réécrire
+function saveCharTxFull(db, player, today, now, full = true) {
   const before = db.prepare('SELECT data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
   const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
   const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
@@ -493,7 +552,7 @@ export function makeRegionPicker() {
 export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest = 10 * 60e3 } = {}) {
   const start = `${region}/`, end = `${region}0`;   // clés « région/… » : seulement celles de la région ('0' suit '/')
   let cursor = start, queue = [], probed = new Set(), done = 0, idleUntil = 0;   // tour fini : pause de rest (10 min) avant le suivant
-  const q = db.prepare(`SELECT g.key AS gk, (SELECT c.key FROM chars c WHERE c.guild = g.key AND c.fetched IS NULL AND c.gone = 0 ORDER BY c.level DESC, c.key LIMIT 1) AS ck
+  const q = db.prepare(`SELECT g.key AS gk, (SELECT c.key FROM chars c INDEXED BY chars_probe WHERE c.guild = g.key AND c.fetched IS NULL AND c.gone = 0 AND c.guild IS NOT NULL ORDER BY c.level DESC, c.key LIMIT 1) AS ck
     FROM guilds g WHERE g.key > ? AND g.key < ? AND g.region = ? AND NOT EXISTS (SELECT 1 FROM gagg a WHERE a.key = g.key) ORDER BY g.key LIMIT ?`);
   const row = db.prepare('SELECT key, region, slug FROM chars WHERE key = ? AND fetched IS NULL AND gone = 0');
   const refill = () => {
@@ -657,6 +716,25 @@ export function crawlCounts(db, today = dayOf()) {
   };
 }
 
+// 08/12 : fil de recopie du WAL (wal-worker.mjs) ; info() : dernière recopie ; relancé (une fois par minute au plus) s'il s'arrête
+export const WAL_SAFETY = 40000, WAL_EVERY = 30e3;
+export function startWalWorker(file, { every = WAL_EVERY, log = console } = {}) {
+  let w = null, last = null, starts = 0, lastStart = 0, stopped = false;
+  const start = () => {
+    if (stopped || Date.now() - lastStart < 60e3) return;
+    lastStart = Date.now(); starts++;
+    try {
+      w = new Worker(new URL('./wal-worker.mjs', import.meta.url), { workerData: { file, every } });
+      w.unref();
+      w.on('message', m => { if (m?.type === 'wal') { last = m; if (m.error) log.warn?.(`WAL (fil de recopie) : ${m.error}`); } });
+      w.on('error', err => log.warn?.(`WAL (fil de recopie) : ${err.message}`));
+      w.on('exit', () => { w = null; if (!stopped) setTimeout(start, 60e3).unref?.(); });
+    } catch (err) { log.warn?.(`WAL (fil de recopie) : ${err.message}`); }
+  };
+  start();
+  return { info: () => ({ last, starts, running: !!w }), now: () => w?.postMessage('now'), stop: () => { stopped = true; w?.postMessage('stop'); } };
+}
+
 // ---------------------------------------------------------------------------------------------- moteur
 // expectedEgress : sortie attendue du relais (variable EXPECTED_EGRESS de server/.env, jamais dans le dépôt public) ; à défaut, apprise
 export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck = null, log = console, relay = null, expectedEgress = null }) {
@@ -672,7 +750,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // statistiques (checkpoint toutes les 5 min, stats-worker.mjs) et ramené à 64 Mo au plus ; le checkpoint automatique de ce fil
   // (recopie dans le fil du relevé, plusieurs secondes avec un gros WAL) ne sert plus que de secours (10 000 pages) ;
   // busy_timeout : la troncature du WAL prend un instant le verrou d'écriture
-  db.exec('PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = 10000; PRAGMA busy_timeout = 2000');
+  // 08/12 : ce secours se déclenchait toutes les 10 à 80 s à 5 appels/s (gels de 1 à 5 s). La recopie est faite toutes les 30 s par
+  // un fil à part (wal-worker.mjs) ; le secours de ce fil passe à WAL_SAFETY pages (160 Mo), au cas où ce fil s'arrêterait.
+  db.exec(`PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = ${WAL_SAFETY}; PRAGMA busy_timeout = 2000`);
+  const wal = startWalWorker(join(stateDir, 'crawl.db'), { log });
   boot.ms.open = Date.now() - t0;
   let target = CRAWL.RATE, rate = CRAWL.RATE, last429 = 0, bucket = 0, lastFill = Date.now(), tok = null, tokExp = 0, stopped = false, busy = 0, errors = 0, lastErr = null, refused = 0, manualWaiting = 0;
   const manualMin = new Array(60).fill(0);   // appels manuels par minute (visiteurs, connexions Battle.net, sondes, jeton)
@@ -1343,6 +1424,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       SCHED_ON = s.scheduler === 1;
+      setWriteDiff(s.writeDiff !== 0);   // 08/12 : écritures du relevé par différence (hs-index.mjs), 1 par défaut ; 0 = ancien chemin
       setDataZ(s.dataZ === 1);   // 03/12 : fiches écrites compressées (zdata.mjs), 0 par défaut   // 02/12 : file unique (0 = ancien chemin)
       raidWatchDay = Number.isInteger(s.raidWatchDay) ? s.raidWatchDay : RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (0 = coupé)
       sched.configure({ shares: { p1: s.queueP1 / 100, p2: s.queueP2 / 100, p3: s.queueP3 / 100 }, max: { p1: s.queueMaxP1, p2: s.queueMaxP2, p3: s.queueMaxP3 } });   // réglages de l'admin (absents : valeurs par défaut)
@@ -1668,7 +1750,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
           fallback: { enabled: fallbackEnabled, active: fallback.active, since: fallback.since, offUntil: fallback.offUntil > Date.now() ? new Date(fallback.offUntil).toISOString() : null, last: fallback.last },
           tier: { level: tier.level, since: new Date(tier.at).toISOString(), nextAt: tierNextAt(tier) ? new Date(tierNextAt(tier)).toISOString() : null, max: TIER.MAX } },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
-        boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
+        boot, wal: wal.info(), etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null,
         // 03/12 : « classement mis à jour à » (site) : dernier Score global écrit, dernières guildes, prochain créneau (toutes les 6 h)
         ranks: { at: db.prepare("SELECT v FROM meta WHERE k = 'ranksAt'").get()?.v ?? null, guildsAt: db.prepare("SELECT v FROM meta WHERE k = 'guildsAt'").get()?.v ?? null,
@@ -1795,6 +1877,6 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     manualCall: n => manualCall(n),
     retryNow: who => retryNow(who),
     mark,
-    stop() { stopped = true; timers.forEach(clearInterval); slotTimers.forEach(t => t.stop()); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
+    stop() { stopped = true; wal.stop(); timers.forEach(clearInterval); slotTimers.forEach(t => t.stop()); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
   };
 }

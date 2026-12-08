@@ -165,7 +165,39 @@ export function reachedAt(hist, sk, v) {
   while (i > 0 && pointVal(hist[i - 1], sk) === v) i--;
   return { at: hist[i].d, pre: i === 0 };
 }
+// 08/12 (chantier « écritures du relevé », go du user) : gels de 1 à 5 s du fil du relevé. Une relecture sans changement effaçait
+// puis réécrivait toutes les lignes de classement du personnage (≈ 16 lignes × 4 arbres : sk, sk_key, sk_cls, sk_rank) : ≈ 50 pages
+// lues au hasard et ≈ 200 pages écrites dans le WAL par fiche (mesuré sur une base au volume de la prod), d'où un checkpoint
+// automatique toutes les ~10 s dans ce fil. Désormais seules les lignes qui changent sont écrites (même contenu final, testé).
+// Réglage writeDiff (data/settings.json) : 0 = ancien chemin (tout effacer, tout réécrire), sans redémarrage.
+let WRITE_DIFF = true;
+export const setWriteDiff = on => { WRITE_DIFF = !!on; };
+export const writeDiffOn = () => WRITE_DIFF;
+const sameVal = (a, b) => a === b || (a == null && b == null);
 export function indexChar(db, key) {
+  if (!WRITE_DIFF) return indexCharFull(db, key);
+  const row = st(db, 'SELECT key, region, data, rs, g1, g7, hk, prof, total FROM chars WHERE key = ?').get(key);
+  if (!row?.data) return indexCharFull(db, key);
+  const hist = st(db, 'SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d').all(key);
+  const { cols, rows } = indexRows(key, row.region, merged(db, key, parseData(row.data)), hist);
+  const ch = Object.keys(cols).filter(c => !sameVal(row[c], cols[c]));
+  if (ch.length) st(db, `UPDATE chars SET ${ch.map(c => `${c} = ?`).join(', ')} WHERE key = ?`).run(...ch.map(c => cols[c]), key);
+  // lignes voulues (INSERT OR REPLACE : la dernière d'une même clé primaire gagne) et lignes en place (le Score global n'y est pas)
+  const pk = (region, rs, skill, v) => `${region}\u0000${rs}\u0000${skill}\u0000${v}`;
+  const want = new Map(); for (const r of rows) want.set(pk(r[0], r[1], r[2], r[3]), r);
+  const have = new Map(); for (const h of st(db, "SELECT region, rs, skill, v, cls, fac, g1, g7, at, pre FROM sk WHERE key = ? AND skill != 'score'").all(key)) have.set(pk(h.region, h.rs, h.skill, h.v), h);
+  for (const [k, h] of have) if (!want.has(k)) st(db, 'DELETE FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v = ? AND key = ?').run(h.region, h.rs, h.skill, h.v, key);
+  const ins = st(db, 'INSERT OR REPLACE INTO sk (region, rs, skill, v, key, cls, fac, g1, g7, at, pre) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const NON_PK = [['cls', 5], ['fac', 6], ['g1', 7], ['g7', 8], ['at', 9], ['pre', 10]];
+  for (const [k, r] of want) {
+    const h = have.get(k);
+    if (!h || r[2] === 'score') { ins.run(...r); continue; }
+    const up = NON_PK.filter(([c, i]) => !sameVal(h[c], r[i]));   // seules les colonnes changées : sk_cls (cls) et sk_rank (at) ne bougent pas sinon
+    if (up.length) st(db, `UPDATE sk SET ${up.map(([c]) => `${c} = ?`).join(', ')} WHERE region = ? AND rs = ? AND skill = ? AND v = ? AND key = ?`).run(...up.map(([, i]) => r[i]), r[0], r[1], r[2], r[3], key);
+  }
+}
+// chemin d'avant (writeDiff = 0) : tout effacer, tout réécrire
+function indexCharFull(db, key) {
   const row = st(db, 'SELECT key, region, data FROM chars WHERE key = ?').get(key);
   // le Score global (skill = 'score') est refait en tâche de fond pour tout le monde (hs-stats.mjs) : gardé ici tant que la fiche existe
   st(db, row?.data ? "DELETE FROM sk WHERE key = ? AND skill != 'score'" : 'DELETE FROM sk WHERE key = ?').run(key);
@@ -184,18 +216,26 @@ export function skillGains(hist, sk, total) {
   return { g1: b === last && dayPair(a, b) ? diff(a, b) : 0, g7: diff(weekBase(v, b), b) };   // mêmes règles que gains()
 }
 // hist : lignes brutes de la table hist (d en jours, s en JSON)
-function writeIndex(db, key, region, p, rawHist, table = 'sk') {
+// colonnes de chars et lignes de classement d'un personnage (même calcul pour les deux chemins d'écriture et pour reindexAll)
+function indexRows(key, region, p, rawHist) {
   const hist = rawHist.map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), hk: h.hk ?? null, r: h.r ?? null, ll: h.ll ?? null }));
   const raw = rawHist.map((h, i) => ({ d: h.d, t: h.t, s: hist[i].s, hk: h.hk ?? null }));   // jours en nombres : dates d'arrivée
   const tg = gains(hist, p.complete), { g1, g7 } = tg;
   const rs = RULESETS.includes(p.rulesetId) ? p.rulesetId : 0;
   // total : celui de l'inscrit s'il a envoyé ses vraies compétences d'armes (même chiffre partout : classement, guilde, recherche)
-  st(db, 'UPDATE chars SET rs = ?, g1 = ?, g7 = ?, hk = ?, prof = ?, total = ? WHERE key = ?').run(rs, g1, g7, hkOf(p) ?? 0, p.parts?.professions ?? 0, p.total ?? null, key);
-  const ins = st(db, `INSERT OR REPLACE INTO ${table} (region, rs, skill, v, key, cls, fac, g1, g7, at, pre) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  for (const [k, v] of Object.entries(skillValues(p))) { const g = skillGains(hist, k, tg), a = reachedAt(raw, k, v); ins.run(region, rs, k, v, key, p.classId ?? null, p.faction ?? null, g.g1, g.g7, a?.at ?? AT_NONE, a?.pre ? 1 : 0); }
+  const cols = { rs, g1, g7, hk: hkOf(p) ?? 0, prof: p.parts?.professions ?? 0, total: p.total ?? null };
+  const rows = [], cls = p.classId ?? null, fac = p.faction ?? null;
+  for (const [k, v] of Object.entries(skillValues(p))) { const g = skillGains(hist, k, tg), a = reachedAt(raw, k, v); rows.push([region, rs, k, v, key, cls, fac, g.g1, g.g7, a?.at ?? AT_NONE, a?.pre ? 1 : 0]); }
   // armes estimées (pas de rang) : listées à part sous « ~w<arme> », affichées sous le classement de l'arme
-  for (const w of p.weaponList ?? []) if (w.est && w.rank > 0) ins.run(region, rs, '~w' + w.id, w.rank, key, p.classId ?? null, p.faction ?? null, 0, 0);
-  if (p.defenseEst && p.defense > 0) ins.run(region, rs, '~defense', p.defense, key, p.classId ?? null, p.faction ?? null, 0, 0);   // Défense estimée (30/11), comme les armes
+  for (const w of p.weaponList ?? []) if (w.est && w.rank > 0) rows.push([region, rs, '~w' + w.id, w.rank, key, cls, fac, 0, 0, AT_NONE, 0]);
+  if (p.defenseEst && p.defense > 0) rows.push([region, rs, '~defense', p.defense, key, cls, fac, 0, 0, AT_NONE, 0]);   // Défense estimée (30/11), comme les armes
+  return { cols, rows };
+}
+function writeIndex(db, key, region, p, rawHist, table = 'sk') {
+  const { cols, rows } = indexRows(key, region, p, rawHist);
+  st(db, 'UPDATE chars SET rs = ?, g1 = ?, g7 = ?, hk = ?, prof = ?, total = ? WHERE key = ?').run(cols.rs, cols.g1, cols.g7, cols.hk, cols.prof, cols.total, key);
+  const ins = st(db, `INSERT OR REPLACE INTO ${table} (region, rs, skill, v, key, cls, fac, g1, g7, at, pre) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  for (const r of rows) ins.run(...r);
 }
 // Tout réindexer (nouvelle version de l'index) : une seule passe sur les fiches et l'historique, sans requête par personnage,
 // le fil rendant la main entre deux lots. Les lignes vont d'abord dans une table sans index, puis sont recopiées triées
