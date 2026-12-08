@@ -71,14 +71,21 @@ export function openCrawlDb(file) {
     CREATE INDEX IF NOT EXISTS hc_deaths_at ON hc_deaths (dead_at);
     CREATE INDEX IF NOT EXISTS chars_hc ON chars (hc, hc_state);`);   // relectures rapprochées des joueurs qui progressent
   db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
-  // 30/11 (nuit) : découverte par région (pickFresh, une région à la fois) : sans lui, chercher les US parcourrait d'abord les EU
-  db.exec('CREATE INDEX IF NOT EXISTS chars_fresh_rg ON chars (region, level DESC, prio) WHERE fetched IS NULL AND gone = 0');
+  db.exec('DROP INDEX IF EXISTS chars_fresh_rg');   // 08/12 : remplacé par chars_fresh_lv (plus bas)
   // 30/11 (pickWork mesuré à ≈ 470 ms par choix sur 1,1 M de lignes) : index partiels sur les seules fiches lues (≈ 90 000),
   // dans l'ordre exact des requêtes de pickWork ; plus aucun parcours des inconnus ni tri temporaire
-  db.exec(`CREATE INDEX IF NOT EXISTS chars_pick_prio ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0;
-    CREATE INDEX IF NOT EXISTS chars_pick_hot ON chars (hot_at) WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0;
-    CREATE INDEX IF NOT EXISTS chars_pick_due ON chars (next_at) WHERE fetched IS NOT NULL AND gone = 0;
-    CREATE INDEX IF NOT EXISTS chars_pick_act ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL;`);
+  // 08/12 (prod, 7 jours : 15 011 gels du fil du relevé dans pickWork, 3,6 s en moyenne, jusqu'à 36 s) : chaque requête rendait
+  // jusqu'à n + taille de la file (≈ 500) lignes, et chacune était lue dans la table (clé, région, slug) avant d'être écartée parce
+  // qu'elle était déjà en file : ≈ 500 lectures au hasard (≈ 1,5 s) par requête. Ces index portent tout (lus seuls, pages voisines).
+  // Même ordre (prio, next_at…) ; à égalité (même jour), par slug au lieu de l'ordre d'insertion. Les anciens chars_pick_* sont retirés.
+  db.exec(`CREATE INDEX IF NOT EXISTS chars_pk_prio ON chars (prio, next_at, slug, region, key, fetched, gone) WHERE fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pk_hot ON chars (hot_at, prio, slug, region, key, fetched, gone) WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pk_due ON chars (next_at, slug, region, key, fetched, gone) WHERE fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pk_act ON chars (prio, next_at, slug, region, key, active_at, fetched, gone) WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL;
+    DROP INDEX IF EXISTS chars_pick_prio; DROP INDEX IF EXISTS chars_pick_hot; DROP INDEX IF EXISTS chars_pick_due; DROP INDEX IF EXISTS chars_pick_act;`);
+  // découverte par niveau (pickWork fresh, pickFresh) : même chose sur les jamais lus, toutes régions (une région : filtrée dans
+  // l'index, sans lire la table) ; remplace chars_fresh_rg (30/11 nuit, par région, mais lisait la table pour clé et slug)
+  db.exec('CREATE INDEX IF NOT EXISTS chars_fresh_lv ON chars (level DESC, prio, slug, region, key, fetched, gone) WHERE fetched IS NULL AND gone = 0');
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
@@ -488,22 +495,22 @@ export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Dat
   const lim = n + skip.size, full = () => out.length >= n;
   // 29/11 : inscrits d'abord, puis les joueurs qui progressent (relecture rapprochée due), puis le reste comme avant.
   // 30/11 : on s'arrête dès que n personnages sont trouvés (avant : toutes les requêtes à chaque choix) ; index partiels imposés
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'reg');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'reg');
   if (full()) return out;
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
   if (full()) return out;
   // sources sûres (prio ≤ 3) puis actifs ces 14 jours : même ordre qu'avant (prio, puis next_at), en deux requêtes indexées
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio <= 3 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'prio');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio <= 3 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'prio');
   if (full()) return out;
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_act WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL AND prio > 3 AND next_at <= ? AND active_at >= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_act WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL AND prio > 3 AND next_at <= ? AND active_at >= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
   if (full()) return out;
   // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
   // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
   const fresh = () => {
     take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim), 'fresh');
-    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim), 'fresh');
+    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_fresh_lv WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim), 'fresh');
   };
-  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_due WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
+  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_due WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
@@ -518,8 +525,8 @@ export function pickFresh(db, skip, regions = null, probe = null) {
   // 01/12 (Codex en deux couches, go du user) : fin de la course aux non-lus ; les listes de guilde les comptent (pop_day).
   // Après les inscrits, le scout et la sonde : seulement les niveaux 60 jamais lus (FRESH_MIN_LEVEL)
   const rest = regions?.length === 1 && (regions[0] === 'eu' || regions[0] === 'us')
-    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_rg WHERE fetched IS NULL AND gone = 0 AND region = ? AND level >= ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], CRAWL.FRESH_MIN_LEVEL, lim)
-    : db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND level >= ? ${R} ORDER BY level DESC, prio LIMIT ?`).all(CRAWL.FRESH_MIN_LEVEL, lim);
+    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_lv WHERE fetched IS NULL AND gone = 0 AND region = ? AND level >= ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], CRAWL.FRESH_MIN_LEVEL, lim)
+    : db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_fresh_lv WHERE fetched IS NULL AND gone = 0 AND level >= ? ${R} ORDER BY level DESC, prio LIMIT ?`).all(CRAWL.FRESH_MIN_LEVEL, lim);
   for (const r of rest) if (!skip.has(r.key)) return r;
   return null;
 }
@@ -1486,7 +1493,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const ROSTER_BATCH = 200;
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
-  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); } };
+  // 08/12 : une fois la tâche finie, l'étape devient « <tâche> (finie) » : un gel qui arrive ensuite (écriture non mesurée, recopie
+  // du WAL, ramasse-miettes) n'est plus compté à la tâche (avant : 15 011 gels « pickWork » en 7 jours, sans savoir lesquels l'étaient)
+  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); mark(name + ' (finie)'); } };
   // 30/11 : retard de la boucle du fil du relevé (ms), sur la dernière minute complète : p50, p99, max, moyenne
   const loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable();
   let loopStat = null;
@@ -1501,7 +1510,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
     const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap };
     stalls.push(e); if (stalls.length > 20) stalls.shift();
-    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label})`);
+    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label}, marquée ${Math.max(0, e.lastAgoMs)} ms avant le gel)`);
   };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
