@@ -2976,6 +2976,8 @@ function renderChar() {
   const picker = minePick(pkey(p));
   $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
   requestAnimationFrame(secSpy);   // fiche redessinée (fiche complète arrivée) : l'onglet de la section visible
+  // arrivée par un lien de chasse : la ligne de l'objet (sinon la section), une seule fois, quand la liste est dessinée
+  if (HUNT_GO && $('#sec-hunt .hlist, #sec-hunt .note')) { HUNT_GO = false; requestAnimationFrame(() => ($(`#sec-hunt [data-hid="${HUNT_HL}"]`) || $('#sec-hunt'))?.scrollIntoView({ block: HUNT_HL ? 'center' : 'start' })); }
   if (p.dropamine?.collection?.items?.length) fillClog(p);
 }
 
@@ -3730,7 +3732,7 @@ function huntSuggest(p) {
   }
   return Object.fromEntries(Object.entries(out).map(([k, m]) => [k, [...m.values()].sort((a, b) => b.score - a.score).slice(0, 3)]));
 }
-let huntWait = null;
+let huntWait = null, HUNT_HL = 0, HUNT_GO = false;
 function huntPanel(p) {
   const hunt = p.dropamine?.hunt || [], mine = Bnet.isMine(pkey(p)), share = mine && HUNT_SHARE();
   if (!hunt.length && !mine) return '';
@@ -3752,7 +3754,7 @@ function huntPanel(p) {
       <div class="hcol r">${DOLL_R.map(k => tile(k, 'r')).join('')}</div>
       <div class="hbot">${DOLL_B.map(k => tile(k, 'l')).join('')}</div></div>`;
   const rows = hunt.map(h => { const s = bestSrc(h.id);
-    return `<li class="${h.drops ? 'got' : ''}">${itemChip(h.id)}<b style="color:${QCOL[ITEMS[h.id]?.q] || 'var(--cream)'}">${esc(huntName(h, p.dropamine?.lc))}</b>
+    return `<li class="${h.drops ? 'got' : ''}${h.id === HUNT_HL ? ' hl' : ''}" data-hid="${h.id}">${itemChip(h.id)}<b style="color:${QCOL[ITEMS[h.id]?.q] || 'var(--cream)'}">${esc(huntName(h, p.dropamine?.lc))}</b>
       <span class="src">${s ? `${esc(bossName(s.b))} · ${esc(s.d.name)}` : ''}</span><span class="rt">${s?.rate ? t('hsRate', { r: rateTxt(s.rate) }) : t('hsRateNo')}</span>
       <span class="st">${h.drops ? '✓ ' + t('huFound') : h.tries ? triesT(h.tries) : t('hsToTry')}${share ? `<button class="hshare" type="button" data-hshare="${h.id}" title="${t('hsShare')}" aria-label="${t('hsShare')}">${SHARE_SVG}</button>` : ''}${mine ? `<button class="hdel" type="button" data-hdel="${h.id}" title="${t('hsDel')}" aria-label="${t('hsDel')}">×</button>` : ''}</span></li>`; }).join('');
   const list = hunt.length ? `<ul class="hlist">${rows}</ul>` : `<p class="note">${t('hsEmpty')}</p>`;
@@ -3763,10 +3765,13 @@ function huntPanel(p) {
 }
 // Partage de chasse v1 (08/12, décision « trois piliers », maquette 3B) : admins d'abord. Une icône au survol de chaque ligne
 // (toujours visible au toucher), un bouton « Partager ma liste » ; le lien /h/… mène à une page d'aperçu (carte, nombre d'essais).
-// Adresse PROVISOIRE, en attendant le format de DEV SERVEUR : tout passe par huntShareUrl.
+// Lien court de DEV SERVEUR (08/12) : <base>/h/<perso>-<objet> ; <perso> = FNV-1a 32 bits de la clé du site, en base 36 ; <objet> = id en base 36 ;
+// sans objet : toute la liste ; ?l=fr en français. Base gardée sur l'API tant que l'utilisateur n'a pas choisi dropamine.app/h/ (un seul endroit).
 const HUNT_SHARE = () => !!Bnet.admin?.();
 const SHARE_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
-const huntShareUrl = (p, id) => `https://dropamine.app/h/${p.region || 'eu'}/${String(p.slug).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9-]/g, '')}/${id ? b36(id) + '/' : ''}`;
+const HUNT_BASE = 'https://api.dropamine.app';
+const fnv1a = str => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(str)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
+const huntShareUrl = (p, id) => `${HUNT_BASE}/h/${fnv1a(pkey(p).toLowerCase()).toString(36)}${id ? '-' + b36(id) : ''}${LANG === 'fr' ? '?l=fr' : ''}`;
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-hshare]'); if (!b) return;
   const p = anyPlayer(state.c); if (!p || !Bnet.isMine(pkey(p))) return;
@@ -5766,6 +5771,7 @@ function readUrl() {
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
+  HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
   if (state.view === 'runs') Object.assign(state, { rtab: ['ideas', 'planned', 'explore'].includes(q.get('tab')) ? q.get('tab') : undefined, hq: q.get('q') || '', hl: q.get('lv') || '', ht: q.get('ty') || '', hd: q.get('d') || '', hr: q.get('role') || '', hw: q.get('when') || '', pf: q.get('f') || state.pf || 'all' });
 }

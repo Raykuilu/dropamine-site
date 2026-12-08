@@ -1,5 +1,5 @@
 // Partage de chasse v1, côté site (08/12, maquette 3B) : admins d'abord. Icône au survol de chaque ligne de « Wanted items »
-// (toujours visible au toucher), bouton « Partager ma liste », lien /h/… copié (ou menu de partage du téléphone), bulle « Lien copié ».
+// (toujours visible au toucher), bouton « Partager ma liste », lien court /h/… copié (ou menu de partage du téléphone), bulle « Lien copié ».
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,11 +16,21 @@ test('partage de chasse : admins seulement, sur ma propre liste', () => {
   assert.ok(h.indexOf('data-hshare="${h.id}"') < h.indexOf('data-hdel'), 'icône à côté du ×, avant lui');
 });
 
-test('partage de chasse : adresse /h/<région>/<personnage>/<objet en base 36>/ (liste : sans objet)', () => {
-  const src = app.match(/const huntShareUrl = [^\n]+/)[0], b36 = n => Number(n).toString(36);
-  const huntShareUrl = new Function('b36', src.replace('const huntShareUrl = ', 'return ').replace(/;$/, ''))(b36);
-  assert.equal(huntShareUrl({ region: 'eu', slug: 'ray-kuilu' }, 7756), 'https://dropamine.app/h/eu/ray-kuilu/5zg/');
-  assert.equal(huntShareUrl({ region: 'eu', slug: 'dé-monique' }, 0), 'https://dropamine.app/h/eu/de-monique/');
+test('partage de chasse : lien court de DEV SERVEUR <base>/h/<FNV-1a de la clé, base 36>-<objet base 36>, base en un seul endroit', () => {
+  const lines = ['HUNT_BASE', 'fnv1a', 'huntShareUrl'].map(n => app.match(new RegExp(`const ${n} = [^\n]+`))[0]).join('\n');
+  const mk = LANG => new Function('b36', 'pkey', 'LANG', lines + '\nreturn huntShareUrl;')(n => Number(n).toString(36), p => p.key, LANG);
+  const ray = { key: 'eu/ray-kuilu' };
+  assert.equal(mk('en')(ray, 7756), 'https://api.dropamine.app/h/1hlct6l-5zg');
+  assert.equal(mk('en')(ray, 0), 'https://api.dropamine.app/h/1hlct6l');
+  assert.equal(mk('fr')(ray, 7756), 'https://api.dropamine.app/h/1hlct6l-5zg?l=fr');
+  assert.equal((app.match(/https:\/\/api\.dropamine\.app\/h|const HUNT_BASE = /g) || []).length, 1, 'la base est écrite une seule fois');
+});
+
+test('partage de chasse : arrivée par ?h=<id>#sec-hunt (renvoi de /h/) : ligne mise en avant, défilement une fois', () => {
+  assert.match(app, /HUNT_HL = \+q\.get\('h'\) \|\| 0; HUNT_GO = !!HUNT_HL \|\| location\.hash === '#sec-hunt';/);
+  assert.match(body('huntPanel'), /\$\{h\.id === HUNT_HL \? ' hl' : ''\}" data-hid="\$\{h\.id\}"/);
+  assert.match(body('renderChar'), /if \(HUNT_GO && \$\('#sec-hunt \.hlist, #sec-hunt \.note'\)\) \{ HUNT_GO = false;/);
+  assert.match(css, /\.hlist li\.hl\{/);
 });
 
 test('partage de chasse : téléphone → menu de partage ; sinon copie et bulle « Lien copié » ; libellés FR/EN', () => {
