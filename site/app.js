@@ -361,7 +361,10 @@ const I18N = {
   played: ['Played', 'Temps de jeu'],
   dbTitle: ['Dropamine progress', 'Progression Dropamine'], dbWhen: ['sent by the player on {d}', 'envoyé par le joueur le {d}'],
   dbLog: ['Collection log', 'Carnet de collection'], dbAch: ['Dropamine achievements', 'Succès Dropamine'], dbRec: ['Records', 'Records'],
-  dbHunt: ['Wanted items', 'Objets recherchés'], dbPvp: ['PvP', 'JcJ'], hk: ['Honorable kills', 'Victoires honorables'],
+  dbHunt: ['Wanted items', 'Objets recherchés'],
+  hsShare: ['Share this item', 'Partager cet objet'], hsShareList: ['Share my list', 'Partager ma liste'],
+  hsLinkCopied: ['Link copied · paste it in Discord or in game', 'Lien copié · colle-le dans Discord ou en jeu'],
+  hsShareT: ['{n} is hunting {i}', '{n} chasse {i}'], hsShareListT: ['{n}’s wanted items', 'Les objets recherchés de {n}'], dbPvp: ['PvP', 'JcJ'], hk: ['Honorable kills', 'Victoires honorables'],
   recSession: ['Best session', 'Meilleure session'], recHour: ['Best hour', 'Meilleure heure'], recDay: ['Best day', 'Meilleur jour'],
   recCombo: ['Longest combo', 'Plus long combo'], recSessions: ['Sessions', 'Sessions'], recGoals: ['Goals reached', 'Objectifs atteints'],
   recTime: ['Time tracked', 'Temps suivi'], huTries: ['{n} tries', '{n} essais'], huTry1: ['1 try', '1 essai'], huFound: ['found', 'trouvé'],
@@ -3555,7 +3558,7 @@ const Wrapped = (() => {
 
 // ---------- Fiche par catégories : Compétences · Aventure · JcJ · Réputations · Carnet ----------
 // en-tête de catégorie : titre, source (armurerie ou déclaré), extra à droite
-const catHead = (id, title, src, extra = '') => `<div class="cathead"><h3 class="sub">${title}</h3><span class="src ${src}">${t(src === 'arm' ? 'srcArm' : 'srcDecl')}</span>${extra ? `<span class="cx2">${extra}</span>` : ''}</div>`;
+const catHead = (id, title, src, extra = '', tail = '') => `<div class="cathead"><h3 class="sub">${title}</h3><span class="src ${src}">${t(src === 'arm' ? 'srcArm' : 'srcDecl')}</span>${extra ? `<span class="cx2">${extra}</span>` : ''}${tail}</div>`;
 // tuile : icône du jeu, intitulé, grand chiffre, précision
 const tile = (ic, label, value, sub = '', cls = '') => value == null ? '' :
   `<div class="stile ${cls}">${ic ? `<img width="56" height="56" class="sti" src="${icon(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sti logo"></i>'}<span class="stl">${label}</span><b class="stv">${typeof value === 'number' ? fmt(value) : value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
@@ -3729,7 +3732,7 @@ function huntSuggest(p) {
 }
 let huntWait = null;
 function huntPanel(p) {
-  const hunt = p.dropamine?.hunt || [], mine = Bnet.isMine(pkey(p));
+  const hunt = p.dropamine?.hunt || [], mine = Bnet.isMine(pkey(p)), share = mine && HUNT_SHARE();
   if (!hunt.length && !mine) return '';
   if (!LOOT || !ITEMS) {
     huntWait ??= Promise.all([loadLoot(), loadItems()]).then(() => { if (state.view === 'char') renderChar(); });
@@ -3751,13 +3754,33 @@ function huntPanel(p) {
   const rows = hunt.map(h => { const s = bestSrc(h.id);
     return `<li class="${h.drops ? 'got' : ''}">${itemChip(h.id)}<b style="color:${QCOL[ITEMS[h.id]?.q] || 'var(--cream)'}">${esc(huntName(h, p.dropamine?.lc))}</b>
       <span class="src">${s ? `${esc(bossName(s.b))} · ${esc(s.d.name)}` : ''}</span><span class="rt">${s?.rate ? t('hsRate', { r: rateTxt(s.rate) }) : t('hsRateNo')}</span>
-      <span class="st">${h.drops ? '✓ ' + t('huFound') : h.tries ? triesT(h.tries) : t('hsToTry')}${mine ? `<button class="hdel" type="button" data-hdel="${h.id}" title="${t('hsDel')}" aria-label="${t('hsDel')}">×</button>` : ''}</span></li>`; }).join('');
+      <span class="st">${h.drops ? '✓ ' + t('huFound') : h.tries ? triesT(h.tries) : t('hsToTry')}${share ? `<button class="hshare" type="button" data-hshare="${h.id}" title="${t('hsShare')}" aria-label="${t('hsShare')}">${SHARE_SVG}</button>` : ''}${mine ? `<button class="hdel" type="button" data-hdel="${h.id}" title="${t('hsDel')}" aria-label="${t('hsDel')}">×</button>` : ''}</span></li>`; }).join('');
   const list = hunt.length ? `<ul class="hlist">${rows}</ul>` : `<p class="note">${t('hsEmpty')}</p>`;
   const msg = state.huntMsgFor === pkey(p) ? state.huntMsg : '';
   const siteNote = mine && (p.dropamine?.huntSite || msg) ? `<div class="hsite">${msg ? `<p class="msg">${msg}</p>` : ''}${p.dropamine?.huntSite && hunt.length
     ? `<p>${t('hsSiteNote', { d: new Date(p.dropamine.huntSite).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) })}</p><code>${'/drop DROP-CH1:' + hunt.filter(h => !h.drops).map(h => b36(h.id)).join('.')}</code><button class="btn ghost" type="button" data-hsync>${t('hsCmdCopy')}</button>` : ''}</div>` : '';
-  return `<section class="cat hunt" id="sec-hunt">${catHead('hunt', t('dbHunt'), 'decl', t('hsSub'))}${doll}${siteNote}${list}${mine ? huntBuilder(p, hunt) : ''}</section>`;
+  return `<section class="cat hunt" id="sec-hunt">${catHead('hunt', t('dbHunt'), 'decl', t('hsSub'), share && hunt.length ? `<button class="btn ghost hshare-all" type="button" data-hshare="all">${SHARE_SVG}<span>${t('hsShareList')}</span></button>` : '')}${doll}${siteNote}${list}${mine ? huntBuilder(p, hunt) : ''}</section>`;
 }
+// Partage de chasse v1 (08/12, décision « trois piliers », maquette 3B) : admins d'abord. Une icône au survol de chaque ligne
+// (toujours visible au toucher), un bouton « Partager ma liste » ; le lien /h/… mène à une page d'aperçu (carte, nombre d'essais).
+// Adresse PROVISOIRE, en attendant le format de DEV SERVEUR : tout passe par huntShareUrl.
+const HUNT_SHARE = () => !!Bnet.admin?.();
+const SHARE_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const huntShareUrl = (p, id) => `https://dropamine.app/h/${p.region || 'eu'}/${String(p.slug).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9-]/g, '')}/${id ? b36(id) + '/' : ''}`;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-hshare]'); if (!b) return;
+  const p = anyPlayer(state.c); if (!p || !Bnet.isMine(pkey(p))) return;
+  const all = b.dataset.hshare === 'all', id = all ? 0 : +b.dataset.hshare, h = (p.dropamine?.hunt || []).find(x => x.id === id);
+  const url = huntShareUrl(p, id), who = [p.name, p.surname].filter(Boolean).join(' ');
+  const title = all ? t('hsShareListT', { n: who }) : t('hsShareT', { n: who, i: huntName(h || { id }, p.dropamine?.lc) });
+  try {
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title, url }); return; }
+    await navigator.clipboard.writeText(url);
+    const host = b.closest('li, .cathead'); host.querySelector('.hs-tip')?.remove();
+    host.insertAdjacentHTML('beforeend', `<span class="hs-tip" role="status">${t('hsLinkCopied')}</span>`);
+    const tip = host.querySelector('.hs-tip'); setTimeout(() => tip.remove(), 2200);
+  } catch { /* partage annulé ou copie refusée */ }
+});
 function huntBuilder(p, hunt) {
   const sug = huntSuggest(p), worn = wornBySlot(p), free = Math.max(0, 20 - hunt.length);
   const order = [...DOLL_L, ...DOLL_R, ...DOLL_B].filter(k => sug[k]?.length);
