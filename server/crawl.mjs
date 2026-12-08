@@ -727,23 +727,40 @@ export function crawlCounts(db, today = dayOf()) {
   };
 }
 
-// 08/12 : fil de recopie du WAL (wal-worker.mjs) ; info() : dernière recopie ; relancé (une fois par minute au plus) s'il s'arrête
-export const WAL_SAFETY = 40000, WAL_EVERY = 30e3;
-export function startWalWorker(file, { every = WAL_EVERY, log = console } = {}) {
-  let w = null, last = null, starts = 0, lastStart = 0, stopped = false;
+// 08/12 : fil de recopie du WAL (wal-worker.mjs) ; info() : dernière recopie ; relancé (une fois par minute au plus) s'il s'arrête.
+// 08/12 (soir, 1er déploiement retiré) : un lecteur resté ouvert ailleurs empêche toute recopie (« done 0 ») ; le WAL est monté à
+// 559 Mo, puis, le lecteur fermé, la recopie automatique du fil du relevé (au-delà de 40 000 pages) a tout recopié d'un coup dans ce
+// fil (gel de 42,6 s). Désormais : recopie à part toutes les 5 s (elle rattrape l'arriéré dès que le lecteur se ferme, hors du fil
+// du relevé) ; le fil du relevé ne recopie lui-même qu'en dernier recours (WAL_SAFETY, ≈ 1 Go) ; alerte au journal si rien ne passe.
+export const WAL_SAFETY = 250000, WAL_EVERY = 5e3, WAL_STUCK_PAGES = 20000, WAL_STUCK_MS = 5 * 60e3;
+export function startWalWorker(file, { every = WAL_EVERY, log = console, stuckPages = WAL_STUCK_PAGES, stuckMs = WAL_STUCK_MS } = {}) {
+  let w = null, last = null, starts = 0, lastStart = 0, stopped = false, stuckSince = null, warnedAt = 0, stuck = null;
   const start = () => {
     if (stopped || Date.now() - lastStart < 60e3) return;
     lastStart = Date.now(); starts++;
     try {
       w = new Worker(new URL('./wal-worker.mjs', import.meta.url), { workerData: { file, every } });
       w.unref();
-      w.on('message', m => { if (m?.type === 'wal') { last = m; if (m.error) log.warn?.(`WAL (fil de recopie) : ${m.error}`); } });
+      w.on('message', m => {
+        if (m?.type !== 'wal') return;
+        last = m;
+        if (m.error) { log.warn?.(`WAL (fil de recopie) : ${m.error}`); return; }
+        // recopie bloquée : beaucoup de pages et pas toutes recopiées (un lecteur garde une vue ancienne)
+        if (m.log >= stuckPages && m.done < m.log) {
+          stuckSince ??= m.at;
+          stuck = { since: stuckSince, log: m.log, done: m.done };
+          if (m.at - stuckSince >= stuckMs && m.at - warnedAt >= stuckMs) {
+            warnedAt = m.at;
+            log.warn?.(`WAL : recopie bloquée depuis ${Math.round((m.at - stuckSince) / 60e3)} min (${m.log} pages, ${m.done} recopiées) : un lecteur reste ouvert`);
+          }
+        } else { stuckSince = null; stuck = null; }
+      });
       w.on('error', err => log.warn?.(`WAL (fil de recopie) : ${err.message}`));
       w.on('exit', () => { w = null; if (!stopped) setTimeout(start, 60e3).unref?.(); });
     } catch (err) { log.warn?.(`WAL (fil de recopie) : ${err.message}`); }
   };
   start();
-  return { info: () => ({ last, starts, running: !!w }), now: () => w?.postMessage('now'), stop: () => { stopped = true; w?.postMessage('stop'); } };
+  return { info: () => ({ last, starts, running: !!w, stuck }), now: () => w?.postMessage('now'), stop: () => { stopped = true; w?.postMessage('stop'); } };
 }
 
 // ---------------------------------------------------------------------------------------------- moteur
@@ -762,7 +779,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // (recopie dans le fil du relevé, plusieurs secondes avec un gros WAL) ne sert plus que de secours (10 000 pages) ;
   // busy_timeout : la troncature du WAL prend un instant le verrou d'écriture
   // 08/12 : ce secours se déclenchait toutes les 10 à 80 s à 5 appels/s (gels de 1 à 5 s). La recopie est faite toutes les 30 s par
-  // un fil à part (wal-worker.mjs) ; le secours de ce fil passe à WAL_SAFETY pages (160 Mo), au cas où ce fil s'arrêterait.
+  // un fil à part (wal-worker.mjs) ; le secours de ce fil passe à WAL_SAFETY pages (≈ 1 Go), au cas où ce fil s'arrêterait.
   db.exec(`PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = ${WAL_SAFETY}; PRAGMA busy_timeout = 2000`);
   const wal = startWalWorker(join(stateDir, 'crawl.db'), { log });
   boot.ms.open = Date.now() - t0;

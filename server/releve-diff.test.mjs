@@ -78,20 +78,30 @@ test('sonde de guilde : meilleur membre jamais lu lu dans chars_probe seul, mêm
   assert.equal(got.length, 23);
 });
 
-test('fil de recopie du WAL : recopie faite hors du fil du relevé, relevé sans recopie automatique sous WAL_SAFETY', async () => {
+test('fil de recopie du WAL : bloquée par un lecteur resté ouvert, elle rattrape tout l’arriéré à sa fermeture, hors du fil du relevé', async () => {
   const { mkdtempSync, rmSync, statSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
+  const { DatabaseSync } = await import('node:sqlite');
   const { startWalWorker, WAL_SAFETY } = await import('./crawl.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'wal-')), file = join(dir, 'crawl.db');
   const db = openCrawlDb(file);
   db.exec(`PRAGMA wal_autocheckpoint = ${WAL_SAFETY}`);
-  for (let i = 0; i < 300; i++) saveChar(db, P(i), 20800, NOW);
+  for (let i = 0; i < 100; i++) saveChar(db, P(i), 20800, NOW);
+  // lecteur long (prod, 08/12 : « log 128 914, done 0 ») : une lecture à moitié faite sur une autre connexion
+  const rd = new DatabaseSync(file), it = rd.prepare('SELECT key FROM chars').iterate(); it.next();
+  for (let i = 100; i < 300; i++) saveChar(db, P(i), 20800, NOW);
   assert.ok(statSync(file + '-wal').size > 100e3, 'WAL rempli, pas de recopie automatique dans ce fil');
-  const w = startWalWorker(file, { every: 50, log: { warn: () => {} } });
-  for (let i = 0; i < 100 && !(w.info().last?.done > 0); i++) await new Promise(r => setTimeout(r, 50));
-  const last = w.info().last;
-  assert.ok(last && !last.error && last.done > 0 && last.done === last.log, JSON.stringify(last));
+  const warns = [], w = startWalWorker(file, { every: 50, log: { warn: m => warns.push(m) }, stuckPages: 1, stuckMs: 0 });
+  const until = async ok => { for (let i = 0; i < 100 && !ok(w.info().last); i++) await new Promise(r => setTimeout(r, 50)); return w.info().last; };
+  let last = await until(l => l);
+  assert.ok(last && !last.error && last.busy === 0 && last.done < last.log, 'bloquée par le lecteur : ' + JSON.stringify(last));
+  assert.ok(w.info().stuck && warns.some(m => /recopie bloquée/.test(m)), 'alerte au journal : ' + JSON.stringify(warns));
+  it.return(); rd.close();
+  saveChar(db, P(1), 20801, NOW + 864e5);   // le relevé continue d'écrire
+  last = await until(l => l.done > 0 && l.done === l.log);
+  assert.ok(last && last.done > 0 && last.done === last.log, 'arriéré recopié par le fil à part : ' + JSON.stringify(last));
+  assert.equal(w.info().stuck, null);
   w.stop(); db.close();
   await new Promise(r => setTimeout(r, 100));
   try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows : fichier encore ouvert */ }
