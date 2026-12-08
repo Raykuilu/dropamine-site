@@ -3766,13 +3766,15 @@ function huntPanel(p) {
 }
 // Partage de chasse v1 (08/12, décision « trois piliers », maquette 3B) : admins d'abord. Une icône au survol de chaque ligne
 // (toujours visible au toucher), un bouton « Partager ma liste » ; le lien /h/… mène à une page d'aperçu (carte, nombre d'essais).
-// Lien court de DEV SERVEUR (08/12) : <base>/h/<perso>-<objet> ; <perso> = FNV-1a 32 bits de la clé du site, en base 36 ; <objet> = id en base 36 ;
-// sans objet : toute la liste ; ?l=fr en français. Base gardée sur l'API tant que l'utilisateur n'a pas choisi dropamine.app/h/ (un seul endroit).
 const HUNT_SHARE = () => !!Bnet.admin?.();
 const SHARE_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
-const HUNT_BASE = 'https://api.dropamine.app';
+// lien court (09/12, format de DEV SERVEUR, partage-chasse/FORMAT-H.md) : /h/<perso><objet> ou /h/<perso> pour toute la liste ;
+// perso = FNV-1a de la clé, base 32 de Crockford sur 7 caractères ; objet = son id en base 32 ; ni tiret ni ?l= (la langue suit le navigateur)
+const HUNT_BASE = 'https://dropamine.app';
 const fnv1a = str => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(str)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
-const huntShareUrl = (p, id) => `${HUNT_BASE}/h/${fnv1a(pkey(p).toLowerCase()).toString(36)}${id ? '-' + b36(id) : ''}${LANG === 'fr' ? '?l=fr' : ''}`;
+const C32 = '0123456789abcdefghjkmnpqrstvwxyz';
+const b32 = (v, w = 0) => { let o = ''; do { o = C32[v % 32] + o; v = Math.floor(v / 32); } while (v > 0); return o.padStart(w, '0'); };
+const huntShareUrl = (p, id) => `${HUNT_BASE}/h/${b32(fnv1a(pkey(p).toLowerCase()), 7)}${id ? b32(id) : ''}`;
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-hshare]'); if (!b) return;
   const p = anyPlayer(state.c); if (!p || !Bnet.isMine(pkey(p))) return;

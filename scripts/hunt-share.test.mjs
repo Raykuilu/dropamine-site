@@ -16,14 +16,16 @@ test('partage de chasse : admins seulement, sur ma propre liste', () => {
   assert.ok(h.indexOf('data-hshare="${h.id}"') < h.indexOf('data-hdel'), 'icône à côté du ×, avant lui');
 });
 
-test('partage de chasse : lien court de DEV SERVEUR <base>/h/<FNV-1a de la clé, base 36>-<objet base 36>, base en un seul endroit', () => {
-  const lines = ['HUNT_BASE', 'fnv1a', 'huntShareUrl'].map(n => app.match(new RegExp(`const ${n} = [^\n]+`))[0]).join('\n');
-  const mk = LANG => new Function('b36', 'pkey', 'LANG', lines + '\nreturn huntShareUrl;')(n => Number(n).toString(36), p => p.key, LANG);
-  const ray = { key: 'eu/ray-kuilu' };
-  assert.equal(mk('en')(ray, 7756), 'https://api.dropamine.app/h/1hlct6l-5zg');
-  assert.equal(mk('en')(ray, 0), 'https://api.dropamine.app/h/1hlct6l');
-  assert.equal(mk('fr')(ray, 7756), 'https://api.dropamine.app/h/1hlct6l-5zg?l=fr');
-  assert.equal((app.match(/https:\/\/api\.dropamine\.app\/h|const HUNT_BASE = /g) || []).length, 1, 'la base est écrite une seule fois');
+test('partage de chasse : lien court /h/<perso 7><objet> (FORMAT-H.md de DEV SERVEUR, 09/12), base 32 de Crockford, base en un seul endroit', () => {
+  const lines = ['HUNT_BASE', 'fnv1a', 'C32', 'b32', 'huntShareUrl'].map(n => app.match(new RegExp(`const ${n} = [^\n]+`))[0]).join('\n');
+  const url = new Function('pkey', lines + '\nreturn huntShareUrl;')(p => p.key);
+  assert.equal(url({ key: 'eu/ray-kuilu' }, 7756), 'https://dropamine.app/h/30jehxx7jc');
+  assert.equal(url({ key: 'eu/ray-kuilu' }, 0), 'https://dropamine.app/h/30jehxx', 'toute la liste : 7 caractères');
+  assert.equal(url({ key: 'eu/a-b' }, 0), 'https://dropamine.app/h/07wexb8', 'zéro à gauche');
+  assert.equal(url({ key: 'us/élise-moon' }, 0), 'https://dropamine.app/h/1qjee51', 'octets UTF-8');
+  assert.equal(url({ key: 'EU/Ray-Kuilu' }, 7756), 'https://dropamine.app/h/30jehxx7jc', 'clé en minuscules');
+  assert.ok(!/\?l=/.test(app.match(/const huntShareUrl = [^\n]+/)[0]), 'sans ?l= : la langue suit le navigateur');
+  assert.equal((app.match(/https:\/\/(api\.)?dropamine\.app\/h|const HUNT_BASE = /g) || []).length, 1, 'la base est écrite une seule fois');
 });
 
 test('partage de chasse : arrivée par ?h=<id>#sec-hunt (renvoi de /h/) : ligne mise en avant, défilement une fois', () => {
