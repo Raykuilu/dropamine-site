@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as nodeFs from 'node:fs';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fnv1a, charCode, shareCode, parseShareCode, unluckyPct, huntShare, shareTexts, huntSharePage, huntShareSvg, makeHuntShareRoute, makeHuntData, iconAllowed } from './hunt-share.mjs';
+import { makeOgRenderer } from './wrapped-og.mjs';
+
+test('code de partage : FNV-1a 32 bits (vecteurs officiels), base 36, objet en base 36', () => {
+  assert.equal(fnv1a(''), 0x811c9dc5); assert.equal(fnv1a('a'), 0xe40c292c); assert.equal(fnv1a('foobar'), 0xbf9cf968);
+  assert.equal(charCode('eu/ray-kuilu'), fnv1a('eu/ray-kuilu').toString(36));
+  assert.equal(charCode('EU/Ray-Kuilu'), charCode('eu/ray-kuilu'), 'clé en minuscules');
+  assert.equal(shareCode('eu/ray-kuilu', 7726), charCode('eu/ray-kuilu') + '-5ym');
+  assert.equal(shareCode('eu/ray-kuilu'), charCode('eu/ray-kuilu'), 'toute la liste');
+  assert.ok(fnv1a('eu/élise-x') !== fnv1a('eu/elise-x'), 'octets UTF-8');
+  assert.deepEqual(parseShareCode(shareCode('eu/ray-kuilu', 7726)), { char: charCode('eu/ray-kuilu'), item: 7726 });
+  assert.deepEqual(parseShareCode('abc'), { char: 'abc', item: null });
+  assert.equal(parseShareCode('abc-0').item, undefined, 'objet 0 refusé');
+  assert.equal(parseShareCode('../x'), null); assert.equal(parseShareCode('abcdefgh'), null);
+});
+
+test('plus malchanceux que : 1 - (1 - p)^n, arrondi vers le bas, jamais 100 %', () => {
+  assert.equal(unluckyPct(56, 4), 96, 'maquette : 4 essais à 56 %');
+  assert.equal(unluckyPct(10, 1), 10); assert.equal(unluckyPct(1, 1000), 99);
+  assert.equal(unluckyPct(null, 5), null); assert.equal(unluckyPct(20, 0), null); assert.equal(unluckyPct(0.1, 1), null, 'sous 1 %');
+});
+
+const DATA = { items: { 7726: { n: ["Aegis of the Scarlet Commander", 'Égide du commandant écarlate'], q: 'RARE', ic: 'forever-eu/icons/56/1.jpg' }, 7710: { n: ['Loksey\'s Training Stick', 'Bâton'], q: 'RARE' } },
+  best: new Map([[7726, { rate: 20, boss: ['Scarlet Commander Mograine', 'Commandant Mograine'], dungeon: ['Scarlet Monastery Cathedral', 'Cathédrale'] }]]) };
+const P = { key: 'eu/ray-kuilu', name: 'Ray', surname: '<Kuilu>', dropamine: { hunt: [{ id: 7726, tries: 4 }, { id: 7710, tries: 2, drops: 1 }, { id: 999, tries: 0, name: 'Truc' }] } };
+
+test('fiche de partage : objet, objet trouvé, liste ; objet absent de la liste → null', () => {
+  const s = huntShare(P, 7726, DATA);
+  assert.equal(s.name, 'Aegis of the Scarlet Commander'); assert.equal(s.tries, 4); assert.equal(s.unlucky, 59); assert.equal(s.dungeon, 'Scarlet Monastery Cathedral');
+  assert.equal(huntShare(P, 7726, DATA, 'fr').name, 'Égide du commandant écarlate');
+  const x = shareTexts(s);
+  assert.equal(x.title, 'Ray <Kuilu> is hunting Aegis of the Scarlet Commander');
+  assert.match(x.desc, /4 tries · unluckier than 59% of hunters · Scarlet Commander Mograine · Scarlet Monastery Cathedral · Dropamine · on trust/);
+  assert.match(shareTexts(huntShare(P, 7710, DATA)).title, /found/); assert.equal(huntShare(P, 7710, DATA).unlucky, null);
+  assert.equal(huntShare(P, 999, DATA).name, 'Truc', 'nom de l’addon en secours');
+  assert.equal(huntShare(P, 1234, DATA), null);
+  const l = huntShare(P, null, DATA);
+  assert.equal(l.kind, 'list'); assert.equal(l.n, 3); assert.equal(l.open, 2); assert.equal(l.tries, 6);
+  assert.match(shareTexts(l, 'fr').title, /chasse 3 objets/);
+});
+
+test('page de partage : balises OG, renvoi vers la fiche (#sec-hunt), noms échappés, noindex', () => {
+  const s = huntShare(P, 7726, DATA), code = shareCode(P.key, 7726);
+  const h = huntSharePage(s, { code, key: P.key, siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app', img: `https://api.dropamine.app/h/${code}.png` });
+  assert.ok(h.includes(`<meta property="og:image" content="https://api.dropamine.app/h/${code}.png">`));
+  assert.ok(h.includes('twitter:card" content="summary"'));
+  assert.ok(h.includes('https://dropamine.app/?p=char&amp;c=eu%2Fray-kuilu&amp;h=7726#sec-hunt'));
+  assert.ok(!h.includes('<Kuilu>') && h.includes('&lt;Kuilu&gt;'), 'nom échappé');
+  assert.ok(h.includes('noindex'));
+  assert.ok(!/<\/script>.*<\/script>/s.test(h.replace('</script></body>', '')), 'un seul script');
+  assert.match(huntSharePage(null, { code, key: null, siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' }), /no longer/);
+});
+
+test('route /h/ : code → clé (ov), page 200, inconnu 404, relevé en échec 503, image PNG (vrai moteur, icône JPEG)', async () => {
+  const calls = [];
+  const crawl = { call: async (fn, ...a) => { calls.push(fn); if (fn === 'ovKeys') return ['eu/ray-kuilu', 'us/autre-x']; if (fn === 'char') return a[0] === 'eu/ray-kuilu' ? P : null; throw new Error(fn); } };
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xd9]);
+  const fetchImpl = async u => (String(u).startsWith('https://render.worldofwarcraft.com/') ? { ok: true, arrayBuffer: async () => jpeg } : { ok: false });
+  const sent = []; const send = (res, code, body) => { res.statusCode = code; res.body = body; sent.push(code); };
+  const dir = mkdtempSync(join(tmpdir(), 'hs-')), res = () => { const r = { headers: {}, writeHead(c, h) { this.statusCode = c; this.headers = h; }, end(b) { this.body = b; } }; return r; };
+  const route = makeHuntShareRoute({ getCrawl: () => crawl, send, cors: {}, renderer: makeOgRenderer(), cacheDir: dir, fs: nodeFs, fetchImpl, data: { get: async () => DATA } });
+  const code = shareCode('eu/ray-kuilu', 7726);
+  let r = res(); assert.equal(await route({ method: 'GET' }, r, new URL(`http://x/h/${code}`)), true); assert.equal(r.statusCode, 200); assert.match(r.body, /is hunting Aegis/);
+  r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${shareCode('eu/ray-kuilu')}?l=fr`)); assert.equal(r.statusCode, 200); assert.match(r.body, /chasse 3 objets/);
+  r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${shareCode('eu/ray-kuilu', 1234)}`)); assert.equal(r.statusCode, 404);
+  r = res(); await route({ method: 'GET' }, r, new URL('http://x/h/zzzz-5ym')); assert.equal(r.statusCode, 404, 'code inconnu');
+  assert.equal(await route({ method: 'GET' }, res(), new URL('http://x/w/eu/x')), false, 'autres chemins : pas cette route');
+  r = res(); await route({ method: 'GET' }, r, new URL(`http://x/h/${code}.png`));
+  assert.equal(r.headers['Content-Type'], 'image/png'); assert.ok(r.body.subarray(1, 4).toString() === 'PNG' && r.body.length > 5000, 'PNG rendu');
+  assert.ok(nodeFs.existsSync(join(dir, `h-${code}.en.png`)), 'cache disque');
+  if (process.env.HS_PREVIEW) nodeFs.writeFileSync(process.env.HS_PREVIEW, r.body);
+  const bad = makeHuntShareRoute({ getCrawl: () => ({ call: async () => { throw new Error('délai'); } }), send, cors: {}, renderer: null, cacheDir: dir, fs: nodeFs, data: { get: async () => DATA } });
+  r = res(); await bad({ method: 'GET' }, r, new URL(`http://x/h/${code}`)); assert.equal(r.statusCode, 503, 'délai du fil de lecture : jamais « inconnu »');
+  assert.equal(calls.filter(c => c === 'ovKeys').length, 2, 'clés relues une fois, puis une fois pour le code inconnu');
+});
+
+test('icônes : Blizzard seulement ; données : site publié puis secours local', async () => {
+  assert.ok(iconAllowed('https://render.worldofwarcraft.com/x.jpg')); assert.ok(!iconAllowed('http://render.worldofwarcraft.com/x.jpg')); assert.ok(!iconAllowed('https://evil.com/x.jpg'));
+  const loot = { dungeons: [{ key: 'SM', name: 'SM Lib', bosses: [{ n: ['Keys'], i: [[1, 100]] }, { n: ['Trash Mobs'], i: [[2, 1]] }, { n: ['Loksey', 'Loksey'], i: [[2, 30], 3] }] }], names: { SM: ['SM Lib', 'Bibliothèque'] } };
+  const d = makeHuntData({ fetchImpl: async u => ({ ok: true, json: async () => (String(u).endsWith('loot.json') ? loot : {}) }) });
+  const v = await d.get();
+  assert.equal(v.best.has(1), false, 'clés : pas un butin'); assert.equal(v.best.get(2).rate, 30); assert.equal(v.best.get(2).dungeon[1], 'Bibliothèque'); assert.equal(v.best.get(3).rate, null);
+  const off = makeHuntData({ fetchImpl: async () => { throw new Error('hors ligne'); }, readLocal: n => JSON.stringify(n === 'loot.json' ? loot : {}) });
+  assert.equal((await off.get()).best.get(2).rate, 30, 'secours local');
+});
+
+test('image : texte échappé, sans icône ni logo', () => {
+  const svg = huntShareSvg(huntShare(P, 7726, DATA), { lang: 'fr' });
+  assert.ok(svg.includes('&lt;Kuilu&gt;') && svg.includes('plus malchanceux que 59 %') && svg.includes('sur parole'));
+});

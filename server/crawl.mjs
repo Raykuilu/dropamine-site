@@ -21,7 +21,7 @@ import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { skFor, dropScorePointer } from './score-db.mjs';
 import { makeScheduler } from './scheduler.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
 import { SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
@@ -1680,6 +1680,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     search: (q, limit, rs) => searchChars(db, q, limit, rs),
     rsinfo: region => ({ region, ...rulesetCounts(db, region) }),
     rankList: o => rankList(db, o),
+    ovKeys: () => ovKeys(db),   // 08/12 : partage de chasse (/h/)
     guilds: o => guildList(db, o),
     guildSkills: o => guildSkillList(db, o),
     wall: o => wall(db, { ...o, today: dayOf() }),

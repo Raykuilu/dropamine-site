@@ -355,6 +355,8 @@ const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowe
 // 06/12 (lenteur des classements, go du user) : compté dans l'index des classements (une ligne « total » par fiche lue de ce type,
 // index sk_rank) au lieu de parcourir toute la table chars (12 s en prod à chaque requête sans rs) ; gardé 1 min par base et région
 const RSC = new WeakMap(), RSC_TTL = 60e3;
+// 08/12 (partage de chasse) : clés des inscrits (table ov, quelques centaines), pour résoudre les codes /h/
+export const ovKeys = db => st(db, 'SELECT key FROM ov').all().map(r => r.key);
 export function rulesetCounts(db, region, now = Date.now()) {
   let m = RSC.get(db); if (!m) RSC.set(db, m = new Map());
   const hit = m.get(region);

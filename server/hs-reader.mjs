@@ -5,7 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { charByKey, searchChars, guildMembers, rankPage } from './crawl.mjs';
-import { syncRulesetsFile, rulesetCounts, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks } from './hs-index.mjs';
+import { syncRulesetsFile, rulesetCounts, ovKeys, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { withUnz } from './zdata.mjs';
 import { wall, weekSkill, quantiles, compare, scoreParts, pendingList } from './hs-stats.mjs';
@@ -50,6 +50,7 @@ export const READS = {
   charLocal: k => charByKey(base(), k),   // jamais de lecture chez Blizzard (blocage)          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
   guild: k => guildMembers(base(), k),
   rank: (r, pg, per) => rankPage(base(), r, pg, per),
+  ovKeys: () => ovKeys(base()),   // 08/12 : partage de chasse (/h/)
 };
 
 parentPort?.on('message', m => handleCall(m, READS, r => parentPort.postMessage(r)));

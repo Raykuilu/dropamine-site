@@ -31,6 +31,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids } from './raids.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
+import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
 import * as nodeFs from 'node:fs';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
@@ -687,7 +688,7 @@ function startCrawlWorker() {
   };
 }
 // fil de lecture : connexion SQLite en lecture seule, jamais bloquée par les écritures du relevé
-const READ_FNS = new Set(['search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'marks', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
+const READ_FNS = new Set(['ovKeys', 'search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'marks', 'meDash', 'ranks', 'guildFull', 'char', 'guild', 'rank']);
 let reader = null, statsW = null, STATS = null;
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {
@@ -756,10 +757,14 @@ if (process.env.CRAWL !== 'off') {
 // 02/12 (Forever Wrapped) : image d'aperçu de lien /wrapped/<région>/<slug>.png ; moteur chargé au premier rendu, cache .state/og
 const OG_DIR = fileURLToPath(new URL('./.state/og', import.meta.url));
 try { mkdirSync(OG_DIR, { recursive: true }); } catch { /* disque */ }
-const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: makeOgRenderer(), cacheDir: OG_DIR, fs: nodeFs, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
+const OG_RENDERER = makeOgRenderer(), OG_LOGO = (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })();
+const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, renderer: OG_RENDERER, cacheDir: OG_DIR, fs: nodeFs, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
   sitemapDir: fileURLToPath(new URL('./.state/sitemap', import.meta.url)),
   aggFile: fileURLToPath(new URL('./.state/wrapped-agg.json', import.meta.url)),   // 03/12 : /hs/wrapped-agg   // 03/12 (SEO) : robots.txt et plan du site des pages /w/
-  logo: (() => { try { return 'data:image/svg+xml;base64,' + readFileSync(new URL('../site/img/dropamine-logo.svg', import.meta.url)).toString('base64'); } catch { return null; } })() });
+  logo: OG_LOGO });
+// 08/12 (partage de chasse v1) : /h/<code> (page de partage) et /h/<code>.png (vignette) ; même moteur d'image et même cache que Wrapped
+const huntShareRoute = makeHuntShareRoute({ getCrawl: () => crawl, send, cors, renderer: OG_RENDERER, cacheDir: OG_DIR, fs: nodeFs, logo: OG_LOGO, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
+  data: makeHuntData({ siteUrl: CFG.siteUrl, readLocal: name => readFileSync(new URL('../site/data/' + name, import.meta.url), 'utf8') }) });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS, ranksFile: STATE_DIR + 'ranks.gz', cacheFile: STATE_DIR + 'hs-cache.txt',
   // 03/12 (bloc « Derniers Wrapped ») : liste gardée sur disque ; personnages retirés par leur joueur (optout du registre) exclus
   latestFile: STATE_DIR + 'wrapped-latest.json', hiddenKeys: async () => { const got = await readRegistry(); return got?.registry ? new Set((got.registry.optout ?? []).map(k => String(k).toLowerCase())) : null; } });   // 03/12 : /hs/ranks.gz ; dernières réponses gardées au redémarrage
@@ -801,6 +806,7 @@ const server = createServer(async (req, res) => {
       return send(res, 200, raidsView(uploads, { region }), { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
     if (await ogRoute(req, res, url)) return;
+    if (await huntShareRoute(req, res, url)) return;
     if (await crawlRoute(req, res, url)) return;
     if (url.pathname === '/health') return send(res, 200, 'ok', cors);
     if (url.pathname === '/runs' && req.method === 'GET') { await runsLoad(); return sendRuns(req, res); }
