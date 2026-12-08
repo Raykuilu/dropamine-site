@@ -2690,6 +2690,96 @@ body.pv #raids-panel,#raids-panel{background:none;border:0;box-shadow:none;paddi
   .rd-cd span{min-width:0;flex:1}.rd-cd b{font-size:28px}
 }
 @media (max-width:420px){.rd-wh{grid-template-columns:minmax(0,1fr)}.rd-fk{padding-left:0}}
+/* ---- page Raids B « Live d'abord » (08/12, admins d'abord) : lecteur Twitch, course, podium, chronologie ---- */
+.rb{gap:22px}
+.rb h2{margin:0;font:600 clamp(24px,2.6vw,30px)/1.15 var(--display);letter-spacing:.06em;color:var(--cream)}
+.rb-h h1{margin:4px 0 2px;font:600 clamp(36px,4vw,48px)/1.05 var(--display);letter-spacing:.04em;color:var(--cream)}
+.rb-sub{margin:2px 0 0;color:var(--muted);font-style:italic;font-size:15px}
+.rb-h .rb-sub{font-style:normal;font-size:17px}
+.rb-hd{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-top:8px}
+.rb-rg{display:inline-block;margin:0 4px 0 6px;padding:0 5px;border:1px solid var(--line-2);border-radius:4px;font:600 12px/1.5 var(--num);letter-spacing:.06em;color:var(--muted);vertical-align:.1em}
+.rb-src{display:inline-block;margin-left:6px;padding:0 5px;border:1px dashed var(--line-2);border-radius:4px;font:600 12px/1.5 var(--num);color:var(--muted)}
+.rb-src.w{border-style:solid}
+/* haut de page : lecteur (2/3) et course résumée (1/3) */
+.rb-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:22px;align-items:stretch}
+.rb-lv{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rb-player{flex:1 0 auto;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.rb-scr{position:relative;aspect-ratio:16/9;background:#0d0a07}
+.rb-scr iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.rb-poster{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;cursor:pointer;background:radial-gradient(ellipse at 50% 40%,#3a2a18,#120d08 70%) center/cover no-repeat;color:var(--cream)}
+.rb-tag{position:absolute;left:12px;top:12px;padding:1px 7px;border-radius:4px;background:#d32f2f;color:#fff;font:700 14px/1.4 var(--num);letter-spacing:.06em}
+.rb-pl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:64px;height:64px;border-radius:50%;border:2px solid var(--gold);background:rgba(0,0,0,.55)}
+.rb-pl svg{width:26px;height:26px;fill:var(--cream);margin-left:4px}
+.rb-poster:hover .rb-pl,.rb-poster:focus-visible .rb-pl{background:rgba(196,154,92,.35)}
+.rb-vw{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.7);font:600 14px/1.4 var(--num)}
+.rb-vw svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+.rb-pi{flex:1 0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 16px 14px}
+.rb-pi>div{min-width:0}.rb-pi p{margin:0;overflow-wrap:anywhere}
+.rb-ln{font-size:18px;color:var(--cream)}.rb-ps{color:var(--muted);font-size:15px}.rb-ps b{color:var(--gold);font-weight:600}.rb-tt{color:var(--cream);font-size:15px;margin-top:2px!important}
+.rb-demo{display:inline-block;padding:0 6px;border:1px solid var(--rim-lo);border-radius:999px;font:600 13px/1.5 var(--num);color:var(--gold);vertical-align:.1em}
+.rb-tw{flex:none;padding:2px 8px;border:1px solid #9146ff;border-radius:6px;color:#b18cff;font:700 14px/1.4 var(--num);text-decoration:none}
+.rb-pills{list-style:none;margin:0;padding:0;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none}
+.rb-pills::-webkit-scrollbar{display:none}
+.rb-pills button{font:inherit;display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 16px 6px 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--panel);color:var(--cream);cursor:pointer;text-align:left;white-space:nowrap}
+.rb-pills button:hover{border-color:var(--gold)}
+.rb-pills .rb-dot{width:10px;height:10px;border-radius:50%;background:#d32f2f;flex:none}
+.rb-pills b{display:block;font-weight:500;font-size:15px}.rb-pills small{display:block;color:var(--muted);font-size:14px}
+.rb-nolive{margin:0;padding:12px 16px;border:1px dashed var(--line-2);border-radius:10px;color:var(--muted);font-style:italic;font-size:16px}
+/* course : compteurs et cases par raid */
+.rb-race h2{font-size:24px}
+.rb-sr{padding:12px 0;border-bottom:1px solid var(--line)}
+.rb-sr:last-child{border-bottom:0}
+.rb-sr p{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0}
+.rb-sr p b{font:600 17px var(--display);letter-spacing:.08em;color:var(--cream);text-transform:uppercase;min-width:0;overflow-wrap:anywhere}
+.rb-sr em{font:600 26px/1 var(--serif);font-style:normal;color:var(--gold);white-space:nowrap}.rb-sr em small{font-size:16px;color:var(--muted)}
+.rb-sq{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.rb-sq i{width:16px;height:16px;border-radius:3px;border:1px solid var(--line-2)}
+.rb-sq i.g{background:linear-gradient(180deg,#e7c47e,#b8873f);border-color:#e7c47e}
+.rb-lk{margin-top:14px!important}
+.rb-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.rb-sum .rb-sr{padding:0;border:0}
+.rb-lt{margin:10px 0 0;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.rb-lt b{color:var(--cream);font-weight:500}.rb-ny{font-style:italic}
+/* chronologie des premiers kills */
+.rb-fl{list-style:none;margin:6px 0 0;padding:0}
+.rb-fl li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.rb-fl li:last-child{border-bottom:0}
+.rb-fl time{display:flex;flex-direction:column;align-items:center;line-height:1.15}.rb-fl time small{color:var(--muted);font-size:14px}.rb-fl time b{font:600 20px var(--serif);color:var(--cream)}
+.rb-fl p{margin:0;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.rb-fl p b{color:var(--cream);font-weight:500}.rb-fl p>b:first-child{color:var(--gold)}
+.rb-fl li>div>small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+/* la course en détail */
+.rb-det{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;align-items:stretch}
+.rb-rc{padding:0}.rb-rc>.rb-sr{padding:16px 18px}
+.rb-bl{list-style:none;margin:0;padding:0}
+.rb-bl li{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 18px;border-top:1px solid var(--line)}
+.rb-bl li>div{min-width:0}.rb-bl b{display:block;font-weight:500;font-size:16px;color:var(--cream);overflow-wrap:anywhere}.rb-bl small{display:block;color:var(--muted);font-size:14px}
+.rb-bl li.ny b{color:var(--muted)}.rb-bl li.ny small{font-style:italic}.rb-bl li.ny>span{color:var(--faint)}
+.rb-gw{text-align:right;flex:none;max-width:50%}.rb-gw b{color:var(--gold)}.rb-gw .rb-rg{margin:4px 0 0}
+/* top guildes et premiers kills côte à côte */
+.rb-low{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px;align-items:stretch}
+.rb-tg,.rb-ch{display:flex;flex-direction:column;gap:12px;min-width:0}
+.rb-tg .rd-f .chip{min-height:40px}
+.rb-pod{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.rb-pod li{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:14px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);text-align:center}
+.rb-pod li.p1{padding-block:22px;border-color:var(--gold);box-shadow:0 0 0 1px rgba(196,154,92,.35)}
+.rb-pn{font:600 18px var(--serif);color:var(--gold)}
+.rb-pod b{font-weight:500;font-size:18px;color:var(--cream);overflow-wrap:anywhere;max-width:100%}
+.rb-pm{color:var(--muted);font-size:14px}.rb-pm .rb-rg{margin-left:0}
+.rb-pod em,.rb-gl em{font:600 24px/1 var(--serif);font-style:normal;color:var(--gold);white-space:nowrap}.rb-pod em small,.rb-gl em small{font-size:15px;color:var(--muted)}
+.rb-gl{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.rb-gl li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.rb-gl li:first-child{border-top:0}
+.rb-gi{font:600 20px var(--serif);color:var(--muted);text-align:center}
+.rb-gl em small{display:inline}
+.rb-gl b{display:block;font-weight:500;font-size:16px;color:var(--cream);overflow-wrap:anywhere}.rb-gl small{display:block;color:var(--muted);font-size:14px;overflow-wrap:anywhere}.rb-gl small .rb-rg{margin-left:0}
+/* sources et appel à l'action */
+.rb-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:28px;align-items:center}
+.rb-srcs p{margin:0 0 6px;color:var(--muted);font-size:14px}.rb-srcs .rb-src{margin-left:0}.rb-srcs a{color:var(--gold)}
+.rb-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 20px;padding:18px 20px;border:1px dashed var(--rim-lo);border-radius:10px}
+.rb-cta>div:first-child{flex:1 1 260px;min-width:0}
+.rb-cta h3{margin:0;font:600 20px var(--display);letter-spacing:.08em;color:var(--gold)}.rb-cta p{margin:4px 0 0;color:var(--cream);font-size:15px}
+.rb-ca{display:flex;flex-wrap:wrap;gap:10px}
+@media (max-width:1099px){.rb-top,.rb-low,.rb-foot{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.rb-sum{grid-template-columns:minmax(0,1fr)}.rb-pod{gap:8px}.rb-pod li{padding:12px 6px}.rb-pod b{font-size:16px}.rb-ca .btn{flex:1 1 auto}}
 /* ---------- Forever Wrapped 2026 (admins) : séquence plein écran au format 390 × 844 (mis à l'échelle), carte sur canvas ---------- */
 html.wr-on{overflow:hidden}
 .wr{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0806;color:#efe2c6;overflow:hidden}
@@ -3080,4 +3170,18 @@ footer b{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter
 .rd-il li span:not(.rd-b){font-size:var(--t-body-size);font-weight:var(--t-body-w)}
 .rd-cd small{font-size:max(11px,var(--t-sc-min));font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
 @media (max-width:760px){.rd-ph .rd-gr small{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}}
+.rb-rg{font-size:var(--t-num-min);font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rb-src{font-size:var(--t-num-min);font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rb-tag{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rb-vw{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rb-demo{font-size:var(--t-num-min);font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rb-tw{font-weight:var(--t-num-w);font-variant-numeric:lining-nums tabular-nums}
+.rb-pills b{font-size:max(15px,var(--t-sc-min));font-weight:var(--t-pill-w)}
+.rb-pills small{font-size:max(14px,var(--t-sc-min));font-weight:var(--t-pill-w)}
+.rb-fl time small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rb-fl li>div>small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rb-bl small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rb-pm{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rb-gl small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.rb-srcs p{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
 /* ==== fin charte typo D2 ==== */

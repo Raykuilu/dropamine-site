@@ -26,7 +26,7 @@ test('raids : page ouverte à tous (onglet visible, visiteur gardé ; lien de la
 test('raids : routes du contrat de DEV SERVEUR, compte lu avec le cookie seulement si connecté', () => {
   assert.ok(mod.includes('Hs.get(`/hs/raids?r=${r}${qx}`, 60e3)'));
   assert.ok(mod.includes("Bnet.logged?.() ? Hs.get('/me/raids'"));
-  assert.ok(mod.includes('j.open ? openPage(j, jo, me, p) : waitPage(j, me, p)'), 'open: false → page d\'attente');
+  assert.ok(mod.includes('j.open ? (RB_ON() ? pageB(j, jo, me, p, lv) : openPage(j, jo, me, p)) : waitPage(j, me, p)'), 'open: false → page d’attente ; admins : page B');
 });
 
 test('raids : boss inconnu (name null) en « ? » jusqu\'au premier kill, heure de Paris', () => {
