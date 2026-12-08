@@ -14,8 +14,11 @@ export const RAIDS = [
   { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: [] },
 ];
 
-const realmOf = key => { const rest = key.slice(key.indexOf('/') + 1); return rest.slice(0, rest.lastIndexOf('-')); };
-const realmName = slug => slug.split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
+// 08/12 (CHEF, veille de l'ouverture) : la clé d'un personnage Forever est « région/prénom-nom » (ex. eu/ray-kuilu), sans royaume.
+// realmOf en tirait le prénom : une guilde comptée une fois par prénom de membre, dédoublonnage cassé, prénom affiché comme royaume.
+// Désormais : royaume inconnu (null, champs gardés pour le contrat) et regroupement par région (filtrée plus bas) + guilde.
+const realmOf = () => null;
+const realmName = () => null;
 
 // kills d'une région, dédoublonnés par (guilde, boss, 10 min) ; sans guilde : par personnage
 export function raidKills(uploads, region) {
@@ -25,7 +28,7 @@ export function raidKills(uploads, region) {
     const realm = realmOf(key);
     for (const k of u.raid.kills) {
       const guild = k.g || u.guild || null;
-      raw.push({ e: k.e, t: k.t, d: k.d ?? 0, n: k.n ?? null, guild, realm, char: u.name ?? null, key, gk: guild ? `${realm}|${guild}` : `char|${key}` });
+      raw.push({ e: k.e, t: k.t, d: k.d ?? 0, n: k.n ?? null, guild, realm, char: u.name ?? null, key, gk: guild ? `guild|${guild}` : `char|${key}` });
     }
   }
   raw.sort((a, b) => a.t - b.t);
