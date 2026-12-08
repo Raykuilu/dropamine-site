@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 766,
+    "weapons": 775,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 164
+        "rank": 165
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 209
+        "rank": 217
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 208,
-    "level": 43,
+    "defense": 219,
+    "level": 44,
     "professions": [
       {
         "id": "alchemy",
@@ -120,22 +120,22 @@
       },
       {
         "id": "firstaid",
-        "rank": 235
+        "rank": 245
       },
       {
         "id": "riding",
         "rank": 0
       }
     ],
-    "version": "3.19.0",
+    "version": "3.20.0",
     "at": "2026-12-08",
-    "played": 945038,
+    "played": 979041,
     "lc": "frFR",
     "equipped": [
       "maces2h"
     ],
     "collection": {
-      "x": 14,
+      "x": 15,
       "y": 1521,
       "dungeons": [
         {
@@ -152,6 +152,11 @@
           "name": "Razorfen Downs",
           "x": 2,
           "y": 32
+        },
+        {
+          "name": "Krol'dok Stronghold",
+          "x": 1,
+          "y": 31
         },
         {
           "name": "Scarlet Monastery Cathedral",
@@ -178,7 +183,8 @@
         251352,
         253976,
         274049,
-        274068
+        274068,
+        275000
       ]
     },
     "achievements": {
@@ -215,9 +221,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 132,
+      "sessions": 138,
       "goalsHit": 5,
-      "playtime": 320034
+      "playtime": 336717
     },
     "hunt": [
       {
@@ -247,7 +253,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 238,
+        "tries": 0,
         "drops": 0
       },
       {
@@ -271,7 +277,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 238,
+        "tries": 0,
         "drops": 0
       },
       {
