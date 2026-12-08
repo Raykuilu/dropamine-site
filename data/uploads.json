@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 762,
+    "weapons": 766,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 163
+        "rank": 164
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 206
+        "rank": 209
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 205,
-    "level": 42,
+    "defense": 208,
+    "level": 43,
     "professions": [
       {
         "id": "alchemy",
@@ -96,7 +96,7 @@
       },
       {
         "id": "leatherworking",
-        "rank": 158
+        "rank": 162
       },
       {
         "id": "mining",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 247
+        "rank": 250
       },
       {
         "id": "tailoring",
@@ -120,22 +120,22 @@
       },
       {
         "id": "firstaid",
-        "rank": 232
+        "rank": 235
       },
       {
         "id": "riding",
         "rank": 0
       }
     ],
-    "version": "3.18.1",
-    "at": "2026-12-07",
-    "played": 878193,
+    "version": "3.19.0",
+    "at": "2026-12-08",
+    "played": 945038,
     "lc": "frFR",
     "equipped": [
-      "unarmed"
+      "maces2h"
     ],
     "collection": {
-      "x": 12,
+      "x": 14,
       "y": 1521,
       "dungeons": [
         {
@@ -147,6 +147,11 @@
           "name": "Scarlet Monastery Library",
           "x": 2,
           "y": 28
+        },
+        {
+          "name": "Razorfen Downs",
+          "x": 2,
+          "y": 32
         },
         {
           "name": "Scarlet Monastery Cathedral",
@@ -168,6 +173,8 @@
         9453,
         9461,
         10331,
+        10765,
+        10774,
         251352,
         253976,
         274049,
@@ -208,9 +215,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 126,
+      "sessions": 132,
       "goalsHit": 5,
-      "playtime": 306306
+      "playtime": 320034
     },
     "hunt": [
       {
@@ -240,7 +247,7 @@
       {
         "id": 7754,
         "name": "",
-        "tries": 232,
+        "tries": 238,
         "drops": 0
       },
       {
@@ -264,7 +271,7 @@
       {
         "id": 252512,
         "name": "Casque de bagarreur en cuir",
-        "tries": 232,
+        "tries": 238,
         "drops": 0
       },
       {
@@ -301,7 +308,7 @@
     "pvp": {
       "hkWeek": 0,
       "honorWeek": 0,
-      "honor": 74,
+      "honor": 77,
       "dkLife": 0,
       "highest": 0,
       "hkToday": 0,
