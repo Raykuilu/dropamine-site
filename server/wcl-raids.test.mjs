@@ -119,6 +119,11 @@ test('raids : boss provisoires remplacés par les vrais ID de Warcraft Logs (nom
   assert.deepEqual(hy.filter(b => b.e > 0).map(b => [b.e, b.order, b.name.en, !!b.provisional]), [[3203, 1, 'Bandalar', false], [3202, 9, 'Elder Minderei', false], [3201, 12, 'Nythus the Dreadbound', false]]);
   assert.equal(v.raids.find(r => r.id === 'barrow').bosses[7].e, 3101);
   assert.equal(v.raids.find(r => r.id === 'barrow').bosses.length, 8);
+  // Onyxia : 1084 supposé ; un autre ID Warcraft Logs le remplace (pas de second « Onyxia »), 1084 confirmé enlève provisional
+  const o = raidsView({}, { region: 'eu', now: RAIDS_OPEN_AT + 10, bosses: { ony: [{ e: 2222, name: 'Onyxia' }] } }).raids.find(r => r.id === 'ony').bosses;
+  assert.deepEqual(o.map(b => [b.e, !!b.provisional]), [[2222, false]]);
+  const o2 = raidsView({}, { region: 'eu', now: RAIDS_OPEN_AT + 10, bosses: { ony: [{ e: 1084, name: 'Onyxia' }] } }).raids.find(r => r.id === 'ony').bosses;
+  assert.deepEqual(o2.map(b => [b.e, !!b.provisional]), [[1084, false]]);
 });
 
 test('raids : fusion addon + Warcraft Logs (même guilde et boss à 30 min près = un seul kill « both »), boss WCL ajoutés', () => {

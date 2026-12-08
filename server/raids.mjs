@@ -15,7 +15,7 @@ function provisional(base, names) { return names.map((n, i) => ({ e: -(base + i 
 // Onyxia 1084 = ID Classic, à confirmer sur Forever ; Barrow Deeps et Hyjal : boss ajoutés quand leurs IDs seront relevés.
 // Un encounterID inconnu de la table n'est jamais rejeté : il apparaît dans le raid « other », dans l'ordre de découverte.
 export const RAIDS = [
-  { id: 'ony', order: 1, size: 40, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' } }] },
+  { id: 'ony', order: 1, size: 40, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' }, provisional: true }] },   // 1084 = ID Classic Era supposé (DEV ADDON 08/12), corrigé comme les autres
   { id: 'barrow', order: 2, size: 10, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: provisional(2000, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', "Del'lynar Songwood", 'Sonya Darkhallow']) },
   { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: provisional(3000, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']) },
 ];
@@ -84,7 +84,9 @@ export function tableWith(table, bosses) {
   return table.map(r => {
     const list = r.bosses.map(b => ({ ...b }));
     for (const w of bosses[r.id] ?? []) {
-      if (!Number.isInteger(w?.e) || list.some(x => x.e === w.e)) continue;
+      if (!Number.isInteger(w?.e)) continue;
+      const same = list.find(x => x.e === w.e);
+      if (same) { same.provisional = false; continue; }   // ID confirmé par Warcraft Logs
       const p = list.find(x => x.provisional && nearName(x.name?.en, w.name));
       if (p) { p.e = w.e; p.provisional = false; if (w.name) p.name = { en: w.name, fr: p.name?.fr === p.name?.en ? w.name : p.name.fr }; continue; }
       list.push({ e: w.e, order: list.length + 1, name: { en: w.name, fr: w.name } });
