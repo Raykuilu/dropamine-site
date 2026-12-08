@@ -5154,6 +5154,8 @@ const verNum = x => String(x || '').replace(/^v/, '').split('.').map(n => +n || 
 const newerVersion = (a, b) => { if (!a) return b; if (!b) return a; const x = verNum(a), y = verNum(b);
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0) ? a : b; return b; };
 let LATEST_VER = null;
+// version courante de l'addon : la dernière release GitHub ou, à défaut, le haut du journal du site (data/changelog.json)
+const addonLatest = () => newerVersion(LATEST_VER, NEWS?.versions?.[0]?.version);
 function parseChangelogMd(md, keep = 6) {
   const out = []; let v = null, sec = null;
   const inline = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
@@ -5188,6 +5190,7 @@ if (!LATEST_VER) fetch('https://api.github.com/repos/Raykuilu/Dropamine/releases
     if (!/^\d+\.\d+\.\d+$/.test(tag)) return;
     LATEST_VER = tag; try { sessionStorage.setItem('dropLatest', tag); } catch (e) { /* rien */ }
     applyStatic(); freshenNews();
+    if (state.view === 'raids') renderRaids();   // « Installer l'addon X.Y.Z » suit la release
   }).catch(() => {});
 
 // la petite ligne au point vert sous les boutons : les chiffres qui montrent que le projet vit (toutes régions)
@@ -5222,7 +5225,7 @@ function applyStatic() {
   }
   applyBlocks(); fillPulse();
   if (DATA.updated) $('#updated').textContent = t('updated', { d: new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
-  const v = newerVersion(LATEST_VER, NEWS?.versions?.[0]?.version);
+  const v = addonLatest();
   if (v) $$('[data-meta]').forEach(el => {
     const link = el.querySelector('a');   // le lien « café » survit à la mise à jour du numéro de version
     el.textContent = (el.closest('[lang]').lang === 'fr' ? I18N.meta[1] : el.closest('[lang]').lang === 'en' && !extra() ? I18N.meta[0] : t('meta')).replace('{v}', v) + (link ? ' · ' : '');
@@ -5827,11 +5830,11 @@ Object.assign(I18N, {
   // page d'attente
   rdWaitK: ['{d} · raids open', '{d} · ouverture des raids'], rdNights: ['{n} more nights.', 'Plus que {n} nuits.'], rdNight1: ['One last night.', 'Plus qu’une nuit.'], rdToday: ['It’s tonight.', 'C’est ce soir.'],
   rdDays: ['days', 'jours'], rdHours: ['hours', 'heures'], rdMin: ['min', 'min'], rdSec: ['s', 's'],
-  rdAddon: ['Install addon 3.16', 'Installer l’addon 3.16'], rdPlayers: ['{n} players · level 60', '{n} joueurs · niveau 60'],
+  rdAddon: ['Install addon {v}', 'Installer l’addon {v}'], rdPlayers: ['{n} players · level 60', '{n} joueurs · niveau 60'],
   rdUnkWait: ['Unknown bosses: we’ll discover them together', 'Boss inconnus : on les découvrira ensemble'],
   rdOnyWait: ['1 boss · Onyxia · {n} items (provisional list)', '1 boss · Onyxia · {n} objets (liste provisoire)'],
   rdPrep: ['Your preparation', 'Ta préparation'], rdLvl60: ['Level 60', 'Niveau 60'], rdReady: ['ready', 'prêt'], rdLvlLeft: ['{n} levels to go', 'encore {n} niveaux'],
-  rdAddonL: ['Dropamine addon 3.16', 'Addon Dropamine 3.16'], rdAddonOk: ['installed', 'installé'], rdAddonTodo: ['install before {d}', 'à installer avant le {d}'],
+  rdAddonL: ['Dropamine addon {v}', 'Addon Dropamine {v}'], rdAddonOk: ['installed', 'installé'], rdAddonTodo: ['install before {d}', 'à installer avant le {d}'],
   rdNoGuildMine: ['no guild', 'sans guilde'], rdDday: ['Day one on Dropamine', 'Le jour J sur Dropamine'],
   rdDdaySub: ['From the opening: race to first kills per boss, guild progress and loot, live.', 'Dès l’ouverture : course aux premiers kills par boss, progression des guildes et butin en direct.'],
   rdFollowP: ['Characters followed', 'Personnages suivis'], rdFollowG: ['Guilds followed', 'Guildes suivies'],
@@ -5896,11 +5899,12 @@ const Raids = (() => {
         <div class="rd-wm">${o ? medal({ b: { name: 'Onyxia' }, known: true, n: 1 }, ' big') : (r.bosses || []).map(() => medal(null)).join('') || medal(null)}</div></section>`;
     }).join('');
     const hunt = huntList(p, me, j);
-    const addonV = p?.dropamine?.version, addonOk = addonV && newerVersion(addonV, '3.16.0') === addonV;
+    // version à installer (09/12) : la courante, jamais une version figée ; 3.16.0 au moins (kills de raid)
+    const addonV = p?.dropamine?.version, addonNeed = newerVersion(addonLatest(), '3.16.0'), addonOk = addonV && newerVersion(addonV, addonNeed) === addonV;
     const prep = p ? `<section class="rd-c rd-prep"><p class="rd-k">${t('rdPrep')} · ${esc(p.name)}</p>
       <dl class="rd-dl"><div><dt>${t('rdLvl60')}</dt><dd class="${p.level >= 60 ? 'ok' : ''}">${p.level >= 60 ? t('rdReady') : t('rdLvlLeft', { n: 60 - p.level })}</dd></div>
       <div><dt>${t('rdGuild')}</dt><dd>${p.guild ? esc(p.guild.name) : t('rdNoGuildMine')}</dd></div>
-      <div><dt>${t('rdAddonL')}</dt><dd class="${addonOk ? 'ok' : ''}">${addonOk ? t('rdAddonOk') : t('rdAddonTodo', { d: dShort })}</dd></div></dl>
+      <div><dt>${t('rdAddonL', { v: esc(addonNeed) })}</dt><dd class="${addonOk ? 'ok' : ''}">${addonOk ? t('rdAddonOk') : t('rdAddonTodo', { d: dShort })}</dd></div></dl>
       ${hunt.length ? `<p class="rd-k">${t('rdHunt')}</p><ul class="rd-wh">${hunt.slice(0, 4).map(h => `<li>${itemImg(h.id, 36)}<b ${itemCol(h.id)}>${esc(itemName(h.id))}</b></li>`).join('')}</ul>` : ''}</section>`
       : `<section class="rd-c rd-prep"><p class="rd-k">${t('rdPrep')}</p><p class="rd-sub">${t('rdWaitIn')}</p><a class="btn" href="?p=join" data-view-link="join">${t('acct.in')}</a></section>`;
     const cn = { players: DATA.counts?.players ?? DATA.players.length, guilds: siteGuilds() };
@@ -5909,7 +5913,7 @@ const Raids = (() => {
     return `<div class="rd rd-wait"><section class="rd-hero"><p class="rd-k">${t('rdWaitK', { d: esc(date) })}</p><h1>${nights(j.opensAt)}</h1>
       <p class="rd-sub">${(j.raids || []).slice().sort((a, b) => a.order - b.order).map(r => esc(r.name)).join(' · ')}</p>
       <div class="rd-cd" data-rdcd="${j.opensAt}" role="timer">${cd(j.opensAt)}</div>
-      <div class="rd-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('rdAddon')}</a></div></section>
+      <div class="rd-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('rdAddon', { v: esc(addonNeed) })}</a></div></section>
       <div class="rd-w3">${cards}</div><div class="rd-w2">${prep}${dday}</div></div>`;
   }
 
