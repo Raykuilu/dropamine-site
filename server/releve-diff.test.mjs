@@ -96,3 +96,17 @@ test('fil de recopie du WAL : recopie faite hors du fil du relevé, relevé sans
   await new Promise(r => setTimeout(r, 100));
   try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows : fichier encore ouvert */ }
 });
+
+test('historique des boss : une seule transaction par fiche, rien d’écrit si une ligne échoue, utilisable dans une transaction ouverte', async () => {
+  const { saveBossLog } = await import('./crawl.mjs');
+  const db = openCrawlDb(':memory:');
+  const n = () => db.prepare('SELECT COUNT(*) AS n FROM boss_log').get().n;
+  assert.equal(saveBossLog(db, 'eu/a', [{ id: 1, at: 10, q: 1, name: 'A' }, { id: 2, at: 0, q: 1 }, { id: 3, at: 11, q: 2, name: 'C' }], 5), 2);
+  assert.throws(() => saveBossLog(db, 'eu/b', [{ id: 1, at: 10, q: 1 }, { id: 2, at: 12, q: {} }], 6));   // valeur impossible à lier : erreur à la 2e ligne
+  assert.equal(n(), 2, 'la fiche en erreur n’a rien laissé');
+  db.exec('BEGIN');
+  assert.equal(saveBossLog(db, 'eu/c', [{ id: 4, at: 13, q: 1 }], 7), 1);
+  db.exec('COMMIT');
+  assert.equal(n(), 3);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM boss_log WHERE key = ?').get('eu/a').n, 2);
+});

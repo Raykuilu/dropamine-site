@@ -591,8 +591,12 @@ export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest =
 export function saveBossLog(db, key, list, now = Date.now()) {
   if (!list?.length) return 0;
   const ins = db.prepare('INSERT OR IGNORE INTO boss_log (key, id, at, q, name, seen) VALUES (?, ?, ?, ?, ?, ?)');
+  // 08/12 (prod : « boss (historique) » 196 ms en moyenne par lecture, jusqu'à 3,5 s) : chaque ligne était sa propre transaction
+  // (une écriture dans le WAL par boss) ; une seule transaction par fiche, mêmes lignes
   let n = 0;
-  for (const b of list) if (b.at) n += ins.run(key, b.id, b.at, b.q, b.name, now).changes;
+  db.exec('SAVEPOINT boss_log');
+  try { for (const b of list) if (b.at) n += ins.run(key, b.id, b.at, b.q, b.name, now).changes; db.exec('RELEASE boss_log'); }
+  catch (err) { try { db.exec('ROLLBACK TO boss_log'); db.exec('RELEASE boss_log'); } catch { /* déjà annulée */ } throw err; }
   return n;
 }
 // 02/12 (soir) : raideurs à relire, guilde par guilde (curseur sur la clé de guilde, index chars_guild), 20 au plus par appel.
