@@ -1,4 +1,4 @@
-// Couleurs de classe, option B (09/12, user « B Recommandé ») : admins d'abord (html.cc), visiteurs inchangés
+// Couleurs de classe, option B (09/12, user « B Recommandé ») : d'abord pour les admins, pour tous depuis le 09/12 (user « go live ») ; styles sous html.cc
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,14 +23,15 @@ test('paliers par centile du classement : top 1 % orange, 5 % violet, 20 % bleu,
   assert.match(css, /html\.cc \.tv1\{color:#9d9d9d\}html\.cc \.tv2\{color:#5fd35f\}html\.cc \.tv3\{color:#5AA0FF\}html\.cc \.tv4\{color:#b464f0\}html\.cc \.tv5\{color:#ff8000\}/);
 });
 
-test('admins d’abord : couleur et retrait du mot de la classe seulement sous html.cc, sans icône dans le nom ; bascule sur /me et dès le démarrage (dropAdm)', () => {
+test('pour tous : couleur et retrait du mot de la classe sous html.cc, posée dès le démarrage et après /me pour chaque visiteur ; sans icône dans le nom', () => {
   assert.ok(!/cc-ic/.test(css) && !/cc-ic/.test(app), 'pas d’icône de classe dans le nom (user : « la couleur suffit »)');
   assert.match(css, /\n\.ccn\{display:contents\}/);
   assert.match(css, /\nhtml\.cc \.ccn\{color:var\(--cc,inherit\)\}\nhtml\.cc \.ccw\{display:none\}/);
   assert.match(css, /html\.cc \.row \.tot\{text-align:right\}/);
   for (const sel of ['.ccw', '.tv1', '.tv5']) assert.ok(!new RegExp(`(^|[},\\s])\\${sel}\\s*\\{`).test(css.replace(/html\.cc [^{]+\{/g, '')), `${sel} hors de html.cc`);
-  assert.match(app, /document\.documentElement\.classList\.toggle\('cc', !!me\?\.admin\);/);
-  assert.match(html, /localStorage\.getItem\('dropAdm'\) === '1'\) document\.documentElement\.classList\.add\('lx'\), document\.documentElement\.classList\.add\('cc'\);/);
+  assert.match(app, /document\.documentElement\.classList\.add\('cc'\);/);
+  assert.ok(!/classList\.toggle\('cc'/.test(app), 'plus réservé aux admins');
+  assert.match(html, /try \{ document\.documentElement\.classList\.add\('cc'\); if \(localStorage\.getItem\('dropAdm'\) === '1'\) document\.documentElement\.classList\.add\('lx'\); \}/);
 });
 
 test('partout où un personnage apparaît : nom coloré (nmC) dans le classement, le podium, la fiche, les guildes, le LFG, la recherche et le fil en direct', () => {

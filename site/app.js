@@ -5482,7 +5482,7 @@ const Bnet = (() => {
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
       document.documentElement.classList.toggle('lx', !!me?.admin);
-      document.documentElement.classList.toggle('cc', !!me?.admin);   // couleurs de classe B (09/12) : admins seulement pour l'instant   // lisibilité B (09/12) : admins seulement pour l'instant
+      document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
         if (me?.characters?.length) localStorage.setItem('dropChars', JSON.stringify({ bt: me.battletag, c: me.characters }));
