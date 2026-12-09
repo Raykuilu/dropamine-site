@@ -1910,6 +1910,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (last && Date.now() - last.at < refreshPerCharMs) return { state: last.found ? 'done' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + refreshPerCharMs), ...(last.found ? { char: charByKey(db, key) } : {}) };
       return { state: 'idle' };
     },
+    // 09/12 (lien streamer → guilde) : état connu de quelques clés, sans charger les fiches (clé primaire seulement, 400 clés au plus).
+    // gname vient de l'armurerie (profil ou liste de membres de la guilde) ; fetched = dernière lecture du profil (ms) ou null.
+    charsBrief(keys) {
+      const ks = [...new Set((keys ?? []).filter(validCharKey))].slice(0, 400), out = [];
+      const q = db.prepare('SELECT key, region, name, surname, gname, guild, fetched, gone, rs FROM chars WHERE key = ?');
+      for (const k of ks) { const r = q.get(k); if (r) out.push(r); }
+      return out;
+    },
     // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).
     // Garde-fous : base locale d'abord (cache), nom introuvable pas redemandé avant 24 h, LOOKUP_MIN / LOOKUP_HOUR lectures au plus.
     async lookup(region, name) {

@@ -31,6 +31,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills } from './raids.mjs';
 import { guildRace } from './raid-guild.mjs';
+import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
 import { makeTwitchClient, makeTwitchLive, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
@@ -294,7 +295,18 @@ const WCLT = process.env.WCL_CLIENT_ID && process.env.WCL_CLIENT_SECRET ? makeWc
 // 08/12 (CHEF, page Raids) : lives Twitch de WoW Forever ; API Helix si TWITCH_CLIENT_ID et TWITCH_CLIENT_SECRET sont dans server/.env,
 // sinon logins du réglage twitchLogins (sans état en direct). Seul le format public est gardé (.state/twitch-live.json).
 const LIVE_FILE = STATE_DIR + 'twitch-live.json';
+// 09/12 (page guilde) : lien streamer → personnage → guilde, automatique et confirmé par l'armurerie (streamers.mjs) ; cas douteux pour l'admin.
+// Base du relevé seulement (charsBrief, clé primaire) ; Blizzard n'est appelé que sur choix de l'admin (lookup) ou relecture d'un lien (refresh, file p1).
+const STREAMERS_FILE = STATE_DIR + 'streamers.json';
+const STREAMERS = makeStreamers({
+  brief: keys => crawlCall('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
+  legacy: async () => (await SETTINGS.get())?.twitchGuilds ?? {},
+  load: () => existsSync(STREAMERS_FILE) ? JSON.parse(readFileSync(STREAMERS_FILE, 'utf8')) : null,
+  save: st => { writeFileSync(STREAMERS_FILE + '.tmp', JSON.stringify(st)); renameSync(STREAMERS_FILE + '.tmp', STREAMERS_FILE); },
+  log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
+});
 const LIVE = makeTwitchLive({
+  watch: () => STREAMERS.watched(), onPass: x => STREAMERS.pass(x),
   client: process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET ? makeTwitchClient({ clientId: process.env.TWITCH_CLIENT_ID, clientSecret: process.env.TWITCH_CLIENT_SECRET }) : null,
   settings: () => SETTINGS.get(),
   load: () => existsSync(LIVE_FILE) ? JSON.parse(readFileSync(LIVE_FILE, 'utf8')) : null,
@@ -543,7 +555,7 @@ async function health() {
     admin: { devices: APUSH.count(), lastSendAt: APUSH_STATE.lastSendAt, lastSendOk: APUSH_STATE.lastSendOk, openIncidents: ALERTS.openKeys() } };
   const e = ERRORS.last24h();
   c.errors = { state: e.fatal24h ? 'down' : e.errors24h ? 'warn' : 'ok', last24h: e.last24h, unseen: e.unseen, fatal24h: e.fatal24h };
-  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c };
+  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, streamers: STREAMERS.counts() };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
 }
 // ---------------------------------------------------------------- pilote automatique (30/11)
 // Chien de garde du relevé : chaque minute, statut demandé au fil (30 s au plus). 3 silences d'affilée, ou aucune activité depuis
@@ -839,7 +851,7 @@ const server = createServer(async (req, res) => {
       const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
       const kills = ['eu', 'us'].flatMap(r => mergeKills(raidKills(uploads, r), WCLT ? WCLT.killsFor(r) : []).map(k => ({ ...k, region: r })));
-      const v = guildRace({ kills, region, guild: name, bosses: WCLT?.bosses() ?? null, streamers: LIVE.guildStreamers() });
+      const v = guildRace({ kills, region, guild: name, bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) });
       if (!v) return send(res, 404, { error: 'guilde inconnue' }, { ...cors, 'Cache-Control': 'public, max-age=60' });
       return send(res, 200, v, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
@@ -1036,7 +1048,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -1144,6 +1156,12 @@ const server = createServer(async (req, res) => {
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
         return send(res, 200, await addonData(), { ...cors, 'Cache-Control': 'no-store' });
       }
+      // 09/12 (ADMIN 2.0) : liens streamer → guilde et cas à confirmer (streamers.mjs)
+      if (url.pathname === '/admin/streamers' && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        return send(res, 200, STREAMERS.view(), { ...cors, 'Cache-Control': 'no-store' });
+      }
       if ((url.pathname === '/admin/errors' || url.pathname === '/admin/health') && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
@@ -1171,6 +1189,7 @@ const server = createServer(async (req, res) => {
         AUDIT.log('admin', s.battletag, `${url.pathname.slice(7)} ${JSON.stringify(body).slice(0, 120)}`);
         if (url.pathname === '/admin/errors/seen') return send(res, 200, { ok: true, unseen: ERRORS.markSeen({ fp: typeof body.fp === 'string' ? body.fp : null, all: body.all === true }) }, { ...cors, 'Cache-Control': 'no-store' });
         if (url.pathname === '/admin/run') { await refreshSite(); return send(res, 200, { ok: true }, cors); }
+        if (url.pathname === '/admin/streamers') { const r = await STREAMERS.act(body).catch(err => ({ error: 'indisponible', detail: String(err?.message ?? err).slice(0, 120) })); return send(res, r.error ? 400 : 200, r, { ...cors, 'Cache-Control': 'no-store' }); }
         if (url.pathname === '/admin/settings') {
           let out = null;
           const r = await SETTINGS.update(d => (out = applySettings(d, body)).error ? { changed: false } : out);   // disque du serveur : pas de commit, pas de run

@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { nameKeys, titleKeys, decide, makeStreamers, STREAMERS } from './streamers.mjs';
+import { makeTwitchLive, makeTwitchClient } from './twitch-live.mjs';
+
+const row = (key, gname, extra = {}) => ({ key, region: key.split('/')[0], name: key.split('/')[1].split('-')[0], surname: key.split('/')[1].split('-')[1], gname, guild: null, fetched: Date.parse('2026-12-09T12:00:00Z'), gone: 0, rs: 1, ...extra });
+
+test('streamers : clés possibles du login, du nom affiché et du titre', () => {
+  assert.ok(nameKeys('raykuilu').includes('eu/ray-kuilu'));
+  assert.ok(nameKeys('raykuilu').includes('us/ray-kuilu'));
+  assert.ok(nameKeys('ray_kuilu_tv').includes('eu/ray-kuilu'));
+  assert.ok(nameKeys('TTV_RayKuilu').includes('eu/ray-kuilu'));
+  assert.ok(nameKeys('RayKuilu2').includes('eu/ray-kuilu'));
+  assert.deepEqual(nameKeys(''), []);
+  assert.ok(titleKeys('Barrow Deeps prog avec Ray Kuilu !').includes('eu/ray-kuilu'));
+  assert.ok(titleKeys('raid night: Ray-Kuilu').includes('us/ray-kuilu'));
+});
+
+test('streamers : un seul personnage par le nom → lien ; plusieurs, titre seul, disparu ou rien → à confirmer', () => {
+  assert.equal(decide({ login: 'raykuilu', name: 'RayKuilu', title: 'x' }, [row('eu/ray-kuilu', 'Les Veilleurs')]).link.key, 'eu/ray-kuilu');
+  const two = decide({ login: 'raykuilu', name: 'RayKuilu', title: '' }, [row('eu/ray-kuilu', 'A'), row('us/ray-kuilu', 'B')]);
+  assert.equal(two.reason, 'several');
+  assert.deepEqual(two.candidates.map(r => r.key).sort(), ['eu/ray-kuilu', 'us/ray-kuilu']);
+  const t = decide({ login: 'bigstreamer', name: 'BigStreamer', title: 'avec Ray Kuilu' }, [row('eu/ray-kuilu', 'A')]);
+  assert.deepEqual([t.reason, t.candidates.length], ['title', 1]);   // jamais deviné depuis le titre seul
+  assert.equal(decide({ login: 'raykuilu', name: 'x', title: '' }, [row('eu/ray-kuilu', 'A', { gone: 1 })]).reason, 'armory');
+  assert.deepEqual(decide({ login: 'zzz', name: 'zzz', title: '' }, []), { reason: 'none', candidates: [] });
+});
+
+test('streamers : passage Twitch → lien auto ou cas à confirmer (vignette 1920×1080, titre, live), choix de l\'admin définitif', async () => {
+  let t = Date.parse('2026-12-10T21:00:00Z'), saved = null;
+  const known = new Map([['eu/ray-kuilu', row('eu/ray-kuilu', 'Les Veilleurs')], ['eu/nyssa-vale', row('eu/nyssa-vale', 'Autres')], ['us/nyssa-vale', row('us/nyssa-vale', 'Yanks')], ['eu/bram-orme', row('eu/bram-orme', 'Les Veilleurs')]]);
+  const refreshed = [];
+  const S = makeStreamers({ now: () => t, brief: async keys => keys.map(k => known.get(k)).filter(Boolean), refresh: async k => { refreshed.push(k); },
+    lookup: async (r, name) => (name === 'Bram Orme' ? { key: `${r}/bram-orme` } : null), save: x => { saved = x; }, legacy: async () => ({ OldOne: 'Vieille Guilde' }) });
+  const big = l => `https://static-cdn.jtvnw.net/previews-ttv/live_user_${l}-1920x1080.jpg`;
+  const r = await S.pass({ streams: [
+    { login: 'raykuilu', name: 'RayKuilu', title: 'Forever raid', big: big('raykuilu') },
+    { login: 'nyssavale', name: 'NyssaVale', title: 'Forever heals', big: big('nyssavale') },
+    { login: 'bigstreamer', name: 'BigStreamer', title: 'Forever avec Bram Orme', big: big('bigstreamer') },
+  ] });
+  assert.deepEqual(r, { checked: 3, linked: 1, pending: 2 });
+  let v = S.view();
+  assert.deepEqual(v.counts, { links: 2, pending: 2, ignored: 0 });   // + lien importé de twitchGuilds
+  const ray = v.links.find(l => l.login === 'raykuilu');
+  assert.deepEqual([ray.char.key, ray.guild, ray.region, ray.source], ['eu/ray-kuilu', 'Les Veilleurs', 'eu', 'auto']);
+  assert.deepEqual(v.links.find(l => l.login === 'oldone'), { ...v.links.find(l => l.login === 'oldone'), guild: 'Vieille Guilde', source: 'admin', char: null });
+  const ny = v.pending.find(p => p.login === 'nyssavale');
+  assert.deepEqual([ny.reason, ny.live, ny.thumb, ny.title], ['several', true, big('nyssavale'), 'Forever heals']);
+  assert.deepEqual(ny.candidates.map(c => [c.key, c.guild, c.url]).sort(), [['eu/nyssa-vale', 'Autres', 'https://dropamine.app/?p=char&c=eu%2Fnyssa-vale'], ['us/nyssa-vale', 'Yanks', 'https://dropamine.app/?p=char&c=us%2Fnyssa-vale']]);
+  assert.equal(v.pending.find(p => p.login === 'bigstreamer').reason, 'title');
+  assert.equal(S.counts().pending, 2);
+  assert.ok(saved.links.raykuilu);
+  // admin : choisit un candidat, saisit un autre personnage, ignore ; erreurs vérifiées
+  assert.deepEqual(await S.act({ login: 'nyssavale', action: 'pick', key: 'eu/nope-nope' }), { error: 'introuvable' });
+  assert.equal((await S.act({ login: 'nyssavale', action: 'pick', key: 'EU/Nyssa-Vale', role: 'Healer officer' })).link.guild, 'Autres');
+  assert.equal((await S.act({ login: 'bigstreamer', action: 'char', name: 'Bram Orme', region: 'eu' })).link.char.key, 'eu/bram-orme');
+  assert.deepEqual(await S.act({ login: 'bigstreamer', action: 'char', name: 'Personne Ici', region: 'eu' }), { error: 'introuvable' });
+  assert.deepEqual(await S.act({ login: 'xyz', action: 'guild', guild: 'G', region: 'kr' }), { error: 'region' });
+  assert.deepEqual(await S.act({ login: '??', action: 'ignore' }), { error: 'login' });
+  assert.deepEqual(await S.act({ login: 'abc', action: 'boom' }), { error: 'action' });
+  v = S.view();
+  assert.equal(v.counts.pending, 0);
+  assert.equal(v.links.find(l => l.login === 'nyssavale').role, 'Healer officer');
+  // l'automatique n'écrase jamais un choix de l'admin, même après le délai de relecture
+  t += STREAMERS.RECHECK_MS + 1;
+  known.set('eu/nyssa-vale', row('eu/nyssa-vale', 'Nouvelle Guilde', { fetched: t - 1000 }));
+  await S.pass({ streams: [{ login: 'nyssavale', name: 'NyssaVale', title: 'x' }] });
+  const n = S.view().links.find(l => l.login === 'nyssavale');
+  assert.deepEqual([n.source, n.char.key, n.guild], ['admin', 'eu/nyssa-vale', 'Nouvelle Guilde']);   // guilde suivie par l'armurerie
+  // retour à l'automatique
+  await S.act({ login: 'nyssavale', action: 'auto' });
+  await S.pass({ streams: [{ login: 'nyssavale', name: 'NyssaVale', title: 'x', big: big('nyssavale') }] });
+  assert.equal(S.view().pending.find(p => p.login === 'nyssavale').reason, 'several');
+  // ignoré : plus jamais examiné
+  await S.act({ login: 'nyssavale', action: 'ignore' });
+  t += STREAMERS.RETRY_MS + 1;
+  await S.pass({ streams: [{ login: 'nyssavale', name: 'NyssaVale', title: 'x' }] });
+  assert.equal(S.view().pending.length, 0);
+  // page guilde : streamers rattachés avec leur état Twitch
+  const g = S.guildStreamers(l => (l === 'raykuilu' ? { name: 'RayKuilu', live: true, viewers: 50 } : { live: false }));
+  assert.deepEqual(g.filter(x => x.guild === 'Les Veilleurs').map(x => [x.login, x.live]).sort(), [['bigstreamer', false], ['raykuilu', true]]);
+});
+
+test('streamers : un cas à confirmer hors ligne garde sa vignette mais live=false', async () => {
+  let t = Date.parse('2026-12-10T21:00:00Z');
+  const S = makeStreamers({ now: () => t, brief: async () => [] });
+  await S.pass({ streams: [{ login: 'ghost', name: 'Ghost', title: 'Forever', big: 'b' }] });
+  t += 60e3;
+  await S.pass({ streams: [] });
+  const p = S.view().pending[0];
+  assert.deepEqual([p.reason, p.live, p.thumb], ['none', false, 'b']);
+});
+
+test('Twitch : logins rattachés suivis hors des lives, onPass reçoit chaque stream Forever avec sa vignette 1920×1080', async () => {
+  let passed = null, t = Date.parse('2026-12-10T21:00:00Z');
+  const f = async (url) => {
+    if (String(url).includes('oauth2')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+    const u = new URL(url), h = { get: k => (k === 'ratelimit-remaining' ? '700' : null) };
+    if (u.pathname.endsWith('/games')) return { ok: true, headers: h, json: async () => ({ data: [{ id: '18122' }] }) };
+    if (u.searchParams.get('game_id')) return { ok: true, headers: h, json: async () => ({ data: [{ user_login: 'fan', user_name: 'Fan', title: 'WoW Forever day 1', viewer_count: 9, type: 'live', thumbnail_url: 'https://x/live_user_fan-{width}x{height}.jpg' }], pagination: {} }) };
+    return { ok: true, headers: h, json: async () => ({ data: u.searchParams.getAll('user_login').includes('nyssa') && t < Date.parse('2026-12-10T22:00:00Z') ? [{ user_login: 'nyssa', user_name: 'Nyssa', title: 'raid night', viewer_count: 148, type: 'live' }] : [] }) };
+  };
+  const live = makeTwitchLive({ client: makeTwitchClient({ clientId: 'cid', clientSecret: 'secret-test', fetchImpl: f, now: () => t }), now: () => t,
+    settings: async () => ({}), watch: () => ['nyssa', 'bram'], onPass: x => { passed = x; } });
+  await live.run();
+  assert.deepEqual(live.view().live.map(x => x.login), ['fan']);   // /hs/live inchangé : nyssa n'a pas Forever dans son titre
+  assert.deepEqual(passed.streams.map(s => [s.login, s.big]), [['fan', 'https://x/live_user_fan-1920x1080.jpg'], ['nyssa', null]]);
+  assert.deepEqual([live.watchOf('nyssa').live, live.watchOf('nyssa').viewers, live.watchOf('bram').live], [true, 148, false]);
+  t = Date.parse('2026-12-10T23:00:00Z');
+  await live.run();
+  assert.deepEqual([live.watchOf('nyssa').live, live.watchOf('nyssa').lastLive], [false, '2026-12-10T21:00:00.000Z']);
+});

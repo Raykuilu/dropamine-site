@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { guildRace, standings, guildKey } from './raid-guild.mjs';
 import { RAIDS_OPEN_AT, raidKills, mergeKills } from './raids.mjs';
-import { checkTwitchSettings, guildLinks, makeTwitchLive, makeTwitchClient, toLive } from './twitch-live.mjs';
 
 const T = RAIDS_OPEN_AT + 600;
 const K = (region, guild, e, t, extra = {}) => ({ e, t, guild, gk: `guild|${guild.toLowerCase()}`, region, source: 'wcl', keys: [], realm: null, realmName: null, ...extra });
@@ -73,40 +72,3 @@ test('page guilde : streamers de la guilde (sans casse, région respectée), en 
   assert.equal(v.streamers[2].lastLive, '2026-12-09T20:00:00.000Z');
 });
 
-test('twitchGuilds : forme courte (08/12) gardée, forme { guild, region, role } acceptée et vérifiée', () => {
-  const r = checkTwitchSettings({ twitchGuilds: { Alpha: 'Les Braves', '@Beta_2': { guild: 'Les Veilleurs', region: 'EU', role: '  Main tank ' }, gamma: { guild: 'G' } } });
-  assert.deepEqual(r.value.twitchGuilds, { alpha: 'Les Braves', beta_2: { guild: 'Les Veilleurs', region: 'eu', role: 'Main tank' }, gamma: 'G' });
-  assert.equal(checkTwitchSettings({ twitchGuilds: { alpha: { guild: 'G', region: 'kr' } } }).error, 'twitchGuilds');
-  assert.equal(checkTwitchSettings({ twitchGuilds: { alpha: { region: 'eu' } } }).error, 'twitchGuilds');
-  assert.equal(checkTwitchSettings({ twitchGuilds: { alpha: ['G'] } }).error, 'twitchGuilds');
-  assert.deepEqual(guildLinks(r.value.twitchGuilds), [
-    { login: 'alpha', guild: 'Les Braves', region: null, role: null },
-    { login: 'beta_2', guild: 'Les Veilleurs', region: 'eu', role: 'Main tank' },
-    { login: 'gamma', guild: 'G', region: null, role: null }]);
-  // /hs/live garde un nom de guilde en texte
-  assert.equal(toLive({ user_login: 'beta_2', user_name: 'Beta', title: 't' }, r.value.twitchGuilds).guild, 'Les Veilleurs');
-});
-
-test('Twitch : streamers liés suivis même hors des lives Forever, avec dernière fois en direct', async () => {
-  let n = 0, saved = null, t = Date.parse('2026-12-10T21:00:00Z');
-  const f = async (url) => {
-    if (String(url).includes('oauth2')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
-    const u = new URL(url); n++;
-    const h = { get: k => (k === 'ratelimit-remaining' ? '700' : null) };
-    if (u.pathname.endsWith('/games')) return { ok: true, headers: h, json: async () => ({ data: [{ id: '18122' }] }) };
-    if (u.searchParams.get('game_id')) return { ok: true, headers: h, json: async () => ({ data: [], pagination: {} }) };
-    // requête par logins : seul nyssa_heals est en direct (titre sans « Forever »)
-    return { ok: true, headers: h, json: async () => ({ data: u.searchParams.getAll('user_login').includes('nyssa_heals') && t < Date.parse('2026-12-10T22:00:00Z') ? [{ user_login: 'nyssa_heals', user_name: 'Nyssa', title: 'raid night', viewer_count: 148, type: 'live' }] : [] }) };
-  };
-  const live = makeTwitchLive({ client: makeTwitchClient({ clientId: 'cid', clientSecret: 'secret-test', fetchImpl: f, now: () => t }), now: () => t,
-    settings: async () => ({ twitchGuilds: { nyssa_heals: { guild: 'Les Veilleurs', region: 'eu', role: 'Healer officer' }, bram_tanks: 'Les Veilleurs' } }), save: x => { saved = x; } });
-  await live.run();
-  assert.deepEqual(live.view().live, []);   // /hs/live inchangé : titre sans Forever, login hors twitchLogins
-  const g = live.guildStreamers();
-  assert.deepEqual(g.map(s => [s.login, s.live, s.viewers, s.role]), [['nyssa_heals', true, 148, 'Healer officer'], ['bram_tanks', false, null, null]]);
-  assert.equal(saved.watch.nyssa_heals.lastLive, '2026-12-10T21:00:00.000Z');
-  t = Date.parse('2026-12-10T23:00:00Z');
-  await live.run();
-  const g2 = live.guildStreamers();
-  assert.deepEqual(g2.map(s => [s.login, s.live, s.lastLive]), [['nyssa_heals', false, '2026-12-10T21:00:00.000Z'], ['bram_tanks', false, null]]);
-});
