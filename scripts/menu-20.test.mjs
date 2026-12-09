@@ -36,7 +36,7 @@ test('au moins 12 px entre une icône et son texte : une variable, une règle po
 // Le style CALCULÉ de chaque note se contrôle dans le navigateur : node scripts/notes-style.mjs <adresse du site>
 const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'app.js'), 'utf8');
 const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'index.html'), 'utf8');
-const NOTES = ['meta', 'pulse', 'pv-note', 'chv-fresh', 'estnote', 'cx-note', 'rk-upd', 'rk-at', 'db-note', 'cx2', 'runs-src', 'rideas-n', 'wk-how', 'wk-foot', 'cx-meta', 'cx-axis', 'cx-base', 'cx-part'];
+const NOTES = ['meta', 'pulse', 'pv-note', 'chv-fresh', 'estnote', 'cx-note', 'rk-upd', 'rk-at', 'db-note', 'cx2', 'runs-src', 'rideas-n', 'wk-how', 'wk-foot', 'cx-meta', 'cx-axis', 'cx-base', 'cx-part', 'rg-sub'];
 
 test('note secondaire : un seul style (16 px, #a8946f, EB Garamond 400 romain, interligne 1,5, 8 px au-dessus), liens dorés soulignés', () => {
   assert.match(src, /\n:root\{--note-fs:16px;--note-c:#a8946f;--note-lh:1\.5;--note-gap:8px\}\n\.snote\{font-family:var\(--serif\)!important;font-size:var\(--note-fs\)!important;font-weight:400!important;font-style:normal!important;font-variant:normal!important;letter-spacing:normal!important;text-transform:none!important;line-height:var\(--note-lh\)!important;color:var\(--note-c\)!important;margin-top:var\(--note-gap\)!important\}\n/);
