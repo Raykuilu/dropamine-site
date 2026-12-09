@@ -107,7 +107,7 @@ const I18N = {
   stQuests: ['quests', 'quêtes'], stDeaths: ['deaths', 'morts'], stKills: ['creatures killed', 'créatures tuées'], stDungeons: ['dungeons', 'donjons'], stFlights: ['flights', 'vols'], stBosses: ['bosses', 'boss'],
   stRecHk: ['Honorable kills', 'Victoires honorables'], stRecDuels: ['Duels won', 'Duels gagnés'], stRecQuests: ['Quests', 'Quêtes'], stRecKills: ['Creatures killed', 'Créatures tuées'],
   stRecFlights: ['Flights', 'Vols'], stRecDungeons: ['Dungeons', 'Donjons'], 
-  'btn.download': ['Download', 'Télécharger'], 'search.ph': ['Find a character…', 'Chercher un personnage…'],
+  'btn.download': ['Download', 'Télécharger'], 'search.ph': ['Find a character…', 'Chercher un personnage…'], 'search.phS': ['Search…', 'Chercher…'],
   prefs: ['Settings: language, region, realm type', 'Réglages : langue, région, type de royaume'],
   'search.open': ['Find a character', 'Chercher un personnage'], 'search.close': ['Close the search', 'Fermer la recherche'],
   rkBandSub: ['Every character read on the official armory, ranked.', 'Le classement de tous les personnages lus sur l’armurerie officielle.'],
@@ -5226,6 +5226,21 @@ function fillPulse() {
   }
 }
 
+// texte d'aide des champs data-t-ph-short (recherche de l'en-tête) : la version courte (« Chercher… ») quand la longue ne tient pas
+// dans le champ (09/12 : visiteur FR, rangée langue + région + mode + connexion + Télécharger, « Chercher u » coupé de 1024 à 1600 px)
+let PH_CV, PH_RO;
+function fitPh() {
+  $$('[data-t-ph-short]').forEach(el => {
+    const full = t(el.dataset.tPh), c = getComputedStyle(el), room = el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    if (!room) return;   // champ caché (téléphone, recherche fermée) : remesuré quand il s'affiche
+    (PH_CV ??= document.createElement('canvas').getContext('2d')).font = `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+    el.placeholder = PH_CV.measureText(full).width <= room - 2 ? full : t(el.dataset.tPhShort);
+    if (!PH_RO && window.ResizeObserver) { PH_RO = new ResizeObserver(() => fitPh()); }
+    if (PH_RO && !el._phRo) { el._phRo = 1; PH_RO.observe(el); }
+  });
+}
+document.fonts?.ready.then(() => fitPh());   // la mesure dépend de la police : refaite une fois EB Garamond chargée
+
 /* ---------- Texte fixe traduit (data-t) et pied de page ---------- */
 function applyStatic() {
   $$('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
@@ -5233,6 +5248,7 @@ function applyStatic() {
   $('#install')?.setAttribute('title', t('install')); $('#install')?.setAttribute('aria-label', t('install'));
   $$('[data-t-title]').forEach(el => { el.title = t(el.dataset.tTitle); el.setAttribute('aria-label', t(el.dataset.tTitle)); });
   $$('[data-t-ph]').forEach(el => { el.placeholder = t(el.dataset.tPh); el.setAttribute('aria-label', t(el.dataset.tPh)); });
+  fitPh();
   if ($('#lang')) $('#lang').value = LANG;
   if ($('#gdlink')) $('#gdlink').href = LANG === 'fr' ? '/fr/guides/' : '/guides/';   // guides statiques (04/12) : en français sous /fr/guides/
   const fb = $('#trfb');
