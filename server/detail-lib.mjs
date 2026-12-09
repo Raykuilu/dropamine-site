@@ -40,13 +40,22 @@ export function weaponSkills(db, region, rs) {
 }
 // temps pour atteindre le 60 : jours entre la première lecture (encore sous le 60) et l'arrivée au 60 (dates d'arrivée,
 // sk.at). Seulement les personnages vus avant leur 60 (pre = 0) : c'est le temps observé, pas l'âge du personnage.
+// couples (région, type) présents dans sk, lus en sautant dans l'index (une recherche par couple, jamais tout l'index)
+export function skPairs(db) {
+  const first = db.prepare('SELECT region, rs FROM sk ORDER BY region, rs LIMIT 1'), next = db.prepare('SELECT region, rs FROM sk WHERE (region, rs) > (?, ?) ORDER BY region, rs LIMIT 1');
+  const out = []; for (let r = first.get(); r; r = next.get(r.region, r.rs)) out.push([r.region, r.rs]);
+  return out;
+}
 export function timeTo60(db, region, rs) {
-  const days = [], W = skWhere(region, rs);
+  const days = [];
   // 09/12 (prod : walWorker = 1 bloqué) : une seule lecture de sk et de l'historique (jusqu'à 4 s sur la copie de prod) empêchait la
   // recopie du WAL. D'abord les arrivées (sk, index), puis la première lecture par lots de clés ; les jours sont triés ensuite.
-  const at = new Map();
-  for (const r of db.prepare(`SELECT s.key, s.at FROM sk s
-      WHERE ${W.sql}s.skill = 'level' AND s.v >= 60 AND s.pre = 0 AND s.at != ${AT_NONE}`).all(...W.args)) at.set(r.key, [...(at.get(r.key) ?? []), r.at]);
+  // Une lecture par (région, type) : avec « all », l'index de sk ne servait plus (4,3 s d'un seul parcours sur la copie de prod).
+  const at = new Map(), aq = db.prepare(`SELECT key, at FROM sk WHERE region = ? AND rs = ? AND skill = 'level' AND v >= 60 AND pre = 0 AND at != ${AT_NONE}`);
+  for (const [rg, t] of skPairs(db)) {
+    if ((region !== 'all' && rg !== region) || (rs !== 'all' && t !== +rs)) continue;   // rs : nombre ou texte, comme « s.rs = ? »
+    for (const r of aq.all(rg, t)) at.set(r.key, [...(at.get(r.key) ?? []), r.at]);
+  }
   const fq = db.prepare('SELECT key, MIN(d) AS first FROM hist WHERE key IN (SELECT value FROM json_each(?)) GROUP BY key');
   for (const b of keyBatches(at.keys())) for (const r of fq.all(b)) {
     if (r.first != null) for (const a of at.get(r.key)) if (a >= r.first) days.push(a - r.first);

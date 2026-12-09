@@ -117,3 +117,35 @@ test('journal des travaux longs du fil des statistiques : au-delà de 2 s seulem
   for (const j of ["timed('extras'", "timed('stats'", "timed('export'", "timed('ranks.gz'", 'data = timed(name, fn)']) assert.ok(sw.includes(j), j);
   assert.match(sv, /m\.type === 'slow'/); assert.match(sv, /r\.statsSlow = STATS_SLOW/);
 });
+
+test('comptes connus par région : mêmes nombres et même ordre des clés que les comptages d’avant', async () => {
+  const { knownCounts } = await import('./crawl.mjs');
+  const db = sample();
+  const old = region => {
+    const q = sql => db.prepare(sql).all(region), base = 'FROM chars WHERE region = ? AND gone = 0 AND cls IS NOT NULL';
+    const cl = q(`SELECT cls, CASE WHEN level >= 60 THEN 60 ELSE (level / 10) * 10 END AS k, COUNT(*) AS n ${base} GROUP BY cls, k`);
+    const sumBy = (rows, key) => { const o = {}; for (const r of rows) o[r[key]] = (o[r[key]] ?? 0) + r.n; return o; };
+    const at60 = cl.filter(r => r.k === 60), byLevel = sumBy(cl.filter(r => r.k != null), 'k');
+    return { n: cl.reduce((t, r) => t + r.n, 0), lvl60: at60.reduce((t, r) => t + r.n, 0), classes: sumBy(cl, 'cls'), classes60: sumBy(at60, 'cls'),
+      races: Object.fromEntries(q(`SELECT race AS k, COUNT(*) AS n ${base} AND race IS NOT NULL GROUP BY race`).map(r => [r.k, r.n])),
+      factions: Object.fromEntries(q(`SELECT faction AS k, COUNT(*) AS n ${base} AND faction IS NOT NULL GROUP BY faction`).map(r => [r.k, r.n])),
+      levels: Object.entries(byLevel).map(([k, n]) => ({ a: +k, b: +k === 60 ? 60 : +k + 9, n })).sort((x, y) => x.a - y.a),
+      guilds: db.prepare('SELECT COUNT(DISTINCT gname) AS n FROM chars WHERE region = ? AND gone = 0 AND gname IS NOT NULL').get(region).n };
+  };
+  for (const region of ['eu', 'us']) {
+    const want = old(region); assert.ok(want.n > 0 && want.guilds > 1);
+    for (const span of [1, 7, 50000]) {
+      const got = withSpan(span, () => knownCounts(db, region));
+      assert.deepEqual(got, want, `${region}, tranches de ${span}`);
+      assert.equal(JSON.stringify(got), JSON.stringify(want), 'même ordre des clés');
+    }
+  }
+});
+
+test('couples (région, type) de sk : tous, dans l’ordre, chacun trouvé par une recherche dans l’index', async () => {
+  const { skPairs } = await import('./detail-lib.mjs');
+  const db = sample();
+  assert.deepEqual(skPairs(db), db.prepare('SELECT DISTINCT region, rs FROM sk ORDER BY region, rs').all().map(r => [r.region, r.rs]));
+  const plan = db.prepare('EXPLAIN QUERY PLAN SELECT region, rs FROM sk WHERE (region, rs) > (?, ?) ORDER BY region, rs LIMIT 1').all('eu', 1).map(r => r.detail).join(' ');
+  assert.match(plan, /SEARCH sk USING .*INDEX/);
+});

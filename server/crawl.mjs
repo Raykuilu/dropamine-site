@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply, scoreComputeSliced, pendingComputeSliced, skTypes, skSkills } from './hs-stats.mjs';
 import { makeSlicer, txSliced, setAutoCheckpoint } from './slices.mjs';
-import { rowsSliced } from './read-slices.mjs';
+import { rowsSliced, groupSliced } from './read-slices.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
@@ -682,21 +682,23 @@ export function searchChars(db, q, limit = 20, rs = 0) {
   return db.prepare(SEARCH_ONE).all(a, hi(a), a, hi(a), rsN, limit).map(k => { const r = row.get(k.key); return r && out({ ...r, isread: k.isread, rsx: k.rsx }); }).filter(Boolean);
 }
 export function knownCounts(db, region) {
-  const q = sql => db.prepare(sql).all(region);
-  const base = "FROM chars WHERE region = ? AND gone = 0 AND cls IS NOT NULL";
+  // 09/12 (prod : walWorker = 1 bloqué) : quatre comptages de toute la région (≈ 3 s chacun sur la copie de prod) retenaient la recopie
+  // du WAL. Par tranches de rowid (groupSliced : mêmes groupes, même ordre) ; total, 60, classes et tranches toujours d'un même comptage.
+  const q = (sql, group) => groupSliced(db, sql, [region], { group, sum: ['n'] });
+  const base = "FROM chars NOT INDEXED WHERE {R} AND region = ? AND gone = 0 AND cls IS NOT NULL";
   // 04/12 (COMMUNICATION : trois totaux de niveau 60 différents, 180 475 / 180 507 / 180 536) : total, niveau 60, classes et tranches
   // tirés d'un seul comptage (classe × tranche). Avant : une requête chacun, et le relevé (autre connexion) écrivait entre deux.
-  const cl = q(`SELECT cls, CASE WHEN level >= 60 THEN 60 ELSE (level / 10) * 10 END AS k, COUNT(*) AS n ${base} GROUP BY cls, k`);
+  const cl = q(`SELECT cls, CASE WHEN level >= 60 THEN 60 ELSE (level / 10) * 10 END AS k, COUNT(*) AS n ${base} GROUP BY cls, k`, ['cls', 'k']);
   const sumBy = (rows, key) => { const o = {}; for (const r of rows) o[r[key]] = (o[r[key]] ?? 0) + r.n; return o; };
   const at60 = cl.filter(r => r.k === 60), byLevel = sumBy(cl.filter(r => r.k != null), 'k');
   return {
     n: cl.reduce((t, r) => t + r.n, 0), lvl60: at60.reduce((t, r) => t + r.n, 0),
     classes: sumBy(cl, 'cls'),
     classes60: sumBy(at60, 'cls'),
-    races: Object.fromEntries(q(`SELECT race AS k, COUNT(*) AS n ${base} AND race IS NOT NULL GROUP BY race`).map(r => [r.k, r.n])),
-    factions: Object.fromEntries(q(`SELECT faction AS k, COUNT(*) AS n ${base} AND faction IS NOT NULL GROUP BY faction`).map(r => [r.k, r.n])),
+    races: Object.fromEntries(q(`SELECT race AS k, COUNT(*) AS n ${base} AND race IS NOT NULL GROUP BY race`, ['k']).map(r => [r.k, r.n])),
+    factions: Object.fromEntries(q(`SELECT faction AS k, COUNT(*) AS n ${base} AND faction IS NOT NULL GROUP BY faction`, ['k']).map(r => [r.k, r.n])),
     levels: Object.entries(byLevel).map(([k, n]) => ({ a: +k, b: +k === 60 ? 60 : +k + 9, n })).sort((x, y) => x.a - y.a),
-    guilds: db.prepare("SELECT COUNT(DISTINCT gname) AS n FROM chars WHERE region = ? AND gone = 0 AND gname IS NOT NULL").get(region).n,
+    guilds: groupSliced(db, "SELECT DISTINCT gname FROM chars NOT INDEXED WHERE {R} AND region = ? AND gone = 0 AND gname IS NOT NULL", [region], { group: ['gname'] }).length,
   };
 }
 export function guildMembers(db, gkey) {
