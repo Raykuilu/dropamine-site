@@ -33,7 +33,7 @@ import { raidsView, myRaids, raidKills, mergeKills } from './raids.mjs';
 import { guildRace } from './raid-guild.mjs';
 import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
-import { makeTwitchClient, makeTwitchLive, TWITCH } from './twitch-live.mjs';
+import { makeTwitchClient, makeTwitchLive, thumbExists, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
 import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
 import * as nodeFs from 'node:fs';
@@ -309,7 +309,7 @@ const STREAMERS = makeStreamers({
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
 });
 const LIVE = makeTwitchLive({
-  watch: () => STREAMERS.watched(), onPass: x => STREAMERS.pass(x),
+  watch: () => STREAMERS.watched(), onPass: x => STREAMERS.pass(x), probe: thumbExists,
   client: process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET ? makeTwitchClient({ clientId: process.env.TWITCH_CLIENT_ID, clientSecret: process.env.TWITCH_CLIENT_SECRET }) : null,
   settings: () => SETTINGS.get(),
   load: () => existsSync(LIVE_FILE) ? JSON.parse(readFileSync(LIVE_FILE, 'utf8')) : null,

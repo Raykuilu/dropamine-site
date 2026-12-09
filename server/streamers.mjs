@@ -84,7 +84,7 @@ const display = r => [r.name, r.surname].filter(Boolean).join(' ') || r.key.spli
 const pairOf = r => { const [a, ...b] = r.key.split('/')[1].split('-'); return [fold(r.name ?? a), fold(r.surname ?? b.join('-'))]; };
 const regionOf = r => r.region ?? r.key.split('/')[0];
 export const sameGuild = (a, b) => !!a && !!b && letters(a) === letters(b);
-export const candOf = (r, c = {}) => ({ key: r.key, name: display(r), guild: r.gname ?? null, region: regionOf(r), rs: r.rs ?? null, cls: r.cls ?? null, url: charUrl(r.key),
+export const candOf = (r, c = {}) => ({ key: r.key, name: display(r), guild: r.gname ?? null, region: regionOf(r), rs: r.rs ?? null, cls: r.cls ?? null, level: r.level ?? null, url: charUrl(r.key),
   score: c.score ?? 0, why: c.why ?? [] });
 
 // membre de la guilde du titre dont le prénom ou le nom (4 lettres au moins, hors noms courants) est contenu dans le login ou le nom affiché
@@ -132,6 +132,8 @@ export function decide(s, rows, roster = []) {
 }
 
 const NO_CLUES = { guild: null, cls: null, region: null };
+// personnage d'un lien : classe (id Blizzard) et niveau pour la page guilde et le live
+const charOf = r => ({ key: r.key, name: display(r), cls: r.cls ?? null, level: r.level ?? null });
 // magasin : byNames(pairs) / brief(keys) / roster(names) → lignes de la base ; lookup(region, name) → fiche (base, sinon armurerie) ;
 // refresh(key) → relecture demandée au relevé ; inbox() → lignes JSON déposées par la console ; legacy() → ancien réglage twitchGuilds
 export function makeStreamers({ byNames = async () => [], brief = async () => [], roster = async () => [], lookup = async () => null, refresh = async () => {},
@@ -155,7 +157,7 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
   }
   const linkFrom = (s, r, source, extra = {}) => {
     const old = st.links[s.login], same = old?.char?.key === r.key;
-    return { login: s.login, name: s.name ?? old?.name ?? s.login, char: { key: r.key, name: display(r) }, guild: r.gname ?? null, region: regionOf(r), rs: r.rs ?? null,
+    return { login: s.login, name: s.name ?? old?.name ?? s.login, char: charOf(r), guild: r.gname ?? null, region: regionOf(r), rs: r.rs ?? null,
       role: extra.role !== undefined ? extra.role : old?.role ?? null, source, at: same && old?.source === source ? old.at : iso(now()),
       checkedAt: r.fetched ? iso(r.fetched) : null, checkAt: now(), prevGuild: same ? old.prevGuild ?? null : null, guildChangedAt: same ? old.guildChangedAt ?? null : null, why: extra.why ?? [] };
   };
@@ -177,6 +179,7 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
     }
     const g = r.gname ?? null;
     if ((g ?? '') !== (l.guild ?? '')) { l.prevGuild = l.guild ?? null; l.guildChangedAt = iso(t); l.guild = g; log(`streamers : ${l.login} (${r.key}) change de guilde : ${l.prevGuild ?? '-'} → ${g ?? '-'}`); }
+    if (l.char) { l.char.cls = r.cls ?? l.char.cls ?? null; l.char.level = r.level ?? l.char.level ?? null; }
     l.region = regionOf(r); l.rs = r.rs ?? l.rs ?? null; l.checkedAt = r.fetched ? iso(r.fetched) : l.checkedAt ?? null;
     if (!r.fetched || r.fetched < t - STREAMERS.REREAD_MS) { refresh(r.key).catch(() => {}); l.checkAt = t - STREAMERS.RECHECK_MS + STREAMERS.AFTER_READ_MS; }
     else l.checkAt = t;

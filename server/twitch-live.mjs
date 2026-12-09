@@ -14,6 +14,8 @@ export const TWITCH = {
   MIN_LEFT: 20,                                // arrêt si Ratelimit-Remaining descend sous ce seuil
   MAX: 12,
   TITLE: /(^|[^a-z])forever([^a-z]|$)|#wowforever/i,
+  THUMB_CHECKS: 40,                            // vignettes contrôlées par passe au plus (requêtes HEAD vers le CDN de Twitch, hors quota Helix)
+  THUMB_MS: 5e3,
 };
 
 // login Twitch sous ses formes courantes : « Alpha », « @alpha », « twitch.tv/alpha », « https://www.twitch.tv/alpha/ », « m.twitch.tv/alpha?x=1 »
@@ -92,8 +94,28 @@ export function makeTwitchClient({ clientId, clientSecret, fetchImpl = fetch, no
 // 09/12 (page guilde, lien streamer → guilde automatique) : watch() = logins suivis en plus (streamers rattachés à une guilde),
 // lus même hors des 12 lives ; onPass({ at, streams }) reçoit chaque stream Forever en direct (pas seulement les 12) et les suivis.
 // st.watch : login → { name, live, viewers, title, thumb, lastLive } ; live: null si inconnu (quota)
-export function makeTwitchLive({ client = null, settings = async () => ({}), now = Date.now, load = () => null, save = () => {}, log = () => {}, watch: watchLogins = () => [], onPass = () => {} }) {
+// vignette encore absente (stream qui vient de démarrer) : Twitch redirige vers l'image grise ttv-static/404_preview-WxH.jpg.
+// (server.mjs passe probe: thumbExists ; sans probe, rien n'est contrôlé, comme dans les tests)
+// → true si la vignette existe, false si c'est l'image grise, null si on ne sait pas (erreur réseau : vignette gardée)
+export async function thumbExists(url, fetchImpl = fetch) {
+  try {
+    const r = await fetchImpl(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(TWITCH.THUMB_MS) });
+    if (r.status >= 300 && r.status < 400) return !/404_preview/i.test(r.headers.get('location') ?? '');
+    return r.status === 200 ? true : r.status === 404 ? false : null;
+  } catch { return null; }
+}
+export function makeTwitchLive({ client = null, settings = async () => ({}), now = Date.now, load = () => null, save = () => {}, log = () => {}, watch: watchLogins = () => [], onPass = () => {}, probe = null }) {
   const st = { live: [], at: null, mode: client ? 'helix' : 'manual', gameId: null, err: null, running: false, watch: {} };
+  // vignette vérifiée par login : gardée tant que le stream dure (même URL) ; l'image grise est revérifiée à chaque passe
+  let thumbOk = new Map();
+  async function checkThumbs(items) {
+    if (!probe) return;
+    const next = new Map(), todo = [];
+    for (const x of items) if (x?.thumb) { const k = x.login; if (thumbOk.get(k) === x.thumb) next.set(k, x.thumb); else if (!todo.some(y => y.login === k)) todo.push(x); }
+    for (const x of todo.slice(0, TWITCH.THUMB_CHECKS)) { const ok = await probe(x.thumb); if (ok === true) next.set(x.login, x.thumb); else if (ok === false) next.set(x.login, false); }
+    thumbOk = next;
+    for (const x of items) if (x?.thumb && next.get(x.login) === false) x.thumb = null;
+  }
   try { const s = load(); if (Array.isArray(s?.live)) { st.live = s.live; st.at = s.at ?? null; } if (s?.watch && typeof s.watch === 'object') st.watch = s.watch; } catch { /* état illisible */ }
   const cfg = async () => {
     const s = (await settings().catch(() => null)) ?? {};
@@ -144,6 +166,8 @@ export function makeTwitchLive({ client = null, settings = async () => ({}), now
           : { name: p.name ?? l, live: stopped ? null : false, viewers: null, title: null, thumb: null, lastLive: p.lastLive ?? null };
       }
       st.watch = w;
+      await checkThumbs([...st.live, ...Object.entries(w).filter(([, v]) => v.live).map(([login, v]) => Object.assign(v, { login }))]);
+      for (const v of Object.values(w)) delete v.login;
       save({ live: st.live, at: st.at, watch: st.watch });
       try { await onPass({ at: st.at, streams: [...on.values()].slice(0, 300) }); } catch (err) { log('Twitch (liens des streamers) : ' + String(err?.message ?? err).slice(0, 200), 'warn'); }
       log(`Twitch : ${pages} page(s), ${streams.length} stream(s) WoW, ${st.live.length} live Forever${stopped ? ' (arrêt : quota)' : ''}`);

@@ -705,7 +705,7 @@ export function knownCounts(db, region) {
 // gname vient de l'armurerie (profil ou liste de membres de la guilde) ; fetched = dernière lecture du profil (ms) ou null.
 export function charsBriefDb(db, keys) {
   const ks = [...new Set((keys ?? []).filter(validCharKey))].slice(0, 400), out = [];
-  const q = db.prepare('SELECT key, region, name, surname, gname, guild, cls, fetched, gone, rs FROM chars WHERE key = ?');
+  const q = db.prepare('SELECT key, region, name, surname, gname, guild, cls, level, fetched, gone, rs FROM chars WHERE key = ?');
   for (const k of ks) { const r = q.get(k); if (r) out.push(r); }
   return out;
 }
@@ -720,7 +720,7 @@ export function charsByNamesDb(db, pairs) {
 // (slug Blizzard : minuscules, espaces → tirets ; apostrophe gardée, retirée ou en tiret), en eu et en us : clé primaire et index chars_guild seulement
 export function guildRosterDb(db, names) {
   const out = [], g = db.prepare('SELECT key, region, name FROM guilds WHERE key = ?');
-  const m = db.prepare('SELECT key, region, name, surname, gname, guild, cls, fetched, gone, rs FROM chars WHERE guild = ? LIMIT 1000');
+  const m = db.prepare('SELECT key, region, name, surname, gname, guild, cls, level, fetched, gone, rs FROM chars WHERE guild = ? LIMIT 1000');
   for (const n of (names ?? []).slice(0, 3)) {
     const base = String(n ?? '').trim().toLowerCase().slice(0, 60);
     const slugs = [...new Set([base.replace(/\s+/g, '-'), base.replace(/['’]/g, '').replace(/\s+/g, '-'), base.replace(/['’\s]+/g, '-')])].filter(Boolean);

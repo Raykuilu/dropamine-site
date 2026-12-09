@@ -120,8 +120,9 @@ test('cas : file CHEF puis utilisateur, note (300 caractères), badge = cas util
 });
 
 test('live : fiche personnage (charLive) et page guilde (membres en direct avec leur personnage)', async () => {
-  const known = new Map([['eu/ray-kuilu', row('eu/ray-kuilu', 'Echo')], ['eu/lapi-forever', row('eu/lapi-forever', 'Echo')]]);
-  const S = makeStreamers({ now: () => T0, ...base(known), lookup: async () => ({ key: 'eu/lapi-forever' }) });
+  const known = new Map([['eu/ray-kuilu', row('eu/ray-kuilu', 'Echo', { cls: 1, level: 27 })], ['eu/lapi-forever', row('eu/lapi-forever', 'Echo')]]);
+  let clock = T0;
+  const S = makeStreamers({ now: () => clock, ...base(known), lookup: async () => ({ key: 'eu/lapi-forever' }) });
   await S.pass({ streams: [{ login: 'raykuilu', name: 'RayKuilu', title: 'Forever' }] });
   await S.act({ login: 'lapi', action: 'char', name: 'Lapi Forever', region: 'eu', role: 'GM' });
   const watch = l => (l === 'raykuilu' ? { live: true, name: 'RayKuilu', title: '<Echo> Forever', viewers: 120, thumb: 'th' } : { live: false });
@@ -131,9 +132,14 @@ test('live : fiche personnage (charLive) et page guilde (membres en direct avec 
   assert.deepEqual(S.watched().sort(), ['lapi', 'raykuilu']);
   const kills = [{ region: 'eu', guild: 'Echo', realm: 'r', e: 1, t: 1796860000, source: 'addon' }];
   const g = guildRace({ kills, region: 'eu', guild: 'Echo', now: 1796860100, streamers: S.guildStreamers(watch) });
-  assert.deepEqual(g.live, [{ login: 'raykuilu', name: 'RayKuilu', char: { key: 'eu/ray-kuilu', name: 'Ray kuilu', url: 'https://dropamine.app/?p=char&c=eu%2Fray-kuilu' }, role: null,
+  assert.deepEqual(g.live, [{ login: 'raykuilu', name: 'RayKuilu', char: { key: 'eu/ray-kuilu', name: 'Ray kuilu', cls: 1, level: 27, url: 'https://dropamine.app/?p=char&c=eu%2Fray-kuilu' }, role: null,
     title: '<Echo> Forever', viewers: 120, thumb: 'th', url: 'https://www.twitch.tv/raykuilu' }]);
+  assert.deepEqual(g.streamers[0].char, { key: 'eu/ray-kuilu', name: 'Ray kuilu', cls: 1, level: 27 });
   assert.deepEqual(g.streamers.map(s => [s.login, s.live, s.char?.key, s.role]), [['raykuilu', true, 'eu/ray-kuilu', null], ['lapi', false, 'eu/lapi-forever', 'GM']]);
+  known.get('eu/ray-kuilu').level = 28;   // relecture quotidienne : niveau et classe suivent la fiche
+  clock = T0 + STREAMERS.RECHECK_MS + 1;
+  await S.pass({ streams: [] });
+  assert.equal(S.guildStreamers(watch)[0].char.level, 28);
 });
 
 test('relevé réel : recherche par prénom et nom repliés, membres de la guilde du titre par sa clé', () => {

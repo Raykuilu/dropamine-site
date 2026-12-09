@@ -62,12 +62,12 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
   for (const k of log) if (k.first) firsts[k.first]++;
   const gl = String(g.guild).toLowerCase();
   const streams = streamers.filter(s => String(s?.guild ?? '').toLowerCase() === gl && (!s.region || s.region === g.region))
-    .map(s => ({ login: s.login, name: s.name ?? s.login, char: s.char?.key ? { key: s.char.key, name: s.char.name ?? null } : null, role: s.role ?? null, live: s.live ?? null, viewers: s.viewers ?? null, title: s.title ?? null, thumb: s.thumb ?? null, lastLive: s.lastLive ?? null }))
+    .map(s => ({ login: s.login, name: s.name ?? s.login, char: s.char?.key ? { key: s.char.key, name: s.char.name ?? null, cls: s.char.cls ?? null, level: s.char.level ?? null } : null, role: s.role ?? null, live: s.live ?? null, viewers: s.viewers ?? null, title: s.title ?? null, thumb: s.thumb ?? null, lastLive: s.lastLive ?? null }))
     .sort((a, b) => (b.live === true) - (a.live === true) || (b.viewers ?? 0) - (a.viewers ?? 0) || String(b.lastLive ?? '').localeCompare(String(a.lastLive ?? '')) || a.login.localeCompare(b.login));
   // 09/12 (encadré « En live ») : membres de la guilde en direct, avec leur personnage (lien relu sur l'armurerie, guilde du personnage)
   const charUrl = k => `https://dropamine.app/?p=char&c=${encodeURIComponent(k)}`;
   const live = streamers.filter(s => s?.live === true && String(s?.guild ?? '').toLowerCase() === gl && (!s.region || s.region === g.region))
-    .map(s => ({ login: s.login, name: s.name ?? s.login, char: s.char?.key ? { key: s.char.key, name: s.char.name ?? null, url: charUrl(s.char.key) } : null, role: s.role ?? null,
+    .map(s => ({ login: s.login, name: s.name ?? s.login, char: s.char?.key ? { key: s.char.key, name: s.char.name ?? null, cls: s.char.cls ?? null, level: s.char.level ?? null, url: charUrl(s.char.key) } : null, role: s.role ?? null,
       title: s.title ?? null, viewers: s.viewers ?? null, thumb: s.thumb ?? null, url: `https://www.twitch.tv/${s.login}` }))
     .sort((a, b) => (b.viewers ?? 0) - (a.viewers ?? 0) || a.login.localeCompare(b.login));
   return {

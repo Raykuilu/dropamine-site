@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeTwitchClient, makeTwitchLive, pickLive, manualLive, checkTwitchSettings, cleanLogin, TWITCH } from './twitch-live.mjs';
+import { makeTwitchClient, makeTwitchLive, pickLive, manualLive, checkTwitchSettings, cleanLogin, thumbExists, TWITCH } from './twitch-live.mjs';
 import { applySettings } from './lib.mjs';
 
 const s = (login, title, viewers, extra = {}) => ({ user_login: login, user_name: login.toUpperCase(), title, viewer_count: viewers, type: 'live', thumbnail_url: `https://static-cdn.jtvnw.net/previews-ttv/live_user_${login}-{width}x{height}.jpg`, ...extra });
@@ -98,4 +98,29 @@ test('twitch : route /hs/live publique (60 s), branchée sans secret dans le cod
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /url\.pathname === '\/hs\/live' && req\.method === 'GET'\) return send\(res, 200, LIVE\.view\(\), \{ \.\.\.cors, 'Cache-Control': 'public, max-age=60' \}\)/);
   assert.match(src, /process\.env\.TWITCH_CLIENT_ID && process\.env\.TWITCH_CLIENT_SECRET/);
+});
+
+// 09/12 (DEV SITE) : stream qui vient de démarrer → Twitch sert l'image grise 404_preview : vignette à null, revérifiée à la passe suivante
+test('twitch : vignette absente (redirection 404_preview) → thumb null ; présente → gardée sans nouveau contrôle', async () => {
+  const res = (status, location) => ({ status, headers: { get: h => (h.toLowerCase() === 'location' ? location ?? null : null) } });
+  assert.equal(await thumbExists('u', async () => res(302, 'https://static-cdn.jtvnw.net/ttv-static/404_preview-440x248.jpg')), false);
+  assert.equal(await thumbExists('u', async () => res(200)), true);
+  assert.equal(await thumbExists('u', async () => res(302, 'https://static-cdn.jtvnw.net/x.jpg')), true);
+  assert.equal(await thumbExists('u', async () => { throw new Error('réseau'); }), null);
+  assert.equal(await thumbExists('u', async () => res(503)), null);
+  const { f } = fakeFetch();
+  let ready = new Set(), probes = [];
+  const probe = async u => { probes.push(u); return /alpha/.test(u) ? ready.has('alpha') : null; };
+  const live = makeTwitchLive({ client: makeTwitchClient({ clientId: 'cid', clientSecret: 's', fetchImpl: f }), watch: () => ['alpha', 'gamma'], probe });
+  await live.run();
+  assert.equal(live.view().live.find(x => x.login === 'alpha').thumb, null);
+  assert.equal(live.watchOf('alpha').thumb, null);
+  assert.match(live.watchOf('gamma').thumb, /live_user_gamma-440x248/, 'contrôle impossible : vignette gardée');
+  ready.add('alpha'); probes = [];
+  await live.run();
+  assert.match(live.watchOf('alpha').thumb, /live_user_alpha-440x248/);
+  assert.match(live.view().live.find(x => x.login === 'alpha').thumb, /live_user_alpha/);
+  probes = [];
+  await live.run();
+  assert.ok(!probes.some(u => /alpha/.test(u)), 'vignette déjà vue : pas de nouveau contrôle');
 });
