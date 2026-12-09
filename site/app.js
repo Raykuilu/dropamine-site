@@ -6301,6 +6301,32 @@ const Raids = (() => {
   const lvMode = x => { if (!Bnet.admin?.()) return; rbLv = x; hc = null; if (state.view === 'home') home(); else render(); };   // check-layout (admin) : 'none' (sans live) ou 'demo' ; aussi la carte de l'accueil
   return { render, q, lvMode, home };
 })();
+/* ---------- Encadré « En live » (09/12, option B « carte vignette » validée par le user ; admins seulement jusqu'à validation) ----------
+   Page guilde de la course (streamers de /hs/raids/guild) et fiche personnage (live de /hs/char). Grande vignette du plus regardé
+   (bouton lecture, titre complet, spectateurs, lien), puis les autres lives en liste ; au-delà de 4 : « + N » vers la page Raids.
+   Jamais d'iframe : vignette et bouton ouvrent twitch.tv/<pseudo> dans un nouvel onglet. Vignette absente ou grise (404_preview) :
+   la carte reste, sans image. */
+Object.assign(I18N, {
+  lxGuild: ['Guild live', 'Live de la guilde'], lxNow: ['Live now', 'En live'], lxWatch: ['Watch on Twitch', 'Regarder sur Twitch'],
+  lxMore: ['+ {n} more live', '+ {n} autres en live'], lxViewers: ['{n} watching', '{n} spectateurs'],
+});
+const liveThumb = s => (s.thumb && !/404_preview/.test(s.thumb) ? String(s.thumb).replace('{width}', '640').replace('{height}', '360') : '');
+const liveWho = s => [s.role, s.char ? [s.char.name, s.char.cls && s.char.level ? `${s.char.cls} ${s.char.level}` : s.char.cls].filter(Boolean).join(' · ') : ''].filter(Boolean).map(esc).join(' · ');
+function liveBox(list, { kick = 'lxGuild', max = 4 } = {}) {
+  const L = (list || []).filter(s => s?.live && s.login).sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
+  if (!L.length) return '';
+  const url = s => `https://www.twitch.tv/${encodeURIComponent(s.login)}`, eye = '<svg class="lx-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const ext = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  const v = s => s.viewers != null ? `<span class="lx-v num" title="${esc(t('lxViewers', { n: fmt(s.viewers) }))}">${eye}${fmt(s.viewers)}</span>` : '';
+  const [m, ...rest] = L, img = liveThumb(m), shown = rest.slice(0, max - 1), more = rest.length - shown.length;
+  return `<section class="lx-box" aria-label="${esc(t(kick))}"><div class="lx-main">
+    <a class="lx-th${img ? '' : ' none'}" href="${url(m)}" target="_blank" rel="noopener" aria-label="${esc(t('lxWatch'))} : ${esc(m.name || m.login)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.add('none')">` : ''}<em>LIVE</em><span class="lx-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></a>
+    <div class="lx-tx"><p class="lx-k"><i aria-hidden="true"></i>${t(kick)}</p><h3>${esc(m.name || m.login)}</h3>${liveWho(m) ? `<p class="lx-who">${liveWho(m)}</p>` : ''}${m.title ? `<p class="lx-title">${esc(m.title)}</p>` : ''}
+    <p class="lx-act">${v(m)}<a class="lx-tw" href="${url(m)}" target="_blank" rel="noopener">twitch.tv/${esc(m.login)}${ext}</a></p></div></div>
+    ${shown.length ? `<ul class="lx-list">${shown.map(s => { const im = liveThumb(s); return `<li><a class="lx-mt${im ? '' : ' none'}" href="${url(s)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${im ? `<img src="${esc(im)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.add('none')">` : ''}<em>LIVE</em></a>
+      <div class="lx-mn"><b>${esc(s.name || s.login)}</b>${liveWho(s) ? `<small>${liveWho(s)}</small>` : ''}</div>${v(s)}<a class="lx-tw sm" href="${url(s)}" target="_blank" rel="noopener">${t('lxWatch')}${ext}</a></li>`; }).join('')}
+      ${more > 0 ? `<li class="lx-more"><a href="/?p=raids" data-view-link="raids">${t('lxMore', { n: more })}</a></li>` : ''}</ul>` : ''}</section>`;
+}
 /* ---------- Page guilde de la course aux raids (09/12, maquette A « fiche de course » validée par le user) ----------
    Admins seulement jusqu'à validation (les autres retombent sur la page Raids). Données : GET /hs/raids/guild?r=eu|us&g=<nom>
    (DEV SERVEUR, raid-guild/FORMAT.md : rangs, progression, firsts World / EU / EU Normal, boss, journal, streamers).
@@ -6350,7 +6376,7 @@ const RGuild = (() => {
       return `<li class="${k ? '' : 'ny'}"><div><b>${b.name ? esc(nm(b.name)) : t('rgUnk')}</b><small>${k ? `<span class="num">${w.day} · ${w.hm}</span> ${src(k)}` : t('rgNotYet')}</small></div>${k ? badge(k.first, j) : ''}</li>`; };
     const cols = raids.map(r => `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
       <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(boss).join('')}</ol></section>`).join('');
-    const S = j.streamers || [], nLive = S.filter(s => s.live).length;
+    const S = (j.streamers || []).filter(s => !s.live), nLive = 0;   // en live : encadré en haut de la page
     const streams = S.length ? `<section class="rg-side rg-streams"><div class="rg-hd"><h2>${t('rgStreams')}</h2>${nLive ? `<p class="rg-sub">${t('rgLiveN', { n: nLive })}</p>` : ''}</div>
       <ul class="rg-card">${S.map(s => `<li><a href="https://www.twitch.tv/${encodeURIComponent(s.login)}" target="_blank" rel="noopener">
         <span class="rg-th${s.live ? ' on' : ''}">${s.live && s.thumb ? `<img src="${esc(s.thumb)}" alt="" loading="lazy">` : ''}${s.live ? '<em>LIVE</em>' : `<em class="off">${t('rgOffline')}</em>`}</span>
@@ -6365,7 +6391,7 @@ const RGuild = (() => {
       <div class="rg-top"><div><p class="rg-kick">${[t('rgKick'), j.guild.realmName ? esc(j.guild.realmName) : R].join(' · ')}</p><h1>${esc(j.guild.name)}</h1>
       ${pills.length ? `<p class="rg-pills">${pills.map(p => `<span>${p}</span>`).join('')}</p>` : ''}</div>
       <button type="button" class="btn ghost rg-share" data-rgshare="${esc(reg + '/' + slug(j.guild.name))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>${t('rgShare')}</span></button></div>
-      <div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
+      ${liveBox(j.streamers)}<div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
       <aside class="rg-aside">${streams}${log}${prev}</aside></div><p class="rg-foot">${t('rgFoot', { z })}</p></div>`;
   }
 
@@ -6413,8 +6439,9 @@ const RGuild = (() => {
     const log = raids.flatMap(r => r.bosses.filter(b => b.kill).map(b => ({ e: b.e, raid: r.id, name: b.name, ...b.kill }))).sort((a, b) => b.t - a.t);
     return { v: 1, region: reg, guild: { name: g, region: reg, realm: 'eu-normal', realmName: reg.toUpperCase() + ' Normal' }, rank: { world: 2, region: 1, realm: 1 },
       progress: { down: 6, total: 22, raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) }, firsts: { world: 2, region: 3, realm: 1 }, last: log[0], raids, log,
-      streamers: [{ login: 'veilleurs_live', name: 'veilleurs_live', role: 'Guild channel', live: true, viewers: 612, title: '', thumb: null, lastLive: null },
-        { login: 'nyssa_heals', name: 'nyssa_heals', role: 'Healer officer', live: true, viewers: 148, title: '', thumb: null, lastLive: null },
+      streamers: [{ login: 'veilleurs_live', name: 'veilleurs_live', role: 'Guild channel', char: { name: 'Aldren' }, live: true, viewers: 612, title: 'Barrow Deeps 5/8 — on vise Well of Sorrow ce soir, venez nombreux, raid complet en direct avec les commentaires de toute la guilde', thumb: null, lastLive: null },
+        { login: 'nyssa_heals', name: 'nyssa_heals', role: null, char: { name: 'Nyssa', cls: 'Priest', level: 60 }, live: true, viewers: 148, title: 'Raid night, healer POV', thumb: null, lastLive: null },
+        { login: 'gromvar_tv', name: 'Gromvar_TV', role: null, char: { name: 'Gromvar', cls: 'Warrior', level: 60 }, live: true, viewers: 64, title: '', thumb: null, lastLive: null },
         { login: 'bram_tanks', name: 'bram_tanks', role: 'Main tank', live: false, viewers: null, title: null, thumb: null, lastLive: new Date(Date.now() - 864e5).toISOString() }] };
   }
   return { render, link, slug };

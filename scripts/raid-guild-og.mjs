@@ -132,43 +132,57 @@ export function guildPageHtml(lang, st, img) {
 }
 
 const getJson = (u, fetchFn) => fetchFn(u, { signal: AbortSignal.timeout(30e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+const pause = ms => new Promise(r => setTimeout(r, ms));
 
-// relevé : une page (EN, FR) et deux images par guilde de la course ; images redessinées seulement si leur version change
-export async function writeGuildOg(root, { fetchFn = fetch, limit = 400 } = {}) {
+// relevé : une page (EN, FR) et deux images par guilde de la course. Limite de l'API (DEV SERVEUR, 09/12) : /hs/raids/guild est dans
+// le groupe « n » (40 requêtes/min par adresse, puis 429 pendant 1 min) ; guilds[] monte à 100 par région. Donc : seules les guildes
+// dont « last » (dernier kill, dans guilds[] de /hs/raids) a changé depuis le relevé précédent sont relues, au plus une requête toutes
+// les 2 s ; sur un 429 : attente de Retry-After (60 s au plus), la page précédente reste et la guilde sera relue au relevé suivant.
+// index.json : { "<région>/<slug>": { v, last } } ; image redessinée seulement si sa version change.
+export async function writeGuildOg(root, { fetchFn = fetch, limit = 200, gap = 2000, wait = pause } = {}) {
   const idxFile = join(root, 'site/img/rg/index.json');
   const idx = await readFile(idxFile, 'utf8').then(JSON.parse).catch(() => ({}));
   const list = [];
   for (const r of ['eu', 'us']) {
     const j = await getJson(`${API}/hs/raids?r=${r}`, fetchFn);
-    for (const g of j?.guilds || []) if (g?.guild && !list.some(x => x.r === r && x.g.toLowerCase() === String(g.guild).toLowerCase())) list.push({ r, g: String(g.guild) });
+    for (const g of j?.guilds || []) if (g?.guild && !list.some(x => x.r === r && x.g.toLowerCase() === String(g.guild).toLowerCase())) list.push({ r, g: String(g.guild), last: g.last ?? null });
   }
   const logo = 'data:image/svg+xml;base64,' + readFileSync(join(root, 'site/img/dropamine-logo.svg')).toString('base64');
-  let pages = 0, drawn = 0;
-  const seen = new Set(), next = {};
-  for (const { r, g } of list.slice(0, limit)) {
-    const j = await getJson(`${API}/hs/raids/guild?r=${r}&g=${encodeURIComponent(g)}`, fetchFn);
-    if (!j?.guild) continue;
-    const st = guildState(j, 'en'), slug = guildSlug(st.name), key = `${st.region}/${slug}`;
+  const exists = f => readFile(f).then(() => true, () => false);
+  let pages = 0, drawn = 0, kept = 0, limited = 0, calls = 0;
+  const seen = new Set();
+  for (const { r, g, last } of list.slice(0, limit)) {
+    const key = `${r}/${guildSlug(g)}`;
     if (seen.has(key)) continue; seen.add(key);
-    const v = guildVersion(st);
-    const png = lang => join(root, `site/img/rg/${key}-${lang}.png`);
-    const have = idx[key] === v && await readFile(png('en')).then(() => true, () => false);
+    const page = join(root, 'site', guildPath('en', r, guildSlug(g)).slice(1) + '.html');
+    // rien de nouveau pour cette guilde depuis le relevé précédent : page et images gardées, aucun appel
+    if (idx[key]?.last === last && last != null && await exists(page)) { kept++; continue; }
+    if (calls++) await wait(gap);
+    let res = null;
+    try { res = await fetchFn(`${API}/hs/raids/guild?r=${r}&g=${encodeURIComponent(g)}`, { signal: AbortSignal.timeout(30e3) }); } catch { res = null; }
+    if (res?.status === 429) { limited++; await wait(Math.min(60, +res.headers?.get?.('retry-after') || 60) * 1e3); continue; }
+    const j = res?.ok ? await res.json().catch(() => null) : null;
+    if (!j?.guild) continue;
+    const st = guildState(j, 'en'), slug = guildSlug(st.name), v = guildVersion(st);
+    const png = lang => join(root, `site/img/rg/${st.region}/${slug}-${lang}.png`);
+    const have = (idx[key]?.v ?? idx[key]) === v && await exists(png('en'));
     for (const lang of ['en', 'fr']) {
       const sl = guildState(j, lang);
       if (!have) { await mkdir(dirname(png(lang)), { recursive: true }); await writeFile(png(lang), await renderPng(guildOgSvg(sl, { lang, logo }))); }
       const f = join(root, 'site', guildPath(lang, sl.region, slug).slice(1) + '.html');
       await mkdir(dirname(f), { recursive: true });
-      await writeFile(f, guildPageHtml(lang, sl, `${SITE}/img/rg/${key}-${lang}.png?v=${v}`));
+      await writeFile(f, guildPageHtml(lang, sl, `${SITE}/img/rg/${st.region}/${slug}-${lang}.png?v=${v}`));
     }
     if (!have) drawn++;
-    next[key] = v; pages++;
+    idx[key] = { v, last }; pages++;
   }
-  if (pages) { await mkdir(dirname(idxFile), { recursive: true }); await writeFile(idxFile, JSON.stringify({ ...idx, ...next })); }
-  return { guilds: list.length, pages, drawn };
+  if (pages) { await mkdir(dirname(idxFile), { recursive: true }); await writeFile(idxFile, JSON.stringify(idx)); }
+  return { guilds: list.length, pages, drawn, kept, limited };
 }
+
 
 // essai à la main : node scripts/raid-guild-og.mjs [dossier]
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
   const root = process.argv[2] || new URL('..', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
-  writeGuildOg(root).then(r => console.log(`guildes de la course : ${r.guilds} listée(s), ${r.pages} page(s), ${r.drawn} image(s) redessinée(s)`));
+  writeGuildOg(root).then(r => console.log(`guildes de la course : ${r.guilds} listée(s), ${r.pages} page(s) relue(s), ${r.kept} gardée(s), ${r.drawn} image(s) redessinée(s), ${r.limited} limitée(s) (429)`));
 }

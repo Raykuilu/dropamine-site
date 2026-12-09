@@ -60,28 +60,43 @@ test('version : change avec les kills, le dernier kill, le rang et les firsts', 
   assert.equal(a, guildVersion(guildState(J, 'fr')));
 });
 
-test('relevé : une page EN et FR et deux images par guilde de guilds[], 404 ignoré, image gardée si la version ne change pas', async () => {
+test('relevé : pages EN/FR et images par guilde de guilds[] ; seules les guildes dont « last » a changé sont relues, 1 appel / 2 s, 429 : page gardée', async () => {
   const root = mkdtempSync(join(tmpdir(), 'rg-og-'));
   try {
     mkdirSync(join(root, 'site/img'), { recursive: true });
     cpSync(join(ROOT, 'site/img/dropamine-logo.svg'), join(root, 'site/img/dropamine-logo.svg'));
-    const calls = [];
+    let last = 1796938080, busy = false; const calls = [], waits = [];
+    const ok = b => ({ ok: true, status: 200, json: async () => b });
     const fetchFn = async u => {
       calls.push(u);
-      const ok = b => ({ ok: true, json: async () => b }), ko = { ok: false, json: async () => ({}) };
-      if (u.endsWith('/hs/raids?r=eu')) return ok({ guilds: [{ guild: 'Les Veilleurs' }, { guild: 'Fantôme' }] });
+      if (u.endsWith('/hs/raids?r=eu')) return ok({ guilds: [{ guild: 'Les Veilleurs', last }, { guild: 'Fantôme', last: 5 }] });
       if (u.endsWith('/hs/raids?r=us')) return ok({ guilds: [] });
-      if (u.includes('g=Les%20Veilleurs')) return ok(J);
-      return ko;
+      if (busy) return { ok: false, status: 429, headers: { get: k => (k === 'retry-after' ? '60' : null) }, json: async () => ({}) };
+      if (u.includes('g=Les%20Veilleurs')) return ok({ ...J, last: { ...J.last, t: last } });
+      return { ok: false, status: 404, json: async () => ({}) };
     };
-    const r = await writeGuildOg(root, { fetchFn });
-    assert.deepEqual(r, { guilds: 2, pages: 1, drawn: 1 });
+    const wait = async ms => { waits.push(ms); };
+    const guildCalls = () => calls.filter(u => u.includes('/hs/raids/guild')).length;
+    assert.deepEqual(await writeGuildOg(root, { fetchFn, wait }), { guilds: 2, pages: 1, drawn: 1, kept: 0, limited: 0 });
+    assert.equal(guildCalls(), 2); assert.deepEqual(waits, [2000], 'au plus une requête toutes les 2 s');
     for (const f of ['site/raids/guild/eu/les-veilleurs.html', 'site/fr/raids/guild/eu/les-veilleurs.html', 'site/img/rg/eu/les-veilleurs-en.png', 'site/img/rg/eu/les-veilleurs-fr.png'])
       assert.ok(existsSync(join(root, f)), f);
-    assert.ok(!existsSync(join(root, 'site/raids/guild/eu/fantome.html')));
+    assert.ok(!existsSync(join(root, 'site/raids/guild/eu/fantome.html')), '404 : pas de page');
     const v = guildVersion(guildState(J));
-    assert.match(readFileSync(join(root, 'site/raids/guild/eu/les-veilleurs.html'), 'utf8'), new RegExp(`og-?.*rg/eu/les-veilleurs-en\\.png\\?v=${v}|/img/rg/eu/les-veilleurs-en\\.png\\?v=${v}`));
-    assert.equal(JSON.parse(readFileSync(join(root, 'site/img/rg/index.json'), 'utf8'))['eu/les-veilleurs'], v);
-    assert.deepEqual(await writeGuildOg(root, { fetchFn }), { guilds: 2, pages: 1, drawn: 0 });
+    assert.ok(readFileSync(join(root, 'site/raids/guild/eu/les-veilleurs.html'), 'utf8').includes('/img/rg/eu/les-veilleurs-en.png?v=' + v));
+    assert.deepEqual(JSON.parse(readFileSync(join(root, 'site/img/rg/index.json'), 'utf8'))['eu/les-veilleurs'], { v, last });
+    // relevé suivant sans nouveau kill : aucun appel pour Les Veilleurs (Fantôme, sans page, est relue)
+    calls.length = 0; waits.length = 0;
+    assert.deepEqual(await writeGuildOg(root, { fetchFn, wait }), { guilds: 2, pages: 0, drawn: 0, kept: 1, limited: 0 });
+    assert.ok(!calls.some(u => u.includes('g=Les%20Veilleurs')));
+    // nouveau kill, mais l'API répond 429 : attente de Retry-After, la page précédente reste
+    last += 600; busy = true; calls.length = 0; waits.length = 0;
+    const r = await writeGuildOg(root, { fetchFn, wait });
+    assert.equal(r.limited, 2); assert.equal(r.pages, 0); assert.ok(waits.includes(60e3));
+    assert.ok(readFileSync(join(root, 'site/raids/guild/eu/les-veilleurs.html'), 'utf8').includes('?v=' + v), 'page précédente gardée');
+    // l'API répond de nouveau : la guilde est relue, nouvelle version d'image
+    busy = false;
+    const r2 = await writeGuildOg(root, { fetchFn, wait });
+    assert.equal(r2.pages, 1); assert.equal(r2.drawn, 1);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
