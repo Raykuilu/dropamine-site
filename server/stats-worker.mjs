@@ -3,6 +3,7 @@
 // requête. Chaque version (refaite toutes les 30 min, gardée sur disque pour les redémarrages, au plus 30 jours comme le
 // relevé) est envoyée au fil principal ({ type: 'stats', cache }), qui répond lui-même : jamais d'attente pendant un calcul.
 import { parentPort, workerData } from 'node:worker_threads';
+import { timedJob } from './job-msg.mjs';
 import { performance } from 'node:perf_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
@@ -41,6 +42,7 @@ for (const level of ['warn', 'error']) {
   console[level] = (...a) => { orig(...a); try { parentPort.postMessage({ type: 'log', level, msg: a.map(x => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 500) }); } catch { /* fil fermé */ } };
 }
 let db = null, cache = null, busy = false;
+const timed = (name, fn) => timedJob(name, fn, m => parentPort.postMessage(m));   // 09/12 (CHEF) : travaux au-delà de 2 s, voir job-msg.mjs
 const publish = () => { if (cache) parentPort.postMessage({ type: 'stats', cache }); };
 const base = () => db ??= withUnz(new DatabaseSync(FILE, { readOnly: true }));   // unz(data) : fiches compressées (zdata.mjs)
 
@@ -49,9 +51,9 @@ function rebuild() {
   if (busy) return; busy = true;
   try {
     // page Stats (mur, semaine, centiles, face-à-face) : quelques secondes, envoyée d'abord ; puis les grands chiffres (≈ 1 min)
-    const x = buildExtras(base(), { regions: REGIONS, today: dayOf() });
+    const x = timed('extras', () => buildExtras(base(), { regions: REGIONS, today: dayOf() }));
     cache = cache ? { ...cache, x } : null; publish();
-    const r = buildStats(base(), { popx: POPX }); SITEMAP = r.sitemap; AGG = r.agg;
+    const r = timed('stats', () => buildStats(base(), { popx: POPX })); SITEMAP = r.sitemap; AGG = r.agg;
     cache = { ...r.stats, x }; enrichCompare(cache); publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
     if (SITEMAP) { try { writeSitemap(nodeFs, SITEMAP_DIR, sitemapFiles(SITEMAP, PUBLIC_URL)); } catch (err) { console.warn('plan du site :', err.message); } SITEMAP = null; }
@@ -81,7 +83,7 @@ const BIG = new Set(['scores', 'pending', 'guilds']);
 const job = (name, fn) => {
   if (!COMPUTE && BIG.has(name)) return;   // l'interrupteur ne coupe que les gros calculs ; les comptes (légers) continuent toujours
   try {
-    const t = Date.now(), data = fn();
+    const t = Date.now(), data = timed(name, fn);
     if (BIG.has(name)) { const file = join(workerData.stateDir, `job-${name}.json`); writeJsonChunked(nodeFs, file + '.tmp', data); renameSync(file + '.tmp', file); parentPort.postMessage({ type: 'job', job: name, file, ms: Date.now() - t }); }
     else parentPort.postMessage({ type: 'job', job: name, data, ms: Date.now() - t });
   } catch (err) { console.warn(`calcul ${name} :`, err.message); }
@@ -135,7 +137,7 @@ async function ranksTick() {
   if (!at || at === ranksBuilt) return;
   ranksBusy = true;
   try {
-    const r = await writeRanksGz(base(), RANKS_FILE);
+    const r = await timed('ranks.gz', () => writeRanksGz(base(), RANKS_FILE));
     ranksBuilt = r.at; writeFileSync(RANKS_AT, String(r.at ?? ''));
     console.log(`ranks.gz : ${r.lists} classements, ${Math.round(r.bytes / 1e6)} Mo avant compression, ${Math.round(r.ms / 1e3)} s`);
   } catch (err) { console.warn('ranks.gz :', err.message); } finally { ranksBusy = false; }
@@ -154,7 +156,7 @@ parentPort.on('message', m => {
   }
   if (m?.type !== 'export') return;
   try {
-    if (!exp || Date.now() - exp.at > EXPORT_TTL) exp = { at: Date.now(), gz: buildExportGz(base(), m.status ?? null) };
+    if (!exp || Date.now() - exp.at > EXPORT_TTL) exp = { at: Date.now(), gz: timed('export', () => buildExportGz(base(), m.status ?? null)) };
     parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });
   } catch (err) { parentPort.postMessage({ type: 'export:res', id: m.id, err: err.message }); }
 });

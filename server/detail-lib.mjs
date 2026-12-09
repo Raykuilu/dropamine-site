@@ -2,6 +2,7 @@
 // d'échantillon : chaque bloc dit sur combien de fiches il porte (n). Voir docs/codex-deux-couches.md.
 import { LEVEL_BRACKETS } from './stats-lib.mjs';
 import { AT_NONE } from './hs-index.mjs';
+import { keyBatches } from './read-slices.mjs';
 
 const ratio = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
 const r1 = v => (v == null ? null : Math.round(v * 10) / 10);
@@ -41,9 +42,14 @@ export function weaponSkills(db, region, rs) {
 // sk.at). Seulement les personnages vus avant leur 60 (pre = 0) : c'est le temps observé, pas l'âge du personnage.
 export function timeTo60(db, region, rs) {
   const days = [], W = skWhere(region, rs);
-  for (const r of db.prepare(`SELECT s.at, (SELECT MIN(h.d) FROM hist h WHERE h.key = s.key) AS first FROM sk s
-      WHERE ${W.sql}s.skill = 'level' AND s.v >= 60 AND s.pre = 0 AND s.at != ${AT_NONE}`).iterate(...W.args)) {
-    if (r.first != null && r.at >= r.first) days.push(r.at - r.first);
+  // 09/12 (prod : walWorker = 1 bloqué) : une seule lecture de sk et de l'historique (jusqu'à 4 s sur la copie de prod) empêchait la
+  // recopie du WAL. D'abord les arrivées (sk, index), puis la première lecture par lots de clés ; les jours sont triés ensuite.
+  const at = new Map();
+  for (const r of db.prepare(`SELECT s.key, s.at FROM sk s
+      WHERE ${W.sql}s.skill = 'level' AND s.v >= 60 AND s.pre = 0 AND s.at != ${AT_NONE}`).all(...W.args)) at.set(r.key, [...(at.get(r.key) ?? []), r.at]);
+  const fq = db.prepare('SELECT key, MIN(d) AS first FROM hist WHERE key IN (SELECT value FROM json_each(?)) GROUP BY key');
+  for (const b of keyBatches(at.keys())) for (const r of fq.all(b)) {
+    if (r.first != null) for (const a of at.get(r.key)) if (a >= r.first) days.push(a - r.first);
   }
   if (!days.length) return { n: 0, median: null, p25: null, p75: null, hist: [] };
   const s = days.sort((a, b) => a - b), q = f => s[Math.min(s.length - 1, Math.floor(f * s.length))];

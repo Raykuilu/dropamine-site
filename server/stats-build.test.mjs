@@ -29,6 +29,9 @@ function player(i) {
 }
 function mkDb(n = 400) {
   const db = openCrawlDb(':memory:');
+  // 09/12 : fiches lues dans l'ordre de la table (rowid, par tranches : read-slices.mjs) ; l'ancien calcul (allPlayers) suit le plan de
+  // SQLite : sans l'index partiel chars_read (08/12), c'est aussi l'ordre de la table, la référence d'avant le 08/12
+  db.exec('DROP INDEX IF EXISTS chars_read');
   const ins = db.prepare('INSERT INTO chars (key, region, slug, level, fetched, data, cls, rs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
   for (let i = 0; i < n; i++) { const p = player(i); ins.run(p.key, p.region, p.slug, p.level, 20780 + (i % 9), JSON.stringify(p), p.classId, p.rulesetId); }
   db.prepare('INSERT INTO ov (key, data) VALUES (?, ?)').run('eu/p1-s1', JSON.stringify({ avatar: 'https://ov.invalid/a.jpg' }));

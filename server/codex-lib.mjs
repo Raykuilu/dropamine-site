@@ -6,6 +6,7 @@
 // - médianes par classe (stats-lib.mjs, classMed) ; détenteurs de records avec leur avatar s'il est connu (stats-lib.mjs).
 import { fromExtras } from './hs-stats.mjs';
 import { parseData } from './zdata.mjs';
+import { rowidRanges, cmpSql, maxSql } from './read-slices.mjs';
 
 export const MED_KEYS = ['level', 'total', 'defense', 'hk', 'killingBlows', 'kills', 'quests', 'dungeons', 'flights', 'deaths', 'bossKills', 'duelsWon'];
 const valOf = (p, k) => (k === 'level' || k === 'total' || k === 'defense' ? p[k] : p.stats?.[k]) ?? 0;
@@ -65,12 +66,24 @@ export function knownAgg(db, players, region) {
   for (const p of players) if ((p.region || 'eu') === region && p.level >= 1) put(p.rulesetId ?? null, { cls: p.classId ?? null, race: p.raceId ?? null, faction: p.faction ?? null,
     b: bracketOf(p.level), guild: p.guild?.slug ? `${region}/${String(p.guild.slug).toLowerCase()}` : null, gname: p.guild?.name ?? null }, 1);
   let stmt;
+  // 09/12 (prod : walWorker = 1 bloqué) : un seul GROUP BY de tous les non-lus (9 s sur la copie de prod) empêchait la recopie du WAL.
+  // Par tranches de rowid : chaque groupe d'une tranche est ajouté tel quel (les comptes s'additionnent). Seul le nom de guilde
+  // dépendait de l'ordre (le premier groupe trié de la guilde qui en a un) : retenu à part puis posé à la fin, comme avant.
   const q = prs => `SELECT ${prs} AS prs, cls, race, faction, CASE WHEN level >= 60 THEN 6 ELSE level / 10 END AS b, guild, MAX(gname) AS gname, COUNT(*) AS n FROM chars
-    WHERE region = ? AND data IS NULL AND gone = 0 AND level >= 1 GROUP BY 1, 2, 3, 4, 5, 6`;
+    NOT INDEXED WHERE rowid >= ? AND rowid < ? AND region = ? AND data IS NULL AND gone = 0 AND level >= 1 GROUP BY 1, 2, 3, 4, 5, 6`;
   try { stmt = db.prepare(q('prs')); } catch { stmt = db.prepare(q('NULL')); }
   // 01/12 (arrêts du fil des statistiques, puis du processus, 02:58 → 04:37) : un groupe par guilde × classe × race × tranche, soit
-  // des centaines de milliers de lignes pour ≈ 1,3 M de non-lus ; .all() les gardait toutes en mémoire d'un coup. Lues en flux.
-  for (const r of stmt.iterate(region)) put(r.prs, { cls: r.cls, race: r.race, faction: r.faction, b: r.b, guild: r.guild, gname: r.gname }, r.n);
+  // des centaines de milliers de lignes pour ≈ 1,3 M de non-lus ; .all() les gardait toutes en mémoire d'un coup. Lues en flux (09/12 : une tranche à la fois).
+  const names = new Map(), tup = r => [r.cls, r.race, r.faction, r.b];
+  const before = (a, b) => { for (let i = 0; i < a.length; i++) { const c = cmpSql(a[i], b[i]); if (c) return c; } return 0; };
+  for (const [lo, hi] of rowidRanges(db, 'chars')) for (const r of stmt.all(lo, hi, region)) {
+    put(r.prs, { cls: r.cls, race: r.race, faction: r.faction, b: r.b, guild: r.guild, gname: null }, r.n);
+    if (!r.guild || !r.gname) continue;
+    const k = JSON.stringify([r.prs, r.guild]), o = names.get(k), t = tup(r);
+    if (!o) names.set(k, { rs: r.prs, guild: r.guild, t, g: r.gname });
+    else { const c = before(t, o.t); if (c < 0) { o.t = t; o.g = r.gname; } else if (c === 0) o.g = maxSql(o.g, r.gname); }
+  }
+  for (const o of names.values()) { const x = g(o.rs).guildN.get(o.guild); if (x && !x.name) x.name = o.g; }
   const ratio = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 1000 : null);
   return Object.fromEntries(Object.entries(by).map(([rs, a]) => {
     const cn = Object.values(a.classes).reduce((x, y) => x + y, 0), c60 = Object.values(a.classes60).reduce((x, y) => x + y, 0);

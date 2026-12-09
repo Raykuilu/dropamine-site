@@ -1,0 +1,119 @@
+// 09/12 (prod : walWorker = 1 bloqué ≈ 4 min après un redémarrage) : les dernières lectures longues du fil des statistiques
+// (grands chiffres, Codex des non-lus, temps pour le 60, gains de la semaine) découpées en lectures courtes : mêmes résultats
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openCrawlDb, saveChar, addChars } from './crawl.mjs';
+import { setReadSpan, setKeyBatch, keyBatches, cmpSql } from './read-slices.mjs';
+import { buildStats, loadRegions, PlayerStore } from './stats-build.mjs';
+import { knownAgg } from './codex-lib.mjs';
+import { timeTo60 } from './detail-lib.mjs';
+import { weekGains, weekSkillOf } from './hs-stats.mjs';
+import { AT_NONE } from './hs-index.mjs';
+import { withUnz } from './zdata.mjs';
+
+const TODAY = 20800, NOW = Date.UTC(2026, 11, 8, 12);
+const P = (i, day, o = {}) => ({ key: `${i % 2 ? 'us' : 'eu'}/s-${i}`, region: i % 2 ? 'us' : 'eu', slug: `s-${i}`, name: `S${i}`, surname: 'X' + (i % 4),
+  level: i % 3 === 0 ? (day < TODAY - 4 ? 50 + (i % 9) : 60) : [12, 60, 60, 45, 60, 9][i % 6], total: 100 + (i % 7) * 10 + (TODAY - day), rulesetId: [1, 1, 3][i % 3],
+  classId: 1 + (i % 9), raceId: 1 + (i % 5), faction: i % 2 ? 'ALLIANCE' : 'HORDE', lastLogin: 1700000000000 + i, defense: 100 + (i % 4) + (TODAY - day),
+  stats: { hk: (i % 6) * 3 + 20 - (TODAY - day), kills: i % 3 + 30 - (TODAY - day), deaths: 1, quests: 40 + i - (TODAY - day) },
+  professions: [{ id: 164, skill: 50 + (i % 5) * 10 }, { id: 393, skill: 100 + i + 3 * (12 - (TODAY - day)) }], guild: i % 4 ? { name: 'G' + (i % 3), slug: 'g' + (i % 3) } : null, ...o });
+function sample() {
+  const db = openCrawlDb(':memory:');
+  // non-lus : plusieurs noms pour une même guilde (le nom retenu dépendait de l'ordre du GROUP BY), guildes sans fiche lue
+  addChars(db, Array.from({ length: 90 }, (_, i) => ({ key: `eu/n-${i}`, level: 1 + (i % 60), gkey: `eu/h${i % 5}`, name: `N${i}` })), 'guild', TODAY);
+  db.exec("UPDATE chars SET gname = CASE rowid % 4 WHEN 0 THEN 'Zèle' WHEN 1 THEN 'Ångström' WHEN 2 THEN NULL ELSE 'Lune' END WHERE key LIKE 'eu/n-%'");
+  db.exec("UPDATE chars SET cls = 1 + rowid % 4, race = 1 + rowid % 3, faction = CASE rowid % 2 WHEN 0 THEN 'HORDE' ELSE 'ALLIANCE' END WHERE key LIKE 'eu/n-%'");
+  db.exec("UPDATE chars SET prs = 3 WHERE key LIKE 'eu/n-%' AND key LIKE '%2'");
+  for (const day of [TODAY - 12, TODAY - 9, TODAY - 6, TODAY - 3, TODAY - 1, TODAY]) for (let i = 0; i < 60; i++) if ((i + day) % 5) saveChar(db, P(i, day), day, NOW - (TODAY - day) * 864e5);
+  withUnz(db);
+  return db;
+}
+const withSpan = (n, f) => { setReadSpan(n); try { return f(); } finally { setReadSpan(50000); } };
+const withBatch = (n, f) => { setKeyBatch(n); try { return f(); } finally { setKeyBatch(2000); } };
+
+test('grands chiffres : fiches lues dans l’ordre de la table, même résultat par petites tranches', () => {
+  const db = sample();
+  const want = db.prepare('SELECT key FROM chars NOT INDEXED WHERE data IS NOT NULL ORDER BY rowid').all().map(r => r.key);
+  const store = new PlayerStore(); const ix = withSpan(7, () => loadRegions(db, store, ['eu', 'us']));
+  assert.deepEqual([...ix.eu, ...ix.us].sort((a, b) => a - b).map(i => store.key[i]), want);
+  const norm = r => JSON.parse(JSON.stringify(r.stats, (k, v) => (k === 'at' ? undefined : v)));
+  assert.deepEqual(withSpan(7, () => norm(buildStats(db))), norm(buildStats(db)));
+});
+
+test('Codex des non-lus : mêmes comptes et même nom de guilde que le GROUP BY d’avant', () => {
+  const db = sample();
+  for (const region of ['eu', 'us']) {
+    const one = knownAgg(db, [], region);
+    for (const span of [1, 7, 33]) assert.deepEqual(withSpan(span, () => knownAgg(db, [], region)), one, `${region}, tranches de ${span}`);
+  }
+  // nom attendu : le premier groupe (ordre du GROUP BY d'avant) qui en a un, pour chaque type × guilde
+  const old = db.prepare(`SELECT prs, cls, race, faction, CASE WHEN level >= 60 THEN 6 ELSE level / 10 END AS b, guild, MAX(gname) AS gname, COUNT(*) AS n FROM chars
+    WHERE region = 'eu' AND data IS NULL AND gone = 0 AND level >= 1 GROUP BY 1, 2, 3, 4, 5, 6`).all();
+  const want = new Map(); for (const r of old) if (r.guild && r.gname && !want.has(`${r.prs ?? 'unknown'}|${r.guild}`)) want.set(`${r.prs ?? 'unknown'}|${r.guild}`, r.gname);
+  assert.ok(want.size >= 5);
+  const got = withSpan(3, () => knownAgg(db, [], 'eu'));
+  for (const [k, name] of want) {
+    const [rs, guild] = k.split('|'), top = got[rs].topGuilds.find(g => g.key === guild);
+    if (top) assert.equal(top.name, name, k);
+  }
+});
+
+test('temps pour le 60 : mêmes jours que la lecture d’avant (sous-requête par clé)', () => {
+  const db = sample();
+  const old = (region, rs) => {
+    const w = [], a = []; if (region !== 'all') { w.push('s.region = ?'); a.push(region); } if (rs !== 'all') { w.push('s.rs = ?'); a.push(rs); }
+    const days = [];
+    for (const r of db.prepare(`SELECT s.at, (SELECT MIN(h.d) FROM hist h WHERE h.key = s.key) AS first FROM sk s
+        WHERE ${w.map(x => x + ' AND ').join('')}s.skill = 'level' AND s.v >= 60 AND s.pre = 0 AND s.at != ${AT_NONE}`).all(...a)) if (r.first != null && r.at >= r.first) days.push(r.at - r.first);
+    return days.length;
+  };
+  let seen = 0;
+  for (const [region, rs] of [['eu', 1], ['us', 3], ['eu', 'all'], ['all', 'all']]) {
+    const t = timeTo60(db, region, rs); assert.equal(t.n, old(region, rs)); seen += t.n;
+    for (const n of [1, 2, 5]) assert.deepEqual(withBatch(n, () => timeTo60(db, region, rs)), t, `${region}/${rs}, lots de ${n}`);
+  }
+  assert.ok(seen > 0);
+});
+
+test('gains de la semaine : mêmes lignes d’historique, même ordre, même classement', () => {
+  const db = sample(), skill = weekSkillOf(TODAY), path = '$.' + (skill === 'defense' ? 'd' : skill), mon = TODAY - ((TODAY + 3) % 7);
+  for (const [region, rs] of [['eu', 1], ['us', 3], ['us', 1]]) {
+    const oldRows = db.prepare(`SELECT h.key, h.d, h.t, h.s, h.hk, h.r, json_extract(h.s, ?) AS v FROM hist h
+      WHERE h.d >= ? AND h.key IN (SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ?) ORDER BY h.key, h.d`).all(path, mon - 7, region, rs, skill);
+    const keys = db.prepare('SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ?').all(region, rs, skill).map(r => r.key);
+    const q = db.prepare(`SELECT h.key, h.d, h.t, h.s, h.hk, h.r, json_extract(h.s, ?) AS v FROM hist h
+      WHERE h.d >= ? AND h.key IN (SELECT value FROM json_each(?)) ORDER BY h.key, h.d`);
+    const rows = keyBatches(keys, 2).flatMap(b => q.all(path, mon - 7, b));
+    assert.ok(oldRows.length > 0, `${region}/${rs}`); assert.deepEqual(rows, oldRows);
+    const w = weekGains(db, { region, rs, today: TODAY });
+    for (const n of [1, 3]) assert.deepEqual(withBatch(n, () => weekGains(db, { region, rs, today: TODAY })), w);
+  }
+});
+
+test('lots de clés : triés comme SQLite (octets UTF-8), sans doublon', () => {
+  const k = ['b', 'É', 'a', 'Z', 'é', '🐺', 'a', 'B'];
+  const all = keyBatches(k, 3).flatMap(b => JSON.parse(b));
+  assert.deepEqual(all, [...new Set(k)].sort(cmpSql));
+  assert.deepEqual(all, ['B', 'Z', 'a', 'b', 'É', 'é', '🐺']);
+});
+
+test('journal des travaux longs du fil des statistiques : au-delà de 2 s seulement, erreurs et promesses comprises ; câblé', async () => {
+  const { timedJob, SLOW_MS } = await import('./job-msg.mjs');
+  const { readFileSync } = await import('node:fs');
+  const sent = [], logs = [], post = m => sent.push(m), log = l => logs.push(l);
+  const realNow = Date.now; let t = 1000; Date.now = () => t;
+  try {
+    assert.equal(timedJob('court', () => { t += SLOW_MS; return 7; }, post, log), 7);
+    assert.equal(sent.length, 0);
+    assert.equal(timedJob('long', () => { t += SLOW_MS + 1; return 8; }, post, log), 8);
+    assert.deepEqual(sent.at(-1), { type: 'slow', job: 'long', ms: SLOW_MS + 1, at: 1000 + SLOW_MS });
+    assert.throws(() => timedJob('raté', () => { t += 5000; throw new Error('x'); }, post, log), /x/);
+    assert.equal(sent.at(-1).job, 'raté');
+    assert.equal(await timedJob('async', async () => { t += 3000; return 9; }, post, log), 9);
+    assert.equal(sent.at(-1).job, 'async'); assert.equal(sent.at(-1).ms, 3000);
+    assert.match(logs[0], /fil des statistiques : long en 2001 ms/);
+  } finally { Date.now = realNow; }
+  const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), sv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  for (const j of ["timed('extras'", "timed('stats'", "timed('export'", "timed('ranks.gz'", 'data = timed(name, fn)']) assert.ok(sw.includes(j), j);
+  assert.match(sv, /m\.type === 'slow'/); assert.match(sv, /r\.statsSlow = STATS_SLOW/);
+});

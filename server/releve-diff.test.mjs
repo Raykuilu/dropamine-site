@@ -101,11 +101,13 @@ test('fil de recopie du WAL : bloquée par un lecteur resté ouvert, elle rattra
   assert.ok(w.info().stuck && warns.some(m => /recopie bloquée/.test(m)), 'alerte au journal : ' + JSON.stringify(warns));
   it.return(); rd.close();
   saveChar(db, P(1), 20801, NOW + 864e5);   // le relevé continue d'écrire
-  last = await until(l => l.done > 0 && l.done === l.log);
-  assert.ok(last && last.done > 0 && last.done === last.log, 'arriéré recopié par le fil à part : ' + JSON.stringify(last));
+  // 09/12 : la passe qui recopie l'arriéré vide aussi le fichier ; la suivante voit un WAL vide (0/0) : on attend l'état final
+  // (tout recopié, plus d'alerte, fichier vidé) plutôt que cette passe précise, qu'une attente de 50 ms peut manquer
+  for (let i = 0; i < 600 && !(w.info().last?.done === w.info().last?.log && w.info().stuck == null && statSync(file + '-wal').size === 0); i++) await new Promise(r => setTimeout(r, 50));
+  last = w.info().last;
+  assert.ok(last && !last.error && last.busy === 0 && last.done === last.log, 'arriéré recopié par le fil à part : ' + JSON.stringify(last));
   assert.equal(w.info().stuck, null);
-  assert.equal(last.truncated, true, 'gros arriéré recopié : fichier vidé');
-  assert.equal(statSync(file + '-wal').size, 0);
+  assert.equal(statSync(file + '-wal').size, 0, 'gros arriéré recopié : fichier vidé');
   } finally {   // même en échec : fil arrêté, lecteur et base fermés
     w.stop(); try { it.return(); rd.close(); } catch { /* déjà fermé */ } db.close();
     await new Promise(r => setTimeout(r, 100));

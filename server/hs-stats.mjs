@@ -5,7 +5,7 @@
 import { pickRs, rowOut , gainPoints } from './hs-index.mjs';
 import { txSliced, holdCheckpoint, checkpointNow } from './slices.mjs';
 import { scpFor } from './score-db.mjs';
-import { rowsSliced } from './read-slices.mjs';
+import { rowsSliced, keyBatches } from './read-slices.mjs';
 
 const DAY = 864e5;
 const iso = d => new Date(d * DAY).toISOString().slice(0, 10);
@@ -106,8 +106,13 @@ export function weekGains(db, { region, rs, today }) {
   const mon = mondayOf(today), skill = weekSkillOf(today), path = '$.' + (skill === 'defense' ? 'd' : skill);
   // départ : le dernier point avant lundi, sinon le premier de la semaine ; arrivée : le dernier point
   // 30/11 : seuls les points valables comptent (gainPoints : lecture complète, ou point ancien ni premier ni recopié)
-  const all = st(db, `SELECT h.key, h.d, h.t, h.s, h.hk, h.r, json_extract(h.s, ?) AS v FROM hist h
-      WHERE h.d >= ? AND h.key IN (SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ?) ORDER BY h.key, h.d`).all(path, mon - 7, region, rs, skill);
+  // 09/12 (prod : walWorker = 1 bloqué) : une seule lecture de l'historique de tous les classés (jusqu'à 4,4 s sur la copie de prod)
+  // empêchait la recopie du WAL. Clés lues d'abord (index de sk), puis l'historique par lots triés : mêmes lignes, même ordre.
+  const keys = st(db, 'SELECT key FROM sk WHERE region = ? AND rs = ? AND skill = ?').all(region, rs, skill).map(r => r.key);
+  const hq = st(db, `SELECT h.key, h.d, h.t, h.s, h.hk, h.r, json_extract(h.s, ?) AS v FROM hist h
+      WHERE h.d >= ? AND h.key IN (SELECT value FROM json_each(?)) ORDER BY h.key, h.d`);
+  const all = [];
+  for (const b of keyBatches(keys)) for (const r of hq.all(path, mon - 7, b)) all.push(r);
   const rows = [];
   for (let i = 0; i < all.length;) { let j = i; while (j < all.length && all[j].key === all[i].key) j++; rows.push(...gainPoints(all.slice(i, j))); i = j; }
   const gain = new Map();

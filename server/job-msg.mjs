@@ -9,3 +9,14 @@ export function jobCall(m) {
   if (!fn) return null;
   return [fn, m.file ? { file: m.file } : m.data];
 }
+
+// 09/12 (CHEF) : journal léger des travaux de ce fil qui dépassent SLOW_MS (une ligne au journal, et les 20 derniers dans /hs/status,
+// statsSlow, server.mjs) : pendant un travail, ses lectures peuvent retenir la recopie du WAL ; on sait ainsi lequel tournait.
+export const SLOW_MS = 2000;
+export function timedJob(name, fn, post, log = console.log) {
+  const t = Date.now();
+  const end = () => { const ms = Date.now() - t; if (ms > SLOW_MS) { log(`fil des statistiques : ${name} en ${ms} ms`); try { post({ type: 'slow', job: name, ms, at: t }); } catch { /* fil fermé */ } } };
+  let r; try { r = fn(); } catch (err) { end(); throw err; }
+  if (r && typeof r.then === 'function') return r.finally(end);
+  end(); return r;
+}

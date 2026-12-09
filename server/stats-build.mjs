@@ -9,6 +9,7 @@
 // table, une région après l'autre), donc mêmes égalités et mêmes tops.
 import { knownCounts } from './crawl.mjs';
 import { parseData } from './zdata.mjs';
+import { rowsSliced } from './read-slices.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { skFor } from './score-db.mjs';
@@ -154,7 +155,9 @@ export class Players {
 // n'est lue et décompressée qu'une fois. Avatars des inscrits (ov) quand l'armurerie n'en a pas. Renvoie les numéros par région.
 export function loadRegions(db, store, regions, av = overlayAvatars(db)) {
   const ix = Object.fromEntries(regions.map(x => [x, []]));
-  for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
+  // 09/12 (prod : walWorker = 1 bloqué ≈ 4 min après un redémarrage) : une seule lecture de toutes les fiches (36 s sur la copie, des
+  // minutes à froid) empêchait la recopie du WAL. Par tranches de rowid (read-slices.mjs), dans l'ordre de la table comme avant.
+  for (const r of rowsSliced(db, 'SELECT key, data, fetched FROM chars NOT INDEXED WHERE {R} AND data IS NOT NULL')) {
     const p = parseData(r.data), rg = p.region ?? 'eu';
     if (typeof rg !== 'string' || !Object.hasOwn(ix, rg)) continue;
     if (!p.avatar && av.has(p.key)) p.avatar = av.get(p.key);   // addOverlayAvatars
