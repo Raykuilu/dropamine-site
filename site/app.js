@@ -258,7 +258,7 @@ const I18N = {
   d2Guild: ['My guild', 'Ma guilde'], d2GuildNone: ['No guild on this character.', 'Pas de guilde sur ce personnage.'],
   d2Fact: ['Forever fact', 'Le saviez-vous ?'], d2FactSub: ['On the server, from {n} characters read in detail.', 'Sur le serveur, d’après {n} personnages lus en détail.'],
   d2FactNone: ['The server book is opening…', 'Le livre du serveur s’ouvre…'], d2FactGo: ['Open the Codex', 'Ouvrir le Codex'],
-  raidK: ['FOREVER · RAIDS', 'FOREVER · RAIDS'], raidT: ['Raids open soon', 'Les raids ouvrent bientôt'], raidSub: ['Barrow Deeps (10), Hyjal Summit (20) and Onyxia’s Lair (40, attunement) open on {d}, level 60. Time not announced yet.', 'Barrow Deeps (10), Hyjal Summit (20) et le Repaire d’Onyxia (40, harmonisation) ouvrent le {d}, niveau 60. Heure pas encore annoncée.'],
+  raidK: ['FOREVER · RAIDS', 'FOREVER · RAIDS'], raidT: ['Raids open soon', 'Les raids ouvrent bientôt'], raidSub: ['Barrow Deeps (10), Hyjal Summit (20) and Onyxia’s Lair (40, attunement) open on {d} (your time), level 60, all regions at once.', 'Barrow Deeps (10), Hyjal Summit (20) et le Repaire d’Onyxia (40, harmonisation) ouvrent le {d} (heure locale), niveau 60, toutes régions en même temps.'],
   raidOpenT: ['Raids are open!', 'Les raids sont ouverts !'], raidOpenSub: ['Barrow Deeps, Hyjal Summit and Onyxia’s Lair: get your group together.', 'Barrow Deeps, Hyjal Summit et le Repaire d’Onyxia : rassemble ton groupe.'],
   cdD: ['days', 'jours'], cdH: ['hours', 'heures'], cdM: ['min', 'min'], cdS: ['sec', 's'],
   raidSugNote: ['Raids are left out until they open on {d}; only Onyxia will then be suggested (the other raids are not in the loot tables yet).', 'Les raids sont écartés jusqu’à leur ouverture le {d} ; seul Onyxia sera alors suggéré (les autres raids ne sont pas encore dans les tables de butin).'],
@@ -864,7 +864,7 @@ function renderLive() {
           ${runs.length ? `<ul class="dlist">${runs.slice(0, 3).map(runLine).join('')}</ul>` : `<p class="note">${RUNS === null ? t('runsApiDown') : t('lvNoRun')}</p>`}</section>
         ${rising ? `<section class="panel"><div class="cathead"><h3 class="sub">${t('lvRising')}</h3></div><ul class="dlist lv-guilds">${rising}</ul></section>` : ''}
       </div>
-    </div>${raidBanner()}`;
+    </div>`;
 }
 // accueil : la vidéo ne charge le lecteur YouTube (domaine sans cookie) qu'au clic sur son aperçu
 document.addEventListener('click', e => {
@@ -1417,6 +1417,7 @@ function renderHome() {
   renderWeek();
   loadCf();
   renderLive();
+  homeRaidTop();   // compte à rebours de l'ouverture des raids, tout en haut (09/12, user)
   Raids.home();   // carte double des raids (option A, 09/12) : pour tous depuis le 09/12
   fillPulse();
 
@@ -3637,21 +3638,32 @@ function repsPanel(p) {
 
 // Carnet Dropamine : tout ce que l'armurerie n'a pas, envoyé par le joueur avec sa ligne /drop hiscores
 // (chaque groupe n'existe que si sa case était cochée dans l'addon)
-/* ---------- Ouverture des raids sur Forever : le 9 décembre 2026 (heure pas encore annoncée : minuit, heure de Paris) ----------
+/* ---------- Ouverture des raids sur Forever : le 9 décembre 2026 à 23:00 UTC (minuit à Paris), toutes régions (annonce Blizzard, 09/12) ----------
+   09/12 (user) : /hs/raids renvoie encore opensAt du 08/12 et open:true ; avant RAID_OPEN, le site ignore open et opensAt de l'API.
    Ouvrent ce jour-là : Barrow Deeps (10), Hyjal Summit (20), Repaire d'Onyxia (40, harmonisation). Pas le Cœur du Magma ni les autres.
    Dans les tables de butin, seul Onyxia existe : c'est le seul raid suggéré, et seulement après l'ouverture. */
-const RAID_OPEN = Date.parse('2026-12-09T00:00:00+01:00');
+const RAID_OPEN = 1796857200e3;   // 2026-12-09T23:00:00Z
 const OPEN_RAIDS = new Set(['Onyxia', 'BarrowDeeps', 'HyjalSummit']);
 const raidsOpen = () => Date.now() >= RAID_OPEN;
 const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
 function raidBanner() {
   const left = RAID_OPEN - Date.now();
   if (left < -3 * 864e5) return '';   // trois jours après l'ouverture, le bandeau s'efface
-  if (left <= 0) return '';   // raids ouverts : la carte double (Raids.home), en haut de l'accueil, remplace ce bandeau pour tous (09/12, user)
-  const date = new Date(RAID_OPEN).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  if (left <= 0) return '';   // raids ouverts : le bandeau s'efface tout seul ; la carte double (Raids.home) reste (09/12, user)
+  // date et heure dans le fuseau du visiteur (09/12 : l'heure est annoncée, 23:00 UTC)
+  const date = new Date(RAID_OPEN).toLocaleString(locale(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   return `<section class="raidb${left <= 0 ? ' open' : ''}" style="--art:url('https://render.worldofwarcraft.com/eu/zones/onyxias-lair-small.jpg')">
     <div class="rb-t"><p class="kicker">${t('raidK')}</p><h3>${left > 0 ? t('raidT') : t('raidOpenT')}</h3><p>${left > 0 ? t('raidSub', { d: date }) : t('raidOpenSub')}</p></div>
     ${left > 0 ? `<div class="rb-c" data-countdown="${RAID_OPEN}">${countdownHtml(left)}</div>` : ''}</section>`;
+}
+// 09/12 (user) : le compte à rebours revient tout en haut de l'accueil (et de la page Raids, Raids.render) jusqu'à l'ouverture
+function homeRaidTop() {
+  const home = $('#home'); if (!home) return;
+  let el = $('#raidtop'); const h = raidBanner();
+  if (!h) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'raidtop'; }
+  if (home.firstElementChild !== el) home.prepend(el);
+  el.innerHTML = h;   // redessiné à chaque rendu de l'accueil ; les secondes avancent par [data-countdown]
 }
 function countdownHtml(ms) {
   const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4), sec = Math.floor(ms % 6e4 / 1e3);
@@ -3663,7 +3675,7 @@ setInterval(() => {
   if (document.hidden) return;
   for (const el of document.querySelectorAll('[data-countdown]')) {
     const left = +el.dataset.countdown - Date.now();
-    if (left <= 0) { if (state.view === 'home') renderHome(); return; }
+    if (left <= 0) { if (state.view === 'home') renderHome(); else if (state.view === 'raids') Raids.render(); return; }
     el.innerHTML = countdownHtml(left);
   }
 }, 1000);
@@ -6212,7 +6224,9 @@ const Raids = (() => {
       if (k !== n || state.view !== 'raids') return;
       j = norm(j); jo = norm(jo);
       const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
-      box.innerHTML = j.open ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
+      // avant l'ouverture (RAID_OPEN) : open et opensAt de l'API sont ignorés ; la page garde sa structure (page B, lives) et le compte
+      // à rebours passe tout en haut (09/12, user) ; ensuite, comportement normal
+      box.innerHTML = !raidsOpen() ? raidBanner() + pageB(j, jo, me, p, lv) : j.open ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
       $('#raids-panel .rb-pills')?.addEventListener('scroll', rbPw, { passive: true }); rbPw();
       clearInterval(tick);
       tick = setInterval(() => {

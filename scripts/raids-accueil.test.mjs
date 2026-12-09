@@ -12,9 +12,9 @@ const langs = ['de', 'es', 'it', 'pt', 'ru'].map(l => [l, JSON.parse(readFileSyn
 test('carte double : pour tous (09/12, user), l’ancien bandeau des raids s’efface', () => {
   assert.ok(!/Bnet.admin/.test(card), 'plus de restriction admin');
   assert.ok(app.includes("if (left <= 0) return '';"), 'raids ouverts : plus d’ancien bandeau, pour personne');
-  assert.ok(/renderLive\(\);\n  Raids\.home\(\);/.test(app), 'dessinée avec l’accueil');
+  assert.ok(/renderLive\(\);\n  homeRaidTop\(\);[^\n]*\n  Raids\.home\(\);/.test(app), 'dessinée avec l’accueil (après le compte à rebours, 09/12)');
   assert.ok(mod.includes('return { render, q, lvMode, home };'));
-  assert.ok(css.includes(':not(#wrban):not(#hraid){display:none}'), 'visible aussi sur l’accueil connecté');
+  assert.ok(css.includes(':not(#wrban):not(#hraid):not(#raidtop){display:none}'), 'visible aussi sur l’accueil connecté');
 });
 
 test('carte double : jamais d’iframe, le clic ouvre la page Raids lecteur lancé sur ce live', () => {
