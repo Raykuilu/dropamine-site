@@ -4,7 +4,8 @@
 // (.state/wcl-raids.json), jamais les réponses brutes. Quota : rateLimitData lu à chaque passe, jamais plus de WCL.MAX_SHARE
 // du quota horaire (3 600 points/h aujourd'hui). Secrets : WCL_CLIENT_ID et WCL_CLIENT_SECRET (server/.env), jamais écrits ailleurs.
 // Schéma : API publique v2 de Warcraft Logs (reportData.reports, worldData.zones, rateLimitData) ; les ID de boss de Warcraft Logs
-// pour Classic sont les encounterID du jeu, ceux que l'addon envoie (Onyxia 1084) : les deux sources se fusionnent sur cet ID.
+// 09/12 : sur Forever, Warcraft Logs ajoute 250000 à l'encounterID du jeu (Onyxia 251084 = 1084 de l'addon) : wclGameId le retire,
+// et WCL_GAME_IDS (ID Warcraft Logs → ID du jeu) prime pour les boss qui ne suivent pas ce schéma. À confirmer au premier vrai kill.
 
 export const WCL = {
   host: 'https://forever.warcraftlogs.com',
@@ -17,6 +18,10 @@ export const WCL = {
   RAIDS: [{ id: 'ony', re: /onyxia/i }, { id: 'barrow', re: /barrow/i }, { id: 'hyjal', re: /hyjal/i }],
   REGIONS: ['eu', 'us', 'tw'],
 };
+
+export const WCL_ID_OFFSET = 250000;
+export const WCL_GAME_IDS = {};   // ex. { 253999: 2999 } : prioritaire sur la règle WCL_ID_OFFSET
+export const wclGameId = (id, map = WCL_GAME_IDS) => (Number.isInteger(map?.[id]) ? map[id] : id > WCL_ID_OFFSET ? id - WCL_ID_OFFSET : id);
 
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters { id name } } } }`;
@@ -59,7 +64,7 @@ export function raidZones(zones, raids = WCL.RAIDS) {
   const out = [];
   for (const z of zones ?? []) {
     const r = raids.find(x => x.re.test(String(z?.name ?? '')));
-    if (r && Number.isInteger(z.id)) out.push({ raid: r.id, zone: z.id, name: String(z.name), encounters: (z.encounters ?? []).filter(e => Number.isInteger(e?.id)).map(e => ({ e: e.id, name: String(e.name ?? '').slice(0, 80) })) });
+    if (r && Number.isInteger(z.id)) out.push({ raid: r.id, zone: z.id, name: String(z.name), encounters: (z.encounters ?? []).filter(e => Number.isInteger(e?.id)).map(e => ({ e: wclGameId(e.id), name: String(e.name ?? '').slice(0, 80) })) });
   }
   return out;
 }
@@ -72,8 +77,9 @@ export function killsOfReports(reports, encounters = null) {
     if (!g?.name || !WCL.REGIONS.includes(region) || !Number.isFinite(r.startTime)) continue;
     for (const f of r.fights ?? []) {
       if (f?.kill === false || !Number.isInteger(f?.encounterID) || f.encounterID === 0 || !Number.isFinite(f.endTime)) continue;
-      if (encounters && !encounters.has(f.encounterID)) continue;
-      out.push({ e: f.encounterID, t: Math.floor((r.startTime + f.endTime) / 1000), guild: String(g.name).slice(0, 60),
+      const e = wclGameId(f.encounterID);
+      if (encounters && !encounters.has(e)) continue;
+      out.push({ e, t: Math.floor((r.startTime + f.endTime) / 1000), guild: String(g.name).slice(0, 60),
         realm: g.server?.slug ? String(g.server.slug) : null, realmName: g.server?.name ? String(g.server.name) : null, region, code: String(r.code ?? '').slice(0, 32) || null });
     }
   }
@@ -96,8 +102,9 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   const st = { zones: null, firsts: new Map(), lastRun: 0, at: null, rate: null, err: null, running: false };
   try {
     const s = load();
-    if (s?.firsts) for (const k of s.firsts) st.firsts.set(killKey(k), k);
-    if (Array.isArray(s?.zones)) st.zones = s.zones;
+    // état écrit avant le 09/12 : ID Warcraft Logs bruts, ramenés aux ID du jeu
+    if (s?.firsts) for (const k0 of s.firsts) { const k = { ...k0, e: wclGameId(k0.e) }; const id = killKey(k), prev = st.firsts.get(id); if (!prev || k.t < prev.t) st.firsts.set(id, k); }
+    if (Array.isArray(s?.zones)) st.zones = s.zones.map(z => ({ ...z, encounters: (z.encounters ?? []).map(x => ({ ...x, e: wclGameId(x.e) })) }));
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }

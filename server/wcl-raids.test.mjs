@@ -1,7 +1,7 @@
 // 08/12 : module Warcraft Logs testé avec des réponses enregistrées (aucun appel réseau, aucun secret réel)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL } from './wcl-raids.mjs';
+import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL, wclGameId, WCL_GAME_IDS } from './wcl-raids.mjs';
 import { raidsView, RAIDS_OPEN_AT } from './raids.mjs';
 
 const T0 = Date.parse('2026-12-09T20:00:00Z');
@@ -144,4 +144,23 @@ test('raids : fusion addon + Warcraft Logs (même guilde et boss à 30 min près
   assert.ok(v.raids.find(r => r.id === 'barrow').bosses.some(b => b.e === 3101 && b.name?.en === 'Barrow King' && b.order === 9));
   assert.equal(v.sources.wcl.credit, 'Data: Warcraft Logs');
   assert.equal(raidsView(up, { region: 'eu', now: t + 2000 }).sources.wcl, null);
+});
+
+test('wcl : ID Warcraft Logs Forever ramenés aux ID du jeu (−250000, table explicite prioritaire), état ancien converti', () => {
+  assert.equal(wclGameId(251084), 1084);
+  assert.equal(wclGameId(1084), 1084);
+  assert.equal(wclGameId(253999, { 253999: 4242 }), 4242);
+  assert.equal(wclGameId(250000), 250000);
+  WCL_GAME_IDS[251200] = 77; assert.equal(wclGameId(251200), 77); delete WCL_GAME_IDS[251200];
+  const z = raidZones([{ id: 3001, name: 'Onyxia', encounters: [{ id: 251084, name: 'Onyxia' }] }]);
+  assert.deepEqual(z[0].encounters, [{ e: 1084, name: 'Onyxia' }]);
+  const k = killsOfReports([{ code: 'x', startTime: 0, guild: { name: 'G', server: { slug: 's', name: 'S', region: { slug: 'EU' } } }, fights: [{ encounterID: 251084, endTime: 1000, kill: true }] }], new Set([1084]));
+  assert.equal(k[0].e, 1084);
+  const tr = makeWclTracker({ client: {}, load: () => ({ zones: [{ raid: 'ony', zone: 3001, encounters: [{ e: 251084, name: 'Onyxia' }] }], firsts: [{ e: 251084, t: 5, guild: 'G', region: 'eu' }] }) });
+  assert.deepEqual(tr.bosses().ony, [{ e: 1084, name: 'Onyxia' }]);
+  assert.equal(tr.killsFor('eu')[0].e, 1084);
+  // fusion avec l'addon sur l'ID du jeu
+  const v = raidsView({ 'eu/ray-kuilu': { name: 'Ray', guild: 'G', raid: { kills: [{ e: 1084, d: 0, t: RAIDS_OPEN_AT + 100, n: 40 }], loot: [] } } }, { region: 'eu', now: RAIDS_OPEN_AT + 999, wcl: [{ e: 1084, t: RAIDS_OPEN_AT + 50, guild: 'G', region: 'eu' }], bosses: tr.bosses() });
+  assert.equal(v.firsts[0].source, 'both');
+  assert.deepEqual(v.raids.find(r => r.id === 'ony').bosses.map(b => [b.e, !!b.provisional]), [[1084, false]]);
 });
