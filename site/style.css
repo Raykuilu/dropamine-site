@@ -783,7 +783,7 @@ html.static .pulse .live{animation:none}
 @media (display-mode:standalone){body{padding-top:env(safe-area-inset-top)}}
 
 /* ---------- Accueil personnel ---------- */
-#home.logged:not(.show-intro) > :not(#dash):not(#week):not(#wrban){display:none}
+#home.logged:not(.show-intro) > :not(#dash):not(#week):not(#wrban):not(#hraid){display:none}
 .dash{padding:clamp(18px,3vw,32px) 0}
 .dash>.chips{margin-bottom:12px}
 .dhero{position:relative;overflow:hidden;border-radius:var(--radius);border:1px solid rgba(196,154,92,.4);padding:clamp(18px,3vw,30px);background:radial-gradient(120% 140% at 100% 0%,rgba(196,154,92,.16),transparent 60%),linear-gradient(180deg,#2a2a1c,#141209)}
@@ -2797,6 +2797,68 @@ body.pv #raids-panel,#raids-panel{background:none;border:0;box-shadow:none;paddi
 .rb-ca{display:flex;flex-wrap:wrap;gap:10px}
 @media (max-width:1099px){.rb-top,.rb-low,.rb-foot{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){.rb-sum{grid-template-columns:minmax(0,1fr)}.rb-pod{gap:8px}.rb-pod li{padding:12px 6px}.rb-pod b{font-size:16px}.rb-ca .btn{flex:1 1 auto}}
+/* accueil : carte double des raids (option A, 09/12 ; admins d'abord) — vignette + live à gauche, la course à droite */
+.hraid{margin:var(--sp-6) 0}
+.hr-card{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:20px 24px 0}
+.hr-card::after{content:"";position:absolute;inset:auto 0 0 0;height:2px;background:linear-gradient(90deg,transparent,#ff8a3c,var(--gold),transparent);opacity:.7}
+.hr-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.hr-k{margin:0;font:600 13px var(--display);letter-spacing:.2em;text-transform:uppercase;color:#ff9a4c}
+.hr-go{display:inline-flex;align-items:center;gap:8px;flex:none;font:600 14px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--gold);text-decoration:none}
+.hr-go svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.hr-go:hover svg,.hr-go:focus-visible svg{transform:translateX(3px)}
+.hr-bd{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px 28px;align-items:center}
+.hr-lv{display:flex;align-items:center;gap:20px;min-width:0}
+.hr-v{position:relative;flex:none;width:min(300px,45%);aspect-ratio:16/9;padding:0;border:0;border-radius:8px;overflow:hidden;cursor:pointer;color:var(--cream);
+  background:radial-gradient(ellipse at 50% 40%,#3a2a18,#120d08 70%) center/cover no-repeat}
+.hr-v .rb-tag{left:8px;top:8px}.hr-v .rb-vw{left:8px;bottom:8px}
+.hr-v .rb-pl{width:52px;height:52px}.hr-v .rb-pl svg{width:22px;height:22px}
+.hr-v:hover .rb-pl,.hr-v:focus-visible .rb-pl{background:rgba(196,154,92,.35)}
+.hr-dm{background:var(--line-2)}
+.hr-i{min-width:0}
+.hr-i p{margin:0}
+.hr-n{font-size:20px;color:var(--cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hr-tt{margin-top:4px!important;color:var(--muted);font-size:15px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.hr-m{display:flex;align-items:center;gap:10px;margin-top:10px!important;color:var(--muted);font-size:15px}
+.hr-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#e53935;box-shadow:0 0 0 4px rgba(229,57,53,.22)}
+.hr-fc{display:inline-flex;margin-left:4px}
+.hr-fc i{width:30px;height:30px;border-radius:50%;border:2px solid var(--panel);background:#2a1f14 center/cover;margin-left:-8px}
+.hr-fc i:first-child{margin-left:0}
+.hr-race{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 22px;padding-left:28px;border-left:1px solid var(--line)}
+.hr-r{display:flex;flex-direction:column;min-width:0}.hr-r p{margin:0}
+.hr-rn{flex:1;font:600 13px/1.25 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--cream);overflow-wrap:anywhere}
+.hr-c{color:var(--gold)}.hr-c b{font-size:26px;font-weight:600}.hr-c small{font-size:16px;color:var(--muted)}
+.hr-bar{display:block;height:6px;margin-top:6px;border:1px solid var(--line-2);border-radius:4px;overflow:hidden}
+.hr-bar i{display:block;height:100%;background:linear-gradient(90deg,#c49a5c,var(--gold))}
+.hr-ft{display:flex;align-items:center;justify-content:space-between;gap:6px 20px;flex-wrap:wrap;margin-top:16px;padding:12px 0 16px;border-top:1px solid var(--line)}
+.hr-ft p{margin:0}
+.hr-lt{color:var(--muted);font-size:15px}.hr-lt b{color:var(--cream);font-weight:600}
+.hr-ny,.hr-hint{font-style:italic;color:var(--muted)}
+.hr-hint{font-size:14px}
+.hr-nolive .hr-bd{grid-template-columns:minmax(0,1fr)}
+.hr-nolive .hr-race{padding-left:0;border-left:0}
+@media (max-width:900px){
+  .hr-bd{grid-template-columns:minmax(0,1fr)}
+  .hr-bd{gap:14px}
+  .hr-race{padding:12px 0 0;border-left:0;border-top:1px solid var(--line)}
+  .hr-nolive .hr-race{padding-top:0;border-top:0}
+  .hr-hint{display:none}
+}
+@media (max-width:560px){
+  .hr-card{padding:16px 14px 0}
+  .hr-lv{gap:12px}
+  .hr-v{width:44%}
+  .hr-v .rb-pl{width:40px;height:40px}.hr-v .rb-pl svg{width:18px;height:18px}
+  .hr-v .rb-tag{left:5px;top:5px}.hr-v .rb-vw{left:5px;bottom:5px}
+  .hr-n{font-size:18px}
+  .hr-tt{-webkit-line-clamp:1;line-clamp:1}
+  .hr-m{gap:8px;margin-top:8px!important}
+  .hr-fc i{width:26px;height:26px}
+  .hr-race{gap:10px 12px}
+  .hr-rn{letter-spacing:.05em;font-size:12px}
+  .hr-c b{font-size:22px}
+  .hr-ft{margin-top:10px;padding:10px 0 12px}
+  .hr-hd{margin-bottom:10px}
+}
 /* ---------- Forever Wrapped 2026 (admins) : séquence plein écran au format 390 × 844 (mis à l'échelle), carte sur canvas ---------- */
 html.wr-on{overflow:hidden}
 .wr{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0806;color:#efe2c6;overflow:hidden}
@@ -3202,4 +3264,9 @@ footer b{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter
 .rb-pm{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
 .rb-gl small{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
 .rb-srcs p{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.hr-k{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.hr-go{font-size:max(14px,var(--t-sc-min));font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.hr-rn{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter-spacing:var(--t-label-track)}
+.hr-hint{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+@media (max-width:560px){.hr-rn{font-size:max(12px,var(--t-sc-min));font-weight:var(--t-label-w)}}
 /* ==== fin charte typo D2 ==== */

@@ -1417,6 +1417,7 @@ function renderHome() {
   renderWeek();
   loadCf();
   renderLive();
+  Raids.home();   // carte double des raids (option A, 09/12) : admins seulement pour l'instant
   fillPulse();
 
   $$('.bridge a[href="?p=join"]').forEach(a => { a.style.display = Bnet.registered?.() ? 'none' : ''; });   // .btn impose display : hidden ne suffit pas
@@ -3646,6 +3647,7 @@ const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
 function raidBanner() {
   const left = RAID_OPEN - Date.now();
   if (left < -3 * 864e5) return '';   // trois jours après l'ouverture, le bandeau s'efface
+  if (left <= 0 && preview()) return '';   // admins (09/12) : la carte double des raids (Raids.home), en haut de l'accueil, le remplace
   const date = new Date(RAID_OPEN).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   return `<section class="raidb${left <= 0 ? ' open' : ''}" style="--art:url('https://render.worldofwarcraft.com/eu/zones/onyxias-lair-small.jpg')">
     <div class="rb-t"><p class="kicker">${t('raidK')}</p><h3>${left > 0 ? t('raidT') : t('raidOpenT')}</h3><p>${left > 0 ? t('raidSub', { d: date }) : t('raidOpenSub')}</p></div>
@@ -5845,6 +5847,10 @@ Object.assign(I18N, {
   rbPreview: ['Preview — no stream live right now', 'Aperçu — aucun live en cours'],
   rbOpenTw: ['Open on Twitch ↗', 'Ouvrir sur Twitch ↗'], rbMoreLives: ['More streams', 'Autres lives'], rbNext: ['Up next', 'À suivre'],
   rbNoKill: ['No boss down yet — first kills coming soon.', 'Aucun boss tombé pour l’instant — premiers kills attendus bientôt.'],
+  // carte double de l'accueil (option A, 09/12)
+  hrKick: ['Raids · {n}/{t} bosses down', 'Raids · {n}/{t} boss tombés'], hrLive: ['{n} live', '{n} en live'],
+  hrNoKill: ['Raids are open · no boss down yet', 'Raids ouverts · aucun boss tombé pour l’instant'], hrLatest: ['Latest: {b} · {g}', 'Dernier : {b} · {g}'],
+  hrHint: ['Click the video: the player opens on the Raids page', 'Clique sur la vidéo : le lecteur s’ouvre sur la page Raids'],
   rbDemoTip: ['Demo streams, shown to admins until the live list is online.', 'Lives de démo, montrés aux admins en attendant la liste des lives.'],
   rbNoLive: ['No Forever raid stream live right now.', 'Aucun live de raid Forever en ce moment.'],
   rbRace: ['The race', 'La course'], rbDownR: ['{n}/{t} bosses down, EU + US', '{n}/{t} boss tombés, EU + US'], rbLatest: ['Latest first kills', 'Derniers premiers kills'],
@@ -6125,6 +6131,74 @@ const Raids = (() => {
       ${top}${det}<div class="rb-low">${guilds}${firsts}</div><div class="rb-foot">${src}${cta}</div></div>`;
   }
 
+  // ---------- accueil, option A « carte double » (09/12, user ; admins d'abord : l'ancien bandeau reste aux visiteurs) ----------
+  // Maquettes du graphiste : accueil-raids-A-390 / -1440. Jamais d'iframe sur l'accueil : une vignette avec bouton lecture, dont le clic
+  // ouvre la page Raids sur ce live, lecteur lancé. Twitch renvoie une vignette grise (redirection vers …/404_preview-…) pour une
+  // partie des lives : on met en avant le plus regardé qui a une vraie vignette (redirection testée, CORS ouvert sur static-cdn.jtvnw.net).
+  const tUrl = (x, w, h) => x.thumb ? String(x.thumb).replace('{width}', w).replace('{height}', h) : '';
+  const thOk = new Map();   // URL → { at, p } : résultat gardé 5 min
+  const thumbOk = x => { const u = tUrl(x, 320, 180); if (!u) return Promise.resolve(false);
+    const c = thOk.get(u); if (c && Date.now() - c.at < 5 * 60e3) return c.p;
+    const p = fetch(u, { method: 'HEAD', signal: AbortSignal.timeout?.(4e3) }).then(r => r.ok && !/404_preview/.test(r.url)).catch(() => false); thOk.set(u, { at: Date.now(), p }); return p; };
+  // vraie vignette d'abord, puis par spectateurs ; aucune vraie vignette : le plus regardé, sur une affiche de remplacement
+  const pickMain = (L, ok) => { const i = ok.indexOf(true); return L[i >= 0 ? i : 0] || null; };
+  let hc = null, hmBusy = false;
+  async function homeLoad() {
+    hmBusy = true; const reg = state.region, other = reg === 'eu' ? 'us' : 'eu';
+    try {
+      const [j, jo, lv] = await Promise.all([get(reg), get(other).catch(() => null), lives()]);
+      const demo = !lv, L = (lv ? lv.live : RB_DEMO).slice().sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
+      const ok = demo ? L.map(() => false) : await Promise.all(L.map(thumbOk));
+      hc = { at: Date.now(), reg, j, jo, demo, L, ok };
+    } catch (e) { hc = { at: Date.now(), reg, err: true }; }
+    hmBusy = false; if (state.view === 'home') homeDraw();
+  }
+  const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+  function homeHtml() {
+    if (!hc || hc.err || !hc.j?.open) return '';
+    const j = norm(hc.j), jo = norm(hc.jo), reg = hc.reg, other = reg === 'eu' ? 'us' : 'eu';
+    const raids = (j.raids || []).filter(r => (r.bosses || []).length && r.id !== 'other').sort((a, b) => a.order - b.order);
+    const all = [...(j.firsts || []).map(f => ({ ...f, reg })), ...(jo?.firsts || []).map(f => ({ ...f, reg: other }))];
+    const first = new Map(); for (const f of all) { const x = first.get(f.e); if (!x || f.t < x.t) first.set(f.e, f); }
+    const bx = index(j), down = new Set(first.keys()), tot = raids.reduce((n, r) => n + r.bosses.length, 0);
+    const nDown = raids.reduce((n, r) => n + r.bosses.filter(b => down.has(b.e)).length, 0);
+    const last = all.filter(f => first.get(f.e) === f && bx.has(f.e)).sort((a, b) => b.t - a.t)[0];
+    const { L, ok, demo } = hc, main = pickMain(L, ok);
+    const faces = L.filter((x, i) => ok[i] && x !== main).slice(0, 4);
+    const lv = main ? (() => { const th = !demo && ok[L.indexOf(main)] ? tUrl(main, 640, 360) : '', tt = rbTitle(main.title), nm = esc(main.name || main.login);
+      return `<div class="hr-lv"><button type="button" class="hr-v" data-hrplay="${esc(main.login)}" aria-label="${esc(t('rbPlay', { n: main.name || main.login }))}"${th ? ` style="background-image:url('${esc(th)}')"` : ''}>
+          ${demo ? `<span class="rb-tag hr-dm">${t('rbDemo')}</span>` : `<span class="rb-tag">${t('rbLiveTag')}</span>`}<span class="rb-pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+          ${main.viewers != null ? `<span class="rb-vw">${RB_EYE}${fmt(main.viewers)}</span>` : ''}</button>
+        <div class="hr-i"><p class="hr-n">${nm}</p>${tt ? `<p class="hr-tt" title="${esc(tt)}">${esc(tt)}</p>` : ''}
+          <p class="hr-m"><i class="hr-dot" aria-hidden="true"></i><span>${t('hrLive', { n: fmt(L.length) })}</span>${faces.length ? `<span class="hr-fc" aria-hidden="true">${faces.map(x => `<i style="background-image:url('${esc(tUrl(x, 160, 90))}')"></i>`).join('')}</span>` : ''}</p></div></div>`; })() : '';
+    const race = `<div class="hr-race">${raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length, len = r.bosses.length;
+      return `<div class="hr-r"><p class="hr-rn">${esc(r.name)}</p><p class="hr-c num"><b>${n}</b><small>/${len}</small></p><span class="hr-bar"><i style="width:${len ? Math.round(n / len * 100) : 0}%"></i></span></div>`; }).join('')}</div>`;
+    const foot = last ? t('hrLatest', { b: `<b>${bx.get(last.e)?.known ? esc(bx.get(last.e).b.name) : t('rdUnk')}</b>`, g: `<b>${esc(last.guild || '')}</b>` }) + rbRegChip(last.reg) : t('hrNoKill');
+    return `<section class="hr-card${main ? '' : ' hr-nolive'}" aria-label="${esc(t('rdTitle'))}">
+      <div class="hr-hd"><p class="hr-k">${t('hrKick', { n: nDown, t: tot })}</p><a class="hr-go" href="?p=raids" data-view-link="raids">${t('rdTitle')}${ARROW}</a></div>
+      <div class="hr-bd">${lv}${race}</div>
+      <div class="hr-ft"><p class="hr-lt${last ? '' : ' hr-ny'}">${foot}</p>${main && !demo ? `<p class="hr-hint">${t('hrHint')}</p>` : ''}</div></section>`;
+  }
+  function homeDraw() {
+    const el = $('#hraid'); if (!el) return;
+    const h = homeHtml(); el.hidden = !h;
+    if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  }
+  function home() {
+    let el = $('#hraid');
+    if (!Bnet.admin?.()) { el?.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'hraid'; el.className = 'hraid'; el.hidden = true; }
+    // accueil connecté : en haut, sous le bandeau Wrapped (au-dessus de la mosaïque) ; accueil visiteur : sous les chiffres clés
+    const at = $('#home').classList.contains('logged') ? $('#wrban') : $('#home-kpis') || $('#home .intro'); if (at && at.nextElementSibling !== el) at.after(el);
+    if (!hmBusy && (!hc || hc.reg !== state.region || Date.now() - hc.at > 60e3)) homeLoad();
+    homeDraw();
+  }
+  // relu toutes les 60 s tant que l'accueil est ouvert et visible
+  setInterval(() => { if (state.view === 'home' && !document.hidden && $('#hraid')) home(); }, 61e3);
+  // clic sur la vignette : la page Raids, lecteur lancé sur ce live (pas de lecteur pour un live de démo)
+  document.addEventListener('click', e => { const b = e.target.closest('[data-hrplay]'); if (!b) return;
+    e.preventDefault(); rbMain = b.dataset.hrplay; rbPlay = hc?.demo ? '' : rbMain; go({ view: 'raids' }); });
+
   let n = 0;
   async function render() {
     const box = $('#raids-panel'); if (!box) return;
@@ -6172,8 +6246,8 @@ const Raids = (() => {
   });
   // check-layout : variante des fausses données (« &wait=1 » : page d'attente)
   const q = x => { qx = x; render(); };
-  const lvMode = x => { if (!Bnet.admin?.()) return; rbLv = x; render(); };   // check-layout (admin) : 'none' (sans live) ou 'demo'
-  return { render, q, lvMode };
+  const lvMode = x => { if (!Bnet.admin?.()) return; rbLv = x; hc = null; if (state.view === 'home') home(); else render(); };   // check-layout (admin) : 'none' (sans live) ou 'demo' ; aussi la carte de l'accueil
+  return { render, q, lvMode, home };
 })();
 function renderRaids() { Raids.render(); }
 

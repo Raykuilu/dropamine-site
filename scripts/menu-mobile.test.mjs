@@ -65,7 +65,7 @@ test('Wrapped 2026 : encart en haut de l’accueil jusqu’au 31/12, sans croix,
   const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(!html.includes('data-wr ') && !html.includes('wr-tab') && html.includes('<symbol id="i-wrapped"'), 'plus d’onglet Wrapped');
   assert.ok(html.includes('<div id="wrban" class="wrban" hidden></div>\n  <div id="dash"'), 'encart en haut de l’accueil');
-  assert.ok(!css.includes('wbIn') && css.includes('#home.logged:not(.show-intro) > :not(#dash):not(#week):not(#wrban){display:none}'), 'plus de toast ; visible aussi connecté');
+  assert.ok(!css.includes('wbIn') && css.includes('#home.logged:not(.show-intro) > :not(#dash):not(#week):not(#wrban)'), 'plus de toast ; visible aussi connecté');
   assert.ok(app.includes("function wrSeason() { return Date.now() < Date.parse('2027-01-01T00:00:00+01:00'); }"), 'jusqu’au 31/12 inclus');
   assert.ok(app.includes('box.hidden = !wrSeason(); if (box.hidden) return;') && !app.includes('wrToastX') && !app.includes('data-wbx'), 'sans croix : toujours accessible');
   assert.ok(app.includes("function wrGo() { location.href = LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/'; }"), 'toujours /wrapped/, connecté ou non (03/12, user)');

@@ -13,7 +13,7 @@ test('Raids B : ouverte à tous, contrôles de démo réservés aux admins', () 
   assert.ok(mod.includes('mine(), lives(),'), '/hs/live lu pour tout le monde');
   assert.ok(mod.includes("const rbLvA = () => Bnet.admin?.() ? rbLv : '';"), 'rbLv ignoré hors admin');
   assert.ok(mod.includes('const lvMode = x => { if (!Bnet.admin?.()) return;'), 'Raids.lvMode sans effet hors admin');
-  assert.ok(!/RB_DEMO/.test(mod.replace(/const RB_DEMO = \[[\s\S]*?\];/, '').replace('(lv ? lv.live : RB_DEMO)', '')), 'RB_DEMO utilisé seulement quand lv est nul');
+  assert.ok(!/RB_DEMO/.test(mod.replace(/const RB_DEMO = \[[\s\S]*?\];/, '').replaceAll('(lv ? lv.live : RB_DEMO)', '')), 'RB_DEMO utilisé seulement quand lv est nul');
 });
 
 test('Raids B : lives de /hs/live (panne = aucun live, jamais la démo), lecteur Twitch officiel chargé au clic seulement', () => {
