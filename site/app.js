@@ -3663,7 +3663,7 @@ const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
    Un raid fermé affiche « Ouvre demain à 18:00 » et un compte à rebours, pas « 0/8, pas encore tué ». Contrat serveur rg6 (DEV SERVEUR) :
    raids[i].opensAt (secondes UTC) et raids[i].open (booléen) ; quand ils existent, ils l'emportent sur l'horaire en dur ci-dessous.
    Sans eux (prod du 09/12 au soir : open:true global, rien par raid), l'horaire en dur fait foi. */
-const RAID_AT = { ony: RAID_OPEN, barrow: 1796922000e3, hyjal: 1796922000e3 };   // 2026-12-10T17:00:00Z
+const RAID_AT = { ony: RAID_OPEN, barrow: RAID_OPEN, hyjal: RAID_OPEN };   // 09/12 23:00 UTC pour les 3 raids (vu en direct : Hyjal et Barrow tués dès 23:04)
 const raidAt = r => r?.opensAt > 0 ? r.opensAt * 1e3 : RAID_AT[r?.id] || 0;
 const raidShut = r => r?.open === true ? false : Date.now() < raidAt(r);
 const roIn = at => { const m = Math.max(1, Math.ceil((at - Date.now()) / 6e4)), h = Math.floor(m / 60);

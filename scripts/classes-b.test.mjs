@@ -58,5 +58,5 @@ test('raids : ouverture par raid, le contrat serveur rg6 (raids[i].opensAt / ope
   assert.equal(raidShut({ id: 'barrow', opensAt: soon }), true);           // serveur : pas encore
   assert.equal(raidShut({ id: 'barrow', open: true, opensAt: soon }), false);   // open:true par raid gagne
   assert.equal(raidShut({ id: 'zzz' }), false);                            // raid inconnu, sans champ : ouvert
-  assert.equal(raidShut({ id: 'barrow' }), now < 1796922000e3);           // sans champ : horaire en dur (10/12 17:00 UTC)
+  assert.equal(raidShut({ id: 'barrow' }), now < 1796857200e3);           // sans champ : horaire en dur (09/12 23:00 UTC, les 3 raids)
 });
