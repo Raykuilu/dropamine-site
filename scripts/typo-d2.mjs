@@ -61,9 +61,10 @@ export function generate(css) {
 // Lisibilité, option B (09/12, user, retours de Zach et Joey ; maquettes de la session GRAPHISTE) : texte courant à 16 px au moins
 // (17 sur téléphone), EB Garamond 500, plus d'italique sous 20 px, gris éclaircis ; tout le petit texte en Cormorant (Cormorant SC
 // sous 20 px, Cormorant Garamond sous 18 px) passe en EB Garamond 500. Cormorant reste pour les titres et les grands chiffres.
-// Aucune nouvelle police. D'abord pour les admins (classe lx sur <html>, posée par index.html et Bnet) : LX = '' le rend public.
-export const LX = '.lx';
-const B_BEGIN = '/* ---- Lisibilité B : réservée aux admins tant que LX vaut « .lx » ---- */';
+// Aucune nouvelle police. D'abord pour les admins (LX = '.lx' : classe lx sur <html>, posée par index.html et Bnet) ; public depuis le 09/12
+// (« push nouveau ui texte », user) : LX = ''. Remettre '.lx' et relancer le script la réserve de nouveau aux admins.
+export const LX = '';
+const B_BEGIN = `/* ---- Lisibilité B : ${LX ? 'réservée aux admins (LX = « .lx »)' : 'pour tous (LX vide)'} ---- */`;
 export function generateB(clean) {
   const out = [], size = new Map(), fam = new Map();
   // échelle --fs-12 … --fs-60 (:root) : tailles en variable comptées à leur valeur
