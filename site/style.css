@@ -3100,7 +3100,7 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rg-foot{margin:var(--sp-6) 0 0;font:500 16px/1.6 var(--serif);color:var(--cream)}
 .rb-pod b a[data-rg],.rb-tg b a[data-rg],.rd-gn b a[data-rg]{text-decoration:underline;text-decoration-color:rgba(232,200,138,.4);text-underline-offset:3px}
 .rb-pod b a[data-rg]:hover,.rb-tg b a[data-rg]:hover,.rd-gn b a[data-rg]:hover{color:var(--gold)}
-@media (max-width:1100px){.rg-grid{grid-template-columns:1fr}.rg-grid>.rg-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.rg-log{min-height:0}.rg-log>ol.rg-card{max-height:520px}}
+@media (max-width:1100px){.rg-grid{grid-template-columns:1fr}.rg-grid>.rg-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.rg-log{min-height:0}.rg-log>ol.rg-card{max-height:520px}}
 @media (max-width:900px){.rg-cols{grid-template-columns:1fr}}
 @media (max-width:600px){
   .rg-top{gap:var(--sp-3)}
