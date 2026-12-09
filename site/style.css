@@ -2979,6 +2979,9 @@ html.static .wr-s{animation:none}
   .nav .tools .acct:not(.on):not(.install){width:auto;padding:0 10px}
   .acct.on.has-cls{width:36px;min-width:36px;height:36px}
 }
+/* en-tête trop serré malgré tout (zoom, polices plus larges ; fitHeader dans app.js) : « Installer » s'efface, le logo rétrécit sans être coupé */
+body.hdr-tight .nav .tools #install{display:none}
+body.hdr-tight .nav .tools .acct:not(.on):not(.install){padding:0 8px}
 /* en-tête des classements sur téléphone : colonne du rang (44 px) trop étroite pour « Rang » / « Posição » à 15 px, collé à « Personnage » : « # » */
 @media (max-width:720px){
   .row.th>span:first-child{font-size:0!important;letter-spacing:0}

@@ -80,3 +80,26 @@ test('logo jamais coupé : sous 420 px, boutons ronds de l’en-tête à 36 px (
   assert.match(m[1], /\.nav \.tools \.prefs-btn,\.nav \.tools \.search-btn,\.nav \.tools \.acct\{width:36px;min-width:36px;height:36px\}/);
   assert.match(m[1], /::after\{inset:-4px\}/);
 });
+
+test('en-tête trop serré (zoom, polices) : fitHeader efface « Installer » puis rétrécit le logo jusqu’à 12 px, sans le couper ; remesuré quand le bouton du compte change', () => {
+  assert.match(app, /function fitHeader\(\) \{/);
+  assert.match(app, /document\.body\.classList\.add\('hdr-tight'\)/);
+  assert.match(app, /fs = Math\.max\(12, fs - \.5\); brand\.style\.fontSize = fs \+ 'px'/);
+  assert.match(app, /new ResizeObserver\(\(\) => \{ cancelAnimationFrame\(q\); q = requestAnimationFrame\(fitHeader\); \}\)\.observe\(\$\('#acct'\)\)/);
+  assert.match(app, /function fitTabbar\(\) \{\n  fitHeader\(\);/);
+  assert.match(css, /body\.hdr-tight \.nav \.tools #install\{display:none\}/);
+  assert.doesNotMatch(css.slice(css.indexOf('Taille 2, option B')), /nav-brand[^{]*\{[^}]*text-overflow:ellipsis/);
+});
+
+test('barre du bas : le libellé court du classement (« Scores », « Ranking », « Топ ») passe avant tout rétrécissement sous 15 px', () => {
+  const f = app.slice(app.indexOf('function fitTabbar() {'), app.indexOf("addEventListener('resize', () => fitTabbar())"));
+  const short = f.indexOf("if (s.scrollWidth > room() && s.dataset.t === 'tab.rank') { s.dataset.t = 'tb.rankS'; s.textContent = t('tb.rankS'); }");
+  assert.ok(short > 0 && short < f.indexOf('for (let fs = fs0;'), 'libellé court avant le rétrécissement');
+});
+
+test('casse normale : plus de textes en dur écrits en capitales dans index.html (accroches de l’accueil…), sauf le pied partagé avec site-chrome', () => {
+  const body = html.slice(0, html.indexOf('<footer>'));
+  const caps = [...body.matchAll(/>([^<>]{3,80})</g)].map(m => m[1]).filter(v => v === v.toUpperCase() && /\p{L}{4}/u.test(v.replace(/\b(EU|US|LFG|WoW|BiS)\b/gu, '')));
+  assert.deepEqual(caps, []);
+  assert.match(html, /<p class="kicker">Addon gratuit · WoW Forever<\/p>/);
+});

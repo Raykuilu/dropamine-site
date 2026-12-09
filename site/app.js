@@ -6308,13 +6308,35 @@ function markNav() {
 }
 // libellés de la barre du bas : jamais coupés ni collés au bord de leur case (« Classements », « Clasificaciones »…) : le texte
 // rétrécit jusqu'à 10 px, puis le libellé court de la langue (tb.rankS) ; refait à chaque page, changement de taille et de langue
+// en-tête du téléphone (taille 2, option B, 09/12) : le logo n'est jamais coupé. S'il ne tient pas avec les boutons (texte plus large
+// que prévu : zoom, polices, mise à l'échelle), le bouton « Installer » s'efface d'abord, puis le texte du logo rétrécit (jusqu'à 12 px)
+function fitHeader() {
+  const nav = $('.nav .wrap'), brand = $('.nav-brand'), sp = brand && $('span', brand);
+  if (!nav || !sp) return;
+  document.body.classList.remove('hdr-tight'); brand.style.fontSize = ''; brand.style.letterSpacing = '';
+  if (!brand.offsetWidth || !sp.offsetWidth) return;
+  // bords des boutons, pas scrollWidth : la zone de toucher (::after, 4 px autour) dépasse toujours un peu
+  const tools = $('.tools', nav), over = () => {
+    const r = nav.getBoundingClientRect(), last = tools && [...tools.children].filter(e => e.offsetWidth).pop();
+    return !!last && (last.getBoundingClientRect().right > r.right + .5 || brand.getBoundingClientRect().right + 4 > tools.getBoundingClientRect().left);
+  };
+  if (!over()) return;
+  document.body.classList.add('hdr-tight');
+  const fs0 = parseFloat(getComputedStyle(brand).fontSize) || 17;
+  for (let fs = fs0; over() && fs > 12; ) { fs = Math.max(12, fs - .5); brand.style.fontSize = fs + 'px'; brand.style.letterSpacing = '0'; }
+}
+// le bouton du compte change de largeur après coup (« Connexion », avatar, réponse de /me) : remesure
+if (window.ResizeObserver && $('#acct')) { let q = 0; new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(fitHeader); }).observe($('#acct')); }
 function fitTabbar() {
+  fitHeader();
   const bar = $('.tabbar'); if (!bar || !bar.offsetWidth) return;
   for (const b of $$('button', bar)) {
     const s = $('span', b); if (!s) continue;
     const k = s.dataset.t; if (k === 'tab.rank' || k === 'tb.rankS') { s.dataset.t = 'tab.rank'; s.textContent = t('tab.rank'); }
     s.style.fontSize = '';
     const room = () => b.clientWidth - 8, fs0 = parseFloat(getComputedStyle(s).fontSize) || 12;
+    // taille 2, option B : le libellé court (« Ranking », « Топ ») passe avant tout rétrécissement sous la taille des libellés
+    if (s.scrollWidth > room() && s.dataset.t === 'tab.rank') { s.dataset.t = 'tb.rankS'; s.textContent = t('tb.rankS'); }
     for (let fs = fs0; s.scrollWidth > room() && fs > 10; ) { fs = Math.max(10, fs - .5); s.style.fontSize = fs + 'px'; }
     if (s.scrollWidth > room() && s.dataset.t === 'tab.rank') { s.dataset.t = 'tb.rankS'; s.textContent = t('tb.rankS'); s.style.fontSize = ''; for (let fs = fs0; s.scrollWidth > room() && fs > 10; ) { fs = Math.max(10, fs - .5); s.style.fontSize = fs + 'px'; } }
   }
