@@ -3,7 +3,8 @@
 // Heures en secondes Unix UTC partout. Statuts : verified | declared (kills), worn | declared (butin).
 
 export const RAIDS_OPEN_AT = Date.parse('2026-12-09T23:00:00Z') / 1000;   // annonce Blizzard du 03/12 : 15:00 PST = 23:00 GMT = 10/12 00:00 heure de Paris, toutes les régions en même temps
-// 09/12 21:30 (CHEF, titre du live de ZeratoR) : ce soir seulement Onyxia ; Barrow Deeps et Hyjal ouvrent le 10/12 à 18:00 Paris = 17:00 UTC.
+// 09/12 21:30 : annoncé « Onyxia ce soir, Barrow Deeps et Hyjal le 10/12 17:00 UTC » ; démenti à 23:31 par Warcraft Logs (Bandalar tué par
+// 74 guildes dès 23:04) : les trois raids ouvrent le 09/12 23:00 UTC. RAIDS_OPEN_AT_2 reste pour un futur raid ou une correction à chaud.
 // Chaque raid a son opensAt (modifiable à chaud : raid-bosses.json, clé « _opens »). Le champ global open/opensAt reste celui du premier raid.
 export const RAIDS_OPEN_AT_2 = Date.parse('2026-12-10T17:00:00Z') / 1000;
 export const RAID_DEDUP_S = 600;   // même guilde, même boss, à 10 min près : un seul kill (chaque membre envoie le sien)
@@ -19,8 +20,8 @@ function provisional(base, names) { return names.map((n, i) => ({ e: -(base + i 
 // Un encounterID inconnu de la table n'est jamais rejeté : il apparaît dans le raid « other », dans l'ordre de découverte.
 export const RAIDS = [
   { id: 'ony', order: 1, size: 40, opensAt: RAIDS_OPEN_AT, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' }, provisional: true }] },   // 1084 = ID Classic Era supposé (DEV ADDON 08/12), corrigé comme les autres
-  { id: 'barrow', order: 2, size: 10, opensAt: RAIDS_OPEN_AT_2, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: provisional(2000, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', "Del'lynar Songwood", 'Sonya Darkhallow']) },
-  { id: 'hyjal', order: 3, size: 20, opensAt: RAIDS_OPEN_AT_2, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: provisional(3000, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']) },
+  { id: 'barrow', order: 2, size: 10, opensAt: RAIDS_OPEN_AT, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: provisional(2000, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', "Del'lynar Songwood", 'Sonya Darkhallow']) },
+  { id: 'hyjal', order: 3, size: 20, opensAt: RAIDS_OPEN_AT, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: provisional(3000, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']) },
 ];
 
 // 08/12 (CHEF, veille de l'ouverture) : la clé d'un personnage Forever est « région/prénom-nom » (ex. eu/ray-kuilu), sans royaume.

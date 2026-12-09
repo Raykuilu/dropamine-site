@@ -63,24 +63,27 @@ test('makeBossFile : relu seulement s\'il change ; JSON cassé → dernière ver
 
 // 09/12 21:30 : ce soir Onyxia seule ; Barrow Deeps et Hyjal le 10/12 à 17:00 UTC ; date modifiable à chaud (_opens)
 import { RAIDS_OPEN_AT_2 } from './raids.mjs';
-test('ouverture par raid : Onyxia ce soir, Barrow et Hyjal le 10/12 17:00 UTC, second compte à rebours, _opens à chaud', () => {
+test('ouverture par raid : les trois le 09/12 23:00 UTC (démenti Warcraft Logs), second compte à rebours, _opens à chaud', () => {
   const at = (now, table) => raidsView({}, { region: 'eu', now, ...(table ? { table } : {}) });
   const before = at(RAIDS_OPEN_AT - 60);
   assert.equal(before.open, false); assert.equal(before.nextOpensAt, RAIDS_OPEN_AT);
   const night = at(RAIDS_OPEN_AT + 60);
-  assert.equal(night.open, true);
-  assert.deepEqual(night.raids.map(r => [r.id, r.open]), [['ony', true], ['barrow', false], ['hyjal', false]]);
-  assert.equal(night.raids[1].opensAt, Date.parse('2026-12-10T17:00:00Z') / 1000);
-  assert.equal(night.nextOpensAt, RAIDS_OPEN_AT_2);
-  const all = at(RAIDS_OPEN_AT_2 + 1);
+  assert.deepEqual(night.raids.map(r => [r.id, r.open]), [['ony', true], ['barrow', true], ['hyjal', true]]);
+  assert.equal(night.nextOpensAt, null);
+  // une ouverture repoussée à chaud : le raid se ferme et nextOpensAt la donne
+  const later = tableManual(RAIDS, { _opens: { barrow: '2026-12-10T17:00:00Z', hyjal: '2026-12-10T17:00:00Z' } });
+  const split = at(RAIDS_OPEN_AT + 60, later);
+  assert.deepEqual(split.raids.map(r => [r.id, r.open]), [['ony', true], ['barrow', false], ['hyjal', false]]);
+  assert.equal(split.nextOpensAt, RAIDS_OPEN_AT_2);
+  const all = at(RAIDS_OPEN_AT_2 + 1, later);
   assert.ok(all.raids.every(r => r.open)); assert.equal(all.nextOpensAt, null);
   // date déplacée à chaud ; date invalide ignorée
-  const t = tableManual(RAIDS, { _opens: { hyjal: '2026-12-11T17:00:00Z', barrow: 'demain' } });
+  const t = tableManual(later, { _opens: { hyjal: '2026-12-11T17:00:00Z', barrow: 'demain' } });
   const moved = at(RAIDS_OPEN_AT_2 + 1, t);
   assert.deepEqual(moved.raids.map(r => [r.id, r.open]), [['ony', true], ['barrow', true], ['hyjal', false]]);
   assert.equal(moved.nextOpensAt, Date.parse('2026-12-11T17:00:00Z') / 1000);
   // page guilde : même état par raid
-  const g = guildRace({ kills: [{ e: 1084, t: RAIDS_OPEN_AT + 30, guild: 'G', gk: 'guild|g', region: 'eu', source: 'wcl', keys: [], realm: null, realmName: null }], region: 'eu', guild: 'G', now: RAIDS_OPEN_AT + 60 });
+  const g = guildRace({ kills: [{ e: 1084, t: RAIDS_OPEN_AT + 30, guild: 'G', gk: 'guild|g', region: 'eu', source: 'wcl', keys: [], realm: null, realmName: null }], region: 'eu', guild: 'G', now: RAIDS_OPEN_AT + 60, table: later });
   assert.deepEqual(g.raids.map(r => [r.id, r.open]), [['ony', true], ['barrow', false], ['hyjal', false]]);
   assert.equal(g.nextOpensAt, RAIDS_OPEN_AT_2);
 });
