@@ -716,6 +716,18 @@ export function charsByNamesDb(db, pairs) {
   for (const [nf, sf] of (pairs ?? []).slice(0, 200)) { if (typeof nf !== 'string' || typeof sf !== 'string' || !nf || !sf) continue; for (const r of q.all(fold(nf), fold(sf))) ids.add(r.key); }
   return charsBriefDb(db, [...ids]);
 }
+// 09/12 (CHEF : gels « api:charsByNames » de 3 à 6 s après le redémarrage, jusqu'à 200 paires d'un bloc) : mêmes réponses que
+// charsByNamesDb, mais le fil rend la main dès que budgetMs est dépassé (entre deux paires)
+export async function charsByNamesSliced(db, pairs, budgetMs = 30) {
+  const ids = new Set(), q = db.prepare('SELECT key FROM chars WHERE nf = ? AND +sf = ? LIMIT 20');
+  let a = performance.now();
+  for (const [nf, sf] of (pairs ?? []).slice(0, 200)) {
+    if (typeof nf !== 'string' || typeof sf !== 'string' || !nf || !sf) continue;
+    for (const r of q.all(fold(nf), fold(sf))) ids.add(r.key);
+    if (performance.now() - a > budgetMs) { await new Promise(r => setImmediate(r)); a = performance.now(); }
+  }
+  return charsBriefDb(db, [...ids]);
+}
 // membres connus de la guilde du titre (« <Echo> »), 3 noms au plus, 1 000 membres par guilde ; guilde cherchée par sa clé
 // (slug Blizzard : minuscules, espaces → tirets ; apostrophe gardée, retirée ou en tiret), en eu et en us : clé primaire et index chars_guild seulement
 export function guildRosterDb(db, names) {
@@ -1396,8 +1408,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const raidWatch = { day: 0, n: 0 }; let raidWatchDay = RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (réglage raidWatchDay)
   function schedFill() {
     const open = openRegions(); if (!open.length) return;
-    const d = dayOf();
+    const d = dayOf(), a = performance.now();
+    // 09/12 (CHEF : gels « file : remplissage » p95 3 s, max 17 s en prod) : 60 ms au plus par appel ; la file reste à remplir, le prochain tour continue
     for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')); round++) {
+      if (round > 0 && performance.now() - a > 60) break;
       let added = 0;
       const src = fillTurn++ % 3;
       if (src === 0) {   // listes de guilde dues (une à la fois, la plus ancienne d'abord)
@@ -1569,7 +1583,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     sync("dates d'arrivée (rattrapage)", () => { const a = performance.now(); db.exec('BEGIN'); try { for (const k of keys) { if (!done.get(k)) indexChar(db, k); last = k; if (performance.now() - a > 40) break; } db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } });
     atCursor = last;
   }
-  const ROSTER_BATCH = 200;
+  const ROSTER_BATCH = 50;   // 09/12 : 200 → 50 (gels « addChars(guilde) » p50 1,5 s, p95 2,4 s par lot de 200 en prod)
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
   // 08/12 : une fois la tâche finie, l'étape devient « <tâche> (finie) » : un gel qui arrive ensuite (écriture non mesurée, recopie
@@ -1948,7 +1962,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     },
     // 09/12 (lien streamer → guilde) : voir charsBriefDb, charsByNamesDb, guildRosterDb
     charsBrief: keys => charsBriefDb(db, keys),
-    charsByNames: pairs => charsByNamesDb(db, pairs),
+    charsByNames: pairs => charsByNamesSliced(db, pairs),
     guildRoster: names => guildRosterDb(db, names),
     // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).
     // Garde-fous : base locale d'abord (cache), nom introuvable pas redemandé avant 24 h, LOOKUP_MIN / LOOKUP_HOUR lectures au plus.

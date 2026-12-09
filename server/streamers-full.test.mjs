@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleClues, namePairs, decide, makeStreamers, STREAMERS, fold } from './streamers.mjs';
 import { guildRace } from './raid-guild.mjs';
-import { openCrawlDb, charsBriefDb, charsByNamesDb, guildRosterDb } from './crawl.mjs';
+import { openCrawlDb, charsBriefDb, charsByNamesDb, charsByNamesSliced, guildRosterDb } from './crawl.mjs';
 
 const T0 = Date.parse('2026-12-10T21:00:00Z');
 const row = (key, gname, extra = {}) => { const [n, ...s] = key.split('/')[1].split('-'); return { key, region: key.split('/')[0], name: n[0].toUpperCase() + n.slice(1), surname: s.join('-'), gname, guild: gname ? key.split('/')[0] + '/' + fold(gname).replace(/\s+/g, '-') : null, cls: null, fetched: T0 - 3600e3, gone: 0, rs: 1, ...extra }; };
@@ -197,4 +197,16 @@ test('dépôt : quota pendant plus de 48 h → cas CHEF « quota (48 h dépassé
   const v = S.view();
   assert.equal(v.inboxWaiting.length, 0);
   assert.match(v.pending.find(x => x.login === 'late').note, /quota \(48 h dépassées\)/);
+});
+
+test('charsByNamesSliced : mêmes réponses que charsByNamesDb, en rendant la main (budget 0 ms)', async () => {
+  const db = openCrawlDb(':memory:');
+  const ins = db.prepare('INSERT INTO chars (key, region, slug, name, surname, nf, sf, fetched, gone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)');
+  ins.run('eu/élodie-fée', 'eu', 'élodie-fée', 'Élodie', 'Fée', 'elodie', 'fee', T0);
+  ins.run('us/ray-kuilu', 'us', 'ray-kuilu', 'Ray', 'Kuilu', 'ray', 'kuilu', T0);
+  const pairs = [['Élodie', 'FÉE'], ['ray', 'kuilu'], ['', 'x'], [1, 2], ['nobody', 'here']];
+  let ticks = 0; const t = setInterval(() => ticks++, 0);
+  const got = (await charsByNamesSliced(db, pairs, 0)).map(r => r.key).sort();
+  clearInterval(t);
+  assert.deepEqual(got, charsByNamesDb(db, pairs).map(r => r.key).sort());
 });
