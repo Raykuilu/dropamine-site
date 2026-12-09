@@ -640,6 +640,7 @@ function tieDigits(vals, fmtD, base) {
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
 const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'raids'];   // raids : ouverte à tous (02/12)
+VIEWS.push('rguild');   // page guilde de la course aux raids (09/12, admins seulement jusqu'à validation)
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
 let DATA = { players: [], loading: true }, NEWS = null;
@@ -5827,6 +5828,7 @@ function readUrl() {
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
+  state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
   if (state.view === 'runs') Object.assign(state, { rtab: ['ideas', 'planned', 'explore'].includes(q.get('tab')) ? q.get('tab') : undefined, hq: q.get('q') || '', hl: q.get('lv') || '', ht: q.get('ty') || '', hd: q.get('d') || '', hr: q.get('role') || '', hw: q.get('when') || '', pf: q.get('f') || state.pf || 'all', hh: +q.get('h') || 0, hhGo: !!q.get('h') });
@@ -5841,6 +5843,7 @@ function writeUrl(push) {
   if (state.rs && ['rank', 'guild', 'stats', 'runs'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
+  if (state.view === 'rguild' && state.rg) q.set('g', state.rg);
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
@@ -6034,7 +6037,7 @@ const Raids = (() => {
     const rows = [...top.map((g, i) => [g, i]), ...(mi >= top.length ? [[list[mi], mi]] : [])];
     const tot = shown.reduce((n, r) => n + (r.bosses || []).length, 0);
     const grow = ([g, i]) => { const have = new Set(g.killed || []), n = shown.reduce((s, r) => s + (r.bosses || []).filter(b => have.has(b.e)).length, 0);
-      return `<li class="${i === mi ? 'me' : ''}"><span class="rd-n num">${i + 1}</span><span class="rd-gn"><b>${esc(g.guild)}</b><small>${esc(g.realmName || g.realm || '')}</small><em class="num">${n}/${tot}</em></span>
+      return `<li class="${i === mi ? 'me' : ''}"><span class="rd-n num">${i + 1}</span><span class="rd-gn"><b>${RGuild.link(g.guild, state.region)}</b><small>${esc(g.realmName || g.realm || '')}</small><em class="num">${n}/${tot}</em></span>
         <span class="rd-gc">${shown.map(r => { const c = (r.bosses || []).filter(b => have.has(b.e)).length; return `<span class="rd-gr"><span class="rd-qs">${cells(r, have)}</span><em class="num">${c}/${(r.bosses || []).length}</em></span>`; }).join('')}</span></li>`; };
     const prog = `<section class="rd-c rd-prog"><p class="rd-k">${t('rdProg')}</p><p class="rd-sub">${t('rdProgSub')}</p>
       ${list.length && shown.length ? `<div class="rd-ph"><span>#</span><span>${t('rdGuild')}</span><span class="rd-gc">${shown.map(r => `<span class="rd-gr"><small>${esc(r.name)}${size(r) ? ' ' + size(r) : ''}</small><span class="rd-mds">${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => medal(bx.get(b.e), ' sm')).join('')}</span></span>`).join('')}</span></div>
@@ -6155,8 +6158,8 @@ const Raids = (() => {
     const gN = g => raids.reduce((n, r) => n + r.bosses.filter(b => (g.killed || []).includes(b.e)).length, 0);
     const gRs = g => { const id = rbRsOf(g); return id ? esc(rsLabel(id)) : ''; };
     const pod = gl.slice(0, 3), podOrder = [pod[1], pod[0], pod[2]].map((g, i) => g ? { g, n: [2, 1, 3][i] } : null).filter(Boolean);
-    const podium = pod.length ? `<ol class="rb-pod">${podOrder.map(({ g, n }) => `<li class="${n === 1 ? 'p1' : ''}"><span class="rb-pn num">${n}</span><b>${esc(g.guild)}</b><span class="rb-pm">${rbRegChip(g.reg)}${gRs(g)}</span><em class="num">${gN(g)}<small>/${tot}</small></em></li>`).join('')}</ol>` : `<p class="rd-none">${t('rdNoGuild')}</p>`;
-    const rest = gl.slice(3, 10).map((g, i) => `<li><span class="rb-gi num">${i + 4}</span><div><b>${esc(g.guild)}</b><small>${rbRegChip(g.reg)}${[gRs(g), g.last ? t('rbLast', { d: rbWhen(g.last) }) : ''].filter(Boolean).join(' · ')}</small>
+    const podium = pod.length ? `<ol class="rb-pod">${podOrder.map(({ g, n }) => `<li class="${n === 1 ? 'p1' : ''}"><span class="rb-pn num">${n}</span><b>${RGuild.link(g.guild, g.reg)}</b><span class="rb-pm">${rbRegChip(g.reg)}${gRs(g)}</span><em class="num">${gN(g)}<small>/${tot}</small></em></li>`).join('')}</ol>` : `<p class="rd-none">${t('rdNoGuild')}</p>`;
+    const rest = gl.slice(3, 10).map((g, i) => `<li><span class="rb-gi num">${i + 4}</span><div><b>${RGuild.link(g.guild, g.reg)}</b><small>${rbRegChip(g.reg)}${[gRs(g), g.last ? t('rbLast', { d: rbWhen(g.last) }) : ''].filter(Boolean).join(' · ')}</small>
       <small class="rb-gp">${raids.map(r => `${rbAbbr(r)} ${r.bosses.filter(b => (g.killed || []).includes(b.e)).length}/${r.bosses.length}`).join(' · ')}</small></div><em class="num">${gN(g)}<small>/${tot}</small></em></li>`).join('');
     const chip = (attr, v, cur, l) => `<button type="button" class="chip${cur === v ? ' on' : ''}" ${attr}="${v}" aria-pressed="${cur === v}">${l}</button>`;
     const guilds = `<section class="rb-tg"><div class="rb-hd"><h2>${t('rbTop')}</h2><p class="rb-sub">${t('rbByProg')}</p></div>
@@ -6298,13 +6301,131 @@ const Raids = (() => {
   const lvMode = x => { if (!Bnet.admin?.()) return; rbLv = x; hc = null; if (state.view === 'home') home(); else render(); };   // check-layout (admin) : 'none' (sans live) ou 'demo' ; aussi la carte de l'accueil
   return { render, q, lvMode, home };
 })();
+/* ---------- Page guilde de la course aux raids (09/12, maquette A « fiche de course » validée par le user) ----------
+   Admins seulement jusqu'à validation (les autres retombent sur la page Raids). Données : GET /hs/raids/guild?r=eu|us&g=<nom>
+   (DEV SERVEUR, raid-guild/FORMAT.md : rangs, progression, firsts World / EU / EU Normal, boss, journal, streamers).
+   Adresse : ?p=rguild&r=eu&g=<nom> ; lien de partage : /raids/guild/<région>/<slug> (scripts/raid-guild-og.mjs, écrit au relevé).
+   Heures : celles de la région (EU : Paris, US : Pacifique). Démo locale : ?demo=rg (localhost, contrôle de mise en page). */
+Object.assign(I18N, {
+  rgTitle: ['Guild · Raid race', 'Guilde · Course aux raids'], rgBack: ['Raids · Top guilds', 'Raids · Top guildes'], rgKick: ['Guild', 'Guilde'],
+  rgWorld: ['#{n} world', '{n}{e} mondial'], rgReg: ['#{n} {r}', '{n}{e} {r}'], rgDown: ['bosses down', 'boss tombés'],
+  rgFW: ['World first', 'World first'], rgFR: ['{r} first', '{r} first'], rgBosses: ['Bosses', 'Boss'], rgTimes: ['{d}/{t} · times in {z}', '{d}/{t} · heures {z}'],
+  rgPlayers: ['{n} players', '{n} joueurs'], rgNotYet: ['not killed yet', 'pas encore tué'], rgStreams: ['Guild streams', 'Streams de la guilde'],
+  rgLiveN: ['{n} live', '{n} en live'], rgWatching: ['{n} watching', '{n} spectateurs'], rgOffline: ['offline', 'hors ligne'],
+  rgLastLive: ['last live {d}', 'dernier live {d}'], rgNever: ['not seen live yet', 'pas encore vu en live'], rgLog: ['Kill log', 'Journal des kills'],
+  rgLatestFirst: ['{z}, latest first', '{z}, le plus récent d’abord'], rgPreview: ['Link preview', 'Aperçu du lien'], rgPrevSub: ['WhatsApp, Discord, X', 'WhatsApp, Discord, X'],
+  rgShare: ['Share', 'Partager'], rgCopied: ['Link copied', 'Lien copié'], rgNone: ['This guild has not killed a raid boss yet.', 'Cette guilde n’a pas encore tué de boss de raid.'],
+  rgFoot: ['<span class="rg-src">WCL</span> Data: Warcraft Logs · <span class="rg-src">addon</span> declared via the Dropamine addon. Times in {z}. Boss list from the game files, may change.',
+    '<span class="rg-src">WCL</span> Données : Warcraft Logs · <span class="rg-src">addon</span> déclaré par l’addon Dropamine. Heures {z}. Liste des boss tirée des fichiers du jeu, susceptible de changer.'],
+  rgUnk: ['Unknown boss', 'Boss inconnu'],
+});
+const RGuild = (() => {
+  const TZ = { eu: ['Europe/Paris', 'CET'], us: ['America/Los_Angeles', 'PT'] };
+  const cache = new Map();
+  const slug = n => String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'guild';
+  const nm = o => (typeof o === 'string' ? o : o?.[LANG === 'fr' ? 'fr' : 'en'] || o?.en || '');
+  const ord = n => (LANG === 'fr' ? (n === 1 ? 'er' : 'e') : '');
+  const when = (s, reg) => { const z = (TZ[reg] || TZ.eu)[0], d = new Date(s * 1e3);
+    return { day: d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: z }).replace('.', ''), hm: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: z }) }; };
+  const badge = (f, j) => !f ? '' : f === 'world' ? `<span class="rg-b gold">${t('rgFW')}</span>`
+    : f === 'region' ? `<span class="rg-b">${t('rgFR', { r: (j.guild.region || 'eu').toUpperCase() })}</span>` : j.guild.realmName ? `<span class="rg-b">${t('rgFR', { r: esc(j.guild.realmName) })}</span>` : '';
+  const src = k => !k?.source ? '' : k.code ? `<a class="rg-src" href="https://forever.warcraftlogs.com/reports/${encodeURIComponent(k.code)}" target="_blank" rel="noopener">${k.source === 'addon' ? 'addon' : 'WCL'}</a>`
+    : `<span class="rg-src">${k.source === 'addon' ? 'addon' : 'WCL'}</span>`;
+  const ago = iso => { const ms = Date.parse(iso); if (!ms) return ''; const d = Math.round((Date.now() - ms) / 864e5);
+    return d <= 0 ? new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-d, 'day'); };
+
+  function page(j) {
+    const reg = j.guild.region || state.region, R = reg.toUpperCase(), z = (TZ[reg] || TZ.eu)[1], rk = j.rank || {}, fi = j.firsts || {};
+    const pills = [rk.world ? t('rgWorld', { n: rk.world, e: ord(rk.world) }) : '', rk.region ? t('rgReg', { n: rk.region, e: ord(rk.region), r: R }) : '',
+      rk.realm && j.guild.realmName ? t('rgReg', { n: rk.realm, e: ord(rk.realm), r: esc(j.guild.realmName) }) : ''].filter(Boolean);
+    const raids = (j.raids || []).slice().sort((a, b) => a.order - b.order);
+    const P = j.progress || { down: 0, total: 22, raids: [] };
+    const bars = raids.map(r => { const p = (P.raids || []).find(x => x.id === r.id) || r, pc = p.total ? Math.round(100 * p.down / p.total) : 0;
+      return `<li><span>${esc(nm(r.name))}</span><span class="rg-bar"><i style="width:${pc}%"></i></span><b class="num">${p.down}/${p.total}</b></li>`; }).join('');
+    const fc = [[fi.world, t('rgFW'), ' gold'], [fi.region, t('rgFR', { r: R }), ''], [j.guild.realmName ? fi.realm : 0, t('rgFR', { r: esc(j.guild.realmName || '') }), '']]
+      .filter(([n]) => n).map(([n, l, c]) => `<span class="rg-fc"><span class="rg-b${c}">${l}</span> × ${n}</span>`).join('');
+    const prog = `<section class="rg-card rg-prog"><p class="rg-big"><b class="num">${P.down}</b><span class="num">/${P.total}</span><small>${t('rgDown')}</small></p>
+      <ul class="rg-bars">${bars}</ul>${fc ? `<p class="rg-fcs">${fc}</p>` : ''}</section>`;
+    const boss = b => { const k = b.kill, w = k && when(k.t, reg);
+      return `<li class="${k ? '' : 'ny'}"><div><b>${b.name ? esc(nm(b.name)) : t('rgUnk')}</b><small>${k ? `<span class="num">${w.day} · ${w.hm}</span> ${src(k)}` : t('rgNotYet')}</small></div>${k ? badge(k.first, j) : ''}</li>`; };
+    const cols = raids.map(r => `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
+      <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(boss).join('')}</ol></section>`).join('');
+    const S = j.streamers || [], nLive = S.filter(s => s.live).length;
+    const streams = S.length ? `<section class="rg-side rg-streams"><div class="rg-hd"><h2>${t('rgStreams')}</h2>${nLive ? `<p class="rg-sub">${t('rgLiveN', { n: nLive })}</p>` : ''}</div>
+      <ul class="rg-card">${S.map(s => `<li><a href="https://www.twitch.tv/${encodeURIComponent(s.login)}" target="_blank" rel="noopener">
+        <span class="rg-th${s.live ? ' on' : ''}">${s.live && s.thumb ? `<img src="${esc(s.thumb)}" alt="" loading="lazy">` : ''}${s.live ? '<em>LIVE</em>' : `<em class="off">${t('rgOffline')}</em>`}</span>
+        <span class="rg-sn"><b>${esc(s.name || s.login)}</b><small>${[s.role ? esc(s.role) : '', s.live && s.viewers != null ? t('rgWatching', { n: fmt(s.viewers) }) : s.live ? '' : s.lastLive ? t('rgLastLive', { d: ago(s.lastLive) }) : t('rgNever')].filter(Boolean).join(' · ')}</small></span></a></li>`).join('')}</ul></section>` : '';
+    const log = (j.log || []).length ? `<section class="rg-side rg-log"><div class="rg-hd"><h2>${t('rgLog')}</h2><p class="rg-sub">${t('rgLatestFirst', { z })}</p></div>
+      <ol class="rg-card">${j.log.slice(0, 12).map(k => { const w = when(k.t, reg), r = raids.find(x => x.id === k.raid);
+        return `<li><time class="num"><small>${w.day}</small><b>${w.hm}</b></time><div><b>${esc(nm(k.name)) || t('rgUnk')}</b><small>${r ? esc(nm(r.name)) + ' ' : ''}${src(k)}</small></div>${badge(k.first, j)}</li>`; }).join('')}</ol></section>` : '';
+    const ogImg = `/img/rg/${reg}/${slug(j.guild.name)}-${LANG === 'fr' ? 'fr' : 'en'}.png`;
+    const prev = `<section class="rg-side rg-prev" hidden><div class="rg-hd"><h2>${t('rgPreview')}</h2><p class="rg-sub">${t('rgPrevSub')}</p></div>
+      <img src="${ogImg}" alt="" width="1200" height="630" loading="lazy" onload="this.closest('.rg-prev').hidden=false"></section>`;
+    return `<div class="rg"><p class="rg-back"><a href="/?p=raids" data-view-link="raids"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${t('rgBack')}</a></p>
+      <div class="rg-top"><div><p class="rg-kick">${[t('rgKick'), j.guild.realmName ? esc(j.guild.realmName) : R].join(' · ')}</p><h1>${esc(j.guild.name)}</h1>
+      ${pills.length ? `<p class="rg-pills">${pills.map(p => `<span>${p}</span>`).join('')}</p>` : ''}</div>
+      <button type="button" class="btn ghost rg-share" data-rgshare="${esc(reg + '/' + slug(j.guild.name))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>${t('rgShare')}</span></button></div>
+      <div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
+      <aside class="rg-aside">${streams}${log}${prev}</aside></div><p class="rg-foot">${t('rgFoot', { z })}</p></div>`;
+  }
+
+  async function load(reg, g) {
+    const k = reg + '|' + g.toLowerCase(), c = cache.get(k);
+    if (c && Date.now() - c.at < 60e3) return c.j;
+    if (DEMO === 'rg') { const j = demo(reg, g); cache.set(k, { at: Date.now(), j }); return j; }
+    const r = await fetch(`${API}/hs/raids/guild?r=${reg}&g=${encodeURIComponent(g)}`, tmo(12e3));
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('rg ' + r.status);
+    const j = await r.json(); cache.set(k, { at: Date.now(), j }); return j;
+  }
+  let n = 0;
+  function render() {
+    const box = $('#rguild-panel'); if (!box) return;
+    if (!Bnet.ready?.()) { if (!box.querySelector('.rg')) box.innerHTML = loadingBox(); Bnet.whenReady?.().then(() => { if (state.view === 'rguild') render(); }); return; }
+    if (!Bnet.admin?.() && DEMO !== 'rg') { go({ view: 'raids' }); return; }   // réservée aux admins jusqu'à validation
+    const g = state.rg || '', reg = state.region, k = ++n;
+    if (!g) { go({ view: 'raids' }); return; }
+    if (!box.querySelector('.rg')) box.innerHTML = loadingBox();
+    load(reg, g).then(j => { if (k !== n || state.view !== 'rguild') return;
+      if (!j?.guild) { box.innerHTML = `<div class="rg"><p class="rg-back"><a href="/?p=raids" data-view-link="raids">${t('rgBack')}</a></p><h1 class="rg-h0">${esc(g)}</h1><p class="rd-none">${t('rgNone')}</p></div>`; return; }
+      box.innerHTML = page(j); document.title = `${j.guild.name} · ${t('rgTitle')} · Dropamine`; })
+      .catch(() => { if (k === n && state.view === 'rguild') box.innerHTML = failed(); });
+  }
+  document.addEventListener('click', async e => {
+    const a = e.target.closest('a[data-rg]');
+    if (a && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); go({ view: 'rguild', region: a.dataset.rgr || state.region, rg: a.dataset.rg }); return; }
+    const b = e.target.closest('[data-rgshare]'); if (!b) return;
+    const url = `${location.origin}${LANG === 'fr' ? '/fr' : ''}/raids/guild/${b.dataset.rgshare}`;
+    try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); $('span', b).textContent = t('rgCopied'); setTimeout(() => { $('span', b).textContent = t('rgShare'); }, 2000); } } catch { /* partage annulé */ }
+  });
+  // lien vers la page d'une guilde (admins seulement tant que la page n'est pas validée) ; texte seul pour les autres
+  const link = (name, reg) => Bnet.admin?.() || DEMO === 'rg' ? `<a href="?p=rguild&r=${reg}&g=${encodeURIComponent(name)}" data-rg="${esc(name)}" data-rgr="${reg}">${esc(name)}</a>` : esc(name);
+
+  // démo (localhost) : la guilde des maquettes, sur les 22 boss de la table
+  function demo(reg, g) {
+    const B = { ony: [40, ["Onyxia"]], barrow: [10, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', 'Del’lynar Songwood', 'Sonya Darkhallow']],
+      hyjal: [20, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']] };
+    const T0 = 1796857200, K = { 'ony,0': [1.5, 'wcl', 'realm', 'x1'], 'barrow,0': [4, 'wcl', 'region', 'x2'], 'barrow,1': [25.25, 'wcl', 'region', 'x3'], 'barrow,2': [45.7, 'addon', 'region', null], 'barrow,3': [46.25, 'addon', 'world', null], 'barrow,4': [47.8, 'wcl', 'world', 'x4'] };
+    const raids = Object.entries(B).map(([id, [size, names]], i) => { const bosses = names.map((nmx, o) => { const k = K[id + ',' + o];
+      return { e: 9000 + i * 100 + o, order: o + 1, name: { en: nmx, fr: nmx }, kill: k ? { t: T0 + Math.round(k[0] * 3600), source: k[1], status: k[1] === 'addon' ? 'declared' : 'logged', first: k[2], code: k[3] } : null }; });
+      return { id, order: i + 1, size, name: { en: { ony: "Onyxia's Lair", barrow: 'Barrow Deeps', hyjal: 'Hyjal Summit' }[id], fr: { ony: 'Repaire d’Onyxia', barrow: 'Barrow Deeps', hyjal: 'Sommet d’Hyjal' }[id] },
+        down: bosses.filter(b => b.kill).length, total: bosses.length, bosses }; });
+    const log = raids.flatMap(r => r.bosses.filter(b => b.kill).map(b => ({ e: b.e, raid: r.id, name: b.name, ...b.kill }))).sort((a, b) => b.t - a.t);
+    return { v: 1, region: reg, guild: { name: g, region: reg, realm: 'eu-normal', realmName: reg.toUpperCase() + ' Normal' }, rank: { world: 2, region: 1, realm: 1 },
+      progress: { down: 6, total: 22, raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) }, firsts: { world: 2, region: 3, realm: 1 }, last: log[0], raids, log,
+      streamers: [{ login: 'veilleurs_live', name: 'veilleurs_live', role: 'Guild channel', live: true, viewers: 612, title: '', thumb: null, lastLive: null },
+        { login: 'nyssa_heals', name: 'nyssa_heals', role: 'Healer officer', live: true, viewers: 148, title: '', thumb: null, lastLive: null },
+        { login: 'bram_tanks', name: 'bram_tanks', role: 'Main tank', live: false, viewers: null, title: null, thumb: null, lastLive: new Date(Date.now() - 864e5).toISOString() }] };
+  }
+  return { render, link, slug };
+})();
 function renderRaids() { Raids.render(); }
 
-const RENDER = { raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
+const RENDER = { rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
+const TITLES = { rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
-  const nv = state.view === 'guild' ? 'rank' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
+  const nv = state.view === 'guild' ? 'rank' : state.view === 'rguild' ? 'raids' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.view === nv && (b.dataset.view !== 'char' || Bnet.isMine(state.c))));
   // barre du bas (option E, 03/12) : Accueil · Classements · Raids · LFG (ex-Groupes, 08/12) · Codex ; « Moi » est passé dans l'en-tête (avatar)
   $$('.tabbar [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === nv && state.view !== 'char'));
@@ -6433,7 +6554,7 @@ const Pause = (() => {
   }
   return { check, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
-const PANEL = { raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
+const PANEL = { rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
   QPop.hide();
