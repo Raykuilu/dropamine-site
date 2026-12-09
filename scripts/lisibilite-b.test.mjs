@@ -73,3 +73,10 @@ test('casse normale (09/12, user) : plus de bandeaux ni de libellés écrits en 
   for (const k of ['estSep', 'estSepDef', 'sealPreview', 'sealOk', 'sealEst', 'totalLevel', 'bestTotal', 'bestWeek', 'latest', 'raidK', 'youHere', 'gainsT'])
     assert.match(app, new RegExp(String.raw`[\s{,]${k}: \['[^']*\p{Ll}[^']*', '[^']*\p{Ll}`, 'u'), k);
 });
+
+test('logo jamais coupé : sous 420 px, boutons ronds de l’en-tête à 36 px (zone de toucher 44 px) pour que tout tienne à 360', () => {
+  const m = css.match(/boutons ronds passent de 40 à 36 px[^\n]*\n@media \(max-width:420px\)\{([\s\S]*?)\n\}/);
+  assert.ok(m, 'media 420');
+  assert.match(m[1], /\.nav \.tools \.prefs-btn,\.nav \.tools \.search-btn,\.nav \.tools \.acct\{width:36px;min-width:36px;height:36px\}/);
+  assert.match(m[1], /::after\{inset:-4px\}/);
+});

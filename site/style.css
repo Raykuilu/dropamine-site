@@ -2971,6 +2971,14 @@ html.static .wr-s{animation:none}
 /* logo du téléphone : jamais coupé (« DROPAMI… ») ; ce sont les boutons de l'en-tête qui se serrent */
 .nav-brand{flex:none}
 .nav-brand span{overflow:visible;text-overflow:clip;white-space:nowrap}
+/* le logo ne rétrécit plus : sous 420 px les boutons ronds passent de 40 à 36 px (zone de toucher gardée à 44 px), « Connexion » plus serré */
+@media (max-width:420px){
+  .nav .tools,.nav.rows2 .tools{gap:4px}
+  .nav .tools .prefs-btn,.nav .tools .search-btn,.nav .tools .acct{width:36px;min-width:36px;height:36px}
+  .nav .tools .prefs-btn::after,.nav .tools .search-btn::after,.nav .tools .acct::after{inset:-4px}
+  .nav .tools .acct:not(.on):not(.install){width:auto;padding:0 10px}
+  .acct.on.has-cls{width:36px;min-width:36px;height:36px}
+}
 /* en-tête des classements sur téléphone : colonne du rang (44 px) trop étroite pour « Rang » / « Posição » à 15 px, collé à « Personnage » : « # » */
 @media (max-width:720px){
   .row.th>span:first-child{font-size:0!important;letter-spacing:0}
