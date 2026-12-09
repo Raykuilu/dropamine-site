@@ -49,3 +49,8 @@ site/data/rk.old/
 
 # check-layout : captures de référence et rapports, si on les range dans le dépôt (--refs=.check-layout) ; par défaut hors du dépôt
 .check-layout/
+
+# Raids (09/12) : aperçu de lien /raids et /fr/raids et ses images, écrits par le relevé (scripts/raids-og.mjs)
+site/raids.html
+site/img/og-raids-*.png
+site/img/og-raids.v
