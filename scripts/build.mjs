@@ -805,6 +805,10 @@ async function main() {
   let gdUrls = [];
   try { const { writeGuides } = await import('./guides-pages.mjs'); gdUrls = await writeGuides(ROOT); console.log(`guides : ${gdUrls.length} page(s)`); }
   catch (err) { console.warn(`· guides : ${err.message}`); }
+  // Raids (09/12) : aperçu de lien de /raids et /fr/raids, image 1200 × 630 tirée de /hs/raids et /hs/live (scripts/raids-og.mjs, DEV SITE) ;
+  // ne bloque pas le relevé
+  try { const { writeRaidsOg } = await import('./raids-og.mjs'); const r = await writeRaidsOg(ROOT); console.log(`raids : ${r.urls.length} page(s), image v=${r.v || '(aucune)'}`); }
+  catch (err) { console.warn(`· raids : ${err.message}`); }
   // classements statiques (03/12) : top 1000 de chaque liste, redécoupé quand le serveur a recalculé (scripts/static-ranks.mjs) ;
   // ne fait jamais échouer la publication
   try { const { writeStaticRanks } = await import('./static-ranks.mjs'); console.log(await writeStaticRanks(ROOT)); }
