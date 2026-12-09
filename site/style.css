@@ -3007,6 +3007,16 @@ body.hdr-tight .nav .tools .acct:not(.on):not(.install){padding:0 8px}
 .sline.pvl{grid-template-columns:auto minmax(0,1.4fr) minmax(40px,1fr) auto}   /* la colonne d'icône suit l'icône (40 px) : elle débordait de 8 px dans l'écart */
 th:has(>.cx-rc){padding-right:var(--ic-gap)!important}   /* Codex, téléphone : le nom de la race disparaît, le nombre est dans la cellule suivante */
 @container (max-width:420px){ .sline.pvl{grid-template-columns:auto minmax(0,1fr) auto} .sline.pvl .sic2{width:32px;height:32px} }
+/* ---------- Couleurs de classe, option B (09/12, admins d'abord : html.cc ; visiteurs inchangés) ---------- */
+.tv,.rk-kpi .tv{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}   /* enveloppe neutre de la valeur (visiteurs inchangés) : rien ne doit la styler, comme .rk-kpi span */
+.cc-ic{display:none}
+.ccn{display:contents}   /* sans boîte : le nom reste coupé par son <b> (points de suspension) comme avant ; la couleur passe quand même au texte */
+html.cc .cc-ic{display:inline-block;width:24px;height:24px;border-radius:4px;vertical-align:-5px;margin-right:12px;box-shadow:0 0 0 1px rgba(0,0,0,.7)}
+html.cc .ccn{color:var(--cc,inherit)}
+html.cc .ccw{display:none}
+html.cc .tv1{color:#9d9d9d}html.cc .tv2{color:#5fd35f}html.cc .tv3{color:#5AA0FF}html.cc .tv4{color:#b464f0}html.cc .tv5{color:#ff8000}
+html.cc .row .tot,html.cc .rk-pv,html.cc .chv-kpis b{font-variant-numeric:tabular-nums lining-nums}
+html.cc .row .tot{text-align:right}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;

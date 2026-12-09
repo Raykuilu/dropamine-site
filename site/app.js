@@ -730,7 +730,7 @@ $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 
 /* ---------- Morceaux réutilisés ---------- */
 const full = p => `${esc(p.name)} ${esc(p.surname)}`;
-const who = p => `${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}`;
+const who = p => `${ccw(p)}${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}`;
 // armurerie officielle de WoW Forever (pas de royaume) : …/{langue}/forever/{région}/armory/character/{nom} et …/armory/guild/{guilde}
 const ARM_LOC = { en: 'en-gb', fr: 'fr-fr', de: 'de-de', es: 'es-es', it: 'it-it', pt: 'pt-br', ru: 'ru-ru' };
 const armUrl = (kind, region, slug) => `https://worldofwarcraft.blizzard.com/${ARM_LOC[LANG] || 'en-gb'}/forever/${encodeURIComponent(region || 'eu')}/armory/${kind}/${encodeURIComponent(slug)}`;
@@ -744,6 +744,14 @@ const CLASS_ICON = { 1: 'warrior', 2: 'paladin', 3: 'hunter', 4: 'rogue', 5: 'pr
 const clsIcon = p => CLASS_ICON[p.classId] ? icon('classicon_' + CLASS_ICON[p.classId]) : '';
 const avatar = p => p.avatar ? `<img width="56" height="56" class="ava" src="${esc(p.avatar)}"${clsIcon(p) ? ` data-fb="${clsIcon(p)}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
   : CLASS_ICON[p.classId] ? `<img width="56" height="56" class="ava cls" src="${icon('classicon_' + CLASS_ICON[p.classId])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+// couleurs de classe, option B (09/12, user « B Recommandé ») : ADMINS D'ABORD, visibles seulement sous html.cc (les visiteurs ne voient rien changer).
+// Nom en couleur officielle de la classe (Chaman éclairci pour le contraste) + icône 24 px ; mot de la classe masqué (.ccw) ;
+// valeur colorée par palier de centile du classement (qualité des objets) : top 1 % orange, 5 % violet, 20 % bleu, 50 % vert, sinon gris
+const CC = { 1: '#C69B6D', 2: '#F48CBA', 3: '#AAD372', 4: '#FFF468', 5: '#FFFFFF', 7: '#3B8FFF', 8: '#3FC7EB', 9: '#8788EE', 11: '#FF7C0A' };
+const nmC = p => `<span class="ccn"${CC[p.classId] ? ` style="--cc:${CC[p.classId]}"` : ''}>${CLASS_ICON[p.classId] ? `<img class="cc-ic" width="24" height="24" src="${clsIcon(p)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}${full(p)}</span>`;
+const ccw = p => `<span class="ccw">${esc(className(p))} </span>`;
+const pctTier = (r, n) => !r || !n ? 0 : r / n <= .01 ? 5 : r / n <= .05 ? 4 : r / n <= .2 ? 3 : r / n <= .5 ? 2 : 1;
+const tierV = (r, n, html) => `<span class="tv tv${pctTier(r, n)}">${html}</span>`;
 const pkey = p => p.key || `${p.region || 'eu'}/${p.slug}`;
 const tri = p => {
   const w = v => (100 * v / (p.max || 2460)).toFixed(1) + '%';
@@ -814,16 +822,16 @@ function liveFeed() {
       for (const k of Object.keys(b.s)) {
         if (k[0] === 'w' || a.s[k] == null || b.s[k] <= a.s[k]) continue;
         const name = label(p, k); if (!name) continue;
-        out.push({ at: new Date(b.d).getTime(), p, html: t('lvUp', { n: full(p), d: fmt(b.s[k] - a.s[k]), s: esc(name), v: fmt(b.s[k]) }), gain: b.s[k] - a.s[k] });
+        out.push({ at: new Date(b.d).getTime(), p, html: t('lvUp', { n: nmC(p), d: fmt(b.s[k] - a.s[k]), s: esc(name), v: fmt(b.s[k]) }), gain: b.s[k] - a.s[k] });
       }
     }
     for (const [id, d] of p.loots || []) { const at = Date.parse(d);
-      if (today - at <= week) out.push({ at, p, html: t('lvFound', { n: full(p), i: esc(lootName(p, id)) }), item: id }); }
+      if (today - at <= week) out.push({ at, p, html: t('lvFound', { n: nmC(p), i: esc(lootName(p, id)) }), item: id }); }
   }
   const byKey = new Map(DATA.players.map(p => [pkey(p), p]));
   for (const r of RUNS || []) {
     const at = Date.parse(r.created || ''), p = byKey.get(r.by), dd = LOOT?.dungeons.find(x => x.key === r.dungeon);
-    if (p && dd && Date.now() - at <= week) out.push({ at, p, html: t('lvRun', { n: full(p), d: esc(dd.name), w: esc(relWhen(new Date(r.at))) }), run: r.id });
+    if (p && dd && Date.now() - at <= week) out.push({ at, p, html: t('lvRun', { n: nmC(p), d: esc(dd.name), w: esc(relWhen(new Date(r.at))) }), run: r.id });
   }
   // les plus récents d'abord ; le même jour, les loots puis les plus gros gains
   return out.sort((a, b) => b.at - a.at || (b.item ? 1 : 0) - (a.item ? 1 : 0) || (b.gain || 0) - (a.gain || 0));
@@ -1364,7 +1372,7 @@ function renderDashNow(box) {
     if (mg) remember((mg.movers || []).map(o => Object.assign(o.p, { g1: o.g1, g7: o.g7 })));
     const movers = mg ? (mg.movers || []).map(o => ({ x: o.p, g: o.g7 })) : mates.map(x => ({ x, g: gain7(x) })).filter(o => o.g > 0).sort((a, b) => b.g - a.g).slice(0, 3);
     guildCard = `<section class="dcard"><h3>${esc(p.guild.name)}</h3><p class="dg">${gr ? t('dashGuildRank', { r: ord(gr), n: gn }) : ''}</p>
-      ${movers.length ? `<h4>${t('bestWeek')}</h4><ul class="dlist">${movers.map(o => `<li><a data-c="${esc(pkey(o.x))}" href="?p=char&c=${esc(pkey(o.x))}">${avatar(o.x)}<b>${full(o.x)}</b><span class="up">+${fmt(o.g)}</span></a></li>`).join('')}</ul>` : ''}
+      ${movers.length ? `<h4>${t('bestWeek')}</h4><ul class="dlist">${movers.map(o => `<li><a data-c="${esc(pkey(o.x))}" href="?p=char&c=${esc(pkey(o.x))}">${avatar(o.x)}<b>${nmC(o.x)}</b><span class="up">+${fmt(o.g)}</span></a></li>`).join('')}</ul>` : ''}
       <a class="lnk" href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${t('dashGuild')}</a></section>`;
   }
   // 6) prochaines marches : les compétences les plus proches de leur maximum actuel
@@ -1426,7 +1434,7 @@ function renderHome() {
   const tp = `/hs/rank?r=${state.region}&skill=score${state.rs ? '&rs=' + state.rs : ''}&pg=1&per=10`, tj = Hs.peek(tp);
   if (!tj && !DATA.loading) Hs.get(tp).then(j => { remember(j.rows.map(x => x.p)); if (state.view === 'home') renderHome(); }).catch(() => {});
   const all = tj ? tj.rows.map(x => ({ p: DATA.players.find(q => pkey(q) === pkey(x.p)) || x.p, v: x.v, r: x.r })) : [], top = all.slice(0, 5);
-  const line = ({ p, v, r }, cls = '') => `<div class="row${r <= 3 ? ' top' : ''}${cls}" data-c="${esc(pkey(p))}" style="grid-template-columns:minmax(44px,auto) minmax(0,1fr) minmax(90px,160px) 96px"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p)}<small>${who(p)}</small></span></span>${tri(p)}<span class="tot">${score2(v)}<small> / 100</small></span></div>`;
+  const line = ({ p, v, r }, cls = '') => `<div class="row${r <= 3 ? ' top' : ''}${cls}" data-c="${esc(pkey(p))}" style="grid-template-columns:minmax(44px,auto) minmax(0,1fr) minmax(90px,160px) 96px"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b>${nmC(p)}</b>${plus(p)}<small>${who(p)}</small></span></span>${tri(p)}<span class="tot">${score2(v)}<small> / 100</small></span></div>`;
   // connecté : ton meilleur personnage, sous le top 5 s'il n'y figure pas
   // connecté : toujours ton meilleur personnage inscrit, même absent de la liste du site (bas niveau) ou d'un autre type de royaume
   // (rang dans son propre type, avec la mention « en JcJ ») ; MEDASH arrive après le premier dessin : on redessine à son arrivée
@@ -2481,12 +2489,12 @@ function renderRank() {
   const row = ({ p, v, r, g1, g7, est, at, pre }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk${rkC(r)}">${r ? fmt(r) : '–'}</span>
-      <span class="nm">${avatar(p)}<span><b>${full(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
+      <span class="nm">${avatar(p)}<span><b>${nmC(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
         : sk.ratio ? `<span class="mbar b"><i style="--w:${(100 * Math.min(1, sk.ratio(v, p) || 0)).toFixed(1)}%"></i></span>` : '<span class="c3"></span>'}
-      <span class="tot">${showVal(sk, v, p, decD.get(pkey(p)))}${isTotal ? estTag(p) : est ? `<em>${t('est')}</em>` : ''}</span>
+      <span class="tot">${tierV(r, j.total, showVal(sk, v, p, decD.get(pkey(p))))}${isTotal ? estTag(p) : est ? `<em>${t('est')}</em>` : ''}</span>
     </div>`;
   let estRows = '';
   if ((sk.wpn || sk.id === 'defense') && j.page >= j.pages && !state.dg && !state.dw) {
@@ -2524,7 +2532,7 @@ function renderRank() {
       <div class="rk-kpis">${kpi(fmt(j.total), t('rkKfRanked'))}${best != null ? kpi(fmtV(best), t('rkKfBest')) : ''}${tiesK != null && Math.abs(tiesK) > 1 ? kpi((tiesK < 0 ? '≥ ' : '') + fmt(Math.abs(tiesK)), t('rkKfTies')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
     </div>` : '';
   const pod = x => `<div class="rk-pod${x.r === 1 ? ' first' : ''}${mineK.has(pkey(x.p)) ? ' me' : ''}" data-c="${esc(pkey(x.p))}" role="link" tabindex="0" style="--cc:${CLASS_COL[x.p.classId] || 'var(--gold)'}">
-      <span class="rk-ord">${t('rkOrd' + x.r)}</span>${avatar(x.p)}<b>${full(x.p)}</b><small>${who(x.p)}</small><span class="rk-pv">${showVal(sk, x.v, x.p, decD.get(pkey(x.p)))}</span>${gapOf(x.r, x.v)}</div>`;
+      <span class="rk-ord">${t('rkOrd' + x.r)}</span>${avatar(x.p)}<b>${nmC(x.p)}</b><small>${who(x.p)}</small><span class="rk-pv">${tierV(x.r, j.total, showVal(sk, x.v, x.p, decD.get(pkey(x.p))))}</span>${gapOf(x.r, x.v)}</div>`;
   const podHtml = podium ? `<div class="rk-podium">${[podium[1], podium[0], podium[2]].map(pod).join('')}</div>` : '';
   box.innerHTML = `
     ${pv ? band : `<div class="head"><h2>${sk.label()}${tip}${sk.preview ? ' ' + admBadge() : ''}</h2><span class="note">${t('rkCount', { n: fmt(j.total) })} · ${esc(rsLabel(rs))} · Forever ${state.region.toUpperCase()}</span></div>`}
@@ -2862,7 +2870,7 @@ function charPv(p, peers, { picker, desc, hist }) {
     : `<div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(p))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(p))}" decoding="async">` : ''}</div>`;
   const kpi = (v, l, r, small = '', of = 0) => v == null ? '' : `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}${r ? ' · ' + ord(r) + (of ? ' ' + t('chOf', { n: fmt(of) }) : '') : ''}</span></div>`;
   const kpis = [
-    R.score ? kpi(SCORE_SK.show(R.score.v), t('scoreT'), R.score.r, '/ 100', R.score.of) : '',
+    R.score ? kpi(tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v)), t('scoreT'), R.score.r, '/ 100', R.score.of) : '',
     p.defense ? kpi(fmt(p.defense), p.defenseEst ? `${t('defense')} · ${t('est')}` : t('defense')) : '',
     st.quests != null ? kpi(fmt(st.quests), t('quests')) : '',
     st.flights != null ? kpi(fmt(st.flights), t('flights')) : ''].join('');
@@ -2873,7 +2881,7 @@ function charPv(p, peers, { picker, desc, hist }) {
   const { d, shown, cls: pcls, tip: ptip } = pendTot(p), of = R.total?.of;
   const head = `<section class="chv rk-band${p.render ? ' has-render' : ''}">${art}
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
-      <h2>${full(p)}</h2>
+      <h2>${nmC(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: myLevel(pkey(p)) || p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
       <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${pcls}"${ptip} data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
@@ -2975,7 +2983,7 @@ function renderChar() {
   const peers = DATA.players.filter(x => (x.region || 'eu') === (p.region || 'eu'));
   const hist = p.history || [], gained = hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0;
   const nProf = p.professions?.length || 0;
-  const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `${esc(className(p))} ${esc(raceName(p))}` : `${esc(raceName(p))} ${esc(className(p))}`;
+  const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `<span class="ccw">${esc(className(p))} </span>${esc(raceName(p))}` : `${esc(raceName(p))}<span class="ccw"> ${esc(className(p))}</span>`;
   const picker = minePick(pkey(p));
   $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
   requestAnimationFrame(secSpy);   // fiche redessinée (fiche complète arrivée) : l'onglet de la section visible
@@ -4012,7 +4020,7 @@ function weekLeft(m) {
   return d ? t('wkLeftD', { d, h }) : t('wkLeftH', { h: Math.max(1, h) });
 }
 // hk : gain de victoires honorables (Combattant), en couleur JcJ avec son unité, pour ne pas le confondre avec un gain de niveaux
-const wkWho = (r, cls = '', hk = false) => `<a class="wk-who${cls}${hk ? ' hk' : ''}" href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${avatar(r.p)}<span><b>${full(r.p)}</b><small>${esc(className(r.p))} ${r.p.level}</small></span><i>+${fmt(r.v)}${hk ? ' ' + t('hkUnit') : ''}</i></a>`;
+const wkWho = (r, cls = '', hk = false) => `<a class="wk-who${cls}${hk ? ' hk' : ''}" href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${avatar(r.p)}<span><b>${nmC(r.p)}</b><small>${ccw(r.p)}${r.p.level}</small></span><i>+${fmt(r.v)}${hk ? ' ' + t('hkUnit') : ''}</i></a>`;
 const wkList = (rows, empty, hk = false) => rows.length ? `<ol class="wk-list">${rows.slice(0, 3).map(r => `<li>${wkWho(r, '', hk)}</li>`).join('')}</ol>` : `<p class="wk-empty">${empty}</p>`;
 // la semaine ne change qu'avec les données, la langue, la région, l'onglet choisi ou le compte : sinon on garde l'affichage (≈ 150 ms de calcul)
 function renderWeek() {
@@ -4325,7 +4333,7 @@ function renderGuild() {
       const bar = tot ? tri(p) : gsk.prof ? `<span class="mbar"><i style="--w:${(100 * v / (p.professions.find(x => x.id === gsk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : gsk.wpn ? `<span class="mbar w"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
         : gsk.ratio ? `<span class="mbar b"><i style="--w:${(100 * Math.min(1, gsk.ratio(v, p))).toFixed(1)}%"></i></span>` : '<span class="c3"></span>';
-      return `<div class="row${r <= 3 ? ' top' : ''}" data-c="${esc(pkey(p))}" role="row"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b style="color:${CLASS_COL[p.classId] || 'inherit'}">${full(p)}</b><small>${freshDot(p)}${esc(className(p))}${d > 0 ? ` · <span class="up">+${fmt(d)} ${t('d7s')}</span>` : ''}</small></span></span><span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>${bar}<span class="tot">${showVal(gsk, v, p)}</span></div>`;
+      return `<div class="row${r <= 3 ? ' top' : ''}" data-c="${esc(pkey(p))}" role="row"><span class="rk${rkC(r)}">${fmt(r)}</span><span class="nm">${avatar(p)}<span><b style="color:${CLASS_COL[p.classId] || 'inherit'}">${nmC(p)}</b><small>${freshDot(p)}<span class="ccw">${esc(className(p))}</span>${d > 0 ? `<span class="ccw"> · </span><span class="up">+${fmt(d)} ${t('d7s')}</span>` : ''}</small></span></span><span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>${bar}<span class="tot">${showVal(gsk, v, p)}</span></div>`;
     }).join('');
     const UNREAD_MAX = 150;
     const unreadBox = unreadShown.length ? `<section class="gunread"><h3>${t('gUnread', { n: fmt(unreadShown.length) })} <small>${t('gUnreadSub')}</small></h3>
@@ -4345,7 +4353,7 @@ function renderGuild() {
         ${gains.length ? feat(t('bestWeek'), full(gains[0].p), t('inWeek', { n: fmt(gains[0].d) })) : feat(t('bestWeek'), '—', t('notEnough'))}
       </div>
       <section class="dpanel"><div class="dhead"><h3 class="sub">${t('gTopWeek')}</h3></div>
-        ${gains.length ? `<ol class="gweek">${gains.slice(0, 15).map(x => `<li data-c="${esc(pkey(x.p))}"><span><b style="color:${CLASS_COL[x.p.classId] || 'inherit'}">${full(x.p)}</b><small>${esc(className(x.p))} ${x.p.level}</small></span><span class="up">+${fmt(x.d)}</span></li>`).join('')}</ol>` : `<p class="note">${t('notEnough')}</p>`}
+        ${gains.length ? `<ol class="gweek">${gains.slice(0, 15).map(x => `<li data-c="${esc(pkey(x.p))}"><span><b style="color:${CLASS_COL[x.p.classId] || 'inherit'}">${nmC(x.p)}</b><small>${ccw(x.p)}${x.p.level}</small></span><span class="up">+${fmt(x.d)}</span></li>`).join('')}</ol>` : `<p class="note">${t('notEnough')}</p>`}
       </section>`;
   }
   // ---- aperçu admin : page guilde de la maquette validée (en-tête de chapitre, contrôle segmenté, Stats en barres, semaine expliquée) ----
@@ -4897,7 +4905,7 @@ function renderRuns() {
     const full5 = !raid && (isAct ? group.length >= RI.size : counts.tank >= cap.tank && counts.heal >= cap.heal && counts.dps >= cap.dps);
     const size = RI ? RI.size : 5;
     const memberRow = m => { const p = byKey.get(m.key); const hs = huntsIn(p, d), me1 = mineKeys.has(m.key);
-      return `<li class="${me1 ? 'me' : ''}">${roleIcon(m.role)}<span class="nm" ${p ? `data-c="${esc(m.key)}"` : ''}>${p ? avatar(p) : ''}<span><b>${p ? full(p) : esc(m.key.split('/')[1])}${m.key === run.by ? ` <em>${t('runOrg')}</em>` : ''}</b><small>${p ? `${esc(className(p))} ${p.level} ${fitTag(fitOf(p, d))}` : ''}</small></span></span><span class="its">${itemIcons(hs)}</span>
+      return `<li class="${me1 ? 'me' : ''}">${roleIcon(m.role)}<span class="nm" ${p ? `data-c="${esc(m.key)}"` : ''}>${p ? avatar(p) : ''}<span><b>${p ? nmC(p) : esc(m.key.split('/')[1])}${m.key === run.by ? ` <em>${t('runOrg')}</em>` : ''}</b><small>${p ? `${esc(className(p))} ${p.level} ${fitTag(fitOf(p, d))}` : ''}</small></span></span><span class="its">${itemIcons(hs)}</span>
         ${me1 ? `<span class="myrole">${roleSel(m.role, `data-run-role-change="${esc(run.id)}" data-key="${esc(m.key)}"`)}</span>` : ''}</li>`; };
     // beaucoup de monde : les 8 premiers visibles, le reste replié ; la liste d'attente à part
     const shown = group.slice(0, 8), more = group.slice(8);
@@ -4955,7 +4963,7 @@ function renderRuns() {
     const sorted = ppl.sort(([, a], [, b]) => b.hunts.length - a.hunts.length || (b.missing || 0) - (a.missing || 0));
     const rowOf = ([p, x]) => {
       const mine = me.includes(p);
-      return `<li class="${mine ? 'me' : ''}"><span class="nm" data-c="${esc(pkey(p))}">${avatar(p)}<span><b>${full(p)}${mine ? ` <em>${t('runsYou')}</em>` : ''}</b><small>${esc(className(p))} ${p.level} ${fitTag(x.fit)}${p.guild ? ' · ' + esc(p.guild.name) : ''}</small></span></span>
+      return `<li class="${mine ? 'me' : ''}"><span class="nm" data-c="${esc(pkey(p))}">${avatar(p)}<span><b>${nmC(p)}${mine ? ` <em>${t('runsYou')}</em>` : ''}</b><small>${ccw(p)}${p.level} ${fitTag(x.fit)}${p.guild ? ' · ' + esc(p.guild.name) : ''}</small></span></span>
         <span class="its">${itemIcons(x.hunts)}</span><span class="miss">${x.missing != null ? t('runsMissing', { n: x.missing }) : ''}</span></li>`;
     };
     const rows = sorted.slice(0, 6).map(rowOf).join('') + (sorted.length > 6 ? `<li class="morewrap"><details><summary class="lnk">${t('runMore', { n: sorted.length - 6 })}</summary><ul>${sorted.slice(6).map(rowOf).join('')}</ul></details></li>` : '');
@@ -5471,7 +5479,8 @@ const Bnet = (() => {
       me = r.ok ? await r.json() : null;
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
-      document.documentElement.classList.toggle('lx', !!me?.admin);   // lisibilité B (09/12) : admins seulement pour l'instant
+      document.documentElement.classList.toggle('lx', !!me?.admin);
+      document.documentElement.classList.toggle('cc', !!me?.admin);   // couleurs de classe B (09/12) : admins seulement pour l'instant   // lisibilité B (09/12) : admins seulement pour l'instant
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
         if (me?.characters?.length) localStorage.setItem('dropChars', JSON.stringify({ bt: me.battletag, c: me.characters }));
@@ -6656,7 +6665,7 @@ addEventListener('popstate', () => { readUrl(); render(false); Ribbon.swell(.6);
   const draw = () => {
     box.innerHTML = hits.length ? hits.map((p, i) => p.lookup
       ? `<a href="#" class="lookup${i === hl ? ' hl' : ''}" data-lookup="1">${look === 'wait' ? `<i class="spin" aria-hidden="true"></i>${t('lookupWait')}` : `🔎 ${t('lookupBtn', { q: esc(p.lookup) })}`}${look === 'none' || look === 'limit' || look === 'limit1' ? `<small>${t(look === 'none' ? 'lookupNone' : look === 'limit1' ? 'lim' : 'lookupLimit')}</small>` : ''}</a>`
-      : `<a href="?p=char&c=${esc(pkey(p))}" class="${i === hl ? 'hl' : ''}" data-key="${esc(pkey(p))}">${full(p)}<small>${esc((p.region || 'eu').toUpperCase())} · ${who(p)}${rsOf(p) && state.rs && rsOf(p) !== state.rs ? ` <span class="rs-b">${esc(rsLabel(rsOf(p)))}</span>` : ''}</small></a>`).join('')
+      : `<a href="?p=char&c=${esc(pkey(p))}" class="${i === hl ? 'hl' : ''}" data-key="${esc(pkey(p))}">${nmC(p)}<small>${esc((p.region || 'eu').toUpperCase())} · ${who(p)}${rsOf(p) && state.rs && rsOf(p) !== state.rs ? ` <span class="rs-b">${esc(rsLabel(rsOf(p)))}</span>` : ''}</small></a>`).join('')
       : `<div class="none">${t('noSearch')}</div>`;
     box.classList.toggle('on', input.value.trim().length > 0);
   };

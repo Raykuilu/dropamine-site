@@ -1,0 +1,43 @@
+// Couleurs de classe, option B (09/12, user « B Recommandé ») : admins d'abord (html.cc), visiteurs inchangés
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const site = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
+const app = readFileSync(join(site, 'app.js'), 'utf8'), css = readFileSync(join(site, 'style.css'), 'utf8'), html = readFileSync(join(site, 'index.html'), 'utf8');
+const fn = name => { const m = app.match(new RegExp(`\\nconst ${name} = [^\\n]+`)); assert.ok(m, name); return m[0]; };
+
+test('couleurs officielles des classes (Chaman éclairci #3B8FFF pour le contraste, Guerrier officiel #C69B6D)', () => {
+  const cc = Function(`return ${fn('CC').replace(/^\nconst CC = /, '').replace(/;$/, '')}`)();
+  assert.deepEqual(cc, { 1: '#C69B6D', 2: '#F48CBA', 3: '#AAD372', 4: '#FFF468', 5: '#FFFFFF', 7: '#3B8FFF', 8: '#3FC7EB', 9: '#8788EE', 11: '#FF7C0A' });
+});
+
+test('paliers par centile du classement : top 1 % orange, 5 % violet, 20 % bleu, 50 % vert, sinon gris ; rien sans rang', () => {
+  const pctTier = Function(`return ${fn('pctTier').replace(/^\nconst pctTier = /, '').replace(/;$/, '')}`)();
+  assert.equal(pctTier(1, 112031), 5); assert.equal(pctTier(1120, 112031), 5); assert.equal(pctTier(1121, 112031), 4);
+  assert.equal(pctTier(5601, 112031), 4); assert.equal(pctTier(5602, 112031), 3); assert.equal(pctTier(22406, 112031), 3);
+  assert.equal(pctTier(22407, 112031), 2); assert.equal(pctTier(56015, 112031), 2); assert.equal(pctTier(56016, 112031), 1);
+  assert.equal(pctTier(null, 100), 0); assert.equal(pctTier(3, 0), 0);
+  assert.match(css, /html\.cc \.tv1\{color:#9d9d9d\}html\.cc \.tv2\{color:#5fd35f\}html\.cc \.tv3\{color:#5AA0FF\}html\.cc \.tv4\{color:#b464f0\}html\.cc \.tv5\{color:#ff8000\}/);
+});
+
+test('admins d’abord : icône, couleur et retrait du mot de la classe seulement sous html.cc ; bascule sur /me et dès le démarrage (dropAdm)', () => {
+  assert.match(css, /\n\.cc-ic\{display:none\}\n\.ccn\{display:contents\}[^\n]*\nhtml\.cc \.cc-ic\{display:inline-block;width:24px;height:24px;border-radius:4px;vertical-align:-5px;margin-right:12px;/);   // 12 px avant le nom
+  assert.match(css, /\nhtml\.cc \.ccn\{color:var\(--cc,inherit\)\}\nhtml\.cc \.ccw\{display:none\}/);
+  assert.match(css, /html\.cc \.row \.tot\{text-align:right\}/);
+  for (const sel of ['.ccw', '.tv1', '.tv5']) assert.ok(!new RegExp(`(^|[},\\s])\\${sel}\\s*\\{`).test(css.replace(/html\.cc [^{]+\{/g, '')), `${sel} hors de html.cc`);
+  assert.match(app, /document\.documentElement\.classList\.toggle\('cc', !!me\?\.admin\);/);
+  assert.match(html, /localStorage\.getItem\('dropAdm'\) === '1'\) document\.documentElement\.classList\.add\('lx'\), document\.documentElement\.classList\.add\('cc'\);/);
+});
+
+test('partout où un personnage apparaît : nom coloré (nmC) dans le classement, le podium, la fiche, les guildes, le LFG, la recherche et le fil en direct', () => {
+  for (const s of ['<b>${nmC(p)}</b>${plus(p, (state.dw ? g7 : g1)', '${avatar(x.p)}<b>${nmC(x.p)}</b><small>${who(x.p)}</small>', '<h2>${nmC(p)}</h2>',
+    "'inherit'}\">${nmC(p)}</b>", "'inherit'}\">${nmC(x.p)}</b>", '<span><b>${p ? nmC(p) : esc(', 'data-key="${esc(pkey(p))}">${nmC(p)}<small>',
+    "t('lvUp', { n: nmC(p),", "t('lvFound', { n: nmC(p),", "t('lvRun', { n: nmC(p),", '${avatar(r.p)}<span><b>${nmC(r.p)}</b>'])
+    assert.ok(app.includes(s), s);
+  assert.match(app, /const who = p => `\$\{ccw\(p\)\}\$\{p\.level\}/);
+  assert.ok(app.includes('tierV(r, j.total, showVal(sk, v, p, decD.get(pkey(p))))') && app.includes('tierV(x.r, j.total, showVal(sk, x.v, x.p'));
+  assert.ok(app.includes("kpi(tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v)), t('scoreT')"));
+});

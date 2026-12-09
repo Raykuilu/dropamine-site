@@ -40,7 +40,7 @@
       else sessionStorage.setItem('splash', '1');
     } catch (e) { document.documentElement.classList.add('nosplash'); }
     // lisibilité B (09/12) : d'abord pour les admins, dès le premier rendu (classe lx, voir scripts/typo-d2.mjs)
-    try { if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'); } catch (e) { /* rien */ }
+    try { if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'), document.documentElement.classList.add('cc'); } catch (e) { /* rien */ }
     // admins (02/12) : lien direct vers une autre page que l'accueil → l'accueil statique n'apparaît pas, la structure de chargement le remplace
     try { var bv = new URLSearchParams(location.search).get('p'); if (bv && bv !== 'home') document.documentElement.dataset.boot = bv;   /* tous, depuis le 03/12 */ } catch (e) {}
     // filet : la goutte d'ouverture s'efface au plus tard après 5 s, même si le script du site a échoué
