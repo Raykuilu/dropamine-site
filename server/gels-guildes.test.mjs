@@ -159,3 +159,56 @@ test('remplissage de la file : borné dans le temps (FILL_MS), guildes dues par 
   assert.doesNotMatch(fill, /ORDER BY roster_at IS NOT NULL/);
   assert.match(src, /const FILL_MS = 60;/);
 });
+
+test('dates d’arrivée (rattrapage) : mêmes fiches rattrapées que l’ancien parcours ; position gardée dans meta ; repos de AT_REST jours', async () => {
+  const { atBackfillStep, AT_REST } = await import('./crawl.mjs');
+  const { indexChar, AT_NONE } = await import('./hs-index.mjs');
+  const mk = () => { const db = base(); db.exec(`UPDATE sk SET at = ${AT_NONE} WHERE key IN (SELECT key FROM chars WHERE data IS NOT NULL AND rowid % 3 = 0)`); return db; };
+  const skDump = db => db.prepare('SELECT * FROM sk ORDER BY key, rs, skill').all().map(r => ({ ...r }));
+  const want = (() => { const db = mk(), done = db.prepare(`SELECT 1 FROM sk WHERE key = ? AND at != ${AT_NONE} LIMIT 1`);
+    for (const { key } of db.prepare('SELECT key FROM chars WHERE data IS NOT NULL ORDER BY key').all()) if (!done.get(key)) indexChar(db, key); return skDump(db); })();
+  const db = mk(), missing = db.prepare(`SELECT COUNT(DISTINCT key) AS n FROM sk WHERE key NOT IN (SELECT key FROM sk WHERE at != ${AT_NONE})`).get().n;
+  assert.ok(missing >= 5, 'des fiches sans date');
+  let steps = 0, fixed = 0, r;
+  do { r = atBackfillStep(db, { today: TODAY, n: 4 }); fixed += r.fixed ?? 0; steps++; } while (!r.finished && steps < 100);
+  assert.ok(r.finished);
+  assert.equal(fixed, missing);
+  assert.deepEqual(skDump(db), want);
+  assert.equal(db.prepare("SELECT v FROM meta WHERE k = 'atBackfill'").get().v, 'd:' + TODAY);
+  assert.deepEqual(atBackfillStep(db, { today: TODAY + AT_REST - 1 }), { idle: true }, 'repos après un tour complet (redémarrage compris : état en base)');
+  assert.ok(atBackfillStep(db, { today: TODAY + AT_REST, n: 4 }).last > 0, 'nouveau tour après AT_REST jours');
+  // reprise : la position gardée sert au passage suivant (comme après un redémarrage)
+  const db2 = mk(); atBackfillStep(db2, { today: TODAY, n: 7 });
+  const pos = Number(db2.prepare("SELECT v FROM meta WHERE k = 'atBackfill'").get().v.slice(2));
+  assert.ok(pos > 0);
+  const seen = [], prep = db2.prepare.bind(db2);
+  db2.prepare = sql => { const st = prep(sql); return /rowid > \?/.test(sql) ? { all: (...a) => { seen.push(a[0]); return st.all(...a); } } : st; };
+  atBackfillStep(db2, { today: TODAY, n: 7 });
+  assert.deepEqual(seen, [pos]);
+  db2.prepare = prep;
+  assert.match(db2.prepare('EXPLAIN QUERY PLAN SELECT rowid AS r, key FROM chars WHERE rowid > ? AND data IS NOT NULL ORDER BY rowid LIMIT ?').all(0, 100).map(x => x.detail).join(' '), /SEARCH chars USING INTEGER PRIMARY KEY \(rowid>\?\)/);
+});
+
+test('recherche par prénom et nom : mêmes clés que l’ancienne requête (20 homonymes au plus) ; deux index couvrants croisés', async () => {
+  const { charsByNamesDb, charsByNamesSliced } = await import('./crawl.mjs');
+  const db = openCrawlDb(':memory:');
+  const firsts = ['Ana', 'Bob', 'Élodie', 'Zed'], lasts = ['Durand', 'Noël', 'Smith'];
+  addChars(db, Array.from({ length: 150 }, (_, i) => ({ key: `${i % 2 ? 'us' : 'eu'}/p-${i}`, level: 20, name: firsts[i % 4], surname: i % 9 === 0 ? null : lasts[i % 3] })), 'guild', TODAY);
+  addChars(db, Array.from({ length: 30 }, (_, i) => ({ key: `eu/bob-${i}`, level: 20, name: 'Bob', surname: 'Noël' })), 'guild', TODAY);   // plus de 20 homonymes
+  let exact = 0;
+  const pairs = [...firsts.flatMap(f => lasts.map(l => [f, l])), ['ana', 'DURAND'], ['Inconnu', 'Smith'], ['', 'Smith'], [3, 'x']];
+  const { fold } = await import('./crawl.mjs');
+  const old = db.prepare('SELECT key FROM chars WHERE nf = ? AND +sf = ? LIMIT 20'), every = db.prepare('SELECT COUNT(*) AS n FROM chars WHERE nf = ? AND sf = ?');
+  let big = 0;
+  for (const p of pairs) {
+    if (typeof p[0] !== 'string' || !p[0] || !p[1]) continue;
+    const want = old.all(fold(p[0]), fold(p[1])).map(r => r.key), got = charsByNamesDb(db, [p]).map(r => r.key), n = every.get(fold(p[0]), fold(p[1])).n;
+    if (n <= 20) { assert.deepEqual(new Set(got), new Set(want), String(p)); if (n) exact++; } else { assert.equal(got.length, 20); big++; }
+  }
+  assert.ok(big > 0, 'des paires à plus de 20 homonymes'); assert.ok(exact >= 8, 'des paires comparées exactement');
+  const all = charsByNamesDb(db, pairs).map(r => r.key).sort();
+  assert.deepEqual((await charsByNamesSliced(db, pairs)).map(r => r.key).sort(), all);
+  assert.ok(all.length > 50);
+  const plan = db.prepare('EXPLAIN QUERY PLAN SELECT key FROM chars INDEXED BY chars_sfs WHERE sf = ? INTERSECT SELECT key FROM chars INDEXED BY chars_nfs WHERE nf = ? LIMIT 20').all('a', 'b').map(x => x.detail).join(' | ');
+  assert.match(plan, /COVERING INDEX chars_sfs \(sf=\?\).*COVERING INDEX chars_nfs \(nf=\?\)/);
+});

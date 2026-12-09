@@ -689,6 +689,31 @@ export function raidWatchPick(db, cursor, day, { regions = null, minN60 = RAID_W
   else if (guilds.all(cur, minN60, 1).length === 0) cur = '';
   return { rows, cursor: cur };
 }
+// 09/12 (CHEF : gels « dates d'arrivée (rattrapage) ») : un passage du rattrapage. Avant : curseur sur la clé, « data IS NOT NULL »
+// testé ligne à ligne dans la table (≈ 560 pages au hasard pour 100 fiches lues, 9 lignes sur 10 n'étant pas lues), toutes les 10 s,
+// et tout recommencé à chaque redémarrage (≈ 7,8 h) alors qu'aucune fiche n'en a besoin (copie de prod : 0 sur 8 800 ; chaque écriture
+// de fiche appelle indexChar). Désormais : curseur sur le rowid (ordre de la table, ≈ 46 pages), position gardée dans meta
+// (atBackfill : « r:<rowid> » en cours, « d:<jour> » fini) ; un tour fini, le suivant attend AT_REST jours (filet de sécurité).
+export const AT_REST = 7;
+export function atBackfillStep(db, { today = dayOf(), n = 100, budgetMs = 40 } = {}) {
+  const st = db.prepare("SELECT v FROM meta WHERE k = 'atBackfill'").get()?.v ?? 'r:0';
+  const save = v => db.prepare("INSERT INTO meta (k, v) VALUES ('atBackfill', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(v);
+  let from = 0;
+  if (st.startsWith('d:')) { if (today - Number(st.slice(2)) < AT_REST) return { idle: true }; }
+  else from = Number(st.slice(2)) || 0;
+  const rows = db.prepare('SELECT rowid AS r, key FROM chars WHERE rowid > ? AND data IS NOT NULL ORDER BY rowid LIMIT ?').all(from, n);
+  if (!rows.length) { save('d:' + today); return { finished: true }; }
+  const done = db.prepare(`SELECT 1 FROM sk WHERE key = ? AND at != ${AT_NONE} LIMIT 1`);
+  // 02/12 (soir) : 40 ms au plus par passage ; le curseur suit le dernier fait
+  let last = from, fixed = 0; const a = performance.now();
+  db.exec('SAVEPOINT at_backfill');
+  try {
+    for (const { r, key } of rows) { if (!done.get(key)) { indexChar(db, key); fixed++; } last = r; if (performance.now() - a > budgetMs) break; }
+    save('r:' + last);
+    db.exec('RELEASE at_backfill');
+  } catch (err) { try { db.exec('ROLLBACK TO at_backfill'); db.exec('RELEASE at_backfill'); } catch { /* déjà annulée */ } throw err; }
+  return { last, fixed };
+}
 export const NOT_MODIFIED = Object.freeze({ notModified: true });   // 02/12 : réponse 304 de Blizzard (If-Modified-Since)
 export function dueGuild(db, today = dayOf(), regions = null) {
   return dueGuilds(db, today, regions, 1)[0] ?? null;
@@ -786,19 +811,24 @@ export function charsBriefDb(db, keys) {
 }
 // personnages par prénom et nom repliés (sans accents ni casse), [[nf, sf], …] (200 paires au plus, 20 personnages par paire).
 // Index du prénom (chars_nf ou chars_nfs, comme la recherche du site) ; nom filtré sur ces lignes. Personnage disparu : nf effacé, donc jamais trouvé ici.
+// 09/12 (CHEF : gels « api:charsByNames ») : avant, l'index du prénom puis la table ligne à ligne pour le nom (un prénom courant :
+// des milliers de lignes ; copie de prod, 200 paires : 28 000 pages lues, 150 ms à chaud). Ici les deux index couvrants se croisent
+// (chars_sfs ∩ chars_nfs, clés seulement) : 2 100 pages, 55 ms, mêmes clés. Seule différence : au-delà de 20 homonymes, les 20 gardés
+// sont les premiers par clé (avant : par ordre de la table).
+const NAMES_SQL = 'SELECT key FROM chars INDEXED BY chars_sfs WHERE sf = ? INTERSECT SELECT key FROM chars INDEXED BY chars_nfs WHERE nf = ? LIMIT 20';
 export function charsByNamesDb(db, pairs) {
-  const ids = new Set(), q = db.prepare('SELECT key FROM chars WHERE nf = ? AND +sf = ? LIMIT 20');
-  for (const [nf, sf] of (pairs ?? []).slice(0, 200)) { if (typeof nf !== 'string' || typeof sf !== 'string' || !nf || !sf) continue; for (const r of q.all(fold(nf), fold(sf))) ids.add(r.key); }
+  const ids = new Set(), q = db.prepare(NAMES_SQL);
+  for (const [nf, sf] of (pairs ?? []).slice(0, 200)) { if (typeof nf !== 'string' || typeof sf !== 'string' || !nf || !sf) continue; for (const r of q.all(fold(sf), fold(nf))) ids.add(r.key); }
   return charsBriefDb(db, [...ids]);
 }
 // 09/12 (CHEF : gels « api:charsByNames » de 3 à 6 s après le redémarrage, jusqu'à 200 paires d'un bloc) : mêmes réponses que
 // charsByNamesDb, mais le fil rend la main dès que budgetMs est dépassé (entre deux paires)
 export async function charsByNamesSliced(db, pairs, budgetMs = 30) {
-  const ids = new Set(), q = db.prepare('SELECT key FROM chars WHERE nf = ? AND +sf = ? LIMIT 20');
+  const ids = new Set(), q = db.prepare(NAMES_SQL);
   let a = performance.now();
   for (const [nf, sf] of (pairs ?? []).slice(0, 200)) {
     if (typeof nf !== 'string' || typeof sf !== 'string' || !nf || !sf) continue;
-    for (const r of q.all(fold(nf), fold(sf))) ids.add(r.key);
+    for (const r of q.all(fold(sf), fold(nf))) ids.add(r.key);
     if (performance.now() - a > budgetMs) { await new Promise(r => setImmediate(r)); a = performance.now(); }
   }
   return charsBriefDb(db, [...ids]);
@@ -1649,17 +1679,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   }
   let keenN = null; const mediaBusy = new Set();
   // 30/11 : dates d'arrivée (classements à la façon d'Old School RuneScape) remplies au fil des lectures ; les fiches pas encore relues
-  // sont rattrapées ici, 100 toutes les 10 s (≈ 2,7 h pour 96 000), jamais toutes d'un coup
-  let atCursor = '';
+  // sont rattrapées ici, 100 toutes les 10 s, jamais toutes d'un coup. 09/12 : voir atBackfillStep (position gardée dans meta).
   function atBackfill() {
-    if (atCursor === null || stopped) return;
-    const keys = db.prepare('SELECT key FROM chars WHERE data IS NOT NULL AND key > ? ORDER BY key LIMIT 100').all(atCursor).map(r => r.key);
-    if (!keys.length) { atCursor = null; log.info?.("dates d'arrivée : rattrapage terminé"); return; }
-    const done = db.prepare(`SELECT 1 FROM sk WHERE key = ? AND at != ${AT_NONE} LIMIT 1`);
-    // 02/12 (soir) : 40 ms au plus par passage (un lot de 100 a figé le fil 2,5 s quand le disque était chargé) ; le curseur suit le dernier fait
-    let last = atCursor;
-    sync("dates d'arrivée (rattrapage)", () => { const a = performance.now(); db.exec('BEGIN'); try { for (const k of keys) { if (!done.get(k)) indexChar(db, k); last = k; if (performance.now() - a > 40) break; } db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } });
-    atCursor = last;
+    if (stopped) return;
+    sync("dates d'arrivée (rattrapage)", () => { const r = atBackfillStep(db); if (r.finished) log.info?.("dates d'arrivée : rattrapage terminé"); });
   }
   const ROSTER_BATCH = 200;   // 09/12 : au plus par appel ; addCharsTimed borne chaque lot (≈ 300 pages écrites ou 50 ms), voir readGuild
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
