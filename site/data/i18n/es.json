@@ -395,6 +395,7 @@
   "rbLiveTag": "EN VIVO",
   "rbPlay": "Ver el directo de {n}",
   "rbDemo": "Demo",
+  "rbPreview": "Vista previa — ningún directo ahora",
   "rbDemoTip": "Directos de demostración, visibles para los admins hasta que la lista de directos esté en línea.",
   "rbNoLive": "Ahora mismo no hay ningún directo de raid de Forever.",
   "rbRace": "La carrera",

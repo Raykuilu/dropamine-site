@@ -395,6 +395,7 @@
   "rbLiveTag": "LIVE",
   "rbPlay": "Avvia la diretta di {n}",
   "rbDemo": "Demo",
+  "rbPreview": "Anteprima — nessuna diretta in corso",
   "rbDemoTip": "Dirette dimostrative, visibili agli admin finché l’elenco delle dirette non è online.",
   "rbNoLive": "Nessuna diretta di raid Forever in questo momento.",
   "rbRace": "La corsa",

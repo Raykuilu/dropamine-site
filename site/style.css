@@ -2710,6 +2710,8 @@ body.pv #raids-panel,#raids-panel{background:none;border:0;box-shadow:none;paddi
 .rb-tag{position:absolute;left:12px;top:12px;padding:1px 7px;border-radius:4px;background:#d32f2f;color:#fff;font:700 14px/1.4 var(--num);letter-spacing:.06em}
 .rb-pl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:64px;height:64px;border-radius:50%;border:2px solid var(--gold);background:rgba(0,0,0,.55)}
 .rb-pl svg{width:26px;height:26px;fill:var(--cream);margin-left:4px}
+.rb-prev{display:grid;place-items:center;cursor:default}
+.rb-pv{padding:8px 16px;border:1px dashed var(--rim-lo);border-radius:8px;background:rgba(0,0,0,.55);color:var(--cream);font-style:italic;font-size:16px;text-align:center}
 .rb-poster:hover .rb-pl,.rb-poster:focus-visible .rb-pl{background:rgba(196,154,92,.35)}
 .rb-vw{position:absolute;left:12px;bottom:12px;display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.7);font:600 14px/1.4 var(--num)}
 .rb-vw svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}

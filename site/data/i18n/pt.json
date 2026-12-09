@@ -395,6 +395,7 @@
   "rbLiveTag": "AO VIVO",
   "rbPlay": "Abrir a live de {n}",
   "rbDemo": "Demo",
+  "rbPreview": "Prévia — nenhuma live no momento",
   "rbDemoTip": "Lives de demonstração, visíveis para admins até a lista de lives entrar no ar.",
   "rbNoLive": "Nenhuma live de raide Forever no momento.",
   "rbRace": "A corrida",

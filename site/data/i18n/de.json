@@ -395,6 +395,7 @@
   "rbLiveTag": "LIVE",
   "rbPlay": "Stream von {n} starten",
   "rbDemo": "Demo",
+  "rbPreview": "Vorschau — gerade kein Live-Stream",
   "rbDemoTip": "Demo-Streams, für Admins sichtbar, bis die Stream-Liste online ist.",
   "rbNoLive": "Gerade läuft kein Forever-Raid-Stream.",
   "rbRace": "Das Rennen",

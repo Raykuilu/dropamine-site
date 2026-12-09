@@ -5842,6 +5842,7 @@ Object.assign(I18N, {
   // page B « Live d'abord » (08/12, admins d'abord)
   rbEye: ['Forever · Raids', 'Forever · Raids'], rbT: ['Raids, live', 'Raids, en direct'], rbSub: ['Watch the race as it happens, EU and US.', 'Suis la course en direct, EU et US.'],
   rbLiveTag: ['LIVE', 'LIVE'], rbPlay: ['Play {n}’s stream', 'Lancer le live de {n}'], rbDemo: ['Demo', 'Démo'],
+  rbPreview: ['Preview — no stream live right now', 'Aperçu — aucun live en cours'],
   rbDemoTip: ['Demo streams, shown to admins until the live list is online.', 'Lives de démo, montrés aux admins en attendant la liste des lives.'],
   rbNoLive: ['No Forever raid stream live right now.', 'Aucun live de raid Forever en ce moment.'],
   rbRace: ['The race', 'La course'], rbDownR: ['{n}/{t} bosses down, EU + US', '{n}/{t} boss tombés, EU + US'], rbLatest: ['Latest first kills', 'Derniers premiers kills'],
@@ -6034,18 +6035,24 @@ const Raids = (() => {
 
   function livePart(L, demo) {
     if (!L.length) return { top: '', none: `<p class="rb-nolive">${t('rbNoLive')}</p>` };
-    const main = L.find(x => x.login === rbMain) || L[0], host = location.hostname || 'dropamine.app';
+    const main = L.find(x => x.login === rbMain) || L[0];
+    // parent : dropamine.app (et www.), plus l'hôte courant s'il diffère (essais en local) ; Twitch refuse l'embed sans le bon parent
+    const parents = [...new Set(['dropamine.app', 'www.dropamine.app', location.hostname].filter(Boolean))].map(h => '&parent=' + encodeURIComponent(h)).join('');
     const thumb = x => x.thumb ? String(x.thumb).replace('{width}', '640').replace('{height}', '360') : '';
-    const on = rbPlay === main.login;
-    const screen = on
-      ? `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(main.login)}&parent=${encodeURIComponent(host)}&muted=true&autoplay=true" title="${esc(main.name || main.login)} · Twitch" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
+    // 09/12 (CHEF) : chaînes de démo inconnues de Twitch → « Failed to determine content classification ». L'iframe ne se charge
+    // que pour une vraie chaîne venue de /hs/live ; en démo, une vignette statique « Aperçu — aucun live en cours »
+    const on = !demo && rbPlay === main.login;
+    const screen = demo
+      ? `<div class="rb-poster rb-prev" role="img" aria-label="${esc(t('rbPreview'))}"><span class="rb-pv">${t('rbPreview')}</span></div>`
+      : on
+      ? `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(main.login)}${parents}&muted=true&autoplay=true" title="${esc(main.name || main.login)} · Twitch" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
       : `<button type="button" class="rb-poster" data-rbplay="${esc(main.login)}" aria-label="${esc(t('rbPlay', { n: main.name || main.login }))}"${thumb(main) ? ` style="background-image:url('${esc(thumb(main))}')"` : ''}>
           <span class="rb-tag">${t('rbLiveTag')}</span><span class="rb-pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
           ${main.viewers != null ? `<span class="rb-vw"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>${fmt(main.viewers)}</span>` : ''}</button>`;
     const sub = [main.guild?.name ? `<b>${esc(main.guild.name)}</b>${rbRegChip(main.guild.region)}` : '', main.raid ? esc(main.raid) : ''].filter(Boolean).join(' · ');
     const card = `<section class="rb-player"><div class="rb-scr">${screen}</div>
       <div class="rb-pi"><div><p class="rb-ln">${esc(main.name || main.login)}${demo ? ` <span class="rb-demo" title="${esc(t('rbDemoTip'))}">${t('rbDemo')}</span>` : ''}</p>${sub ? `<p class="rb-ps">${sub}</p>` : ''}${main.title ? `<p class="rb-tt">${esc(main.title)}</p>` : ''}</div>
-      <a class="rb-tw" href="https://www.twitch.tv/${encodeURIComponent(main.login)}" target="_blank" rel="noopener">twitch</a></div></section>`;
+      ${demo ? '' : `<a class="rb-tw" href="https://www.twitch.tv/${encodeURIComponent(main.login)}" target="_blank" rel="noopener">twitch</a>`}</div></section>`;
     const others = L.filter(x => x !== main);
     const pills = others.length ? `<ul class="rb-pills">${others.map(x => `<li><button type="button" data-rbpick="${esc(x.login)}"><span class="rb-dot" aria-hidden="true"></span><span><b>${esc(x.name || x.login)}</b><small>${x.viewers != null ? fmt(x.viewers) : ''}${x.raid ? ' · ' + esc(x.raid) : ''}</small></span></button></li>`).join('')}</ul>` : '';
     return { top: card + pills, none: '' };

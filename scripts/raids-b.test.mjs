@@ -16,8 +16,11 @@ test('Raids B : admins seulement, page ouverte des visiteurs inchangée', () => 
 test('Raids B : lives de /hs/live, démo en attendant, lecteur Twitch officiel chargé au clic seulement', () => {
   assert.ok(mod.includes("Hs.get('/hs/live', 60e3).then(x => x && Array.isArray(x.live) ? x : null).catch(() => null)"));
   assert.ok(mod.includes('const demo = !lv, L = (lv ? lv.live : RB_DEMO)'));
-  assert.ok(mod.includes('https://player.twitch.tv/?channel=${encodeURIComponent(main.login)}&parent=${encodeURIComponent(host)}'));
-  assert.ok(mod.includes("const on = rbPlay === main.login;"), 'iframe seulement après le clic sur l’affiche');
+  assert.ok(mod.includes('https://player.twitch.tv/?channel=${encodeURIComponent(main.login)}${parents}&muted=true'));
+  assert.ok(mod.includes("['dropamine.app', 'www.dropamine.app', location.hostname]"), 'parent=dropamine.app toujours passé');
+  assert.ok(mod.includes('const on = !demo && rbPlay === main.login;'), 'iframe seulement après le clic, et jamais pour une chaîne de démo');
+  assert.ok(mod.includes('const screen = demo\n      ? `<div class="rb-poster rb-prev"'), 'démo : vignette statique « Aperçu — aucun live en cours »');
+  assert.ok(app.includes("rbPreview: ['Preview — no stream live right now', 'Aperçu — aucun live en cours']"));
   assert.ok(mod.includes("!$('#raids-panel .rb-scr iframe')"), 'la relecture de 60 s ne recharge jamais un live qui joue');
   assert.ok(mod.includes("if (!L.length) return { top: '', none: `<p class=\"rb-nolive\">${t('rbNoLive')}</p>` };"));
 });
