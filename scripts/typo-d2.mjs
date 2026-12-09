@@ -55,7 +55,78 @@ export function generate(css) {
   };
   const clean = src.replace(/\/\*[\s\S]*?\*\//g, '');
   walk(clean, null); pass = 1; walk(clean, null);
-  return `${BEGIN}\n${VARS}\n${out.join('\n')}\n${END}\n`;
+  return `${BEGIN}\n${VARS}\n${out.join('\n')}\n${generateB(clean)}\n${END}\n`;
+}
+
+// Lisibilité, option B (09/12, user, retours de Zach et Joey ; maquettes de la session GRAPHISTE) : texte courant à 16 px au moins
+// (17 sur téléphone), EB Garamond 500, plus d'italique sous 20 px, gris éclaircis ; tout le petit texte en Cormorant (Cormorant SC
+// sous 20 px, Cormorant Garamond sous 18 px) passe en EB Garamond 500. Cormorant reste pour les titres et les grands chiffres.
+// Aucune nouvelle police. D'abord pour les admins (classe lx sur <html>, posée par index.html et Bnet) : LX = '' le rend public.
+export const LX = '.lx';
+const B_BEGIN = '/* ---- Lisibilité B : réservée aux admins tant que LX vaut « .lx » ---- */';
+export function generateB(clean) {
+  const out = [], size = new Map(), fam = new Map();
+  // échelle --fs-12 … --fs-60 (:root) : tailles en variable comptées à leur valeur
+  const fsv = Object.fromEntries([...clean.matchAll(/(--fs-\d+):\s*([\d.]+)px/g)].map(m => [m[1], +m[2]]));
+  const px = v => { const k = /^var\((--fs-\d+)(?:,\s*[\d.]+px)?\)(?:\s*!important)?$/.exec(v || ''); if (k) return fsv[k[1]] ?? null; const m = /^([\d.]+)px(?:\s*!important)?$/.exec(v || ''); if (m) return +m[1]; const c = /^clamp\(\s*[\d.]+px\s*,[^,]+,\s*([\d.]+)px\s*\)/.exec(v || ''); return c ? +c[1] : null; };
+  const walk = (text, wrap, pass) => {
+    let i = 0;
+    while (i < text.length) {
+      const open = text.indexOf('{', i); if (open < 0) break;
+      const head = text.slice(i, open).trim();
+      let depth = 1, j = open + 1;
+      while (j < text.length && depth) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
+      const body = text.slice(open + 1, j - 1);
+      if (head.startsWith('@media')) walk(body, head, pass);
+      else if (!head.startsWith('@')) {
+        const d = decls(body), sh = shorthand(d.font), s = px(d['font-size'] || sh?.[3]), f = d['font-family'] || sh?.[4];
+        if (pass === 0) for (const x of parts(head)) { if (s) size.set(x, Math.max(size.get(x) || 0, s)); if (f && !fam.has(x)) fam.set(x, f); }
+        else { const r = ruleB(head, d, sh, s, f, size, fam); if (r) out.push(wrap ? `${wrap}{${r}}` : r); }
+      }
+      i = j;
+    }
+  };
+  walk(clean, null, 0); walk(clean, null, 1);
+  const root = LX ? `html${LX}` : ':root';
+  return `${B_BEGIN}\n${root}{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:16px}\n@media (max-width:600px){${root}{--lx-min:17px}}\n`
+    // em, i et small des navigateurs (sans règle du site ; :where : toute règle du site l'emporte) : romain, small à 16/17 px au moins
+    + `${root} body{font-weight:500}\n:where(${root}) :is(em,i){font-style:normal}\n:where(${root}) small{font-size:max(.83em,var(--lx-min))}\n${out.join('\n')}`;
+}
+// commandes (boutons, liens, onglets, compte) : casse telle qu'écrite, pas de capitales (plus larges, l'en-tête du téléphone déborderait)
+const isCtl = s => isPill(s) || /acct|share|back|button|secnav|link|more|-go\b|(^|[\s>])a(:[\w-]+)?$|label/i.test(parts(s)[0]);
+// sélecteurs d'une liste, virgules de premier niveau seulement (« .tabs :is(button,a) » reste entier)
+const parts = sel => { const r = []; let d = 0, cur = ''; for (const c of sel) { if (c === '(') d++; else if (c === ')') d--; if (c === ',' && !d) { r.push(cur.trim()); cur = ''; } else cur += c; } r.push(cur.trim()); return r.filter(Boolean); };
+const scope = sel => parts(sel).filter(s => !/^:root\b/.test(s))
+  .map(s => !LX ? s : /^html\b/.test(s) ? s.replace(/^html/, `html${LX}`) : `${LX} ${s}`).join(',');
+function ruleB(sel, d, sh, s, f, size, fam) {
+  if (/nav-brand|logo|wordmark/.test(sel)) return null;   // nom du site (logo texte), même petit : Cormorant, comme les titres
+  const ps = parts(sel);
+  const ff = f || ps.map(x => fam.get(x) || HINT[x]).find(Boolean) || '';
+  const big = s ?? (Math.max(0, ...ps.map(x => size.get(x) || 0)) || null);   // taille de la règle, sinon la plus grande posée pour ce sélecteur
+  const it = (d['font-style'] || (sh?.[1] ? 'italic' : '')) === 'italic';
+  const kind = /--display|Cormorant SC/.test(ff) || (!ff && isPill(sel) && (s || d['letter-spacing'])) ? 'sc' : /--num|Cormorant Garamond/.test(ff) ? 'cg'
+    : /--serif|EB Garamond|inherit|--body/.test(ff) || (!ff && s) ? 'eb' : null;
+  // phrases vides en italique (la charte D2 les met en Cormorant Garamond 17 px) : EB Garamond 500, en romain
+  if (it && isEmpty(sel) && !(big >= 20) && scope(sel)) return `${scope(sel)}{font-family:var(--serif);font-weight:500;font-style:normal}`;
+  // italique sans police ni taille propres (hérite du texte autour) : en romain aussi
+  if (!kind) return it && !(big >= 20) && !/Arial|monospace/.test(ff) && scope(sel) ? `${scope(sel)}{font-style:normal}` : null;
+  const o = [], imp = /!important/.test(d['font-size'] || '') ? '!important' : '';
+  const raise = v => o.push(`font-size:max(${v.replace(/\s*!important/, '')},var(--lx-min))${imp}`);
+  const sz = d['font-size'] || sh?.[3];
+  // sous 16 px : taille fixe, ou taille fluide dont le minimum est sous 16 px
+  const low = sz && s && (s < 16 || +(/^clamp\(\s*([\d.]+)px/.exec(sz)?.[1] ?? 99) < 16);
+  if ((kind === 'sc' && !(big >= 20)) || (kind === 'cg' && (!(big >= 18) || low))) {
+    // petit texte en Cormorant : EB Garamond 500 ; libellés en capitales (les petites capitales n'existent pas en EB Garamond livré), boutons tels qu'écrits
+    o.push('font-family:var(--serif)', 'font-weight:500', 'font-style:normal');
+    if (kind === 'sc') o.push('font-variant-caps:normal', ...(isCtl(sel) ? ['letter-spacing:normal', 'text-transform:none'] : ['letter-spacing:.04em', 'text-transform:uppercase']));
+    if (low) raise(sz);
+  } else if (kind === 'eb') {
+    if (it && !(big >= 20)) o.push('font-style:normal');
+    if (low) { raise(sz); if (!/^(6|7|8|9)00|bold/.test(d['font-weight'] || '')) o.push('font-weight:500'); }
+  } else if (it && !(big >= 20)) o.push('font-style:normal');
+  if (!o.length) return null;
+  const sc = scope(sel);
+  return sc ? `${sc}{${o.join(';')}}` : null;
 }
 
 // déclarations d'une règle ; « !important » retiré de la valeur et retenu à part
