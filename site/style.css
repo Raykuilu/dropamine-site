@@ -63,7 +63,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.86em;color:var(--gol
   background:rgba(14,10,7,.74);border-top:1px solid var(--line)}
 .nav .wrap{display:flex;align-items:center;gap:10px;height:58px}
 .tabs{position:relative;display:flex;gap:2px;min-width:0}
-.tabs :is(button,a){all:unset;cursor:pointer;font-family:var(--display);font-weight:600;font-size:clamp(14px,1.15vw,17px);letter-spacing:.08em;color:var(--muted);
+.tabs :is(button,a){all:unset;cursor:pointer;font-family:var(--display);font-weight:600;font-size:20px;letter-spacing:.08em;color:var(--muted);
   padding:8px clamp(8px,1.1vw,15px);border-radius:4px;white-space:nowrap;transition:color .25s var(--ease),background .25s var(--ease)}
 .tabs :is(button,a):hover{color:var(--cream);background:rgba(196,154,92,.07)}
 .tabs :is(button[aria-selected=true],a[aria-current=page]){color:var(--gold)}
@@ -2989,6 +2989,23 @@ body.hdr-tight .nav .tools .acct:not(.on):not(.install){padding:0 8px}
   .row.th>span:first-child{font-size:0!important;letter-spacing:0}
   .row.th>span:first-child::after{content:"#";font-size:var(--lx-lab)}
 }
+/* ---------- Menu plus grand + air entre icônes et textes (09/12, demandes du user, pour tous) ----------
+   Menu principal et onglets Personnages/Guildes à 20 px (comme le texte courant),
+   sélecteurs, recherche et boutons de l'en-tête à 18 px ; toute icône ou image a au moins --ic-gap (12 px) avant son texte. */
+:root{--ic-gap:12px}
+.tabs :is(button,a){gap:10px}   /* 20 px : sur la règle d’origine plus haut (le bloc D2 la reprend) */
+.tabs :is(button,a) .ti{width:23px;height:23px}
+.gtab{font-size:20px}
+.nav .tools .region,.hero .tools .region{font-size:18px;height:42px}
+.search{height:42px}
+.search input{font-size:18px}
+.nav .tools .acct:not(.on):not(.install),.hero .tools .acct:not(.on):not(.install){font-size:18px;height:42px}
+.nav .btn.gold,.hero .btn.gold{font-size:18px}
+/* une seule règle d'écart : les conteneurs où une icône précède un texte */
+.dlist a,.lv-feed li,.wk-who,.wk-skill,.wk-cd,.skills a,.fbtn span,.gp,.rb-vw,.rb-pills small,.cx-rc,.cx-fp,.cx-row,.stile,.sline,.nm,.rk-pod,.chips .chip,.a2-eb{column-gap:var(--ic-gap)!important}   /* !important : passe devant les variantes plus précises (fiche, conteneurs étroits) */
+.sline.pvl{grid-template-columns:auto minmax(0,1.4fr) minmax(40px,1fr) auto}   /* la colonne d'icône suit l'icône (40 px) : elle débordait de 8 px dans l'écart */
+th:has(>.cx-rc){padding-right:var(--ic-gap)!important}   /* Codex, téléphone : le nom de la race disparaît, le nombre est dans la cellule suivante */
+@container (max-width:420px){ .sline.pvl{grid-template-columns:auto minmax(0,1fr) auto} .sline.pvl .sic2{width:32px;height:32px} }
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -3301,7 +3318,6 @@ footer b{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter
 body{font-size:max(clamp(16px,1.05vw,18px),var(--lx-min));font-weight:500}
 .brand p{font-size:max(clamp(12px,1vw,15px),var(--lx-min))}
 .hero .tag{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(clamp(15px,1.4vw,19px),var(--lx-min))}
-.tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(clamp(14px,1.15vw,17px),var(--lx-lab))}
 .region{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .search input{font-size:max(15px,var(--lx-min));font-weight:500}
 .search input::placeholder{font-style:normal}
@@ -3360,7 +3376,6 @@ footer p{font-style:normal}
 .pv-note{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .acct{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .mine-pick>span:first-child{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
-.tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .you-sep{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 @media (max-width:560px){.acct{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 .newver{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
@@ -3451,7 +3466,6 @@ footer p{font-style:normal}
 .dhunt small{font-style:normal}
 .dsteps b{font-family:var(--serif);font-weight:500;font-style:normal}
 .dsteps small{font-style:normal}
-.tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 @media (max-width:720px){.tabbar :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}}
 .lv-count span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .lv-feed li>span{font-size:max(16px,var(--lx-min));font-weight:500}
@@ -3463,7 +3477,6 @@ footer p{font-style:normal}
 .lv-guilds b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .lv-guilds small{font-style:normal}
 .ltoast{font-size:max(15px,var(--lx-min));font-weight:500}
-.tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .hs-t small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .hs-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .hs-t em{font-style:normal;font-size:max(12px,var(--lx-min));font-weight:500}
@@ -3589,12 +3602,10 @@ footer p{font-style:normal}
 .rows.rk-lv .row.th .lv{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 @media (max-width:900px){.rows.rk-lv .lv{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(17px,var(--lx-min))}}
 .gfac{font-size:max(13px,var(--lx-min));font-weight:500}
-.gtab{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .gunread h3{font-size:max(18px,var(--lx-min))}
 .gunread h3 small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .gu span{font-family:var(--serif);font-weight:500;font-style:normal}
 .gweek li small{font-style:normal}
-@media (max-width:560px){.gtab{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 .glist2 .row small .gfac{font-size:max(11px,var(--lx-min));font-weight:500}
 .bnet .bnsafe{font-size:max(13px,var(--lx-min));font-weight:500}
 @media (max-width:720px){.nav .tools .region{font-size:max(12.5px,var(--lx-min));font-weight:500}}
@@ -3695,7 +3706,6 @@ footer p{font-style:normal}
 @media (max-width:560px){body.search-open .search input{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media (max-width:420px){.prefs-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (pointer:coarse),(max-width:560px){.btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
-@media (pointer:coarse),(max-width:560px){.gtab,.pg-go input{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (pointer:coarse),(max-width:560px){.chip,.lnk,.wk-all,.wk-day,.pg,.cx-chip,.cx-tab,.more,.share{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 .rk-eye{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
 .rk-sub{font-style:normal;font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
@@ -3892,4 +3902,9 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .wr-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .wr-chips button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .wr-eq{font-style:normal}
+.nav .tools .region,.hero .tools .region{font-size:max(18px,var(--lx-min));font-weight:500}
+.search input{font-size:max(18px,var(--lx-min));font-weight:500}
+.nav .tools .acct:not(.on):not(.install),.hero .tools .acct:not(.on):not(.install){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.nav .btn.gold,.hero .btn.gold{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.dlist a,.lv-feed li,.wk-who,.wk-skill,.wk-cd,.skills a,.fbtn span,.gp,.rb-vw,.rb-pills small,.cx-rc,.cx-fp,.cx-row,.stile,.sline,.nm,.rk-pod,.chips .chip,.a2-eb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 /* ==== fin charte typo D2 ==== */
