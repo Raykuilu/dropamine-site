@@ -514,7 +514,8 @@ export function purgeOld(db, today = dayOf()) {
 // 03/12 : heure du dernier classement (meta ranksAt / guildsAt, ISO) : âge en ms, null si jamais écrit ; /hs/status l'affiche
 export const metaAge = (db, k, now = Date.now()) => { try { const t = Date.parse(db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v); return Number.isFinite(t) ? now - t : null; } catch { return null; } };
 export const metaStamp = (db, k, t = Date.now()) => db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, new Date(t).toISOString());
-export async function purgeOldSliced(db, today = dayOf(), { slicer, page = 500 } = {}) {
+// 09/12 : orphans = false saute l'étape 5 (filet), faite une fois par jour seulement (gels « purge : orphelins » p95 4 s, 69 en 8 h en prod)
+export async function purgeOldSliced(db, today = dayOf(), { slicer, page = 500, orphans = true } = {}) {
   const cut = today - CRAWL.KEEP_DAYS, n = { hist: 0, ms: 0, expired: 0, retry: 0, orphans: 0 };
   const tx = (list, fn, label) => txSliced(db, list, fn, { batch: 500, slicer, label });
   // 1. historique de plus de 30 jours : parcours de hist par sa clé primaire (key, d)
@@ -538,7 +539,7 @@ export async function purgeOldSliced(db, today = dayOf(), { slicer, page = 500 }
     for (;;) { const keys = pg.all(today, page).map(r => r.key); if (!keys.length) break;
       await tx(keys, k => up.run(k), 'purge : introuvables'); n.retry += keys.length; await slicer.tick('purge : introuvables (lecture)'); } }
   // 5. filet : lignes de classement d'une fiche effacée ailleurs (parcours des clés de sk par sk_key, fiche lue par sa clé)
-  { const pg = db.prepare('SELECT DISTINCT key FROM sk WHERE key > ? ORDER BY key LIMIT ?'), gone = db.prepare('SELECT 1 FROM chars WHERE key = ? AND +data IS NOT NULL');
+  if (orphans) { const pg = db.prepare('SELECT DISTINCT key FROM sk WHERE key > ? ORDER BY key LIMIT ?'), gone = db.prepare('SELECT 1 FROM chars WHERE key = ? AND +data IS NOT NULL');
     const delSk = db.prepare('DELETE FROM sk WHERE key = ?'), clr = db.prepare('UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE key = ? AND +data IS NULL AND +rs IS NOT NULL');
     // 03/12 : une fiche lue à la fois, avec une pause possible toutes les 8 (en prod, 500 lectures d'affilée = gels de 1 à 2 s)
     for (let k = '';;) { const keys = pg.all(k, page).map(r => r.key), orphan = [];
@@ -1857,12 +1858,20 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (changed) { savePause(); applyTarget(); }
   }
   // ménage quotidien (plus de 30 jours) par tranches, dans la même file que les autres repli (jamais deux à la fois)
-  function purgeJob() { return exclusive('purge', async () => { try { const n = await sliced('purge', slicer => purgeOldSliced(db, dayOf(), { slicer })); log.info?.(`ménage : ${JSON.stringify(n)}`); } catch (err) { log.warn('ménage :', err.message); } }); }
+  // 09/12 (CHEF : gel de 44 s « purge : historique » juste après le redémarrage, disque à froid) : ménage fait au plus toutes les
+  // PURGE_MIN_MS (meta purgeAt) ; le filet des orphelins (étape 5) une fois par jour (meta orphansAt)
+  const PURGE_MIN_MS = 5 * 3600e3, ORPHANS_MS = 22 * 3600e3;
+  function purgeJob() { return exclusive('purge', async () => { try {
+    const age = metaAge(db, 'purgeAt'); if (age != null && age < PURGE_MIN_MS) { log.info?.(`ménage : fait il y a ${Math.round(age / 60e3)} min, sauté`); return; }
+    const oa = metaAge(db, 'orphansAt'), orphans = oa == null || oa >= ORPHANS_MS;
+    const n = await sliced('purge', slicer => purgeOldSliced(db, dayOf(), { slicer, orphans }));
+    metaStamp(db, 'purgeAt'); if (orphans) metaStamp(db, 'orphansAt');
+    log.info?.(`ménage : ${JSON.stringify(n)}${orphans ? '' : ' (orphelins : demain)'}`); } catch (err) { log.warn('ménage :', err.message); } }); }
   function guildsAgg() { if (!fallbackDue(jobsAt.guilds)) return null;   // idem (02/12 : par tranches)
     return exclusive('guildes', async () => { try { const info = {}; await sliced('guildes', async slicer => guildsApplySliced(db, await guildsComputeSliced(db, { slicer }), { slicer, info })); log.info?.(`guildes : ${writeInfo(info)}`); metaStamp(db, 'guildsAt'); } catch (err) { log.warn('guildes agrégées :', err.message); } });
   }
   (async () => {
-    await timed('settings', settings); await timed('seed', seed); await timed('purge', () => { purgeJob(); });   // 02/12 (soir) : lancé par tranches, pas attendu (26 s de fil figé au démarrage avant)
+    await timed('settings', settings); await timed('seed', seed); await timed('purge', () => { setTimeout(() => { if (!stopped) purgeJob(); }, 30 * 60e3).unref?.(); });   // 02/12 (soir) : par tranches, pas attendu ; 09/12 : 30 min après le démarrage (disque chaud), sauté si fait il y a moins de 5 h
     // index des classements : refait en entier si sa version a changé (par lots, le fil reste disponible)
     if (indexStale(db)) await timed('reindex', async () => { try { const n = await reindexAll(db); log.info?.(`index des classements : ${n} personnages`); } catch (err) { log.warn('index des classements :', err.message); } });
     await timed('caps', () => { try { const n = backfillCaps(db); if (n) log.info?.(`caps (page Stats) : ${n} amorcés depuis l'historique`); } catch (err) { log.warn('caps :', err.message); } });

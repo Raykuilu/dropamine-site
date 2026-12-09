@@ -47,3 +47,18 @@ test('purge par tranches : orphelins, une pause possible toutes les 8 fiches lue
   const reads = labels.filter(l => l === 'purge : orphelins (lecture)').length;
   assert.ok(reads >= Math.floor(keys / 8), `${reads} pauses possibles pour ${keys} fiches`);
 });
+
+// 09/12 : filet des orphelins une fois par jour seulement ; le reste du ménage inchangé
+test('purge par tranches : orphans = false saute seulement le filet', async () => {
+  const today = 110 + CRAWL.KEEP_DAYS;
+  const n = await purgeOldSliced(build(), today, { slicer: makeSlicer(), page: 7, orphans: false });
+  assert.equal(n.orphans, 0);
+  assert.ok(n.expired > 0 && n.retry === 2, JSON.stringify(n));
+});
+
+test('relevé : ménage sauté s\'il a eu lieu il y a moins de 5 h, 30 min après le démarrage', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(cr, /metaAge\(db, 'purgeAt'\); if \(age != null && age < PURGE_MIN_MS\)/);
+  assert.match(cr, /setTimeout\(\(\) => \{ if \(!stopped\) purgeJob\(\); \}, 30 \* 60e3\)/);
+});
