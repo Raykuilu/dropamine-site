@@ -93,7 +93,7 @@ export function generateB(clean) {
     + `${root} body{font-weight:500}\n:where(${root}) :is(em,i){font-style:normal}\n:where(${root}) small{font-size:max(.83em,var(--lx-min))}\n${out.join('\n')}`;
 }
 // commandes (boutons, liens, onglets, compte) : casse telle qu'écrite, pas de capitales (plus larges, l'en-tête du téléphone déborderait)
-const isCtl = s => isPill(s) || /acct|share|back|button|secnav|link|more|-go\b|(^|[\s>])a(:[\w-]+)?$|label/i.test(parts(s)[0]);
+const isCtl = s => isPill(s) || /acct|share|back|button|secnav|link|more|-go\b|(^|[\s>])a(:[\w-]+)?$|label|rk-kpi\b/i.test(parts(s)[0]);   // tuiles de chiffres (rk-kpi) : libellé tel qu'écrit, en capitales il élargissait la tuile à 360 px
 // sélecteurs d'une liste, virgules de premier niveau seulement (« .tabs :is(button,a) » reste entier)
 const parts = sel => { const r = []; let d = 0, cur = ''; for (const c of sel) { if (c === '(') d++; else if (c === ')') d--; if (c === ',' && !d) { r.push(cur.trim()); cur = ''; } else cur += c; } r.push(cur.trim()); return r.filter(Boolean); };
 const scope = sel => parts(sel).filter(s => !/^:root\b/.test(s))
@@ -115,6 +115,9 @@ function ruleB(sel, d, sh, s, f, size, fam) {
   const sz = d['font-size'] || sh?.[3];
   // sous 16 px : taille fixe, ou taille fluide dont le minimum est sous 16 px
   const low = sz && s && (s < 16 || +(/^clamp\(\s*([\d.]+)px/.exec(sz)?.[1] ?? 99) < 16);
+  // taille que le script ne sait pas lire (calc(var(--fs)*var(--u)), em, cqw : grands chiffres du Wrapped) : pas du petit texte, laissée telle quelle
+  const unk = sz && s == null && !/^clamp/.test(sz);
+  if (unk && !it) return null;
   if ((kind === 'sc' && !(big >= 20)) || (kind === 'cg' && (!(big >= 18) || low))) {
     // petit texte en Cormorant : EB Garamond 500 ; libellés en capitales (les petites capitales n'existent pas en EB Garamond livré), boutons tels qu'écrits
     o.push('font-family:var(--serif)', 'font-weight:500', 'font-style:normal');

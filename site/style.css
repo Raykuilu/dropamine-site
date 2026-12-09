@@ -3650,7 +3650,7 @@ html.lx body{font-weight:500}
 .lx .rk-band h2{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
 .lx .rk-sub{font-style:normal}
 .lx .rk-upd{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.lx .rk-kpi span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-12),var(--lx-min))}
+.lx .rk-kpi span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-min))}
 .lx .rk-pod small{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .lx .rk-ord{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-14),var(--lx-min))}
 .lx .rk-at.pre{font-style:normal}
@@ -3815,7 +3815,6 @@ html.lx body{font-weight:500}
 .lx .hr-ny,.lx .hr-hint{font-style:normal}
 .lx .hr-hint{font-size:max(14px,var(--lx-min));font-weight:500}
 @media (max-width:560px){.lx .hr-rn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}}
-.lx .wr-n{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
 .lx .wr-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .lx .wr-chips button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .lx .wr-eq{font-style:normal}
