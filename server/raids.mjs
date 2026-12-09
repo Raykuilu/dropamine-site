@@ -2,7 +2,7 @@
 // Fonctions pures : la table des raids, la vérification (armurerie) et l'heure sont passées en paramètres.
 // Heures en secondes Unix UTC partout. Statuts : verified | declared (kills), worn | declared (butin).
 
-export const RAIDS_OPEN_AT = Date.parse('2026-12-09T00:00:00+01:00') / 1000;   // comme site/data/raids.json (minuit, heure de Paris)
+export const RAIDS_OPEN_AT = Date.parse('2026-12-10T00:01:00+01:00') / 1000;   // 09/12 : annonce Blizzard, 10/12 à 00:01 heure de Paris (09/12 23:01 UTC, 15:01 PST), EU et US en même temps
 export const RAID_DEDUP_S = 600;   // même guilde, même boss, à 10 min près : un seul kill (chaque membre envoie le sien)
 
 // 08/12 (CHEF, page Raids B) : boss de Barrow Deeps (8) et Hyjal Summit (13) connus avant l'ouverture, noms anglais seulement,

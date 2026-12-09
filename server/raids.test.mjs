@@ -51,7 +51,7 @@ test('raids : avant l\'ouverture, structure complète, noms des boss déjà donn
   const v = raidsView({}, { region: 'eu', now: RAIDS_OPEN_AT - 10 });
   assert.equal(v.open, false);
   assert.equal(v.opensAt, RAIDS_OPEN_AT);
-  assert.equal(new Date(RAIDS_OPEN_AT * 1000).toISOString(), '2026-12-08T23:00:00.000Z');
+  assert.equal(new Date(RAIDS_OPEN_AT * 1000).toISOString(), '2026-12-09T23:01:00.000Z');
   assert.equal(v.raids.find(r => r.id === 'ony').bosses[0].name.en, 'Onyxia');
   assert.deepEqual(v.raids.slice(0, 3).map(r => r.bosses.length), [1, 8, 13]);
   const hy = v.raids.find(r => r.id === 'hyjal').bosses;
