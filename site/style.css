@@ -3007,11 +3007,19 @@ body.hdr-tight .nav .tools .acct:not(.on):not(.install){padding:0 8px}
 .sline.pvl{grid-template-columns:auto minmax(0,1.4fr) minmax(40px,1fr) auto}   /* la colonne d'icône suit l'icône (40 px) : elle débordait de 8 px dans l'écart */
 th:has(>.cx-rc){padding-right:var(--ic-gap)!important}   /* Codex, téléphone : le nom de la race disparaît, le nombre est dans la cellule suivante */
 @container (max-width:420px){ .sline.pvl{grid-template-columns:auto minmax(0,1fr) auto} .sline.pvl .sic2{width:32px;height:32px} }
+/* Note secondaire (09/12, user : « ce texte version et chiffre peut être plus petit », puis « garde une cohésion pour ce genre d'infos ») :
+   tout texte qui explique, nuance, donne une source ou une date (pas l'info principale) porte la classe .snote et n'a qu'UN style, partout :
+   16 px, atténué #a8946f, EB Garamond 400 en casse normale et sans italique, interligne 1,5, 8 px au-dessus (sans effet en ligne).
+   Aucune variante locale : !important passe devant les règles propres à chaque note et le bloc D2 (qui ne relève pas une taille en variable).
+   Dans une note, les mots en gras ou en italique gardent la taille et la police de la note ; les liens sont dorés et soulignés.
+   Contrôle des styles calculés : node scripts/notes-style.mjs <adresse du site>. Liste des notes : typo-lisibilite/notes-16/LISEZMOI.md */
+:root{--note-fs:16px;--note-c:#a8946f;--note-lh:1.5;--note-gap:8px}
+.snote{font-family:var(--serif)!important;font-size:var(--note-fs)!important;font-weight:400!important;font-style:normal!important;font-variant:normal!important;letter-spacing:normal!important;text-transform:none!important;line-height:var(--note-lh)!important;color:var(--note-c)!important;margin-top:var(--note-gap)!important}
+.snote :is(b,strong,em,i:not(.live),small,span:not(.rb-src)){font-family:inherit!important;font-size:inherit!important;font-style:normal!important;letter-spacing:inherit!important;text-transform:inherit!important;line-height:inherit!important}
+.snote a{font:inherit!important;color:var(--gold)!important;text-decoration:underline!important;text-underline-offset:3px}
 /* ---------- Couleurs de classe, option B (09/12, admins d'abord : html.cc ; visiteurs inchangés) ---------- */
 .tv,.rk-kpi .tv{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}   /* enveloppe neutre de la valeur (visiteurs inchangés) : rien ne doit la styler, comme .rk-kpi span */
-.cc-ic{display:none}
 .ccn{display:contents}   /* sans boîte : le nom reste coupé par son <b> (points de suspension) comme avant ; la couleur passe quand même au texte */
-html.cc .cc-ic{display:inline-block;width:24px;height:24px;border-radius:4px;vertical-align:-5px;margin-right:12px;box-shadow:0 0 0 1px rgba(0,0,0,.7)}
 html.cc .ccn{color:var(--cc,inherit)}
 html.cc .ccw{display:none}
 html.cc .tv1{color:#9d9d9d}html.cc .tv2{color:#5fd35f}html.cc .tv3{color:#5AA0FF}html.cc .tv4{color:#b464f0}html.cc .tv5{color:#ff8000}

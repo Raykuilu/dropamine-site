@@ -23,8 +23,9 @@ test('paliers par centile du classement : top 1 % orange, 5 % violet, 20 % bleu,
   assert.match(css, /html\.cc \.tv1\{color:#9d9d9d\}html\.cc \.tv2\{color:#5fd35f\}html\.cc \.tv3\{color:#5AA0FF\}html\.cc \.tv4\{color:#b464f0\}html\.cc \.tv5\{color:#ff8000\}/);
 });
 
-test('admins d’abord : icône, couleur et retrait du mot de la classe seulement sous html.cc ; bascule sur /me et dès le démarrage (dropAdm)', () => {
-  assert.match(css, /\n\.cc-ic\{display:none\}\n\.ccn\{display:contents\}[^\n]*\nhtml\.cc \.cc-ic\{display:inline-block;width:24px;height:24px;border-radius:4px;vertical-align:-5px;margin-right:12px;/);   // 12 px avant le nom
+test('admins d’abord : couleur et retrait du mot de la classe seulement sous html.cc, sans icône dans le nom ; bascule sur /me et dès le démarrage (dropAdm)', () => {
+  assert.ok(!/cc-ic/.test(css) && !/cc-ic/.test(app), 'pas d’icône de classe dans le nom (user : « la couleur suffit »)');
+  assert.match(css, /\n\.ccn\{display:contents\}/);
   assert.match(css, /\nhtml\.cc \.ccn\{color:var\(--cc,inherit\)\}\nhtml\.cc \.ccw\{display:none\}/);
   assert.match(css, /html\.cc \.row \.tot\{text-align:right\}/);
   for (const sel of ['.ccw', '.tv1', '.tv5']) assert.ok(!new RegExp(`(^|[},\\s])\\${sel}\\s*\\{`).test(css.replace(/html\.cc [^{]+\{/g, '')), `${sel} hors de html.cc`);

@@ -745,10 +745,10 @@ const clsIcon = p => CLASS_ICON[p.classId] ? icon('classicon_' + CLASS_ICON[p.cl
 const avatar = p => p.avatar ? `<img width="56" height="56" class="ava" src="${esc(p.avatar)}"${clsIcon(p) ? ` data-fb="${clsIcon(p)}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
   : CLASS_ICON[p.classId] ? `<img width="56" height="56" class="ava cls" src="${icon('classicon_' + CLASS_ICON[p.classId])}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 // couleurs de classe, option B (09/12, user « B Recommandé ») : ADMINS D'ABORD, visibles seulement sous html.cc (les visiteurs ne voient rien changer).
-// Nom en couleur officielle de la classe (Chaman éclairci pour le contraste) + icône 24 px ; mot de la classe masqué (.ccw) ;
+// Nom en couleur officielle de la classe (Chaman éclairci pour le contraste), sans icône (user : « la couleur suffit ») ; mot de la classe masqué (.ccw) ;
 // valeur colorée par palier de centile du classement (qualité des objets) : top 1 % orange, 5 % violet, 20 % bleu, 50 % vert, sinon gris
 const CC = { 1: '#C69B6D', 2: '#F48CBA', 3: '#AAD372', 4: '#FFF468', 5: '#FFFFFF', 7: '#3B8FFF', 8: '#3FC7EB', 9: '#8788EE', 11: '#FF7C0A' };
-const nmC = p => `<span class="ccn"${CC[p.classId] ? ` style="--cc:${CC[p.classId]}"` : ''}>${CLASS_ICON[p.classId] ? `<img class="cc-ic" width="24" height="24" src="${clsIcon(p)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}${full(p)}</span>`;
+const nmC = p => `<span class="ccn"${CC[p.classId] ? ` style="--cc:${CC[p.classId]}"` : ''}>${full(p)}</span>`;
 const ccw = p => `<span class="ccw">${esc(className(p))} </span>`;
 const pctTier = (r, n) => !r || !n ? 0 : r / n <= .01 ? 5 : r / n <= .05 ? 4 : r / n <= .2 ? 3 : r / n <= .5 ? 2 : 1;
 const tierV = (r, n, html) => `<span class="tv tv${pctTier(r, n)}">${html}</span>`;
@@ -860,12 +860,12 @@ function renderLive() {
   const rising = (DATA.rising?.[`${state.region}|${+state.rs || 0}`] || [...gmap.values()].sort((a, b) => b.n - a.n).slice(0, 3))
     .map(x => `<li><a href="?p=guild&g=${esc(x.g.slug)}" data-g="${esc(x.g.slug)}"><b>${esc(x.g.name)}</b><small>${t('lvMembers', { n: x.m })}</small><span class="up">+${fmt(x.n)}</span></a></li>`).join('');
   const loots = region.flatMap(p => (p.loots || []).map(([id, d]) => ({ p, id, at: Date.parse(d) }))).sort((a, b) => b.at - a.at).slice(0, 10);
-  const lootRow = loots.length && ITEMS ? `<section class="panel lv-loots"><div class="cathead"><h3 class="sub">${t('lvLoots')}</h3><span class="cx2">${t('lvLootsSub')}</span></div>
+  const lootRow = loots.length && ITEMS ? `<section class="panel lv-loots"><div class="cathead"><h3 class="sub">${t('lvLoots')}</h3><span class="cx2 snote">${t('lvLootsSub')}</span></div>
     <div class="lootrow">${loots.map(x => `<a class="loot" href="?p=char&c=${esc(encodeURIComponent(pkey(x.p)))}" data-c="${esc(pkey(x.p))}">${itemChip(x.id)}<b style="color:${QCOL[ITEMS?.[x.id]?.q] || 'var(--cream)'}">${esc(lootName(x.p, x.id))}</b><small>${esc(x.p.name)} · ${dayAgo(x.at)}</small></a>`).join('')}</div></section>` : '';
   // les chiffres sont dans la petite ligne au point vert sous les boutons (renderHome) ; ici : les trouvailles, le fil, les sorties, puis les raids
   box.innerHTML = `${lootRow}
     <div class="lv-grid">
-      <section class="panel lv-feed"><div class="cathead"><h3 class="sub"><i class="live"></i>${t('lvTitle')}</h3><span class="cx2">${t('lvSub')}</span></div>
+      <section class="panel lv-feed"><div class="cathead"><h3 class="sub"><i class="live"></i>${t('lvTitle')}</h3><span class="cx2 snote">${t('lvSub')}</span></div>
         ${feed ? `<ul>${feed}</ul>` : `<p class="note">${t('lvEmpty')}</p>`}</section>
       <div class="lv-side">
         <section class="panel"><div class="cathead"><h3 class="sub">${t('lvRuns')}</h3><a class="lnk cx2" href="?p=runs" data-view-link="runs">${t('dashAllRuns')}</a></div>
@@ -1639,7 +1639,7 @@ function cxHead(i, sentence, icons) {
 }
 // carte : titre, « ? » de méthode, base des données (k : tous les connus, r : fiches lues), précision
 // deux couches (admins) : k = recensement (listes de guilde), r = échantillon (N fiches lues)
-const cxBaseL = b => b ? `<span class="cx-base">${CX2ON ? (b === 'k' ? t('cxBaseC') : t('cxBaseS', { n: fmt(CX2N) })) : t(b === 'k' ? 'cxBaseK' : 'cxBaseR')}</span>` : '';
+const cxBaseL = b => b ? `<span class="cx-base snote">${CX2ON ? (b === 'k' ? t('cxBaseC') : t('cxBaseS', { n: fmt(CX2N) })) : t(b === 'k' ? 'cxBaseK' : 'cxBaseR')}</span>` : '';
 const cxCard = (title, body, { q = '', small = '', cls = '', base = '' } = {}) => `<div class="cx-card${cls ? ' ' + cls : ''}"><h3>${title}${q ? ' ' + qtip(q) : ''}${cxBaseL(base)}${small ? ` <small>${small}</small>` : ''}</h3>${body}</div>`;
 const cxRaceName = r => `<span class="cx-nm">${esc(capF(L2(RACE[r]) || '?'))}</span>`;
 const cxRace = r => cxGi(raceIcon(r));
@@ -1814,15 +1814,15 @@ function cxPopulation(j) {
     return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${(Hh - h).toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${h.toFixed(1)}" data-tip="${esc(t('cxLvTip', { l: i + 10, n: fmt(n) }))}"/>`; }).join('');
   const ticks = [10, 20, 30, 40, 50, 59].map(l => `<text x="${((l - 10 + 0.5) * bw).toFixed(1)}" y="${Hh + 16}" font-size="${W > 400 ? 24 : 13}">${l}</text>`).join('');
   const histo = cxCard(t('cxLvT'), `<div class="cx-lv"><div class="cx-l60" data-tip="${esc(t('cxLvTip', { l: 60, n: fmt(L60) }))}"><b class="num">${fmt(L60)}</b><span>${t('cxLv60', { p: cxPct(L60, KN) })}</span></div>
-    <div class="cx-lvg"><svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvAxis'))}">${bars}${ticks}</svg><span class="cx-axis">${t('cxLvAxis')}</span></div></div>
-    <p class="cx-note">${t(B.pop ? 'cxLvNote2' : 'cxLvNote', { n: fmt(KN) })}</p>`, { q: B.pop ? cxPopQ(j) : t('cxLvQ', { n: fmt(KN) }), base: 'k' });
+    <div class="cx-lvg"><svg class="cx-histo" viewBox="0 0 ${W} ${Hh + 24}" role="img" aria-label="${esc(t('cxLvAxis'))}">${bars}${ticks}</svg><span class="cx-axis snote">${t('cxLvAxis')}</span></div></div>
+    <p class="cx-note snote">${t(B.pop ? 'cxLvNote2' : 'cxLvNote', { n: fmt(KN) })}</p>`, { q: B.pop ? cxPopQ(j) : t('cxLvQ', { n: fmt(KN) }), base: 'k' });
   const gIn = B.inGuild ?? s.depth?.inGuild ?? 0, gOf = B.inGuild != null ? B.n : s.n;
   const brief = cxCard(t('cxBrief'), `<div class="cx-facts">
     <div class="cx-fact"><b class="num">${cxPct(B.lvl60, B.n)} %</b><span>${t('cxB60', { n: fmt(B.lvl60) })}</span></div>
     ${B.pop ? `<div class="cx-fact"><b class="num">${fmt(B.guilds)}</b><span>${t('cxBGuilds')}</span></div>`
     : `<div class="cx-fact"><b class="num">${cxPct(gIn, gOf)} %</b><span>${t('cxBGuild', { g: fmt(B.guilds) })}</span></div>`}
     ${s.n ? `<div class="cx-fact"><b class="num">${cxPct(s.genders?.FEMALE || 0, s.n)} %</b><span>${t('cxBFem', { n: fmt(s.genders?.FEMALE || 0) })}</span></div>` : ''}</div>
-    ${s.n ? `<p class="cx-note">${t(B.pop || B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>` : ''}`);   // rs=0 : aucune fiche lue
+    ${s.n ? `<p class="cx-note snote">${t(B.pop || B.inGuild != null ? 'cxBriefReadG' : 'cxBriefRead', { n: fmt(s.n) })}</p>` : ''}`);   // rs=0 : aucune fiche lue
   // v3 : Alliance/Horde par classe (barre divergente), plus grandes guildes (membres connus)
   let fc = '';
   const FC = B.pop?.factionClass || K?.factionClass;
@@ -1831,7 +1831,7 @@ function cxPopulation(j) {
       .map(x => ({ ...x, p: x.a / (x.a + x.h) })).sort((a, b) => b.p - a.p);
     fc = cxCard(t('cxFcT'), `<div class="cx-rows">${rows.map(x => `<div class="cx-row div" data-tip="${esc(`${capF(L2(CLASS[x.c]))} : Alliance ${fmt(x.a)} · Horde ${fmt(x.h)}`)}">${cxCls(x.c)}${cxClsName(x.c)}
       <span class="cx-dv"><span class="num cx-dl">${cxPct(x.a, x.a + x.h)} %</span><span class="cx-dbar"><i style="width:${(100 * x.p).toFixed(1)}%"></i><b></b></span><span class="num cx-dr">${cxPct(x.h, x.a + x.h)} %</span></span></div>`).join('')}</div>
-      <p class="cx-note">${t('cxFcNote')}</p>`, { q: B.pop ? cxPopQ(j) : t('cxFcQ'), base: 'k' });
+      <p class="cx-note snote">${t('cxFcNote')}</p>`, { q: B.pop ? cxPopQ(j) : t('cxFcQ'), base: 'k' });
   }
   let tg = '';
   const TG = B.pop?.guilds?.top?.length ? B.pop.guilds.top : K?.topGuilds;
@@ -1840,7 +1840,7 @@ function cxPopulation(j) {
     tg = cxCard(t('cxTgT'), `<div class="cx-rows">${G.map((g, i) => { const slug = String(g.key || '').split('/').pop();
       return `<div class="cx-row gld"${g.n60 != null ? ` data-tip="${esc(t('cxTgTip', { g: g.name, n: fmt(g.n), m: fmt(g.n60) }))}"` : ''}><span class="num cx-rk">${i + 1}</span><a class="cx-nm" href="?p=guild&g=${esc(encodeURIComponent(slug))}" data-g="${esc(slug)}">${esc(g.name)}</a>
         <span class="cx-bar"><i style="--w:${(100 * g.n / gm).toFixed(1)}%;background:var(--rim)"></i></span><span class="num cx-v">${fmt(g.n)}</span></div>`; }).join('')}</div>
-      <p class="cx-note">${t(B.pop ? 'cxTgNote2' : 'cxTgNote')}</p>`, { q: B.pop ? cxPopQ(j) : t('cxTgQ'), base: 'k' });
+      <p class="cx-note snote">${t(B.pop ? 'cxTgNote2' : 'cxTgNote')}</p>`, { q: B.pop ? cxPopQ(j) : t('cxTgQ'), base: 'k' });
   }
   return cxHead(0, t('cxPopS', { a: cxPct(A, F), p: cxPct(B.lvl60, B.n) }), []) + cxPart(j, 'c') + fac + cxHistory(j) + `<div class="cx-g2">${histo}${brief}</div>` + fc + tg;
 }
@@ -1861,7 +1861,7 @@ function cxClasses(j) {
     const v = CR[c]?.[r] || 0, al = 0.22 + 0.78 * Math.sqrt(v / mx);
     return v ? `<td class="${al < 0.55 ? 'lo' : ''}" style="--a:${al.toFixed(2)}" data-tip="${esc(t('cxHmTip', { r: capF(L2(RACE[r])), c: L2(CLASS[c]), n: fmt(v) }))}"><span class="num">${cxK(v)}</span></td>` : '<td class="no"></td>';
   }).join('')}<td class="cx-tot num">${fmt(n)}</td></tr>`).join('');
-  const grid = cxCard(t('cxHmT'), `<div class="cx-hmw"><table class="cx-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div><p class="cx-note">${t('cxHmNote')}</p>`,
+  const grid = cxCard(t('cxHmT'), `<div class="cx-hmw"><table class="cx-hm"><thead>${head}</thead><tbody>${body}</tbody></table></div><p class="cx-note snote">${t('cxHmNote')}</p>`,
     { q: t('cxHmQ', { src }), small: t('cxHmSm'), base });
   // v3 : qui atteint le 60 (indice), hommes et femmes par classe et par race
   const K = j.knownAgg, C3 = j.stats.codex;
@@ -1877,7 +1877,7 @@ function cxClasses(j) {
   const sx = (ic, nm, g) => { const m = g.MALE || 0, f = g.FEMALE || 0, tt = m + f || 1;
     return `<div class="cx-row" data-tip="${esc(t('cxGenTip', { m: fmt(m), f: fmt(f) }))}">${ic}${nm}<span class="cx-sx"><i style="width:${(100 * m / tt).toFixed(1)}%"></i></span><span class="num cx-v">${cxPct(f, tt)} %</span></div>`; };
   const byF = o => Object.entries(o || {}).map(([k, g]) => [+k, g, (g.FEMALE || 0) / (((g.MALE || 0) + (g.FEMALE || 0)) || 1)]).sort((a, b) => b[2] - a[2]);
-  const gc = C3?.genderClass ? cxCard(t('cxGcT'), `<div class="cx-rows">${byF(C3.genderClass).filter(([c]) => CLASS[c]).map(([c, g]) => sx(cxCls(c), cxClsName(c), g)).join('')}</div><p class="cx-note">${t('cxGenNote')}</p>`,
+  const gc = C3?.genderClass ? cxCard(t('cxGcT'), `<div class="cx-rows">${byF(C3.genderClass).filter(([c]) => CLASS[c]).map(([c, g]) => sx(cxCls(c), cxClsName(c), g)).join('')}</div><p class="cx-note snote">${t('cxGenNote')}</p>`,
     { q: t('cxGenQ', { n: fmt(j.stats.n) }), base: 'r' }) : '';
   const gr = C3?.genderRace ? cxCard(t('cxGrT'), `<div class="cx-rows">${byF(C3.genderRace).filter(([r]) => RACE[r]).map(([r, g]) => sx(cxRace(r), cxRaceName(r), g)).join('')}</div>`,
     { q: t('cxGenQ', { n: fmt(j.stats.n) }), base: 'r' }) : '';
@@ -1901,7 +1901,7 @@ function cxCombat(j) {
   const kdCard = cxCard(t('cxKdT'), `<div class="cx-rows">${kd.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.kd / kmx, cxNum(c.kd), { col: CLASS_COL[c.id], tip: `${capF(L2(CLASS[c.id]))} : ${cxNum(c.kd, 2)}` })).join('')}</div>`,
     { q: t('cxKdQ', { n: fmt(N) }), base: 'r' });
   const duCard = cxCard(t('cxDuT'), `<div class="cx-rows">${du.map(c => cxRow(cxCls(c.id), cxClsName(c.id), 100 * c.duelRate, `${cxPct(c.duelRate, 1, 1)} %`,
-    { col: CLASS_COL[c.id], mid: true, tip: t('cxDuTip', { p: `${cxPct(c.duelRate, 1, 1)} %`, d: fmt(c.duels), n: fmt(c.duelists) }) })).join('')}</div><p class="cx-note">${t('cxDuNote')}</p>`, { q, base: 'r' });
+    { col: CLASS_COL[c.id], mid: true, tip: t('cxDuTip', { p: `${cxPct(c.duelRate, 1, 1)} %`, d: fmt(c.duels), n: fmt(c.duelists) }) })).join('')}</div><p class="cx-note snote">${t('cxDuNote')}</p>`, { q, base: 'r' });
   // v3 : duels par race, coups fatals par classe (médiane), morts JcJ d'un 60, morts en donjon
   let v3 = '';
   if (C3) {
@@ -1914,7 +1914,7 @@ function cxCombat(j) {
     const P6 = s.depth?.profile60 || {}, pd = Object.entries(P6).map(([c, v]) => ({ c: +c, v: v.pvpDeaths || 0 })).filter(x => CLASS[x.c]).sort((a, b) => b.v - a.v), pdm = pd[0]?.v || 1;
     const sumOf = o => Object.values(o || {}).reduce((a, x) => a + (x.sum || 0), 0), fShare = sumOf(C3.pvpDeathsClass) ? sumOf(C3.factionDeathsClass) / sumOf(C3.pvpDeathsClass) : null;
     const pdCard = pd.length ? cxCard(t('cxPdT'), `<div class="cx-rows">${pd.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.v / pdm, fmt(Math.round(x.v)),
-      { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${cxNum(x.v)}` })).join('')}</div>${fShare != null ? `<p class="cx-note">${t('cxPdNote', { p: cxPct(fShare, 1) })}</p>` : ''}`, { q, base: 'r' }) : '';
+      { col: CLASS_COL[x.c], tip: `${capF(L2(CLASS[x.c]))} : ${cxNum(x.v)}` })).join('')}</div>${fShare != null ? `<p class="cx-note snote">${t('cxPdNote', { p: cxPct(fShare, 1) })}</p>` : ''}`, { q, base: 'r' }) : '';
     const dd = Object.entries(C3.dungeonDeathsClass || {}).map(([c, v]) => ({ c: +c, ...v })).filter(x => CLASS[x.c] && x.runs).sort((a, b) => b.perRun - a.perRun), ddm = dd[0]?.perRun || 1;
     const ddAvg = dd.reduce((a, x) => a + x.deaths, 0) / (dd.reduce((a, x) => a + x.runs, 0) || 1);
     const ddCard = dd.length ? cxCard(t('cxDdT'), `<p class="cx-lead">${t('cxDdLead', { v: `<b class="num">${cxNum(ddAvg, 2)}</b>` })}</p><div class="cx-rows">${dd.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.perRun / ddm, cxNum(x.perRun, 2),
@@ -1949,8 +1949,8 @@ function cxAdventure(j) {
     const bo = C3.bosses, bsum = bo ? bo.bosses.reduce((a, b) => a + b, 0) || 1 : 1;
     const bItems = bo ? bo.buckets.map((b, i) => [b, bo.bosses[i] / bsum, t('cxBsTip', { b, n: fmt(bo.bosses[i]) })]).filter(x => x[1] > 0) : [];
     const P6 = Object.values(s.depth?.profile60 || {}), n6 = P6.reduce((a, x) => a + (x.n || 0), 0) || 1, bk = P6.reduce((a, x) => a + (x.bossKills || 0) * (x.n || 0), 0) / n6;
-    const dbCard = cxCard(t('cxDbT'), `${dbHtml}<p class="cx-note">${t('cxDbNote')}</p>${bItems.length ? `<h4>${t('cxBsT')}${cxBaseL('r')}</h4>${vbars(bItems, Math.max(...bItems.map(x => x[1])), v => `${cxPct(v, 1)} %`)}
-      <p class="cx-note">${t('cxBsNote', { d: cxNum(s.pve60?.bosses || 0, 0), k: cxNum(bk, 0) })}</p>` : ''}`, { small: t('cxMedian'), base: 'r' });
+    const dbCard = cxCard(t('cxDbT'), `${dbHtml}<p class="cx-note snote">${t('cxDbNote')}</p>${bItems.length ? `<h4>${t('cxBsT')}${cxBaseL('r')}</h4>${vbars(bItems, Math.max(...bItems.map(x => x[1])), v => `${cxPct(v, 1)} %`)}
+      <p class="cx-note snote">${t('cxBsNote', { d: cxNum(s.pve60?.bosses || 0, 0), k: cxNum(bk, 0) })}</p>` : ''}`, { small: t('cxMedian'), base: 'r' });
     v3 = `<div class="cx-g2">${qaCard}${dbCard}</div>`;
   }
   // « connectés dans la semaine » (detail.activeWeek) n'est pas affiché : 93 à 99 % selon la tranche, gonflé par les relectures des joueurs actifs (pas fidèle)
@@ -1984,12 +1984,12 @@ function cxProfessions(j) {
       .filter(x => CLASS[x.c] && x.ga + x.cr).sort((a, b) => b.p - a.p);
     gc = cxCard(t('cxGcT2'), `<div class="cx-kpi"><b class="num cx-big">${cxPct(gp, 1)} %</b><span>${t('cxGcKpi', { c: cxPct(1 - gp, 1), b: fmt(g.both), o: fmt(g.gatherOnly) })}</span></div>
       <div class="cx-rows">${rows.map(x => `<div class="cx-row" data-tip="${esc(`${capF(L2(CLASS[x.c]))} : ${fmt(x.ga)} / ${fmt(x.cr)}`)}">${cxCls(x.c)}${cxClsName(x.c)}<span class="cx-gcb"><i style="width:${(100 * x.p).toFixed(1)}%"></i></span><span class="num cx-v">${cxPct(x.p, 1)} %</span></div>`).join('')}</div>
-      <p class="cx-note">${t('cxGcNote')}</p>`, { q: t('cxGcQ', { n: fmt(s.n) }), base: 'r' });
+      <p class="cx-note snote">${t('cxGcNote')}</p>`, { q: t('cxGcQ', { n: fmt(s.n) }), base: 'r' });
   }
   const R = C3?.topRecipes || [];
   const rc = R.length ? cxCard(t('cxRcT'), `<div class="cx-rows">${R.slice(0, 10).map((p, i) => `<div class="cx-row gld rec"><span class="num cx-rk">${i + 1}</span>
       <a class="cx-nm" href="?p=char&c=${esc(encodeURIComponent(p.key))}" data-c="${esc(p.key)}" style="color:${CLASS_COL[p.classId] || 'var(--cream)'}">${esc(p.name)} ${esc(p.surname || '')}</a><span class="cx-g">${esc(p.guild || '')}</span><span class="num cx-v">${fmt(p.v)}</span></div>`).join('')}</div>
-    <p class="cx-note">${t('cxRcNote')}</p>`, { q: t('cxRcQ'), base: 'r' }) : '';
+    <p class="cx-note snote">${t('cxRcNote')}</p>`, { q: t('cxRcQ'), base: 'r' }) : '';
   const b = P[0];
   return cxHead(4, b ? t('cxMtS', { p: esc(profName(b.id)), x: cxPct(b.max, b.n) }) : '', ['trade_blacksmithing', 'trade_alchemy', 'spell_nature_naturetouchgrow', 'trade_mining'])
     + ga + cxProfLevels(j) + duo + fav + `<div class="cx-g2">${gc}${rc}</div>`;
@@ -2022,7 +2022,7 @@ function cxRecords(j) {
   const wall = `<div class="cx-card cx-hero cx-wall"><b class="num cx-wall-n" data-n="${w.atMax || 0}">${fmt(w.atMax || 0)}</b><div><span class="cx-eye">${t('cxWallE', { c: fmt(w.cap || 2460) })}</span>
     <p>${t('cxWallP', { m: esc(rsLabel(j.rs)), n: fmt(w.players || s.n) })}</p></div></div>`;
   return cxHead(5, t('cxRecS'), []) + (noWall ? '' : wall)
-    + `<div class="cx-card cx-rec-c"><h3>${t('cxRecT')} ${qtip(t('cxRecQ', { n: fmt(s.n) }))}${cxBaseL('r')}</h3><div id="cx-recs">${cxRecBody(j)}</div><p class="cx-note">${t('cxRecNote')}</p></div>`;
+    + `<div class="cx-card cx-rec-c"><h3>${t('cxRecT')} ${qtip(t('cxRecQ', { n: fmt(s.n) }))}${cxBaseL('r')}</h3><div id="cx-recs">${cxRecBody(j)}</div><p class="cx-note snote">${t('cxRecNote')}</p></div>`;
 }
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-cxtab]'), tp = e.target.closest('[data-cxtop]');
@@ -2071,7 +2071,7 @@ function cxFacts(j) {
   const crCard = cr.length ? cxCard(t('cxCrT'), `<div class="cx-rows">${cr.map(x => cxRow(cxRace(x.r), cxRaceName(x.r), 100 * x.median / crm, fmt(Math.round(x.median)),
     { tip: `${capF(L2(RACE[x.r]))} : ${fmt(Math.round(x.median))}` })).join('')}</div>`, { q: t('cxCrQ', { n: fmt(s.n) }), small: t('cxMedPer'), base: 'r' }) : '';
   return cxHead(6, t('cxSvS'), ['inv_misc_rune_01', 'trade_fishing'])
-    + `<div class="cx-card"><h3>${t('cxCh7')} ${qtip(t('cxSvQ', { n: fmt(s.n) }))}${cxBaseL('r')}</h3>${facts}<p class="cx-note">${t('cxSvNote')}</p></div>`
+    + `<div class="cx-card"><h3>${t('cxCh7')} ${qtip(t('cxSvQ', { n: fmt(s.n) }))}${cxBaseL('r')}</h3>${facts}<p class="cx-note snote">${t('cxSvNote')}</p></div>`
     + `<div class="cx-g2">${potCard}${crCard}</div>` + drinks;
 }
 
@@ -2092,7 +2092,7 @@ function cxModes(j) {
         <dt>${t('cxMoMax')}</dt><dd class="num">${fmt(c.atMax || 0)} <small>${cxPct(c.atMax || 0, c.n, 1)} %</small></dd>
         <dt>${t('cxMoTop')}</dt><dd>${topC ? `${cxCls(+topC[0])} ${cxClsName(+topC[0])}` : '—'}</dd></dl></div>`; }).join('');
   if (!cards) return '';   // Monde : pas de comparaison des types servie
-  return cxHead(7, t('cxMoS'), []) + `<div class="cx-modes">${cards}</div><p class="cx-note">${t('cxMoNote')}</p>`;
+  return cxHead(7, t('cxMoS'), []) + `<div class="cx-modes">${cards}</div><p class="cx-note snote">${t('cxMoNote')}</p>`;
 }
 
 // ---------- Codex en deux couches (01/12) : réservé aux admins jusqu'à la validation du user ----------
@@ -2161,7 +2161,7 @@ function cxPart(j, k) {
   const txt = k === 'c' ? (cv.guilds ? t('cxPartCg', { g: fmt(cv.guilds), d: cxDay(P.day) }) : t('cxPartC', { d: cxDay(P.day) }))
       + (cv.guildsRead24h != null && cv.guildsRead24h < 0.95 ? ` <em class="cx-partial">${t('cxPartP', { p: cxPct(cv.guildsRead24h, 1) })}</em>` : '')
     : t('cxPartS', { n: fmt(D.sample || 0), p: cxPct(D.sample || 0, D.of || P.total, 1) });
-  return `<p class="cx-part ${k}"><b>${t(k === 'c' ? 'cxPartCT' : 'cxPartST')}</b> ${txt}</p>`;
+  return `<p class="cx-part snote ${k}"><b>${t(k === 'c' ? 'cxPartCT' : 'cxPartST')}</b> ${txt}</p>`;
 }
 // I : effectifs et niveaux 60 jour par jour (history, 90 jours au plus)
 function cxHistory(j) {
@@ -2174,7 +2174,7 @@ function cxHistory(j) {
     ${H.length >= 2 ? `<svg class="cx-spark" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true"><path d="${line(k)}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>` : ''}</div>`;
   const note = H.length >= 2 ? t('cxHiNote', { n: H.length }) : t('cxHiStart', { d: cxDay(last.day) });
   return cxCard(t('cxHiT'), `<div class="cx-g2 cx-his">${one('total', t('stChars'), 'var(--rim)')}${one('l60', t('stLvl60'), 'var(--prf-hi)')}</div>
-    <p class="cx-note">${note}</p>`, { q: cxPopQ(j), base: 'k', cls: 'cx2-hi' });
+    <p class="cx-note snote">${note}</p>`, { q: cxPopQ(j), base: 'k', cls: 'cx2-hi' });
 }
 // II : niveau médian de chaque classe (population.classLevel)
 function cxClassLevel(j) {
@@ -2195,7 +2195,7 @@ function cxSurnames(j) {
     <span class="cx-bar"><i style="--w:${(100 * x.n / tm).toFixed(1)}%;background:var(--rim)"></i></span><span class="num cx-v">${fmt(x.n)}</span></div>`).join('')}</div>`,
     { q: cxPopQ(j), small: t('cxSnT'), base: 'k' }) : '';
   const b = cw.length ? cxCard(t('cxSnCw'), `<div class="cx-rows">${cw.map(x => cxRow(cxCls(x.c), cxClsName(x.c), 100 * x.n / cm, `${cxPct(x.sameShare || 0, 1)} %`,
-    { col: CLASS_COL[x.c], tip: t('cxSnTip', { n: fmt(x.n), s: fmt(x.same || 0) }) })).join('')}</div><p class="cx-note">${t('cxSnNote')}</p>`,
+    { col: CLASS_COL[x.c], tip: t('cxSnTip', { n: fmt(x.n), s: fmt(x.same || 0) }) })).join('')}</div><p class="cx-note snote">${t('cxSnNote')}</p>`,
     { q: cxPopQ(j), small: t('cxSnT'), base: 'k' }) : '';
   return `<div class="cx-g2 cx2-sn">${a}${b}</div>`;
 }
@@ -2211,7 +2211,7 @@ function cxRepr(j) {
     <div class="cx-pot-l"><span><i style="background:var(--rim)"></i>${t('cxRpC')}</span><span><i style="background:var(--prf-hi)"></i>${t('cxRpS')}</span></div>
     <div class="cx-rows">${rows.map(x => `<div class="cx-row pot" data-tip="${esc(t('cxRpTip', { c: capF(L2(CLASS[x.c])), a: `${cxPct(x.a, 1, 1)} %`, b: `${cxPct(x.b, 1, 1)} %` }))}">${cxCls(x.c)}${cxClsName(x.c)}
       <span class="cx-pbars"><i style="width:${(100 * x.a / mx).toFixed(1)}%;background:var(--rim)"></i><i style="width:${(100 * x.b / mx).toFixed(1)}%;background:var(--prf-hi)"></i></span>
-      <span class="num cx-v">${cxPct(x.a, 1, 1)} · ${cxPct(x.b, 1, 1)}</span></div>`).join('')}</div><p class="cx-note">${t('cxRpNote')}</p>`,
+      <span class="num cx-v">${cxPct(x.a, 1, 1)} · ${cxPct(x.b, 1, 1)}</span></div>`).join('')}</div><p class="cx-note snote">${t('cxRpNote')}</p>`,
   { q: t('cxRpQ', { c: fmt(P.total || 0), s: fmt(D.sample || 0) }), cls: 'cx2-rp' });
 }
 // Monde : part de chaque région dans le recensement et dans l'échantillon ; population.byRegion et detail.byRegion de la
@@ -2246,7 +2246,7 @@ function cxTimeTo60(j) {
   const lbl = h => h.b == null ? `${h.a}+` : h.a === h.b ? `${h.a}` : `${h.a}–${h.b}`, tot = T.hist.reduce((a, h) => a + h.n, 0) || 1;
   const items = (T.hist || []).map(h => [lbl(h), h.n / tot, t('cxT6Tip', { b: lbl(h), n: fmt(h.n) })]);
   return cxCard(t('cxT6T'), `<div class="cx-kpi"><b class="num cx-big">${cxNum(T.median, 0)}</b><span>${t('cxT6Kpi', { a: fmt(T.p25 ?? 0), b: fmt(T.p75 ?? 0) })}</span></div>
-    ${items.length ? cxVbars(items, Math.max(...items.map(x => x[1])), v => `${cxPct(v, 1)} %`) + `<p class="cx-note">${t('cxDays')}</p>` : ''}`, { q: t('cxT6Q', { n: fmt(T.n) }), base: 'r', cls: 'cx2-t6' });
+    ${items.length ? cxVbars(items, Math.max(...items.map(x => x[1])), v => `${cxPct(v, 1)} %`) + `<p class="cx-note snote">${t('cxDays')}</p>` : ''}`, { q: t('cxT6Q', { n: fmt(T.n) }), base: 'r', cls: 'cx2-t6' });
 }
 // IV : connectés dans la semaine, par tranche de niveau (detail.activeWeek)
 function cxActive(j) {
@@ -2316,7 +2316,7 @@ function renderCodex() {
     <section class="cx-cover" style="--img:url('img/codex/couverture.jpg')"><div class="cx-cv-in">
       <span class="cx-eye">${t('cxEyebrow', { r: esc(cxRegL(r)), m: esc(m) })}</span><h1>${t('stTitle')}</h1>
       <p class="cx-lede">${only ? t('cxLede0', { n: fmt(B.n) }) : world && B.pop ? t('cxLedeW', { n: fmt(B.n), r: fmt(B.read), w: esc(`${cxRegL(r)} · ${cxRsL(rs)}`) }) : B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
-      <div class="cx-meta"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
+      <div class="cx-meta snote"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
       <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${s.n ? cnt(s.pvp?.hk || 0, t('stHk')) : ''}</div>
       <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}${world ? '' : chip0}</div></div></section>
     <div class="cx-lay"><nav class="cx-toc" aria-label="${esc(t('cxToc'))}"><b>${t('cxToc')}</b>${chapters.map(([i]) =>
@@ -2489,7 +2489,7 @@ function renderRank() {
   const row = ({ p, v, r, g1, g7, est, at, pre }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk${rkC(r)}">${r ? fmt(r) : '–'}</span>
-      <span class="nm">${avatar(p)}<span><b>${nmC(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
+      <span class="nm">${avatar(p)}<span><b>${nmC(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at snote${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
@@ -2809,7 +2809,7 @@ const freshTxt = n => n === 0 ? t('frToday') : n === 1 ? t('frYesterday') : t('f
 const freshDot = x => { const n = readDays(x); if (n == null) return '';
   return `<i class="fdot f${n === 0 ? 0 : n <= 2 ? 1 : 2}" title="${esc(freshTxt(n))}" aria-label="${esc(freshTxt(n))}"></i>`; };
 const freshLine = x => { const n = readDays(x); if (n == null) return '';
-  return `<p class="chv-fresh">${freshDot(x)}${freshTxt(n)}${qtip(t('frQ'))}</p>`; };
+  return `<p class="chv-fresh snote">${freshDot(x)}${freshTxt(n)}${qtip(t('frQ'))}</p>`; };
 const qtip = txt => txt ? `<button type="button" class="qtip" aria-label="${esc(t('qtipL'))} : ${esc(txt)}"><span aria-hidden="true">?</span><span class="qt" role="tooltip" aria-hidden="true">${esc(txt)}</span></button>` : '';
 // bulle « ? » : UNE bulle flottante posée dans <body>, en position fixe sous le bouton (ou au-dessus s'il n'y a pas la place).
 // Elle ne dépend plus du conteneur du « ? » : rien ne la coupe (overflow) ni ne la décale (ancêtre positionné), Codex compris.
@@ -2857,7 +2857,7 @@ const isMyChar = k => (Bnet.chars?.() || []).some(c => c.key === k);
 // onglets en contrôle segmenté ; Niveau total (barre 3 couleurs + légende) ; cartes Combat et Métiers ; Score global en 2 colonnes ; En chiffres.
 const pvLine = it => `<div class="sline pvl g-${it.group}${it.est ? ' est' : ''}" tabindex="0" data-tip="${esc(tipOf(it))}">
   <span class="sic2">${it.key === 'level' ? (it.cls ? `<img width="56" height="56" src="${esc(it.cls)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '') : `<img width="56" height="56" src="${icon(it.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`}</span>
-  <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}${!it.est && it.rank >= it.max && (it.at || it.pre) ? `<span class="rk-at${it.pre ? ' pre' : ''}"> · ${atTxt(it)}</span>` : ''}</small></span>
+  <span class="snm"><b>${esc(it.name)}</b><small>${it.tier ? esc(it.tier) : it.est ? t('est') : it.key === 'level' ? (it.rank >= it.max ? t('chMaxLvl') : '') : it.key === 'defense' ? t('srcArm') : ''}${!it.est && it.rank >= it.max && (it.at || it.pre) ? `<span class="rk-at snote${it.pre ? ' pre' : ''}"> · ${atTxt(it)}</span>` : ''}</small></span>
   <span class="sbar"><i style="--w:${Math.min(100, 100 * it.rank / it.max).toFixed(1)}%"></i>${it.pend ? `<i class="pend" style="--w:${Math.min(100, 100 * it.pend / it.max).toFixed(1)}%"></i>` : ''}</span>
   <span class="sv"><b${it.pend ? ` class="pend" title="${esc(t('pendTitle'))}"` : ''}>${it.pend || it.rank}</b><small> / ${it.max}</small></span></div>`;
 function charPv(p, peers, { picker, desc, hist }) {
@@ -2883,7 +2883,7 @@ function charPv(p, peers, { picker, desc, hist }) {
     <div class="chv-id"><p class="rk-eye">${t('chEye')} · Forever ${(p.region || 'eu').toUpperCase()}${rs ? ' · ' + esc(rs) : ''}</p>
       <h2>${nmC(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: myLevel(pkey(p)) || p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
-      <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
+      <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note snote">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
     <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${pcls}"${ptip} data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}</span></div>
     ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
@@ -2891,12 +2891,12 @@ function charPv(p, peers, { picker, desc, hist }) {
   const left = Math.max(0, (p.max || 2460) - shown);
   const total = `<section class="cx-card chv-total" id="sec-skills"><h3>${t('total')}${qtip(t('chTotQ'))}<small>${fmt(p.parts.level)} ${t('level').toLowerCase()} · ${fmt(p.parts.combat)} ${t('chCombat').toLowerCase()} · ${fmt(p.parts.professions)} ${t('professions').toLowerCase()}</small><span class="chv-tn">${fmt(shown)} / ${fmt(p.max || 2460)}</span></h3>
     ${tri(p)}<div class="legend"><span><i style="background:var(--lvl)"></i>${t('level')}</span><span><i style="background:var(--wpn)"></i>${t('weaponsDef')}</span><span><i style="background:var(--prf)"></i>${t('professions')}</span>${left ? `<span>${t('chLeft', { n: fmt(left) })}</span>` : ''}</div>
-    ${p.complete ? '' : `<p class="estnote">${t('tilesEst')}</p>`}</section>`;
+    ${p.complete ? '' : `<p class="estnote snote">${t('tilesEst')}</p>`}</section>`;
   const items = skillItems(p, peers).filter(i => !i.spare);
   for (const it of items) { const k = R[it.key]; if (k) { it.at = k.at; it.pre = k.pre; } }   // date d'arrivée (classement du serveur)
   const combat = items.filter(i => i.group === 'lvl' || i.group === 'wpn'), profs = items.filter(i => i.group === 'prf');
   const cards = `<div class="chv-2">
-    <section class="cx-card"><h3>${t('chCombat')}</h3><div class="slist">${combat.map(pvLine).join('')}</div><p class="cx-note">${t('chWpnNote')}</p></section>
+    <section class="cx-card"><h3>${t('chCombat')}</h3><div class="slist">${combat.map(pvLine).join('')}</div><p class="cx-note snote">${t('chWpnNote')}</p></section>
     <section class="cx-card"><h3>${t('professions')}</h3>${profs.length ? `<div class="slist">${profs.map(pvLine).join('')}</div>` : `<p class="cx-mut">${t('chNoProf')}</p>`}</section></div>`;
   // Score global en 2 colonnes, En chiffres (+ progression)
   const parts = p.scoreParts || {}, sp = SCORE_PARTS.filter(([k]) => parts[k] != null);
@@ -3571,7 +3571,7 @@ const Wrapped = (() => {
 
 // ---------- Fiche par catégories : Compétences · Aventure · JcJ · Réputations · Carnet ----------
 // en-tête de catégorie : titre, source (armurerie ou déclaré), extra à droite
-const catHead = (id, title, src, extra = '', tail = '') => `<div class="cathead"><h3 class="sub">${title}</h3><span class="src ${src}">${t(src === 'arm' ? 'srcArm' : 'srcDecl')}</span>${extra ? `<span class="cx2">${extra}</span>` : ''}${tail}</div>`;
+const catHead = (id, title, src, extra = '', tail = '') => `<div class="cathead"><h3 class="sub">${title}</h3><span class="src ${src}">${t(src === 'arm' ? 'srcArm' : 'srcDecl')}</span>${extra ? `<span class="cx2 snote">${extra}</span>` : ''}${tail}</div>`;
 // tuile : icône du jeu, intitulé, grand chiffre, précision
 const tile = (ic, label, value, sub = '', cls = '') => value == null ? '' :
   `<div class="stile ${cls}">${ic ? `<img width="56" height="56" class="sti" src="${icon(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sti logo"></i>'}<span class="stl">${label}</span><b class="stv">${typeof value === 'number' ? fmt(value) : value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
@@ -3821,7 +3821,7 @@ function huntBuilder(p, hunt) {
     return `<section class="hsg"><h4>${t('slot.' + k)}${w ? `<small>${t('hsWorn')} ${itemChip(w)}${ITEMS?.[w]?.lv ? ' ' + t('hsIlvl', { n: ITEMS[w].lv }) : ''}</small>` : ''}</h4>
       ${sug[k].map(x => `<label class="hopt"><input type="checkbox" data-hpick="${x.id}">${itemChip(x.id)}<span><b style="color:${QCOL[x.it.q]}">${esc(itemName(x.id))}</b>
         <small>${esc(bossName(x.b))} · ${esc(x.d.name)}${x.rate ? ' · ' + rateTxt(x.rate) : ''}</small></span><i class="gain">${x.gain ? '+' + x.gain : t('hsIlvl', { n: x.it.lv })}</i></label>`).join('')}</section>`; }).join('');
-  return `<div class="hsug" data-free="${free}"><div class="cathead"><h3 class="sub">${t('hsSugT')}</h3><span class="cx2">${t('hsSugSub')}</span></div>
+  return `<div class="hsug" data-free="${free}"><div class="cathead"><h3 class="sub">${t('hsSugT')}</h3><span class="cx2 snote">${t('hsSugSub')}</span></div>
     <p class="note">${p.gear?.length ? t('hsSugHow') : t('hsSugNoGear')}${!raidsOpen() && p.level >= 55 ? ' ' + t('raidSugNote', { d: new Date(RAID_OPEN).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : ''}</p>
     ${groups ? `<div class="hsug-grid">${groups}</div>` : `<p class="note">${t('hsSugNone')}</p>`}
     <div class="hcode"><span data-hcount>${t('hsPicked', { n: 0 })} · ${t('hsFree', { n: free })}</span><code data-hcode>/drop …</code>
@@ -3871,13 +3871,13 @@ function dropBook(p) {
     const rows = [...c.dungeons].sort((a, b) => b.x / b.y - a.x / a.y).map(g =>
       `<li><span>${esc(g.name)}</span>${bar(g.x, g.y)}<b>${g.x} / ${g.y}</b></li>`).join('');
     parts.push(`<section class="db-card db-wide"><h4>${t('dbLog')}</h4><div class="db-big">${fmt(c.x)}<small> / ${fmt(c.y)}</small></div>${bar(c.x, c.y)}
-      ${c.items?.length ? `<div class="clog" data-clog>${loadingBox(3)}</div>` : `${rows ? `<ul class="db-list">${rows}</ul>` : ''}<p class="db-note">${t('clogResend')}</p>`}</section>`);
+      ${c.items?.length ? `<div class="clog" data-clog>${loadingBox(3)}</div>` : `${rows ? `<ul class="db-list">${rows}</ul>` : ''}<p class="db-note snote">${t('clogResend')}</p>`}</section>`);
   }
   if (d.achievements) {
     const a = d.achievements;
     parts.push(`<section class="db-card"><h4>${t('dbAch')}</h4><div class="db-big">${a.n}<small> / ${a.total}</small></div>${bar(a.n, a.total)}</section>`);
   }
-  if (p.played) parts.push(`<section class="db-card"><h4>${t('played')}</h4><div class="db-big">${playedText(p.played)}</div><p class="db-note">/played</p></section>`);
+  if (p.played) parts.push(`<section class="db-card"><h4>${t('played')}</h4><div class="db-big">${playedText(p.played)}</div><p class="db-note snote">/played</p></section>`);
   if (d.records) {
     const r = d.records;
     const L = [['recSession', r.bestSession], ['recHour', r.bestHour], ['recDay', r.bestDay], ['recCombo', 'x' + r.longestCombo], ['recSessions', r.sessions], ['recGoals', r.goalsHit]]
@@ -4099,12 +4099,12 @@ function renderWeekNow(box) {
       <div class="wk-side">
         ${you}
         <div class="wk-card wk-skiller"><p class="wk-lbl">${t('wkSkillerT')}</p><div class="chips wk-br" role="group" aria-label="${t('level')}">${chips}</div>${podium}</div>
-        <div class="wk-card wk-hunter"><p class="wk-lbl">${t('wkHunterT')}</p>${b.hunters ? wkList(b.hunter, t('wkNoneHunter')) : `<p class="wk-empty">${t('wkNoHunters')}</p>`}<p class="wk-how">${t('wkHunterHow')}</p></div>
+        <div class="wk-card wk-hunter"><p class="wk-lbl">${t('wkHunterT')}</p>${b.hunters ? wkList(b.hunter, t('wkNoneHunter')) : `<p class="wk-empty">${t('wkNoHunters')}</p>`}<p class="wk-how snote">${t('wkHunterHow')}</p></div>
         <div class="wk-card wk-fighter"><p class="wk-lbl">${t('wkFighterT')}</p>${wkList(b.fighter, t('wkNoneHk'), true)}</div>
       </div>
     </div>
     ${past ? `<div class="wk-card wk-past"><p class="wk-lbl">${t('wkPastT')}</p><ol>${past}</ol></div>` : ''}
-    <p class="wk-foot">${t('wkFoot')}</p>`;
+    <p class="wk-foot snote">${t('wkFoot')}</p>`;
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-wb]'); if (c) { WB = +c.dataset.wb; renderWeek(); return; }
@@ -4375,7 +4375,7 @@ function renderGuild() {
       body = `<div class="chv-2">
         <section class="cx-card"><h3>${t('stClasses')}<small>${t('gOnKnown', { n: fmt(everyone.length) })}</small></h3>${bars(cls, 'var(--rim)')}</section>
         <section class="cx-card"><h3>${t('gLevels')}</h3>${bars(lv, 'var(--rim)')}
-          ${profRows.length ? `<h4 class="chv-h4">${t('professions')}</h4>${bars(profRows, 'var(--prf)')}<p class="cx-note">${t('gProfNote', { n: fmt(nMax), t: fmt(sumP) })}</p>` : ''}</section></div>`;
+          ${profRows.length ? `<h4 class="chv-h4">${t('professions')}</h4>${bars(profRows, 'var(--prf)')}<p class="cx-note snote">${t('gProfNote', { n: fmt(nMax), t: fmt(sumP) })}</p>` : ''}</section></div>`;
     } else if (tab === 'progress' && !members.some(p => gain7(p) > 0)) {
       const end = DATA.updated ? new Date(DATA.updated) : new Date(), mon = new Date(end); mon.setDate(end.getDate() - ((end.getDay() + 6) % 7));
       const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
@@ -4455,7 +4455,7 @@ async function fillClog(p) {
   const box = $('[data-clog]'); if (!box || state.c !== pkey(p)) return;
   if (LOOT?.failed) { box.textContent = '—'; return; }
   const got = new Set(p.dropamine.collection.items), list = clogData(p);
-  if (!list.length) { box.innerHTML = `<p class="db-note">${t('clogNone')}</p>`; return; }
+  if (!list.length) { box.innerHTML = `<p class="db-note snote">${t('clogNone')}</p>`; return; }
   const bossName = b => L2(b.n) || b.n[0];
   // en-tête de tranche (Donjons niv. 10-29…, Raids, Autres activités) avant le premier donjon de chaque tranche
   const head = (x, k) => k > 0 && dunRank(list[k - 1].d) === dunRank(x.d) ? '' : `<h5 class="cband">${esc(dunBandLabel(x.d))}</h5>`;
@@ -4463,7 +4463,7 @@ async function fillClog(p) {
       <i class="lbar"><i style="width:${(100 * x.have / x.total).toFixed(1)}%"></i></i><b>${x.have} / ${x.total}</b></summary>
       <div class="cboss">${x.bosses.map(({ b, items }) => `<div class="cb"><span class="cbn">${esc(bossName(b))}</span><div class="cgrid">${items.map(i =>
         `<span class="ci${got.has(i.id) ? ' got' : ''}" data-item="${i.id}" data-boss="${esc(bossName(b))}"${i.rate != null ? ` data-rate="${i.rate}"` : ''} style="--q:${QCOL[ITEMS?.[i.id]?.q] || '#8a7a5a'}"><img width="56" height="56" src="${itemIcon(i.id)}" alt="${esc(itemName(i.id))}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>`).join('')}</div></div>`).join('')}</div></details>`).join('')
-    + `<p class="db-note">${t('clogSrc')}</p>`;
+    + `<p class="db-note snote">${t('clogSrc')}</p>`;
 }
 // infobulle d'objet, façon jeu. Ses lignes sont dans items-tips.json (60 % du poids des objets), chargé au premier survol
 let TIPS = null, tipsLoad = null;
@@ -4816,7 +4816,7 @@ function exploreBlock(me) {
       <p class="xsum"><b>${esc(sel?.name || '')}</b>${when ? ' · ' + esc(when) : ''}${dr.items.length ? ' · ' + t('xItems', { n: dr.items.length }) : ''}</p>
       <div class="xgate-a"><a class="btn bnet-btn" href="${API}/auth/login">${t('bnLogin')}</a><button type="button" class="btn ghost" data-xgate-close>${t('xLater')}</button></div></div></div>` : '';
   const hbar = hh ? `<p class="xhunt" role="status">${itemChip(hh)}<span class="xh-t">${t('xHuntItem', { i: esc(itemName(hh)), n: hduns.size, s: hduns.size > 1 ? 's' : '' })}</span><button type="button" class="lnk" data-hh-clear>${t('xHuntAll')}</button></p>` : '';
-  return `${hbar}<p class="note rideas-n">${t('xIntro')}</p>${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}
+  return `${hbar}<p class="note rideas-n snote">${t('xIntro')}</p>${state.runMsg ? `<p class="msg">${state.runMsg}</p>` : ''}
     <div class="xwrap"><div class="xlist">${rows || `<p class="note">${t('hsNone')}</p>`}</div><div class="xmain">${detail}${draft}</div></div>`;
 }
 // état vide vivant (aperçu admin, audit point 8) : picto, titre, phrase qui dit quoi faire, actions
@@ -4984,9 +4984,9 @@ function renderRuns() {
       <div class="rk-kpis rk-kpis-s"><div class="rk-kpi"><b>${fmt(filtered.length)}</b><span>${t('runsKfPlanned')}</span></div>${me.length ? `<div class="rk-kpi"><b>${fmt(runs.length)}</b><span>${t('runsKfShared')}</span></div>` : ''}</div></div>`;
   box.innerHTML = `${headR}
     <div class="rtabs seg" role="tablist"><button role="tab" data-rtab="planned" aria-selected="${rtab === 'planned'}">${t('rtabRuns')}<em>${filtered.length}</em></button><button role="tab" data-rtab="ideas" aria-selected="${rtab === 'ideas'}">${t('rtabIdeas')}<em>${runs.length}</em></button><button role="tab" data-rtab="explore" aria-selected="${rtab === 'explore'}">${t('rtabExplore')}</button></div>
-    ${Notif.panel()}${rtab === 'explore' ? '' : chips}${pfilters}${note}${rtab === 'explore' ? exploreBlock(me) : rtab === 'planned' ? plannedBlock : `<p class="note rideas-n">${t('runsIdeasNote')}</p>
+    ${Notif.panel()}${rtab === 'explore' ? '' : chips}${pfilters}${note}${rtab === 'explore' ? exploreBlock(me) : rtab === 'planned' ? plannedBlock : `<p class="note rideas-n snote">${t('runsIdeasNote')}</p>
     ${!runs.length && searchActive() ? `<p class="note">${t('hsNone')}</p>` : ''}${runs.length ? `<div class="runs">${runs.slice(0, state.ilimit || 8).map(card).join('')}</div>${runs.length > (state.ilimit || 8) ? `<button class="btn ghost more" data-imore>${t('runMoreDun', { n: runs.length - (state.ilimit || 8) })}</button>` : ''}` : liveEmpty(t('runsEmptyT'), t('runsEmpty'), me.length ? '' : `<a class="btn gold" href="?p=join" data-view-link="join">${t('runsJoinBtn')}</a>`)}
-    `}<p class="runs-src">${t('runsSrc')}</p>`;
+    `}<p class="runs-src snote">${t('runsSrc')}</p>`;
   { let g = document.getElementById('xgate-root');
     if (!g) { g = document.createElement('div'); g.id = 'xgate-root'; document.body.append(g); }
     g.innerHTML = rtab === 'explore' && state.xgate ? exploreBlock.gate || '' : ''; }
@@ -5302,7 +5302,7 @@ function rkUpd(j) {
   const a = Date.parse(j?.st || GSTAT?.ranks?.at || ''); if (!a) return '';
   const d = new Date(a), today = d.toDateString() === new Date().toDateString();
   const h = d.toLocaleString(locale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  return `<span class="rk-upd">${esc(t('rkUpd', { h }))}</span>`;
+  return `<span class="rk-upd snote">${esc(t('rkUpd', { h }))}</span>`;
 }
 // limite par adresse (lot serveur du 03/12 : 120/min « fréquent », 30/min « coûteux » : guilde complète, Wrapped, fiche avec rangs,
 // liste d'attente, images, lookup) : un 429 reçu fait dire « Trop de requêtes, réessaie dans une minute » aux messages d'échec
@@ -6167,7 +6167,7 @@ const Raids = (() => {
       ${chrono.length ? `<ol class="rb-fl">${chrono.slice(0, 12).map(fRow).join('')}</ol>` : `<p class="rd-none">${t('rbNoneYet')}</p>`}</section>`;
     // sources et appel à l'action
     const wcl = j.sources?.wcl || jo?.sources?.wcl;
-    const src = `<div class="rb-srcs"><p>${wcl ? `<span class="rb-src w">WCL</span> <a href="${esc(wcl.url || 'https://forever.warcraftlogs.com')}" target="_blank" rel="noopener">${esc(wcl.credit || 'Data: Warcraft Logs')}</a> · ` : ''}<span class="rb-src">${t('rbAddonS')}</span> ${t('rbSrcAddon')}</p><p>${t('rbTimes')}</p></div>`;
+    const src = `<div class="rb-srcs"><p class="snote">${wcl ? `<span class="rb-src w">WCL</span> <a href="${esc(wcl.url || 'https://forever.warcraftlogs.com')}" target="_blank" rel="noopener">${esc(wcl.credit || 'Data: Warcraft Logs')}</a> · ` : ''}<span class="rb-src">${t('rbAddonS')}</span> ${t('rbSrcAddon')}</p><p>${t('rbTimes')}</p></div>`;
     const cta = `<section class="rb-cta"><div><h3>${t('rbCtaT')}</h3><p>${t('rbCtaS')}</p></div><div class="rb-ca"><a class="btn gold" href="?p=get" data-view-link="get">${t('rbGet')}</a><a class="btn ghost" href="?p=join" data-view-link="join">${t('rbSend')}</a></div></section>`;
     return `<div class="rd rb${lp.top ? ' haslive' : ''}"><header class="rb-h"><p class="rd-k">${t('rbEye')}</p><h1>${t('rbT')}</h1><p class="rb-sub">${t('rbSub')}</p></header>
       ${top}${det}<div class="rb-low">${guilds}${firsts}</div><div class="rb-foot">${src}${cta}</div></div>`;

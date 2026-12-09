@@ -31,3 +31,33 @@ test('au moins 12 px entre une icône et son texte : une variable, une règle po
   for (const s of ['.sline', '.stile', '.nm', '.rk-pod', '.wk-who', '.lv-feed li', '.cx-fp', '.gp', '.skills a']) assert.ok(m[1].split(',').includes(s), s);
   assert.match(src, /\.sline\.pvl\{grid-template-columns:auto minmax\(0,1\.4fr\)/);   // la colonne d'icône (32 px) ne mange plus l'écart (icône de 40 px)
 });
+
+// note secondaire (09/12, user : « garde une cohésion pour ce genre d'infos ») : une classe, un style, aucune variante.
+// Le style CALCULÉ de chaque note se contrôle dans le navigateur : node scripts/notes-style.mjs <adresse du site>
+const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'app.js'), 'utf8');
+const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'site', 'index.html'), 'utf8');
+const NOTES = ['meta', 'pulse', 'pv-note', 'chv-fresh', 'estnote', 'cx-note', 'rk-upd', 'rk-at', 'db-note', 'cx2', 'runs-src', 'rideas-n', 'wk-how', 'wk-foot', 'cx-meta', 'cx-axis', 'cx-base', 'cx-part'];
+
+test('note secondaire : un seul style (16 px, #a8946f, EB Garamond 400 romain, interligne 1,5, 8 px au-dessus), liens dorés soulignés', () => {
+  assert.match(src, /\n:root\{--note-fs:16px;--note-c:#a8946f;--note-lh:1\.5;--note-gap:8px\}\n\.snote\{font-family:var\(--serif\)!important;font-size:var\(--note-fs\)!important;font-weight:400!important;font-style:normal!important;font-variant:normal!important;letter-spacing:normal!important;text-transform:none!important;line-height:var\(--note-lh\)!important;color:var\(--note-c\)!important;margin-top:var\(--note-gap\)!important\}\n/);
+  assert.match(src, /\n\.snote a\{font:inherit!important;color:var\(--gold\)!important;text-decoration:underline!important;/);
+  assert.ok(!/snote/.test(d2), 'le bloc D2 ne touche pas aux notes');
+});
+
+test('note secondaire : chaque note porte la classe snote (accueil, classement, fiche, guildes, Codex, sorties, raids)', () => {
+  const marks = [...(app + html).matchAll(/class="([^"]*)"/g)].map(m => m[1]);
+  for (const c of NOTES) {
+    const own = marks.filter(k => k.replace(/\$\{[^}]*\}/g, ' ').split(/\s+/).includes(c) && !/\blnk\b|cx2-sn|cx-meta-|^cx-g2/.test(k));
+    assert.ok(own.length, c);
+    for (const k of own) assert.ok(/\bsnote\b/.test(k), `${c} sans snote : class="${k}"`);
+  }
+  assert.ok(app.includes('<div class="rb-srcs"><p class="snote">'), 'sources des raids');
+});
+
+test('note secondaire : aucune règle ne force une autre taille, couleur ou interligne sur une note (pas de variante locale)', () => {
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const sel = m[1].trim(); if (/^\.snote\b|^:root/.test(sel) || /^\/\*/.test(sel)) continue;
+    const hits = NOTES.filter(c => new RegExp(`\\.${c}(?![\\w-])`).test(sel));
+    if (hits.length && /(font-size|color|line-height|font-family|font-weight)\s*:[^;]*!important/.test(m[2])) assert.fail(`${sel} force un style de note : ${m[2].slice(0, 80)}`);
+  }
+});
