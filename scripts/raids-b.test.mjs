@@ -71,5 +71,14 @@ test('Raids B, retouches du 09/12 : titre nettoyé sur 2 lignes, badge LIVE, lie
   assert.ok(mod.includes("const det = !nDown ? `<p class=\"rb-nokill\">${t('rbNoKill')}</p>`"), 'pas de détail tant qu’aucun boss n’est tombé');
   assert.ok(mod.includes('<ol class="rb-nb">'), 'colonne course : « À suivre »');
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) { const u = JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui;
-    for (const k of ['rbOpenTw', 'rbMoreLives', 'rbNext', 'rbNoKill']) assert.ok(u[k], `${l}.${k}`); }
+    for (const k of ['rbOpenTw', 'rbMoreLives', 'rbPrevLives', 'rbNext', 'rbNoKill']) assert.ok(u[k], `${l}.${k}`); }
+});
+
+test('bandeau des lives (09/12, user) : on peut revenir en arrière, flèches et fondus des deux côtés', () => {
+  assert.ok(mod.includes('data-rbprev aria-label="${esc(t(\'rbPrevLives\'))}"'), 'flèche ←');
+  assert.ok(mod.includes("const left = u.scrollLeft > 4, right = u.scrollLeft + u.clientWidth < u.scrollWidth - 4;"));
+  assert.ok(mod.includes("w.classList.toggle('rb-ml', left); w.classList.toggle('rb-mo', right);"));
+  assert.ok(mod.includes("left: u.clientWidth * .8 * ('rbprev' in b.dataset ? -1 : 1)"), '← défile vers la gauche');
+  assert.ok(mod.includes("w.querySelector('[data-rbnext]')?.focus()") && mod.includes("w.querySelector('[data-rbprev]')?.focus()"), 'clavier : le focus passe à l’autre flèche');
+  assert.ok(/\.rb-pw\.rb-ml::before\{/.test(css) && css.includes('.rb-pw.rb-mo .rb-nr,.rb-pw.rb-ml .rb-nl{display:grid}'), 'fondu à gauche, chaque flèche selon son côté');
 });

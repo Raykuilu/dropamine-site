@@ -5845,7 +5845,7 @@ Object.assign(I18N, {
   rbEye: ['Forever · Raids', 'Forever · Raids'], rbT: ['Raids, live', 'Raids, en direct'], rbSub: ['Watch the race as it happens, EU and US.', 'Suis la course en direct, EU et US.'],
   rbLiveTag: ['LIVE', 'LIVE'], rbPlay: ['Play {n}’s stream', 'Lancer le live de {n}'], rbDemo: ['Demo', 'Démo'],
   rbPreview: ['Preview — no stream live right now', 'Aperçu — aucun live en cours'],
-  rbOpenTw: ['Open on Twitch ↗', 'Ouvrir sur Twitch ↗'], rbMoreLives: ['More streams', 'Autres lives'], rbNext: ['Up next', 'À suivre'],
+  rbOpenTw: ['Open on Twitch ↗', 'Ouvrir sur Twitch ↗'], rbMoreLives: ['More streams', 'Autres lives'], rbPrevLives: ['Previous streams', 'Lives précédents'], rbNext: ['Up next', 'À suivre'],
   rbNoKill: ['No boss down yet — first kills coming soon.', 'Aucun boss tombé pour l’instant — premiers kills attendus bientôt.'],
   // carte double de l'accueil (option A, 09/12)
   hrKick: ['Raids · {n}/{t} bosses down', 'Raids · {n}/{t} boss tombés'], hrLive: ['{n} live', '{n} en live'],
@@ -6070,7 +6070,8 @@ const Raids = (() => {
       <div class="rb-pi"><div><p class="rb-ln">${esc(main.name || main.login)}${demo ? ` <span class="rb-demo" title="${esc(t('rbDemoTip'))}">${t('rbDemo')}</span>` : ` <span class="rb-live">${t('rbLiveTag')}</span>`}</p>${sub ? `<p class="rb-ps">${sub}</p>` : ''}${tt ? `<p class="rb-tt" title="${esc(tt)}">${esc(tt)}</p>` : ''}</div>
       ${demo ? '' : `<a class="rb-tw" href="https://www.twitch.tv/${encodeURIComponent(main.login)}" target="_blank" rel="noopener">${t('rbOpenTw')}</a>`}</div></section>`;
     const pills = L.length > 1 ? `<div class="rb-pw"><ul class="rb-pills">${L.map(x => `<li><button type="button"${x === main ? ' class="on" aria-current="true"' : ''} data-rbpick="${esc(x.login)}"><span class="rb-dot" aria-hidden="true"></span><span><b>${esc(x.name || x.login)}</b><small>${x.viewers != null ? `${RB_EYE}${fmt(x.viewers)}` : ''}${x.raid ? ' · ' + esc(x.raid) : ''}</small></span></button></li>`).join('')}</ul>
-      <button type="button" class="rb-nx" data-rbnext aria-label="${esc(t('rbMoreLives'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>` : '';
+      <button type="button" class="rb-nx rb-nl" data-rbprev aria-label="${esc(t('rbPrevLives'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" class="rb-nx rb-nr" data-rbnext aria-label="${esc(t('rbMoreLives'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>` : '';
     return { top: card + pills, none: '' };
   }
 
@@ -6226,13 +6227,19 @@ const Raids = (() => {
     }
   }
   // bandeau des lives : fondu et flèche à droite tant qu'il reste des lives à faire défiler
-  const rbPw = () => { const u = $('#raids-panel .rb-pills'); if (u) u.parentElement.classList.toggle('rb-mo', u.scrollLeft + u.clientWidth < u.scrollWidth - 4); };
+  // 09/12 (user) : flèche ← dès qu'on a défilé, flèche → masquée en bout de liste, fondu de chaque côté ; une flèche qui disparaît
+  // alors qu'elle a le focus (clavier) le passe à l'autre flèche, pour ne pas le perdre
+  const rbPw = () => { const u = $('#raids-panel .rb-pills'); if (!u) return; const w = u.parentElement, a = document.activeElement;
+    const left = u.scrollLeft > 4, right = u.scrollLeft + u.clientWidth < u.scrollWidth - 4;
+    w.classList.toggle('rb-ml', left); w.classList.toggle('rb-mo', right);
+    if (a?.matches?.('[data-rbprev]') && !left && right) w.querySelector('[data-rbnext]')?.focus();
+    else if (a?.matches?.('[data-rbnext]') && !right && left) w.querySelector('[data-rbprev]')?.focus(); };
   addEventListener('resize', rbPw, { passive: true });
   // en direct : relu toutes les 60 s tant que la page est ouverte et visible (raids ouverts)
   setInterval(() => { if (state.view === 'raids' && !document.hidden && $('#raids-panel .rd-open, #raids-panel .rb') && !$('#raids-panel .rb-scr iframe')) render(); }, 61e3);
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump],[data-rbreg],[data-rbrs],[data-rbplay],[data-rbpick],[data-rbnext]'); if (!b) return;
-    if ('rbnext' in b.dataset) { const u = b.parentElement.querySelector('.rb-pills'); return u?.scrollBy({ left: u.clientWidth * .8, behavior: 'smooth' }); }
+    const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump],[data-rbreg],[data-rbrs],[data-rbplay],[data-rbpick],[data-rbnext],[data-rbprev]'); if (!b) return;
+    if ('rbnext' in b.dataset || 'rbprev' in b.dataset) { const u = b.parentElement.querySelector('.rb-pills'); return u?.scrollBy({ left: u.clientWidth * .8 * ('rbprev' in b.dataset ? -1 : 1), behavior: reduce ? 'auto' : 'smooth' }); }
     if (b.dataset.rbreg) { rbReg = b.dataset.rbreg; return render(); }
     if (b.dataset.rbrs) { rbRs = +b.dataset.rbrs; return render(); }
     if (b.dataset.rbplay) { rbPlay = b.dataset.rbplay; return render(); }   // le lecteur Twitch ne se charge qu'au clic
