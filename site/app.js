@@ -6377,15 +6377,20 @@ const RGuild = (() => {
       <ul class="rg-bars">${bars}</ul>${fc ? `<p class="rg-fcs">${fc}</p>` : ''}</section>`;
     const boss = b => { const k = b.kill, w = k && when(k.t, reg);
       return `<li class="${k ? '' : 'ny'}"><div><b>${b.name ? esc(nm(b.name)) : t('rgUnk')}</b><small>${k ? `<span class="num">${w.day} · ${w.hm}</span> ${src(k)}` : t('rgNotYet')}</small></div>${k ? badge(k.first, j) : ''}</li>`; };
-    const cols = raids.map(r => `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
-      <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(boss).join('')}</ol></section>`).join('');
+    const card = r => `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
+      <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(boss).join('')}</ol></section>`;
+    // deux colonnes équilibrées (09/12, contrôle de mise en page : 1, 8 et 13 boss côte à côte laissaient 700 px de vide) : le plus gros raid d'abord,
+    // chacun dans la colonne la moins chargée (en-tête compté pour 2 boss) ; la dernière carte de la colonne courte s'allonge jusqu'en bas
+    const load = [0, 0], put = [[], []];
+    for (const r of raids.slice().sort((x, y) => (y.bosses?.length || 0) - (x.bosses?.length || 0))) { const i = load[1] < load[0] ? 1 : 0; put[i].push(r); load[i] += (r.bosses?.length || 0) + 2; }
+    const cols = put.filter(p => p.length).map(p => `<div class="rg-col">${p.map(card).join('')}</div>`).join('');
     const S = (j.streamers || []).filter(s => !s.live), nLive = 0;   // en live : encadré en haut de la page
     const streams = S.length ? `<section class="rg-side rg-streams"><div class="rg-hd"><h2>${t('rgStreams')}</h2>${nLive ? `<p class="rg-sub">${t('rgLiveN', { n: nLive })}</p>` : ''}</div>
       <ul class="rg-card">${S.map(s => `<li><a href="https://www.twitch.tv/${encodeURIComponent(s.login)}" target="_blank" rel="noopener">
         <span class="rg-th${s.live ? ' on' : ''}">${s.live && s.thumb ? `<img src="${esc(s.thumb)}" alt="" loading="lazy">` : ''}${s.live ? '<em>LIVE</em>' : `<em class="off">${t('rgOffline')}</em>`}</span>
         <span class="rg-sn"><b>${esc(s.name || s.login)}</b><small>${[s.role ? esc(s.role) : '', s.live && s.viewers != null ? t('rgWatching', { n: fmt(s.viewers) }) : s.live ? '' : s.lastLive ? t('rgLastLive', { d: ago(s.lastLive) }) : t('rgNever')].filter(Boolean).join(' · ')}</small></span></a></li>`).join('')}</ul></section>` : '';
     const log = (j.log || []).length ? `<section class="rg-side rg-log"><div class="rg-hd"><h2>${t('rgLog')}</h2><p class="rg-sub">${t('rgLatestFirst', { z })}</p></div>
-      <ol class="rg-card">${j.log.slice(0, 12).map(k => { const w = when(k.t, reg), r = raids.find(x => x.id === k.raid);
+      <ol class="rg-card">${j.log.slice(0, 40).map(k => { const w = when(k.t, reg), r = raids.find(x => x.id === k.raid);
         return `<li><time class="num"><small>${w.day}</small><b>${w.hm}</b></time><div><b>${esc(nm(k.name)) || t('rgUnk')}</b><small>${r ? esc(nm(r.name)) + ' ' : ''}${src(k)}</small></div>${badge(k.first, j)}</li>`; }).join('')}</ol></section>` : '';
     const ogImg = `/img/rg/${reg}/${slug(j.guild.name)}-${LANG === 'fr' ? 'fr' : 'en'}.png`;
     const prev = `<section class="rg-side rg-prev" hidden><div class="rg-hd"><h2>${t('rgPreview')}</h2><p class="rg-sub">${t('rgPrevSub')}</p></div>

@@ -3060,7 +3060,13 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rg-hd{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);margin:0 0 var(--sp-3)}
 .rg-hd h2{margin:0;font:600 24px var(--display);color:var(--gold);letter-spacing:.04em}
 .rg-sub{margin:0;font:500 16px var(--serif);color:var(--muted);text-align:right}
-.rg-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4);align-items:start}
+.rg-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.rg-col{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+.rg-col>.rg-raid:last-child{flex:1 0 auto}
+/* colonne de droite à la hauteur de la page : le journal des kills prend la place qui reste et défile dans sa carte */
+.rg-grid>.rg-aside{align-self:stretch;display:flex;flex-direction:column}
+.rg-log{flex:1 1 0;min-height:420px;display:flex;flex-direction:column}
+.rg-log>ol.rg-card{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin}
 .rg-raid header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--line)}
 .rg-raid h3{margin:0;font:600 21px/1.15 var(--display);color:var(--gold);letter-spacing:.03em}
 .rg-raid header small{flex:none;font:500 15px var(--serif);color:var(--cream);white-space:nowrap}
@@ -3094,7 +3100,7 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rg-foot{margin:var(--sp-6) 0 0;font:500 16px/1.6 var(--serif);color:var(--cream)}
 .rb-pod b a[data-rg],.rb-tg b a[data-rg],.rd-gn b a[data-rg]{text-decoration:underline;text-decoration-color:rgba(232,200,138,.4);text-underline-offset:3px}
 .rb-pod b a[data-rg]:hover,.rb-tg b a[data-rg]:hover,.rd-gn b a[data-rg]:hover{color:var(--gold)}
-@media (max-width:1100px){.rg-grid{grid-template-columns:1fr}.rg-aside{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}}
+@media (max-width:1100px){.rg-grid{grid-template-columns:1fr}.rg-grid>.rg-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.rg-log{min-height:0}.rg-log>ol.rg-card{max-height:520px}}
 @media (max-width:900px){.rg-cols{grid-template-columns:1fr}}
 @media (max-width:600px){
   .rg-top{gap:var(--sp-3)}
