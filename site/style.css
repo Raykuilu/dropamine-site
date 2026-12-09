@@ -2996,6 +2996,7 @@ body.hdr-tight .nav .tools .acct:not(.on):not(.install){padding:0 8px}
 .tabs :is(button,a){gap:10px}   /* 20 px : sur la règle d’origine plus haut (le bloc D2 la reprend) */
 .tabs :is(button,a) .ti{width:23px;height:23px}
 .gtab{font-size:20px}
+.tabs :is(button,a),.gtab{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}   /* casse normale (option B) : à 20 px, typo-d2 ne les traite plus en étiquettes */
 .nav .tools .region,.hero .tools .region{font-size:18px;height:42px}
 .search{height:42px}
 .search input{font-size:18px}

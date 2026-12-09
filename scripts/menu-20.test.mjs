@@ -13,6 +13,10 @@ test('menu principal et onglets Personnages/Guildes à 20 px ; sélecteurs, rech
   assert.match(src, /\n\.tabs :is\(button,a\)\{all:unset;cursor:pointer;font-family:var\(--display\);font-weight:600;font-size:20px;/);
   assert.match(src, /\n\.tabs :is\(button,a\)\{gap:10px\}[^\n]*\n\.tabs :is\(button,a\) \.ti\{width:23px;height:23px\}\n\.gtab\{font-size:20px\}/);
   assert.ok(!/\n\.tabs :is\(button,a\)\{[^}]*font-size:(?!20px)/.test(d2), 'le bloc D2 ne rabaisse pas le menu');
+  // casse normale, EB Garamond, sans espacement (option B, le user a refusé les capitales) : à 20 px, typo-d2 ne le fait plus pour eux
+  assert.match(src, /\n\.tabs :is\(button,a\),\.gtab\{font-family:var\(--serif\);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none\}/);
+  const after = css.slice(css.indexOf('\n.tabs :is(button,a),.gtab{font-family:var(--serif)') + 10);
+  assert.ok(!/\n(\.tabs :is\(button,a\)|\.gtab)\{[^}]*(font-family:var\(--display\)|font-variant:small-caps|letter-spacing:\.)/.test(after), 'aucune règle plus bas ne remet les petites capitales');
   assert.match(src, /\n\.nav \.tools \.region,\.hero \.tools \.region\{font-size:18px;height:42px\}/);
   assert.match(src, /\n\.search input\{font-size:18px\}/);
   assert.match(src, /\.acct:not\(\.on\):not\(\.install\)\{font-size:18px;height:42px\}/);
