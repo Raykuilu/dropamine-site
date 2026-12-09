@@ -18,6 +18,8 @@ export const STREAMERS = {
   AFTER_READ_MS: 30 * 60e3,     // puis lien revu 30 min plus tard (la relecture a eu lieu)
   RETRY_MS: 6 * 3600e3,         // cas à confirmer : nouvel essai automatique toutes les 6 h (le relevé a pu découvrir le personnage)
   MIN_PART: 4,                  // membre de la guilde du titre : prénom ou nom d'au moins 4 lettres contenu dans le login ou le nom affiché
+  INBOX_MAX: 200,               // lignes du dépôt traitées par passage (le reste attend le suivant)
+  QUOTA_WAIT_MS: 48 * 3600e3,   // ligne bloquée par le quota Blizzard : réessayée à chaque passage pendant 48 h, puis cas CHEF
 };
 const REGIONS = ['eu', 'us'];
 const WORD = /^\p{L}{2,16}$/u;
@@ -136,7 +138,7 @@ const NO_CLUES = { guild: null, cls: null, region: null };
 const charOf = r => ({ key: r.key, name: display(r), cls: r.cls ?? null, level: r.level ?? null });
 // magasin : byNames(pairs) / brief(keys) / roster(names) → lignes de la base ; lookup(region, name) → fiche (base, sinon armurerie) ;
 // refresh(key) → relecture demandée au relevé ; inbox() → lignes JSON déposées par la console ; legacy() → ancien réglage twitchGuilds
-export function makeStreamers({ byNames = async () => [], brief = async () => [], roster = async () => [], lookup = async () => null, refresh = async () => {},
+export function makeStreamers({ byNames = async () => [], brief = async () => [], roster = async () => [], lookup = async () => null, lookupWhy = null, refresh = async () => {},
   now = Date.now, load = () => null, save = () => {}, log = () => {}, legacy = async () => ({}), inbox = async () => [] } = {}) {
   const st = { links: {}, pending: {}, ignored: {}, tried: {}, imported: false, retry: [], inboxLog: [] };
   try {
@@ -145,6 +147,8 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
     st.imported = !!s?.imported; if (Array.isArray(s?.retry)) st.retry = s.retry; if (Array.isArray(s?.inboxLog)) st.inboxLog = s.inboxLog;
   } catch { /* état illisible */ }
   const iso = t => new Date(t).toISOString();
+  // lookupWhy(region, name) → { row } | { why: 'quota' | 'introuvable' | 'nom' } (relevé) ; sans lui, lookup seul (tests anciens)
+  const findChar = lookupWhy ?? (async (r, n) => { const c = await lookup(r, n); return c?.key ? { row: c } : { why: 'introuvable' }; });
   const persist = () => { try { save({ links: st.links, pending: st.pending, ignored: st.ignored, tried: st.tried, imported: st.imported, retry: st.retry, inboxLog: st.inboxLog }); } catch (err) { log('streamers (disque) : ' + err.message, 'warn'); } };
   // réglage twitchGuilds (08/12, saisie à la main) importé une fois comme liens « admin » sans personnage
   async function importLegacy() {
@@ -185,17 +189,33 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
     else l.checkAt = t;
   }
   // actions déposées par la console (CHEF sans session admin), une par ligne JSON ; relevé pas prêt : ligne réessayée (5 passages au plus)
+  // 09/12 (CHEF) : quota Blizzard atteint → ligne gardée et réessayée à chaque passage (4 min) jusqu'au retour du quota, 48 h au plus ;
+  // relevé pas prêt → 5 passages au plus. Tout refus final est noté (journal, view.inbox) ET ouvre un cas CHEF (reason « inbox ») : jamais silencieux.
   async function applyInbox() {
-    const retry = st.retry ?? []; st.retry = [];
-    const lines = [...retry, ...((await inbox().catch(() => [])) ?? []).map(l => ({ l, n: 0 }))];
-    for (const { l: line, n } of lines.slice(0, 200)) {
+    const t = now(), retry = st.retry ?? []; st.retry = [];
+    const lines = [...retry, ...((await inbox().catch(() => [])) ?? []).map(l => ({ l, n: 0, t0: t }))];
+    if (lines.length > STREAMERS.INBOX_MAX) { st.retry.push(...lines.slice(STREAMERS.INBOX_MAX)); lines.length = STREAMERS.INBOX_MAX; }
+    for (const { l: line, n, t0 = t, quota = false } of lines) {
       let body = null; try { body = JSON.parse(line); } catch { /* ligne illisible */ }
       const r = body ? await act(body).catch(err => ({ error: 'indisponible', detail: String(err?.message ?? err).slice(0, 120) })) : { error: 'json' };
-      if (r.error === 'indisponible' && n < 4) { st.retry.push({ l: line, n: n + 1 }); continue; }
-      st.inboxLog.push({ at: iso(now()), login: body?.login ?? null, action: body?.action ?? null, ok: !r.error, error: r.error ?? null });
-      log(`streamers (dépôt) : ${body?.login ?? '?'} ${body?.action ?? '?'} → ${r.error ?? 'ok'}`);
+      if (r.error === 'quota' && t - t0 < STREAMERS.QUOTA_WAIT_MS) {
+        if (!quota) { st.inboxLog.push({ at: iso(t), login: body?.login ?? null, action: body?.action ?? null, ok: false, error: 'quota', waiting: true }); log(`streamers (dépôt) : ${body?.login ?? '?'} ${body?.action ?? '?'} → quota Blizzard, réessayé à chaque passage`); }
+        st.retry.push({ l: line, n, t0, quota: true }); continue;
+      }
+      if (r.error === 'indisponible' && n < 4) { st.retry.push({ l: line, n: n + 1, t0, quota }); continue; }
+      const error = r.error === 'quota' ? 'quota (48 h dépassées)' : r.error ?? null;
+      st.inboxLog.push({ at: iso(t), login: body?.login ?? null, action: body?.action ?? null, ok: !r.error, error, ...(quota && !r.error ? { afterQuota: true } : {}) });
+      log(`streamers (dépôt) : ${body?.login ?? '?'} ${body?.action ?? '?'} → ${error ?? 'ok'}${r.detail ? ' (' + r.detail + ')' : ''}`, r.error ? 'warn' : 'info');
+      if (r.error) refused(body, line, error, t);
     }
     if (st.inboxLog.length > 50) st.inboxLog = st.inboxLog.slice(-50);
+  }
+  // dépôt refusé : cas pour le CHEF avec la ligne et la raison (login illisible : journal et view.inbox seulement)
+  function refused(body, line, error, t) {
+    const login = cleanLogin(body?.login); if (!login) return;
+    const p = st.pending[login], note = `dépôt refusé (${error}) : ${String(line).slice(0, 200)}`.slice(0, STREAMERS.NOTE);
+    st.pending[login] = { login, name: p?.name ?? st.links[login]?.name ?? login, reason: p?.reason ?? 'inbox', clues: p?.clues ?? NO_CLUES, candidates: p?.candidates ?? [],
+      title: p?.title ?? null, thumb: p?.thumb ?? null, live: p?.live ?? false, at: p?.at ?? iso(t), seenAt: p?.seenAt ?? null, queue: 'chef', note, escalatedAt: p?.escalatedAt ?? null };
   }
   // un passage Twitch : streams Forever en direct et suivis (login, name, title, big = vignette 1920×1080)
   async function pass({ streams = [] } = {}) {
@@ -257,13 +277,20 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
         return done(linkFrom(base, r, 'admin', { role, why: ['admin'] }));
       }
       case 'char': {
-        const region = String(body.region ?? '').toLowerCase();
-        if (!REGIONS.includes(region)) return { error: 'region' };
+        let region = String(body.region ?? '').toLowerCase();
         let name = String(body.name ?? '').trim();
         const m = /^(eu|us)\/([^/\s]+)-([^/\s]+)$/i.exec(name);
-        if (m) name = `${m[2]} ${m[3]}`;
-        const c = await lookup(region, name);   // base du relevé, sinon armurerie (garde-fous du relevé)
-        if (!c?.key) return { error: 'introuvable' };
+        if (m) { region = m[1].toLowerCase(); name = `${m[2]} ${m[3]}`; }
+        if (!REGIONS.includes(region)) return { error: 'region' };
+        // 09/12 (CHEF) : clé présente dans la base du relevé (index de recherche, fiche lue ou non) → reliée sans Blizzard, même quota atteint
+        const w = name.toLowerCase().split(/\s+/).filter(Boolean);
+        if (w.length === 2) {
+          const [k] = await brief([`${region}/${w[0]}-${w[1]}`]);
+          if (k && !k.gone) return done(linkFrom(base, k, 'admin', { role, why: ['admin'] }));
+        }
+        const f = await findChar(region, name);   // sinon armurerie (garde-fous du relevé) ; quota → ligne gardée et réessayée par le dépôt
+        if (!f?.row?.key) return { error: f?.why === 'quota' ? 'quota' : f?.why === 'nom' ? 'nom' : 'introuvable' };
+        const c = f.row;
         const [r] = await brief([c.key]);
         return done(linkFrom(base, r ?? { key: c.key, region, name: c.name ?? null, surname: c.surname ?? null, gname: c.guild?.name ?? null, fetched: c.fetched ?? null }, 'admin', { role, why: ['admin'] }));
       }
@@ -301,6 +328,7 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
     pending: Object.values(st.pending).map(p => ({ queue: 'chef', note: null, escalatedAt: null, clues: NO_CLUES, ...p })).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     ignored: Object.entries(st.ignored).map(([login, at]) => ({ login, at })),
     inbox: st.inboxLog.slice(-10),
+    inboxWaiting: (st.retry ?? []).map(x => { let b = null; try { b = JSON.parse(x.l); } catch { /* */ } return { login: b?.login ?? null, action: b?.action ?? null, since: iso(x.t0 ?? now()), quota: !!x.quota, tries: x.n ?? 0 }; }),
   });
   // en direct (watchOf : état Twitch d'un login suivi) → { login, name, title, viewers, thumb, url } | null
   const liveOf = (l, watchOf) => { const w = watchOf(l.login) ?? {}; return w.live === true ? { login: l.login, name: w.name ?? l.name ?? l.login, title: w.title ?? null, viewers: w.viewers ?? null, thumb: w.thumb ?? null, url: `https://www.twitch.tv/${l.login}` } : null; };

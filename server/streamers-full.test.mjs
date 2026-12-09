@@ -158,3 +158,43 @@ test('relevé réel : recherche par prénom et nom repliés, membres de la guild
   const plan = db.prepare('EXPLAIN QUERY PLAN SELECT key FROM chars WHERE nf = ? AND +sf = ? LIMIT 20').all('a', 'b').map(r => r.detail).join(' ');
   assert.match(plan, /USING (COVERING )?INDEX chars_nfs? /);   // index du prénom, jamais toute la table
 });
+
+// 09/12 (CHEF : 25 lignes « char » perdues à 14:40, quota Blizzard atteint)
+test('dépôt : clé connue de la base reliée sans Blizzard ; quota → ligne gardée puis reliée au retour du quota ; refus → cas CHEF', async () => {
+  const known = new Map([['eu/kalbfred-otter', row('eu/kalbfred-otter', null, { fetched: null, cls: 3, level: 12 })]]);
+  let clock = T0, quota = true, lines = [], calls = 0;
+  const logs = [];
+  const S = makeStreamers({ now: () => clock, ...base(known), log: m => logs.push(m), inbox: async () => { const l = lines; lines = []; return l; },
+    lookupWhy: async (region, name) => { calls++; if (quota) return { why: 'quota' }; if (name === 'ara kiri') { known.set('eu/ara-kiri', row('eu/ara-kiri', 'Echo')); return { row: { key: 'eu/ara-kiri' } }; } return { why: 'introuvable' }; } });
+  lines = [JSON.stringify({ login: 'kalb', action: 'char', name: 'eu/kalbfred-otter', region: 'eu' }),
+    JSON.stringify({ login: 'arak', action: 'char', name: 'eu/ara-kiri', region: 'eu' }),
+    JSON.stringify({ login: 'nobody', action: 'char', name: 'us/nobody-here', region: 'eu' })];
+  await S.pass({ streams: [] });
+  const v = S.view();
+  assert.equal(v.links.find(l => l.login === 'kalb')?.char.key, 'eu/kalbfred-otter', 'clé de la base, fiche pas encore lue : reliée sans Blizzard');
+  assert.equal(v.links.find(l => l.login === 'kalb').char.cls, 3);
+  assert.deepEqual(v.inboxWaiting.map(x => [x.login, x.quota]).sort(), [['arak', true], ['nobody', true]]);
+  assert.ok(v.inbox.some(x => x.login === 'arak' && x.error === 'quota' && x.waiting));
+  assert.equal(v.counts.pending, 0, 'quota : pas de refus, pas de cas');
+  assert.equal(calls, 2);
+  clock += 4 * 60e3; await S.pass({ streams: [] });
+  assert.equal(S.view().inbox.filter(x => x.login === 'arak').length, 1, 'attente notée une seule fois');
+  quota = false; clock += 4 * 60e3; await S.pass({ streams: [] });
+  const w = S.view();
+  assert.equal(w.links.find(l => l.login === 'arak')?.char.key, 'eu/ara-kiri');
+  assert.deepEqual(w.inboxWaiting, []);
+  const p = w.pending.find(x => x.login === 'nobody');
+  assert.equal(p.reason, 'inbox'); assert.equal(p.queue, 'chef'); assert.match(p.note, /dépôt refusé \(introuvable\)/);
+  assert.ok(logs.some(m => /nobody char → introuvable/.test(m)));
+});
+
+test('dépôt : quota pendant plus de 48 h → cas CHEF « quota (48 h dépassées) »', async () => {
+  let clock = T0, lines = [JSON.stringify({ login: 'late', action: 'char', name: 'Late Bloomer', region: 'us' })];
+  const S = makeStreamers({ now: () => clock, ...base(new Map()), inbox: async () => { const l = lines; lines = []; return l; }, lookupWhy: async () => ({ why: 'quota' }) });
+  await S.pass({ streams: [] });
+  assert.equal(S.view().inboxWaiting.length, 1);
+  clock += STREAMERS.QUOTA_WAIT_MS + 1; await S.pass({ streams: [] });
+  const v = S.view();
+  assert.equal(v.inboxWaiting.length, 0);
+  assert.match(v.pending.find(x => x.login === 'late').note, /quota \(48 h dépassées\)/);
+});

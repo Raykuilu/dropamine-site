@@ -300,7 +300,7 @@ const LIVE_FILE = STATE_DIR + 'twitch-live.json';
 const STREAMERS_FILE = STATE_DIR + 'streamers.json';
 const STREAMERS = makeStreamers({
   byNames: pairs => crawlCall('charsByNames', pairs), roster: names => crawlCall('guildRoster', names),
-  brief: keys => crawlCall('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
+  brief: keys => crawlCall('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), lookupWhy: (r, name) => crawlCall('lookupWhy', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
   legacy: async () => (await SETTINGS.get())?.twitchGuilds ?? {},
   // .state/streamers-inbox.jsonl : actions déposées par la console (CHEF), lues puis supprimées au passage Twitch suivant (4 min)
   inbox: async () => { const f = STATE_DIR + 'streamers-inbox.jsonl'; if (!existsSync(f)) return []; const t = readFileSync(f, 'utf8'); unlinkSync(f); return t.split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean); },

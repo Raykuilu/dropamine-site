@@ -1966,6 +1966,24 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (!found) { misses.set(key, Date.now()); if (misses.size > 5000) misses.delete(misses.keys().next().value); }
       return found;
     },
+    // 09/12 (CHEF : lignes « char » perdues dès le quota atteint) : même recherche que lookup, avec la raison d'un échec.
+    // Fiche connue en base : rendue sans Blizzard, même relevé coupé ; quota / relevé coupé / erreur réseau → « quota » (à réessayer) ;
+    // « introuvable » seulement quand Blizzard a répondu que le personnage n'existe pas (fiche marquée disparue).
+    async lookupWhy(region, name) {
+      const slug = lookupSlug(name); if (!slug || !REGIONS.includes(region)) return { why: 'nom' };
+      const key = charKey(region, slug);
+      const known = charByKey(db, key); if (known) return { row: known };
+      if (rate <= 0 || !regionOpen(region)) return { why: 'quota' };
+      const miss = misses.get(key); if (miss && Date.now() - miss < GUARD.LOOKUP_MISS_TTL) return { why: 'introuvable' };
+      if (inflight.has(key)) { for (let i = 0; i < 40 && inflight.has(key); i++) await sleep(500); const f = charByKey(db, key); return f ? { row: f } : { why: 'quota' }; }
+      if (!visitorRead()) return { why: 'quota' };
+      addChars(db, [{ key }], 'scout');
+      inflight.add(key);
+      try { await readChar({ key, region, slug }, true); } catch { return { why: 'quota' }; } finally { inflight.delete(key); }
+      const found = charByKey(db, key); if (found) return { row: found };
+      if (db.prepare('SELECT gone FROM chars WHERE key = ?').get(key)?.gone) { misses.set(key, Date.now()); if (misses.size > 5000) misses.delete(misses.keys().next().value); return { why: 'introuvable' }; }
+      return { why: 'quota' };   // pas de réponse exploitable (refus, limite) : réessayé plus tard
+    },
     manualCall: n => manualCall(n),
     retryNow: who => retryNow(who),
     mark,

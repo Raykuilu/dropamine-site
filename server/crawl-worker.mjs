@@ -65,6 +65,7 @@ const API = {
   guild: gkey => crawl.guild(gkey),
   rank: (r, pg, per) => crawl.rank(r, pg, per),
   lookup: (r, name) => crawl.lookup(r, name),
+  lookupWhy: (r, name) => crawl.lookupWhy(r, name),
   charsBrief: keys => crawl.charsBrief(keys),   // 09/12 : lien streamer → guilde
   charsByNames: pairs => crawl.charsByNames(pairs),
   guildRoster: names => crawl.guildRoster(names),
