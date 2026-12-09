@@ -44,5 +44,5 @@ test('encadré : en haut de la page guilde (tableau live de /hs/raids/guild) et 
   assert.match(rg, /\$\{liveBox\(Array\.isArray\(j\.live\) \? j\.live\.map\(s => \(\{ \.\.\.s, live: true \}\)\) : j\.streamers\)\}<div class="rg-grid">/);
   assert.match(app, /const live = p\.live\?\.login && \(Bnet\.admin\?\.\(\) \|\| DEMO === 'rg'\) \? liveBox\(\[\{ \.\.\.p\.live, live: true, char: null, role: null \}\], \{ kick: 'lxNow' \}\) : '';/);
   assert.match(app, /return `\$\{picker\}\$\{head\}\$\{live\}\$\{secNav\(p\)\}/);
-  assert.match(css, /\.lx-main\{display:grid;grid-template-columns:minmax\(0,340px\) minmax\(0,1fr\)/);
+  assert.match(css, /\.lv-main\{display:grid;grid-template-columns:minmax\(0,340px\) minmax\(0,1fr\)/);
 });

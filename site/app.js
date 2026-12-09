@@ -6318,17 +6318,17 @@ const liveWho = s => [s.role, s.char ? [s.char.name, [liveCls(s.char), s.char.le
 function liveBox(list, { kick = 'lxGuild', max = 4 } = {}) {
   const L = (list || []).filter(s => s?.live && s.login).sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
   if (!L.length) return '';
-  const url = s => `https://www.twitch.tv/${encodeURIComponent(s.login)}`, eye = '<svg class="lx-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const url = s => `https://www.twitch.tv/${encodeURIComponent(s.login)}`, eye = '<svg class="lv-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const ext = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-  const v = s => s.viewers != null ? `<span class="lx-v num" title="${esc(t('lxViewers', { n: fmt(s.viewers) }))}">${eye}${fmt(s.viewers)}</span>` : '';
+  const v = s => s.viewers != null ? `<span class="lv-v num" title="${esc(t('lxViewers', { n: fmt(s.viewers) }))}">${eye}${fmt(s.viewers)}</span>` : '';
   const [m, ...rest] = L, img = liveThumb(m), shown = rest.slice(0, max - 1), more = rest.length - shown.length;
-  return `<section class="lx-box" aria-label="${esc(t(kick))}"><div class="lx-main">
-    <a class="lx-th${img ? '' : ' none'}" href="${url(m)}" target="_blank" rel="noopener" aria-label="${esc(t('lxWatch'))} : ${esc(m.name || m.login)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.add('none')">` : ''}<em>LIVE</em><span class="lx-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></a>
-    <div class="lx-tx"><p class="lx-k"><i aria-hidden="true"></i>${t(kick)}</p><h3>${esc(m.name || m.login)}</h3>${liveWho(m) ? `<p class="lx-who">${liveWho(m)}</p>` : ''}${m.title ? `<p class="lx-title">${esc(m.title)}</p>` : ''}
-    <p class="lx-act">${v(m)}<a class="lx-tw" href="${url(m)}" target="_blank" rel="noopener">twitch.tv/${esc(m.login)}${ext}</a></p></div></div>
-    ${shown.length ? `<ul class="lx-list">${shown.map(s => { const im = liveThumb(s); return `<li><a class="lx-mt${im ? '' : ' none'}" href="${url(s)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${im ? `<img src="${esc(im)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.add('none')">` : ''}<em>LIVE</em></a>
-      <div class="lx-mn"><b>${esc(s.name || s.login)}</b>${liveWho(s) ? `<small>${liveWho(s)}</small>` : ''}</div>${v(s)}<a class="lx-tw sm" href="${url(s)}" target="_blank" rel="noopener">${t('lxWatch')}${ext}</a></li>`; }).join('')}
-      ${more > 0 ? `<li class="lx-more"><a href="/?p=raids" data-view-link="raids">${t('lxMore', { n: more })}</a></li>` : ''}</ul>` : ''}</section>`;
+  return `<section class="lv-box" aria-label="${esc(t(kick))}"><div class="lv-main">
+    <a class="lv-th${img ? '' : ' none'}" href="${url(m)}" target="_blank" rel="noopener" aria-label="${esc(t('lxWatch'))} : ${esc(m.name || m.login)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.add('none')">` : ''}<em>LIVE</em><span class="lv-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></a>
+    <div class="lv-tx"><p class="lv-k"><i aria-hidden="true"></i>${t(kick)}</p><h3>${esc(m.name || m.login)}</h3>${liveWho(m) ? `<p class="lv-who">${liveWho(m)}</p>` : ''}${m.title ? `<p class="lv-title">${esc(m.title)}</p>` : ''}
+    <p class="lv-act">${v(m)}<a class="lv-tw" href="${url(m)}" target="_blank" rel="noopener">twitch.tv/${esc(m.login)}${ext}</a></p></div></div>
+    ${shown.length ? `<ul class="lv-list">${shown.map(s => { const im = liveThumb(s); return `<li><a class="lv-mt${im ? '' : ' none'}" href="${url(s)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${im ? `<img src="${esc(im)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.add('none')">` : ''}<em>LIVE</em></a>
+      <div class="lv-mn"><b>${esc(s.name || s.login)}</b>${liveWho(s) ? `<small>${liveWho(s)}</small>` : ''}</div>${v(s)}<a class="lv-tw sm" href="${url(s)}" target="_blank" rel="noopener">${t('lxWatch')}${ext}</a></li>`; }).join('')}
+      ${more > 0 ? `<li class="lv-more"><a href="/?p=raids" data-view-link="raids">${t('lxMore', { n: more })}</a></li>` : ''}</ul>` : ''}</section>`;
 }
 /* ---------- Page guilde de la course aux raids (09/12, maquette A « fiche de course » validée par le user) ----------
    Admins seulement jusqu'à validation (les autres retombent sur la page Raids). Données : GET /hs/raids/guild?r=eu|us&g=<nom>

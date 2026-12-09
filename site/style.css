@@ -3115,44 +3115,44 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
   .rg-hd{flex-wrap:wrap}
 }
 /* ---------- Encadré « En live » (09/12, option B « carte vignette » ; page guilde de la course et fiche personnage) ---------- */
-.lx-box{margin:0 0 var(--sp-6)}
-.lx-main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:var(--sp-4);padding:12px;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r-card);box-shadow:0 6px 24px rgba(0,0,0,.35)}
-.lx-th{position:relative;display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:linear-gradient(135deg,#2b2036,#3a2418 60%,#1c150e)}
-.lx-th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.lx-th em,.lx-mt em{position:absolute;left:8px;top:8px;padding:0 6px;border-radius:3px;background:#e0261e;font:700 14px/1.5 var(--serif);font-style:normal;color:#fff;letter-spacing:.03em}
-.lx-play{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(11,8,6,.7);border:1px solid rgba(239,226,198,.5);display:grid;place-items:center;transition:transform .2s}
-.lx-play svg{width:18px;height:18px;fill:var(--cream);margin-left:3px}
-.lx-th:hover .lx-play,.lx-th:focus-visible .lx-play{transform:scale(1.08);background:#9146ff}
-.lx-tx{display:flex;flex-direction:column;min-width:0}
-.lx-k{display:flex;align-items:center;gap:8px;margin:0;font:500 16px var(--serif);color:var(--cream)}
-.lx-k i{width:11px;height:11px;border-radius:50%;background:#e0261e;box-shadow:0 0 0 3px rgba(224,38,30,.28)}
-.lx-tx h3{margin:4px 0 0;font:500 22px/1.2 var(--serif);color:var(--cream);overflow-wrap:anywhere}
-.lx-who{margin:2px 0 0;font:500 16px var(--serif);color:var(--muted)}
-.lx-title{margin:6px 0 0;font:500 16px/1.45 var(--serif);color:var(--cream);overflow-wrap:anywhere}
-.lx-act{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:auto 0 0;padding-top:var(--sp-3)}
-.lx-v{display:inline-flex;align-items:center;gap:5px;font:600 17px var(--num);color:var(--cream)}
-.lx-eye{width:16px;height:16px;fill:none;stroke:#e0261e;stroke-width:2}
-.lx-tw{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px 12px;border:1px solid #9146ff;border-radius:6px;background:rgba(145,70,255,.12);font:500 16px var(--serif);color:#d2bcff;text-decoration:none;overflow-wrap:anywhere}
-.lx-tw:hover,.lx-tw:focus-visible{background:#9146ff;color:#fff}
-.lx-tw svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
-.lx-list{list-style:none;margin:10px 0 0;padding:0;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r-card)}
-.lx-list li{display:flex;align-items:center;gap:var(--sp-3);padding:8px 10px}
-.lx-list li+li{border-top:1px solid var(--line)}
-.lx-mt{position:relative;flex:none;width:72px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:linear-gradient(135deg,#2b2036,#3a2418)}
-.lx-mt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.lx-mt em{left:4px;top:4px;font-size:12px;padding:0 4px}
-.lx-mn{flex:1;min-width:0}
-.lx-mn b{display:block;font:500 17px var(--serif);color:var(--cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lx-mn small{display:block;font:500 16px var(--serif);color:var(--muted)}
-.lx-more{justify-content:center}
-.lx-more a{font:500 16px var(--serif);color:var(--gold)}
 @media (max-width:700px){
-  .lx-main{grid-template-columns:1fr;padding:10px}
-  .lx-tx h3{font-size:22px}
-  .lx-k,.lx-who,.lx-title,.lx-tw,.lx-mn small,.lx-more a{font-size:17px}
-  .lx-act{justify-content:space-between}
-  .lx-tw.sm{display:none}
 }
+.lv-box{margin:0 0 var(--sp-6)}
+.lv-main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:var(--sp-4);padding:12px;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r-card);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.lv-th{position:relative;display:block;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:linear-gradient(135deg,#2b2036,#3a2418 60%,#1c150e)}
+.lv-th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lv-th em,.lv-mt em{position:absolute;left:8px;top:8px;padding:0 6px;border-radius:3px;background:#e0261e;font:700 14px/1.5 var(--serif);font-style:normal;color:#fff;letter-spacing:.03em}
+.lv-play{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(11,8,6,.7);border:1px solid rgba(239,226,198,.5);display:grid;place-items:center;transition:transform .2s}
+.lv-play svg{width:18px;height:18px;fill:var(--cream);margin-left:3px}
+.lv-th:hover .lv-play,.lv-th:focus-visible .lv-play{transform:scale(1.08);background:#9146ff}
+.lv-tx{display:flex;flex-direction:column;min-width:0}
+.lv-k{display:flex;align-items:center;gap:8px;margin:0;font:500 16px var(--serif);color:var(--cream)}
+.lv-k i{width:11px;height:11px;border-radius:50%;background:#e0261e;box-shadow:0 0 0 3px rgba(224,38,30,.28)}
+.lv-tx h3{margin:4px 0 0;font:500 22px/1.2 var(--serif);color:var(--cream);overflow-wrap:anywhere}
+.lv-who{margin:2px 0 0;font:500 16px var(--serif);color:var(--muted)}
+.lv-title{margin:6px 0 0;font:500 16px/1.45 var(--serif);color:var(--cream);overflow-wrap:anywhere}
+.lv-act{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:auto 0 0;padding-top:var(--sp-3)}
+.lv-v{display:inline-flex;align-items:center;gap:5px;font:600 17px var(--num);color:var(--cream)}
+.lv-eye{width:16px;height:16px;fill:none;stroke:#e0261e;stroke-width:2}
+.lv-tw{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px 12px;border:1px solid #9146ff;border-radius:6px;background:rgba(145,70,255,.12);font:500 16px var(--serif);color:#d2bcff;text-decoration:none;overflow-wrap:anywhere}
+.lv-tw:hover,.lv-tw:focus-visible{background:#9146ff;color:#fff}
+.lv-tw svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2}
+.lv-list{list-style:none;margin:10px 0 0;padding:0;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r-card)}
+.lv-list li{display:flex;align-items:center;gap:var(--sp-3);padding:8px 10px}
+.lv-list li+li{border-top:1px solid var(--line)}
+.lv-mt{position:relative;flex:none;width:72px;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:linear-gradient(135deg,#2b2036,#3a2418)}
+.lv-mt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lv-mt em{left:4px;top:4px;font-size:12px;padding:0 4px}
+.lv-mn{flex:1;min-width:0}
+.lv-mn b{display:block;font:500 17px var(--serif);color:var(--cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-mn small{display:block;font:500 16px var(--serif);color:var(--muted)}
+.lv-more{justify-content:center}
+.lv-more a{font:500 16px var(--serif);color:var(--gold)}
+  .lv-main{grid-template-columns:1fr;padding:10px}
+  .lv-tx h3{font-size:22px}
+  .lv-k,.lv-who,.lv-title,.lv-tw,.lv-mn small,.lv-more a{font-size:17px}
+  .lv-act{justify-content:space-between}
+  .lv-tw.sm{display:none}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -3459,8 +3459,8 @@ footer b{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter
 @media (max-width:560px){.hr-rn{font-size:max(12px,var(--t-sc-min));font-weight:var(--t-label-w)}}
 .rg-src{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
 .rg-th em{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
-.lx-th em,.lx-mt em{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
-.lx-mt em{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
+.lv-th em,.lv-mt em{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
+.lv-mt em{font-size:var(--t-sub-size);font-weight:var(--t-body-w)}
 /* ---- Lisibilité B : pour tous (LX vide) ---- */
 :root{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:20px;--lx-lab:16px}
 :root body{font-weight:500}
@@ -4080,15 +4080,15 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .rg-foot{font-size:max(16px,var(--lx-min));font-weight:500}
 @media (max-width:600px){.rg-bars li{font-size:max(17px,var(--lx-min));font-weight:500}}
 @media (max-width:600px){.rg-raid li b,.rg-raid li small,.rg-sn small,.rg-log li div small,.rg-foot,.rg-back a,.rg-kick,.rg-pills span,.rg-fc,.rg-sub{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
-.lx-th em,.lx-mt em{font-size:max(14px,var(--lx-min));font-weight:500}
-.lx-k{font-size:max(16px,var(--lx-min));font-weight:500}
-.lx-who{font-size:max(16px,var(--lx-min));font-weight:500}
-.lx-title{font-size:max(16px,var(--lx-min));font-weight:500}
-.lx-v{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(17px,var(--lx-min))}
-.lx-tw{font-size:max(16px,var(--lx-min));font-weight:500}
-.lx-mt em{font-size:max(12px,var(--lx-min));font-weight:500}
-.lx-mn b{font-size:max(17px,var(--lx-min));font-weight:500}
-.lx-mn small{font-size:max(16px,var(--lx-min));font-weight:500}
-.lx-more a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-@media (max-width:700px){.lx-k,.lx-who,.lx-title,.lx-tw,.lx-mn small,.lx-more a{font-size:max(17px,var(--lx-min));font-weight:500}}
+.lv-th em,.lv-mt em{font-size:max(14px,var(--lx-min));font-weight:500}
+.lv-k{font-size:max(16px,var(--lx-min));font-weight:500}
+.lv-who{font-size:max(16px,var(--lx-min));font-weight:500}
+.lv-title{font-size:max(16px,var(--lx-min));font-weight:500}
+.lv-v{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(17px,var(--lx-min))}
+.lv-tw{font-size:max(16px,var(--lx-min));font-weight:500}
+.lv-mt em{font-size:max(12px,var(--lx-min));font-weight:500}
+.lv-mn b{font-size:max(17px,var(--lx-min));font-weight:500}
+.lv-mn small{font-size:max(16px,var(--lx-min));font-weight:500}
+.lv-more a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.lv-k,.lv-who,.lv-title,.lv-tw,.lv-mn small,.lv-more a{font-size:max(17px,var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */
