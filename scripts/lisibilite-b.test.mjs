@@ -62,3 +62,14 @@ test('plus d\'italique sous 20 px : chaque règle d\'origine en italique est rep
   }
   assert.deepEqual(miss, []);
 });
+
+test('casse normale (09/12, user) : plus de bandeaux ni de libellés écrits en capitales dans les 7 langues (sauf badge LIVE, code DROP:HS, pied « THE ADDON » partagé avec site-chrome)', () => {
+  const keep = new Set(['rbLiveTag', 'upPh', 'foot.addon']);
+  const caps = v => typeof v === 'string' && v === v.toUpperCase() && /\p{L}{4}/u.test(v.replace(/\b(EU|US|PvP|JcJ|RP|LFG|WCL|NA)\b/gu, ''));
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
+    const u = JSON.parse(readFileSync(join(site, 'data/i18n', l + '.json'), 'utf8')).ui;
+    for (const [k, v] of Object.entries(u)) if (!keep.has(k)) assert.ok(!caps(v), `${l}.${k} : ${v}`);
+  }
+  for (const k of ['estSep', 'estSepDef', 'sealPreview', 'sealOk', 'sealEst', 'totalLevel', 'bestTotal', 'bestWeek', 'latest', 'raidK', 'youHere', 'gainsT'])
+    assert.match(app, new RegExp(String.raw`[\s{,]${k}: \['[^']*\p{Ll}[^']*', '[^']*\p{Ll}`, 'u'), k);
+});
