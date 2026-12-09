@@ -118,7 +118,67 @@ export function openCrawlDb(file) {
 }
 
 // ajoute des personnages à découvrir (une meilleure source fait passer devant)
+// 09/12 (prod : « addChars(guilde) », 184 alertes de gel) : l'upsert assignait une quinzaine de colonnes à chaque membre déjà connu ;
+// SQLite réécrit alors les entrées de chaque index qui contient une colonne assignée (≈ 17 pages écrites par membre, même quand
+// seul seen_at change). Réglage writeDiff à 1 (défaut) : la ligne est lue, seules les colonnes qui changent sont écrites, avec les
+// mêmes règles que l'upsert (MIN / MAX de SQLite : NULL si un des deux l'est ; COALESCE) ; une liste par point de sauvegarde.
+const CUR_COLS = 'prio, src, level, name, surname, cls, race, faction, gname, nf, sf, guild, seen_at, fetched, next_at, active_at, hc, gone';
+const sqlMin = (a, b) => (a == null || b == null ? null : Math.min(a, b)), sqlMax = (a, b) => (a == null || b == null ? null : Math.max(a, b));
 export function addChars(db, items, src, today = dayOf()) {
+  return writeDiffOn() ? addCharsDiff(db, items, src, today).n : addCharsFull(db, items, src, today);
+}
+// 09/12 : lot borné pour les listes de guilde (readGuild) : s'arrête quand le lot coûte environ maxPages pages écrites (≈ 20 par
+// nouveau membre, toutes ses entrées d'index ; 1 par membre qui change ; ¼ pour un inchangé) ou après budgetMs ; au moins un
+// membre. Rend { n, used } (used : membres consommés, la suite au prochain appel). writeDiff à 0 : tout le lot d'un coup, comme avant.
+export const ROSTER_PAGES = 300, ROSTER_MS = 50;
+export function addCharsTimed(db, items, src, today = dayOf(), { maxPages = ROSTER_PAGES, budgetMs = ROSTER_MS } = {}) {
+  if (!writeDiffOn()) return { n: addCharsFull(db, items, src, today), used: items.length };
+  return addCharsDiff(db, items, src, today, { maxPages, budgetMs });
+}
+function addCharsDiff(db, items, src, today, { maxPages = Infinity, budgetMs = Infinity } = {}) {
+  const ins = db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, next_at, name, surname, cls, race, faction, gname, nf, sf, guild, seen_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const curQ = db.prepare(`SELECT ${CUR_COLS} FROM chars WHERE key = ?`);
+  const soon = db.prepare('UPDATE chars SET next_at = MIN(next_at, ?) WHERE key = ?'), later = db.prepare('UPDATE chars SET next_at = ? WHERE key = ?');
+  const prio = SRC_PRIO[src] ?? 9;
+  let n = 0, used = 0, pages = 0; const sig = { up: 0, idle: 0 }, t0 = performance.now();
+  db.exec('SAVEPOINT add_chars');
+  try {
+    for (const it of items) {
+      if (used > 0 && (pages >= maxPages || performance.now() - t0 >= budgetMs)) break;
+      used++;
+      if (!validCharKey(it.key)) continue;
+      const cur = curQ.get(it.key);
+      const k = Number.isInteger(it.level) && cur && cur.fetched != null && cur.gone === 0 ? cur : null;
+      if (k) {   // signal d'activité des listes de guilde : comme addCharsFull
+        if (it.level > (k.level ?? 0)) { soon.run(today + CRAWL.REFRESH_KEEN, it.key); sig.up++; }
+        else if (it.level === k.level && it.level < 60 && !(k.active_at != null && today - k.active_at <= 7)
+          && !isKeen(db, it.key, { prio: k.prio, hc: k.hc === 1 }, today) && k.next_at < k.fetched + CRAWL.ROSTER_IDLE) { later.run(k.fetched + CRAWL.ROSTER_IDLE, it.key); sig.idle++; }
+      }
+      const nf = it.name ? fold(it.name) : null, sf = it.surname ? fold(it.surname) : null, level = it.level ?? 0;
+      if (!cur) {
+        const [region, slug] = it.key.split('/');
+        ins.run(it.key, region, slug, src, prio, level, today, today, it.name ?? null, it.surname ?? null, it.cls ?? null,
+          it.race ?? null, it.faction ?? null, it.gname ?? null, nf, sf, it.gkey ?? null, today);
+        pages += 20;
+      } else {
+        // colonnes de droite = valeurs d'avant, comme dans le SET de l'upsert
+        const want = { prio: sqlMin(cur.prio, prio), src: prio < cur.prio ? src : cur.src, level: sqlMax(cur.level, level),
+          name: it.name ?? cur.name, surname: it.surname ?? cur.surname, cls: it.cls ?? cur.cls, race: it.race ?? cur.race, faction: it.faction ?? cur.faction,
+          gname: it.gname ?? cur.gname, nf: cur.nf ?? nf, sf: cur.sf ?? sf, guild: it.gkey ?? cur.guild, seen_at: Math.max(cur.seen_at ?? 0, today) };
+        const ch = Object.keys(want).filter(c => !sameVal(cur[c], want[c]));
+        if (ch.length) db.prepare(`UPDATE chars SET ${ch.map(c => `${c} = ?`).join(', ')} WHERE key = ?`).run(...ch.map(c => want[c]), it.key);
+        pages += ch.length ? 1 : 0.25;
+      }
+      n++;
+    }
+    db.exec('RELEASE add_chars');
+  } catch (err) { try { db.exec('ROLLBACK TO add_chars'); db.exec('RELEASE add_chars'); } catch { /* déjà annulée */ } throw err; }
+  rosterSignal.up += sig.up; rosterSignal.idle += sig.idle;
+  return { n, used };
+}
+// chemin d'avant (writeDiff = 0) : upsert complet
+function addCharsFull(db, items, src, today = dayOf()) {
   // seen_at (01/12) : dernier jour où une liste de guilde le montre (Codex, couche population)
   const ins = db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, next_at, name, surname, cls, race, faction, gname, nf, sf, guild, seen_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -504,7 +564,13 @@ export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Dat
   // 30/11 : on s'arrête dès que n personnages sont trouvés (avant : toutes les requêtes à chaque choix) ; index partiels imposés
   take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'reg');
   if (full()) return out;
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
+  // 09/12 (« file : remplissage ») : « ORDER BY prio = 0 DESC, hot_at » triait toute la plage due (46 000 lignes sur la copie de prod,
+  // 5 à 8 ms à chaque appel). Même ordre en deux lectures sans tri : les inscrits (prio 0, quelques dizaines, par chars_pk_prio), puis
+  // les autres dans l'ordre de chars_pk_hot (prio n'est jamais NULL : DEFAULT 9 et MIN avec une valeur connue)
+  take(db.prepare(`SELECT key, region, slug, hot_at FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 ${R}`).all()
+    .filter(r => r.hot_at != null && r.hot_at <= now).sort((a, b) => a.hot_at - b.hot_at || cmpSql(a.slug, b.slug)).slice(0, lim).map(({ key, region, slug }) => ({ key, region, slug })), 'hot');
+  if (full()) return out;
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? AND prio != 0 ${R} ORDER BY hot_at LIMIT ?`).all(now, lim), 'hot');
   if (full()) return out;
   // sources sûres (prio ≤ 3) puis actifs ces 14 jours : même ordre qu'avant (prio, puis next_at), en deux requêtes indexées
   take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio <= 3 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'prio');
@@ -625,7 +691,16 @@ export function raidWatchPick(db, cursor, day, { regions = null, minN60 = RAID_W
 }
 export const NOT_MODIFIED = Object.freeze({ notModified: true });   // 02/12 : réponse 304 de Blizzard (If-Modified-Since)
 export function dueGuild(db, today = dayOf(), regions = null) {
-  return db.prepare(`SELECT key, region, slug, src, rlm FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(regions)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 1`).get(today - CRAWL.ROSTER_DAYS) ?? null;
+  return dueGuilds(db, today, regions, 1)[0] ?? null;
+}
+// 09/12 (« file : remplissage ») : listes de guilde dues, jamais lues d'abord puis les plus anciennes. Avant : « ORDER BY roster_at IS
+// NOT NULL, roster_at » triait toutes les guildes dues à chaque appel (presque toutes en prod : 32 000) ; ici deux lectures dans
+// l'ordre de l'index guilds_due, arrêtées à limit
+export function dueGuilds(db, today = dayOf(), regions = null, limit = 20) {
+  const cols = 'key, region, slug, src, rlm', R = regionSql(regions);
+  const out = db.prepare(`SELECT ${cols} FROM guilds INDEXED BY guilds_due WHERE roster_at IS NULL ${R} LIMIT ?`).all(limit);
+  if (out.length < limit) out.push(...db.prepare(`SELECT ${cols} FROM guilds INDEXED BY guilds_due WHERE roster_at <= ? ${R} ORDER BY roster_at LIMIT ?`).all(today - CRAWL.ROSTER_DAYS, limit - out.length));
+  return out;
 }
 
 // lectures pour le site
@@ -1343,7 +1418,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     const members = rosterMembers(g.region, roster);
     // 30/11 : par lots de ROSTER_BATCH (une liste peut compter 1 000 membres : jusqu'à 2,3 s d'un bloc), le fil rend la main entre deux lots
     const all = members.map(m => ({ ...m, gkey: g.key })), src = g.src === 'follow' ? 'follow' : 'guild';
-    for (let i = 0; i < all.length; i += ROSTER_BATCH) { sync('addChars(guilde)', () => addChars(db, all.slice(i, i + ROSTER_BATCH), src)); if (i + ROSTER_BATCH < all.length) await new Promise(r => setImmediate(r)); }
+    // 09/12 : lots bornés en pages écrites et en temps (addCharsTimed) : une guilde lue pour la première fois (≈ 20 pages par nouveau
+    // membre) ne fige plus le fil ; la main est rendue entre deux lots
+    for (let i = 0; i < all.length;) { i += sync('addChars(guilde)', () => addCharsTimed(db, all.slice(i, i + ROSTER_BATCH), src)).used; if (i < all.length) await new Promise(r => setImmediate(r)); }
     // n60 (01/12) : niveaux 60 de la liste (Codex, grosses guildes)
     db.prepare('UPDATE guilds SET roster_at = ?, members = ?, n60 = ? WHERE key = ?').run(dayOf(), roster ? (roster.members ?? []).length : 0, members.filter(m => m.level >= 60).length, g.key);
     note({ type: 'guild', key: g.key, name: roster?.guild?.name ?? g.slug, faction: roster?.guild?.faction?.type ?? null, members: members.length });
@@ -1404,18 +1481,19 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const SCHED_WORKERS = 6, doneTimes = [];
   const schedRate = () => { const now = Date.now(); while (doneTimes.length && now - doneTimes[0] > 300e3) doneTimes.shift(); return doneTimes.length / 300; };   // tâches / s (5 min)
   const schedSkip = { has: k => inflight.has(k) || sched.has(k) || sched.running(k), get size() { return Math.min(500, inflight.size + sched.sizes().p2 + sched.sizes().p3); } };
-  let fillTurn = 0;
+  let fillTurn = 0; const FILL_MS = 60;
   const raidWatch = { day: 0, n: 0 }; let raidWatchDay = RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (réglage raidWatchDay)
   function schedFill() {
     const open = openRegions(); if (!open.length) return;
-    const d = dayOf(), a = performance.now();
-    // 09/12 (CHEF : gels « file : remplissage » p95 3 s, max 17 s en prod) : 60 ms au plus par appel ; la file reste à remplir, le prochain tour continue
-    for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')); round++) {
-      if (round > 0 && performance.now() - a > 60) break;
+    const d = dayOf();
+    // 09/12 (« file : remplissage », p95 3 s, max 17 s en prod) : 40 tours d'un bloc ; arrêt après FILL_MS (60 ms, DEV SERVEUR), la file
+    // reprend au passage suivant d'un ouvrier (needsFill reste vrai), le fil rend la main entre deux
+    const t0 = performance.now();
+    for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')) && performance.now() - t0 < FILL_MS; round++) {
       let added = 0;
       const src = fillTurn++ % 3;
       if (src === 0) {   // listes de guilde dues (une à la fois, la plus ancienne d'abord)
-        for (const g of db.prepare(`SELECT key, region, slug, src, rlm FROM guilds WHERE (roster_at IS NULL OR roster_at <= ?) ${regionSql(open)} ORDER BY roster_at IS NOT NULL, roster_at LIMIT 20`).all(d - CRAWL.ROSTER_DAYS))
+        for (const g of dueGuilds(db, d, open, 20))
           if (!schedSkip.has('g:' + g.key)) { if (sched.add('g:' + g.key, 'p3', { kind: 'roster', data: g }).state === 'added') { added++; break; } }
       } else if (src === 1) {   // relectures (reg / hot → p2 ; le reste → p3)
         for (const w of sync('pickWork', () => pickWork(db, 5, schedSkip, d, open))) if (sched.add(w.key, w.why === 'reg' || w.why === 'hot' ? 'p2' : 'p3', { kind: 'char', data: w }).state === 'added') added++;
@@ -1583,7 +1661,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     sync("dates d'arrivée (rattrapage)", () => { const a = performance.now(); db.exec('BEGIN'); try { for (const k of keys) { if (!done.get(k)) indexChar(db, k); last = k; if (performance.now() - a > 40) break; } db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } });
     atCursor = last;
   }
-  const ROSTER_BATCH = 50;   // 09/12 : 200 → 50 (gels « addChars(guilde) » p50 1,5 s, p95 2,4 s par lot de 200 en prod)
+  const ROSTER_BATCH = 200;   // 09/12 : au plus par appel ; addCharsTimed borne chaque lot (≈ 300 pages écrites ou 50 ms), voir readGuild
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
   // 08/12 : une fois la tâche finie, l'étape devient « <tâche> (finie) » : un gel qui arrive ensuite (écriture non mesurée, recopie

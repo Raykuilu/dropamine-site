@@ -48,7 +48,8 @@ test('pickWork : s’arrête dès qu’il a trouvé, et chaque requête de relec
   pickWork(spy, 1, new Set(), today, null, now);
   assert.equal(seen.length, 1, 'un inscrit dû : une seule requête');
   seen.length = 0; pickWork(spy, 1, new Set(['eu/c-1', 'eu/c-2', 'us/c-0', 'us/c-3']), today, null, now);
-  assert.ok(seen.length <= 2, 'progression trouvée : deux requêtes au plus');
+  // 09/12 : la progression se lit en deux requêtes sans tri (inscrits, puis les autres dans l'ordre de chars_pk_hot)
+  assert.ok(seen.length <= 3, 'progression trouvée : trois requêtes au plus');
   // toutes les formes de requête, et leur plan
   seen.length = 0; db.exec('UPDATE chars SET hot_at = NULL; UPDATE chars SET next_at = next_at + 100 WHERE fetched IS NOT NULL');
   pickWork(spy, 1, new Set(), today, null, now); pickWork(spy, 1, new Set(), today, null, now);
@@ -61,7 +62,7 @@ test('pickWork : s’arrête dès qu’il a trouvé, et chaque requête de relec
     const p = plan(sql);
     assert.match(p, new RegExp(`COVERING INDEX ${idx}`), `${frag} : lu dans l'index seul (08/12) : ${p}`);
     assert.doesNotMatch(p, /chars_due/, `${frag} : plus l'ancien index`);
-    if (frag !== 'hot_at <= ?') assert.doesNotMatch(p, /TEMP B-TREE/, `${frag} : pas de tri temporaire (${p})`);   // hot : tri d'une poignée de lignes
+    assert.doesNotMatch(p, /TEMP B-TREE/, `${frag} : pas de tri temporaire (${p})`);   // 09/12 : hot aussi (il triait toute la plage due)
   }
 });
 

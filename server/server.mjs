@@ -298,9 +298,12 @@ const LIVE_FILE = STATE_DIR + 'twitch-live.json';
 // 09/12 (page guilde) : lien streamer → personnage → guilde, automatique et confirmé par l'armurerie (streamers.mjs) ; cas douteux pour l'admin.
 // Base du relevé seulement (charsBrief, clé primaire) ; Blizzard n'est appelé que sur choix de l'admin (lookup) ou relecture d'un lien (refresh, file p1).
 const STREAMERS_FILE = STATE_DIR + 'streamers.json';
+const readOrCrawl = (fn, ...args) => (reader ? reader.call(fn, ...args) : crawlCall(fn, ...args));
 const STREAMERS = makeStreamers({
-  byNames: pairs => crawlCall('charsByNames', pairs), roster: names => crawlCall('guildRoster', names),
-  brief: keys => crawlCall('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), lookupWhy: (r, name) => crawlCall('lookupWhy', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
+  // 09/12 (gels « api:charsByNames » du fil du relevé) : ces trois lectures passent par le fil de lecture (relevé en secours s'il est arrêté) ;
+  // lookup, lookupWhy et refresh restent dans le relevé (ils écrivent)
+  byNames: pairs => readOrCrawl('charsByNames', pairs), roster: names => readOrCrawl('guildRoster', names),
+  brief: keys => readOrCrawl('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), lookupWhy: (r, name) => crawlCall('lookupWhy', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
   legacy: async () => (await SETTINGS.get())?.twitchGuilds ?? {},
   // .state/streamers-inbox.jsonl : actions déposées par la console (CHEF), lues puis supprimées au passage Twitch suivant (4 min)
   inbox: async () => { const f = STATE_DIR + 'streamers-inbox.jsonl'; if (!existsSync(f)) return []; const t = readFileSync(f, 'utf8'); unlinkSync(f); return t.split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean); },

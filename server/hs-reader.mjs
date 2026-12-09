@@ -4,7 +4,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { charByKey, searchChars, guildMembers, rankPage } from './crawl.mjs';
+import { charByKey, searchChars, guildMembers, rankPage, charsBriefDb, charsByNamesDb, guildRosterDb } from './crawl.mjs';
 import { syncRulesetsFile, rulesetCounts, ovKeys, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { withUnz } from './zdata.mjs';
@@ -49,6 +49,10 @@ export const READS = {
   char: k => charByKey(base(), k),
   charLocal: k => charByKey(base(), k),   // jamais de lecture chez Blizzard (blocage)          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
   guild: k => guildMembers(base(), k),
+  // 09/12 (gels « api:charsByNames » du relevé) : recherches du lien streamer → personnage, lecture seule, ici plutôt que dans le relevé
+  charsBrief: keys => charsBriefDb(base(), keys),
+  charsByNames: pairs => charsByNamesDb(base(), pairs),
+  guildRoster: names => guildRosterDb(base(), names),
   rank: (r, pg, per) => rankPage(base(), r, pg, per),
   ovKeys: () => ovKeys(base()),   // 08/12 : partage de chasse (/h/)
 };
