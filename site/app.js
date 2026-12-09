@@ -2907,7 +2907,8 @@ function charPv(p, peers, { picker, desc, hist }) {
   const nums = [num(st.quests, t('quests')), num(st.kills, t('kills')), num(st.dungeons, t('dungeons')), num(st.flights, t('flights')), num(st.fish, t('fish')), num(st.deaths, t('deaths'))].join('');
   const prog = hist.length > 1 ? chartSvg(hist) : `<p class="chv-info">${t('chOnePoint', { d: hist[0] ? new Date(hist[0].d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '–' })}</p>`;
   const figures = `<section class="cx-card"><h3>${t('chFigures')}<small>${t('chFiguresSub')}</small></h3>${nums ? `<div class="chv-nums">${nums}</div>` : ''}<h4 class="chv-h4">${t('progress')}</h4>${prog}</section>`;
-  return `${picker}${head}${secNav(p)}${total}${cards}<div class="chv-2">${score}${figures}</div>
+  const live = p.live?.login && (Bnet.admin?.() || DEMO === 'rg') ? liveBox([{ ...p.live, live: true, char: null, role: null }], { kick: 'lxNow' }) : '';   // encadré « En live » (09/12, admins)
+  return `${picker}${head}${live}${secNav(p)}${total}${cards}<div class="chv-2">${score}${figures}</div>
     ${dropBook(p)}${huntPanel(p)}${pvpPanel(p)}${advPanel(p, hist, hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0)}${repsPanel(p)}
     ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
 }
@@ -6391,7 +6392,7 @@ const RGuild = (() => {
       <div class="rg-top"><div><p class="rg-kick">${[t('rgKick'), j.guild.realmName ? esc(j.guild.realmName) : R].join(' · ')}</p><h1>${esc(j.guild.name)}</h1>
       ${pills.length ? `<p class="rg-pills">${pills.map(p => `<span>${p}</span>`).join('')}</p>` : ''}</div>
       <button type="button" class="btn ghost rg-share" data-rgshare="${esc(reg + '/' + slug(j.guild.name))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>${t('rgShare')}</span></button></div>
-      ${liveBox(j.streamers)}<div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
+      ${liveBox(Array.isArray(j.live) ? j.live.map(s => ({ ...s, live: true })) : j.streamers)}<div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
       <aside class="rg-aside">${streams}${log}${prev}</aside></div><p class="rg-foot">${t('rgFoot', { z })}</p></div>`;
   }
 
