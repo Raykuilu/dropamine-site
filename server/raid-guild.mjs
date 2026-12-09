@@ -3,7 +3,7 @@
 // Sortie : rangs (monde, région, royaume), progression x/22 par raid, chaque boss (heure, first, source), journal, streamers.
 // Fonctions pures ; heures en secondes Unix UTC. Une guilde = région + nom sans casse (comme raidsView).
 // « royaume » = serveur Warcraft Logs (Forever n'a pas de serveurs nommés : région + type, ex. « EU Normal ») ; null si inconnu.
-import { RAIDS, RAIDS_OPEN_AT, tableWith } from './raids.mjs';
+import { RAIDS, RAIDS_OPEN_AT, tableWith, nextOpen } from './raids.mjs';
 
 export const guildKey = (region, name) => `${region}|guild|${String(name ?? '').trim().toLowerCase()}`;
 
@@ -53,7 +53,7 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
   const known = new Set(table.flatMap(r => r.bosses.map(b => b.e)));
   const raids = table.map(r => {
     const bs = r.bosses.map(b => ({ e: b.e, order: b.order, name: b.name ?? null, ...(b.provisional ? { provisional: true } : {}), kill: killOf(b.e) }));
-    return { id: r.id, order: r.order, size: r.size ?? null, name: r.name, down: bs.filter(b => b.kill).length, total: bs.length, bosses: bs };
+    return { id: r.id, order: r.order, size: r.size ?? null, name: r.name, opensAt: r.opensAt ?? opensAt, open: now >= (r.opensAt ?? opensAt), down: bs.filter(b => b.kill).length, total: bs.length, bosses: bs };
   });
   const flat = raids.flatMap(r => r.bosses.filter(b => b.kill).map(b => ({ e: b.e, raid: r.id, name: b.name, ...b.kill })));
   const extra = [...g.first.keys()].filter(e => !known.has(e)).map(e => ({ e, raid: 'other', name: null, ...killOf(e) }));
@@ -71,7 +71,7 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
       title: s.title ?? null, viewers: s.viewers ?? null, thumb: s.thumb ?? null, url: `https://www.twitch.tv/${s.login}` }))
     .sort((a, b) => (b.viewers ?? 0) - (a.viewers ?? 0) || a.login.localeCompare(b.login));
   return {
-    v: 1, region: g.region, at: now, opensAt, open: now >= opensAt,
+    v: 1, region: g.region, at: now, opensAt, open: now >= opensAt, nextOpensAt: nextOpen(raids, now),
     guild: { name: g.guild, region: g.region, realm: g.realm, realmName: g.realmName },
     rank, progress: { down: raids.reduce((n, r) => n + r.down, 0), total: raids.reduce((n, r) => n + r.total, 0), raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) },
     firsts, last: log[0] ? { e: log[0].e, name: log[0].name, t: log[0].t } : null,

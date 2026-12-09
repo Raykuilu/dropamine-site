@@ -3,6 +3,9 @@
 // Heures en secondes Unix UTC partout. Statuts : verified | declared (kills), worn | declared (butin).
 
 export const RAIDS_OPEN_AT = Date.parse('2026-12-09T23:00:00Z') / 1000;   // annonce Blizzard du 03/12 : 15:00 PST = 23:00 GMT = 10/12 00:00 heure de Paris, toutes les régions en même temps
+// 09/12 21:30 (CHEF, titre du live de ZeratoR) : ce soir seulement Onyxia ; Barrow Deeps et Hyjal ouvrent le 10/12 à 18:00 Paris = 17:00 UTC.
+// Chaque raid a son opensAt (modifiable à chaud : raid-bosses.json, clé « _opens »). Le champ global open/opensAt reste celui du premier raid.
+export const RAIDS_OPEN_AT_2 = Date.parse('2026-12-10T17:00:00Z') / 1000;
 export const RAID_DEDUP_S = 600;   // même guilde, même boss, à 10 min près : un seul kill (chaque membre envoie le sien)
 
 // 08/12 (CHEF, page Raids B) : boss de Barrow Deeps (8) et Hyjal Summit (13) connus avant l'ouverture, noms anglais seulement,
@@ -15,9 +18,9 @@ function provisional(base, names) { return names.map((n, i) => ({ e: -(base + i 
 // Onyxia 1084 = ID Classic, à confirmer sur Forever ; Barrow Deeps et Hyjal : boss ajoutés quand leurs IDs seront relevés.
 // Un encounterID inconnu de la table n'est jamais rejeté : il apparaît dans le raid « other », dans l'ordre de découverte.
 export const RAIDS = [
-  { id: 'ony', order: 1, size: 40, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' }, provisional: true }] },   // 1084 = ID Classic Era supposé (DEV ADDON 08/12), corrigé comme les autres
-  { id: 'barrow', order: 2, size: 10, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: provisional(2000, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', "Del'lynar Songwood", 'Sonya Darkhallow']) },
-  { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: provisional(3000, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']) },
+  { id: 'ony', order: 1, size: 40, opensAt: RAIDS_OPEN_AT, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, order: 1, name: { en: 'Onyxia', fr: 'Onyxia' }, provisional: true }] },   // 1084 = ID Classic Era supposé (DEV ADDON 08/12), corrigé comme les autres
+  { id: 'barrow', order: 2, size: 10, opensAt: RAIDS_OPEN_AT_2, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: provisional(2000, ['Deepscar Matriarch', 'Khalith the Dreadspinner', 'Amethrax', 'Ravus and Darlissa', 'Elder Tangleclaw', 'Well of Sorrow', "Del'lynar Songwood", 'Sonya Darkhallow']) },
+  { id: 'hyjal', order: 3, size: 20, opensAt: RAIDS_OPEN_AT_2, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: provisional(3000, ['Bandalar', 'Ancient of Decay', 'Time-Lost Battalion', 'Sylvestris Dusksong', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Council of Thorns', 'Nythus the Dreambound', 'The Wild King']) },
 ];
 
 // 08/12 (CHEF, veille de l'ouverture) : la clé d'un personnage Forever est « région/prénom-nom » (ex. eu/ray-kuilu), sans royaume.
@@ -85,8 +88,12 @@ function nearName(a, b) {
 // mis à jour, boss confirmé. replaces (ID provisoire ou nom anglais proche) : ce boss provisoire prend l'ID. Sinon : boss ajouté.
 // Un e rangé ici sort des autres raids de la table (une saisie corrige aussi un mauvais classement). Appliqué avant Warcraft Logs.
 const cleanName = (n, fb) => { const en = typeof n?.en === 'string' && n.en.trim() ? n.en.trim().slice(0, 80) : null, fr = typeof n?.fr === 'string' && n.fr.trim() ? n.fr.trim().slice(0, 80) : null; return en || fr ? { en: en ?? fr, fr: fr ?? en } : fb; };
+// « _opens » : { "<raid>": "2026-12-10T17:00:00Z" | secondes Unix } → ouverture de ce raid (date invalide ignorée)
+const openOf = v => { const t = typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) / 1000 : NaN; return Number.isFinite(t) && t > 1.7e9 && t < 2.2e9 ? Math.floor(t) : null; };
 export function tableManual(table, manual) {
   if (!manual || typeof manual !== 'object') return table;
+  const opens = manual._opens && typeof manual._opens === 'object' ? manual._opens : {};
+  if (Object.keys(opens).length) table = table.map(r => (openOf(opens[r.id]) ? { ...r, opensAt: openOf(opens[r.id]) } : r));
   const ids = new Set(table.map(r => r.id)), moved = new Set();
   for (const [rid, list] of Object.entries(manual)) if (ids.has(rid) && Array.isArray(list)) for (const w of list) if (Number.isInteger(w?.e) && w.e > 0) moved.add(w.e);
   return table.map(r => {
@@ -130,6 +137,8 @@ export function tableWith(table, bosses) {
   });
 }
 
+// prochaine ouverture d'un raid (second compte à rebours du site), null quand tout est ouvert
+export const nextOpen = (raids, now) => raids.map(r => r.opensAt).filter(t => Number.isFinite(t) && t > now).sort((a, b) => a - b)[0] ?? null;
 // verify(kill) → true si l'armurerie le confirme (un des personnages de keys) ; worn(key, itemId) → true si l'objet est porté
 // wcl : kills Warcraft Logs de la région ; bosses : boss découverts par Warcraft Logs ; wclInfo : { at } de la dernière passe (ou null)
 export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() / 1000), table: table0 = RAIDS, verify = () => false, worn = () => false, opensAt = RAIDS_OPEN_AT, wcl = [], bosses = null, wclInfo = null } = {}) {
@@ -142,7 +151,7 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   const known = new Set(table.flatMap(r => r.bosses.map(b => b.e)));
   const other = [...firstBy.keys()].filter(e => !known.has(e));
   const raids = [...table, ...(other.length ? [{ id: 'other', order: 99, size: null, name: null, bosses: other.map((e, i) => ({ e, order: i + 1, name: null })) }] : [])]
-    .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: b.name ?? null, ...(b.provisional ? { provisional: true } : {}) })) }));   // 08/12 : noms donnés dès l'ouverture
+    .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, opensAt: r.id === 'other' ? null : r.opensAt ?? opensAt, open: r.id === 'other' ? true : now >= (r.opensAt ?? opensAt), bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: b.name ?? null, ...(b.provisional ? { provisional: true } : {}) })) }));   // 08/12 : noms donnés dès l'ouverture
   const pub = k => ({ guild: k.guild, realm: k.realm ?? null, realmName: k.realmName ?? realmName(k.realm) });
   const firsts = [...firstBy.values()].map(k => ({ e: k.e, ...pub(k), t: k.t, status: status(k), source: k.source }));
   const gmap = new Map();
@@ -165,7 +174,7 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   ].sort((a, b) => b.t - a.t).slice(0, 5);
   const bossesTotal = raids.reduce((n, r) => n + r.bosses.length, 0);
   return {
-    v: 1, region, at: now, opensAt, open: now >= opensAt, raids,
+    v: 1, region, at: now, opensAt, open: now >= opensAt, nextOpensAt: nextOpen(raids, now), raids,
     keys: { bossesFound: firstBy.size, bossesTotal, guilds: gmap.size, kills: kills.length, verified: kills.filter(k => status(k) === 'verified').length, items: loot.length },
     // 08/12 : sources (le site affiche « Data: Warcraft Logs » quand wcl n'est pas null)
     sources: { addon: true, wcl: wclInfo ? { at: wclInfo.at ?? null, url: 'https://forever.warcraftlogs.com', credit: 'Data: Warcraft Logs' } : null },
