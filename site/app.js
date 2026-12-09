@@ -3659,6 +3659,24 @@ const raidsOpen = () => Date.now() >= RAID_OPEN;
 // son prochain calcul ; la page montrait alors « C'est ce soir » et un compte à rebours bloqué à 00, redessiné chaque seconde)
 const apiOpen = j => !!j && (!!j.open || (raidsOpen() && j.opensAt > 0 && Date.now() >= j.opensAt * 1e3));
 const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
+/* 09/12 (live de ZeratoR, CHEF) : à minuit (Paris) seul le Repaire d'Onyxia ouvre ; Barrow Deeps et Sommet d'Hyjal ouvrent le 10/12 à 18:00 Paris (17:00 UTC).
+   Un raid fermé affiche « Ouvre demain à 18:00 » et un compte à rebours, pas « 0/8, pas encore tué ». L'heure par raid de /hs/raids
+   (raids[].opensAt, en secondes) l'emporte si elle est plus tardive. */
+const RAID_AT = { ony: RAID_OPEN, barrow: 1796922000e3, hyjal: 1796922000e3 };   // 2026-12-10T17:00:00Z
+const raidAt = r => Math.max(RAID_AT[r?.id] || 0, r?.opensAt > 0 ? r.opensAt * 1e3 : 0);
+const raidShut = r => Date.now() < raidAt(r);
+const roIn = at => { const m = Math.max(1, Math.ceil((at - Date.now()) / 6e4)), h = Math.floor(m / 60);
+  return t('roIn', { t: h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min` }); };
+function roWhen(at, tz = 'Europe/Paris') {   // « demain à 18:00 », dans le fuseau de la page (Paris ; Pacifique pour une guilde US)
+  const k = ms => Date.parse(new Date(ms).toLocaleDateString('en-CA', { timeZone: tz })), d = Math.round((k(at) - k(Date.now())) / 864e5);
+  const day = d <= 0 ? t('roToday') : d === 1 ? t('roTomorrow') : new Date(at).toLocaleDateString(locale(), { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' });
+  return t('roOpens', { d: day, h: new Date(at).toLocaleTimeString(locale(), { timeZone: tz, hour: '2-digit', minute: '2-digit' }) });
+}
+const roHtml = (r, tz) => { const at = raidAt(r); return `<p class="ro"><b>${roWhen(at, tz)}</b> <span class="ro-in num" data-roat="${at}" role="timer">${roIn(at)}</span></p>`; };
+setInterval(() => {   // compte à rebours (à la minute) ; à l'heure dite, la page se redessine avec le raid ouvert
+  let end = false; for (const el of document.querySelectorAll('[data-roat]')) { if (Date.now() >= +el.dataset.roat) end = true; else el.textContent = roIn(+el.dataset.roat); }
+  if (end) { if (state.view === 'raids') Raids.render(); else if (state.view === 'rguild') RGuild.render(); else if (state.view === 'home') Raids.home(); }
+}, 20e3);
 function raidBanner() {
   const left = RAID_OPEN - Date.now();
   if (left < -3 * 864e5) return '';   // trois jours après l'ouverture, le bandeau s'efface
@@ -6126,7 +6144,7 @@ const Raids = (() => {
     // premiers kills des deux régions : le plus ancien par boss gagne la course (EU + US)
     const all = [...(j.firsts || []).map(f => ({ ...f, reg })), ...(jo?.firsts || []).map(f => ({ ...f, reg: other }))];
     const first = new Map(); for (const f of all) { const x = first.get(f.e); if (!x || f.t < x.t) first.set(f.e, f); }
-    const bx = index(j), down = new Set(first.keys()), tot = raids.reduce((n, r) => n + r.bosses.length, 0);
+    const bx = index(j), down = new Set(first.keys()), tot = raids.filter(r => !raidShut(r)).reduce((n, r) => n + r.bosses.length, 0);
     const nDown = raids.reduce((n, r) => n + r.bosses.filter(b => down.has(b.e)).length, 0);
     const bName = e => { const x = bx.get(e); return x?.known ? esc(x.b.name) : t('rdUnk'); }, rName = e => esc(bx.get(e)?.r.name || '');
     const chrono = all.filter(f => first.get(f.e) === f).sort((a, b) => b.t - a.t);
@@ -6136,18 +6154,21 @@ const Raids = (() => {
     const lp = livePart(L, demo);
     // course résumée (à droite du lecteur ; sans live : trois cartes en haut)
     const sum = raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length;
+      if (raidShut(r)) return `<div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${roHtml(r)}</div>`;
       return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>`; }).join('');
-    const nextB = raids.flatMap(r => r.bosses.slice().sort((a, b) => a.order - b.order).filter(b => !down.has(b.e)).slice(0, chrono.length ? 1 : 2).map(b => ({ b, r })));
+    const nextB = raids.filter(r => !raidShut(r)).flatMap(r => r.bosses.slice().sort((a, b) => a.order - b.order).filter(b => !down.has(b.e)).slice(0, chrono.length ? 1 : 2).map(b => ({ b, r })));
     const race = lp.top
       ? `<section class="rd-c rb-race"><h2>${t('rbRace')}</h2><p class="rb-sub">${t('rbDownR', { n: nDown, t: tot })}</p>${sum}
           ${chrono.length ? `<p class="rd-k rb-lk">${t('rbLatest')}</p><ol class="rb-fl">${chrono.slice(0, 3).map(fRow).join('')}</ol>` : ''}
           ${nextB.length ? `<p class="rd-k rb-lk">${t('rbNext')}</p><ol class="rb-nb">${nextB.map(({ b, r }) => `<li><b>${bName(b.e)}</b><small>${esc(r.name)}</small></li>`).join('')}</ol>` : ''}</section>`
       : `<div class="rb-hd"><h2>${t('rbRace')}</h2><p class="rb-sub">${t('rbDownR', { n: nDown, t: tot })}</p></div><div class="rb-sum">${raids.map(r => `<section class="rd-c">${(() => { const n = r.bosses.filter(b => down.has(b.e)).length, last = chrono.find(f => bx.get(f.e)?.r.id === r.id);
+          if (raidShut(r)) return `<div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${roHtml(r)}</div>`;
           return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>${last ? `<p class="rb-lt">${t('rbLatestOne', { b: `<b>${bName(last.e)}</b>`, g: `<b>${esc(last.guild || '')}</b>` })}${rbRegChip(last.reg)}</p>` : `<p class="rb-lt rb-ny">${t('rbNoneYet')}</p>`}`; })()}</section>`).join('')}</div>`;
     const top = lp.top ? `<div class="rb-top"><div class="rb-lv">${lp.top}</div>${race}</div>` : `${lp.none}${race}`;
     // la course en détail : une carte par raid, une ligne par boss
     const det = !nDown ? `<p class="rb-nokill">${t('rbNoKill')}</p>` : `<div class="rb-hd"><h2>${t('rbDetail')}</h2><p class="rb-sub">${t('rbPerBoss')}</p></div>
       <div class="rb-det">${raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length;
+        if (raidShut(r)) return `<section class="rd-c rb-rc"><div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}${roHtml(r)}</div></section>`;
         return `<section class="rd-c rb-rc"><div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}</div>
           <ol class="rb-bl">${r.bosses.slice().sort((a, b) => a.order - b.order).map(b => { const f = first.get(b.e);
             return f ? `<li><div><b>${bName(b.e)}</b><small class="num">${rbWhen(f.t)}${rbSrc(f)}</small></div><div class="rb-gw"><b>${esc(f.guild || '')}</b>${rbRegChip(f.reg)}</div></li>`
@@ -6206,7 +6227,7 @@ const Raids = (() => {
     const raids = (j.raids || []).filter(r => (r.bosses || []).length && r.id !== 'other').sort((a, b) => a.order - b.order);
     const all = [...(j.firsts || []).map(f => ({ ...f, reg })), ...(jo?.firsts || []).map(f => ({ ...f, reg: other }))];
     const first = new Map(); for (const f of all) { const x = first.get(f.e); if (!x || f.t < x.t) first.set(f.e, f); }
-    const bx = index(j), down = new Set(first.keys()), tot = raids.reduce((n, r) => n + r.bosses.length, 0);
+    const bx = index(j), down = new Set(first.keys()), tot = raids.filter(r => !raidShut(r)).reduce((n, r) => n + r.bosses.length, 0);
     const nDown = raids.reduce((n, r) => n + r.bosses.filter(b => down.has(b.e)).length, 0);
     const last = all.filter(f => first.get(f.e) === f && bx.has(f.e)).sort((a, b) => b.t - a.t)[0];
     const { L, ok, demo } = hc, main = pickMain(L, ok);
@@ -6218,6 +6239,7 @@ const Raids = (() => {
         <div class="hr-i"><p class="hr-n">${nm}</p>${tt ? `<p class="hr-tt" title="${esc(tt)}">${esc(tt)}</p>` : ''}
           <p class="hr-m"><i class="hr-dot" aria-hidden="true"></i><span>${t('hrLive', { n: fmt(L.length) })}</span>${faces.length ? `<span class="hr-fc" aria-hidden="true">${faces.map(x => `<i style="background-image:url('${esc(tUrl(x, 160, 90))}')"></i>`).join('')}</span>` : ''}</p></div></div>`; })() : '';
     const race = `<div class="hr-race">${raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length, len = r.bosses.length;
+      if (raidShut(r)) return `<div class="hr-r hr-shut"><p class="hr-rn">${esc(r.name)}</p><p class="hr-c ro-s">${roWhen(raidAt(r))}</p></div>`;
       return `<div class="hr-r"><p class="hr-rn">${esc(r.name)}</p><p class="hr-c num"><b>${n}</b><small>/${len}</small></p><span class="hr-bar"><i style="width:${len ? Math.round(n / len * 100) : 0}%"></i></span></div>`; }).join('')}</div>`;
     const foot = last ? t('hrLatest', { b: `<b>${bx.get(last.e)?.known ? esc(bx.get(last.e).b.name) : t('rdUnk')}</b>`, g: `<b>${esc(last.guild || '')}</b>` }) + rbRegChip(last.reg) : t('hrNoKill');
     return `<section class="hr-card${main ? '' : ' hr-nolive'}" aria-label="${esc(t('rdTitle'))}">
@@ -6342,6 +6364,7 @@ Object.assign(I18N, {
   rgPlayers: ['{n} players', '{n} joueurs'], rgNotYet: ['not killed yet', 'pas encore tué'], rgStreams: ['Guild streams', 'Streams de la guilde'],
   rgLiveN: ['{n} live', '{n} en live'], rgWatching: ['{n} watching', '{n} spectateurs'], rgOffline: ['offline', 'hors ligne'],
   rgLastLive: ['last live {d}', 'dernier live {d}'], rgNever: ['not seen live yet', 'pas encore vu en live'], rgLog: ['Kill log', 'Journal des kills'],
+  roOpens: ['Opens {d} at {h}', 'Ouvre {d} à {h}'], roToday: ['today', 'aujourd’hui'], roTomorrow: ['tomorrow', 'demain'], roIn: ['in {t}', 'dans {t}'],
   rgLatestFirst: ['{z}, latest first', '{z}, le plus récent d’abord'], rgDemo: ['Mockup', 'Maquette'], rgPreview: ['Link preview', 'Aperçu du lien'], rgPrevSub: ['WhatsApp, Discord, X', 'WhatsApp, Discord, X'],
   rgShare: ['Share', 'Partager'], rgCopied: ['Link copied', 'Lien copié'], rgNone: ['This guild has not killed a raid boss yet.', 'Cette guilde n’a pas encore tué de boss de raid.'],
   rgFoot: ['<span class="rg-src">WCL</span> Data: Warcraft Logs · <span class="rg-src">addon</span> declared via the Dropamine addon. Times in {z}. Boss list from the game files, may change.',
@@ -6368,8 +6391,10 @@ const RGuild = (() => {
     const pills = [rk.world ? t('rgWorld', { n: rk.world, e: ord(rk.world) }) : '', rk.region ? t('rgReg', { n: rk.region, e: ord(rk.region), r: R }) : '',
       rk.realm && j.guild.realmName ? t('rgReg', { n: rk.realm, e: ord(rk.realm), r: esc(j.guild.realmName) }) : ''].filter(Boolean);
     const raids = (j.raids || []).slice().sort((a, b) => a.order - b.order);
-    const P = j.progress || { down: 0, total: 22, raids: [] };
+    const P0 = j.progress || { down: 0, total: 22, raids: [] }, tz = (TZ[reg] || TZ.eu)[0];
+    const P = { ...P0, total: P0.total - raids.filter(raidShut).reduce((n, r) => n + (((P0.raids || []).find(x => x.id === r.id) || r).total || 0), 0) };   // sans les raids pas encore ouverts
     const bars = raids.map(r => { const p = (P.raids || []).find(x => x.id === r.id) || r, pc = p.total ? Math.round(100 * p.down / p.total) : 0;
+      if (raidShut(r)) return `<li class="rg-shut"><span>${esc(nm(r.name))}</span><span class="ro-s">${roWhen(raidAt(r), tz)}</span></li>`;
       return `<li><span>${esc(nm(r.name))}</span><span class="rg-bar"><i style="width:${pc}%"></i></span><b class="num">${p.down}/${p.total}</b></li>`; }).join('');
     const fc = [[fi.world, t('rgFW'), ' gold'], [fi.region, t('rgFR', { r: R }), ''], [j.guild.realmName ? fi.realm : 0, t('rgFR', { r: esc(j.guild.realmName || '') }), '']]
       .filter(([n]) => n).map(([n, l, c]) => `<span class="rg-fc"><span class="rg-b${c}">${l}</span> × ${n}</span>`).join('');
@@ -6377,12 +6402,14 @@ const RGuild = (() => {
       <ul class="rg-bars">${bars}</ul>${fc ? `<p class="rg-fcs">${fc}</p>` : ''}</section>`;
     const boss = b => { const k = b.kill, w = k && when(k.t, reg);
       return `<li class="${k ? '' : 'ny'}"><div><b>${b.name ? esc(nm(b.name)) : t('rgUnk')}</b><small>${k ? `<span class="num">${w.day} · ${w.hm}</span> ${src(k)}` : t('rgNotYet')}</small></div>${k ? badge(k.first, j) : ''}</li>`; };
-    const card = r => `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
+    const card = r => raidShut(r) ? `<section class="rg-card rg-raid rg-shut"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) : ''}</small></header>${roHtml(r, tz)}</section>`
+      : `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
       <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(boss).join('')}</ol></section>`;
     // deux colonnes équilibrées (09/12, contrôle de mise en page : 1, 8 et 13 boss côte à côte laissaient 700 px de vide) : le plus gros raid d'abord,
     // chacun dans la colonne la moins chargée (en-tête compté pour 2 boss) ; la dernière carte de la colonne courte s'allonge jusqu'en bas
     const load = [0, 0], put = [[], []];
-    for (const r of raids.slice().sort((x, y) => (y.bosses?.length || 0) - (x.bosses?.length || 0))) { const i = load[1] < load[0] ? 1 : 0; put[i].push(r); load[i] += (r.bosses?.length || 0) + 2; }
+    const nb = r => raidShut(r) ? 1 : (r.bosses?.length || 0);   // un raid fermé : une ligne (« Ouvre demain à 18:00 »)
+    for (const r of raids.slice().sort((x, y) => nb(y) - nb(x))) { const i = load[1] < load[0] ? 1 : 0; put[i].push(r); load[i] += nb(r) + 2; }
     const cols = put.filter(p => p.length).map(p => `<div class="rg-col">${p.map(card).join('')}</div>`).join('');
     const S = (j.streamers || []).filter(s => !s.live), nLive = 0;   // en live : encadré en haut de la page
     const streams = S.length ? `<section class="rg-side rg-streams"><div class="rg-hd"><h2>${t('rgStreams')}</h2>${nLive ? `<p class="rg-sub snote">${t('rgLiveN', { n: nLive })}</p>` : ''}</div>

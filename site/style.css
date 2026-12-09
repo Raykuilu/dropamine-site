@@ -3153,6 +3153,12 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
   .lv-k,.lv-who,.lv-title,.lv-tw,.lv-mn small,.lv-more a{font-size:17px}
   .lv-act{justify-content:space-between}
   .lv-tw.sm{display:none}
+/* raids pas encore ouverts (09/12 : Barrow Deeps et Hyjal le 10/12 à 18:00 Paris) : « Ouvre demain à 18:00 · dans 19 h 34 » */
+.ro{margin:8px 0 0;font:500 18px/1.4 var(--serif);color:inherit}.ro b{font-weight:600;color:var(--gold)}.ro-in{color:var(--muted);white-space:nowrap}
+.rg-raid .ro{margin:0;padding:14px 16px}
+.rg-bars li.rg-shut{grid-template-columns:minmax(110px,160px) 1fr}.rg-bars .ro-s{color:var(--muted);text-align:right}
+.hr-c.ro-s{font-size:16px;color:var(--muted)}
+@media (max-width:600px){.rg-bars li.rg-shut{grid-template-columns:minmax(0,1fr) auto}}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4091,4 +4097,6 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .lv-mn small{font-size:max(16px,var(--lx-min));font-weight:500}
 .lv-more a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .lv-k,.lv-who,.lv-title,.lv-tw,.lv-mn small,.lv-more a{font-size:max(17px,var(--lx-min));font-weight:500}
+.ro{font-size:max(18px,var(--lx-min));font-weight:500}
+.hr-c.ro-s{font-size:max(16px,var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */
