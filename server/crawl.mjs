@@ -10,18 +10,20 @@
 // Le site publie ensuite ceux qui sont actifs (export /hs/active) et peut chercher dans tout le serveur (/hs/search, /hs/char).
 import { DatabaseSync } from 'node:sqlite';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { Worker } from 'node:worker_threads';
 import { heapInfo } from './mem-watch.mjs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply, scoreComputeSliced, pendingComputeSliced, skTypes, skSkills } from './hs-stats.mjs';
-import { makeSlicer, txSliced } from './slices.mjs';
+import { makeSlicer, txSliced, setAutoCheckpoint } from './slices.mjs';
+import { rowsSliced } from './read-slices.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { skFor, dropScorePointer } from './score-db.mjs';
 import { makeScheduler } from './scheduler.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, setWriteDiff, writeDiffOn, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
 import { SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
@@ -70,14 +72,21 @@ export function openCrawlDb(file) {
     CREATE INDEX IF NOT EXISTS hc_deaths_at ON hc_deaths (dead_at);
     CREATE INDEX IF NOT EXISTS chars_hc ON chars (hc, hc_state);`);   // relectures rapprochées des joueurs qui progressent
   db.exec('CREATE INDEX IF NOT EXISTS chars_new_lv ON chars (fetched, gone, level DESC, prio)');   // découverte par niveau
-  // 30/11 (nuit) : découverte par région (pickFresh, une région à la fois) : sans lui, chercher les US parcourrait d'abord les EU
-  db.exec('CREATE INDEX IF NOT EXISTS chars_fresh_rg ON chars (region, level DESC, prio) WHERE fetched IS NULL AND gone = 0');
+  db.exec('DROP INDEX IF EXISTS chars_fresh_rg');   // 08/12 : remplacé par chars_fresh_lv (plus bas)
   // 30/11 (pickWork mesuré à ≈ 470 ms par choix sur 1,1 M de lignes) : index partiels sur les seules fiches lues (≈ 90 000),
   // dans l'ordre exact des requêtes de pickWork ; plus aucun parcours des inconnus ni tri temporaire
-  db.exec(`CREATE INDEX IF NOT EXISTS chars_pick_prio ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0;
-    CREATE INDEX IF NOT EXISTS chars_pick_hot ON chars (hot_at) WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0;
-    CREATE INDEX IF NOT EXISTS chars_pick_due ON chars (next_at) WHERE fetched IS NOT NULL AND gone = 0;
-    CREATE INDEX IF NOT EXISTS chars_pick_act ON chars (prio, next_at) WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL;`);
+  // 08/12 (prod, 7 jours : 15 011 gels du fil du relevé dans pickWork, 3,6 s en moyenne, jusqu'à 36 s) : chaque requête rendait
+  // jusqu'à n + taille de la file (≈ 500) lignes, et chacune était lue dans la table (clé, région, slug) avant d'être écartée parce
+  // qu'elle était déjà en file : ≈ 500 lectures au hasard (≈ 1,5 s) par requête. Ces index portent tout (lus seuls, pages voisines).
+  // Même ordre (prio, next_at…) ; à égalité (même jour), par slug au lieu de l'ordre d'insertion. Les anciens chars_pick_* sont retirés.
+  db.exec(`CREATE INDEX IF NOT EXISTS chars_pk_prio ON chars (prio, next_at, slug, region, key, fetched, gone) WHERE fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pk_hot ON chars (hot_at, prio, slug, region, key, fetched, gone) WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pk_due ON chars (next_at, slug, region, key, fetched, gone) WHERE fetched IS NOT NULL AND gone = 0;
+    CREATE INDEX IF NOT EXISTS chars_pk_act ON chars (prio, next_at, slug, region, key, active_at, fetched, gone) WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL;
+    DROP INDEX IF EXISTS chars_pick_prio; DROP INDEX IF EXISTS chars_pick_hot; DROP INDEX IF EXISTS chars_pick_due; DROP INDEX IF EXISTS chars_pick_act;`);
+  // découverte par niveau (pickWork fresh, pickFresh) : même chose sur les jamais lus, toutes régions (une région : filtrée dans
+  // l'index, sans lire la table) ; remplace chars_fresh_rg (30/11 nuit, par région, mais lisait la table pour clé et slug)
+  db.exec('CREATE INDEX IF NOT EXISTS chars_fresh_lv ON chars (level DESC, prio, slug, region, key, fetched, gone) WHERE fetched IS NULL AND gone = 0');
   openIndex(db);   // classements, guildes et gains servis au site (hs-index.mjs)
   openStats(db);   // caps atteints (page Stats, hs-stats.mjs)
   openPending(db); // catégorie « en attente d'armurerie »
@@ -87,6 +96,14 @@ export function openCrawlDb(file) {
   // seules ces 20 lignes sont lues ensuite. chars_nf / chars_sf gardés ; après openIndex (colonne rs) (pop-lib.mjs force chars_sf).
   db.exec(`CREATE INDEX IF NOT EXISTS chars_nfs ON chars (nf, gone, (data IS NOT NULL), rs, guild, total, level, key);
     CREATE INDEX IF NOT EXISTS chars_sfs ON chars (sf, gone, (data IS NOT NULL), rs, guild, total, level, key);`);
+  // 08/12 (gels du fil du relevé dans pickFresh) : la sonde de guilde cherchait le meilleur membre jamais lu de chaque guilde en lisant
+  // la ligne de CHAQUE membre (index chars_guild, puis la fiche pour fetched / gone / level) : ≈ 5 000 lectures au hasard par lot de
+  // 200 guildes (≈ 15 s sur le disque réseau). Cet index porte la réponse : une seule entrée lue par guilde (fetched, gone : toujours NULL, 0, pour que la fiche ne soit pas lue). Mêmes choix qu'avant.
+  db.exec('CREATE INDEX IF NOT EXISTS chars_probe ON chars (guild, level DESC, key, fetched, gone) WHERE fetched IS NULL AND gone = 0 AND guild IS NOT NULL');
+  // 08/12 (comptes du fil des statistiques : 33 s toutes les 5 min sur la copie de prod, la recopie du WAL bloquée pendant ce temps) :
+  // « data IS NOT NULL » obligeait à ouvrir chaque fiche (3,7 M lectures). Index partiel des fiches lues : lues, niveau 60 et
+  // guildes distinctes comptés dans l'index seul (≈ 280 000 entrées) ; l'expression (data IS NOT NULL) dans l'index le rend couvrant
+  db.exec('CREATE INDEX IF NOT EXISTS chars_read ON chars (level, gone, region, gname, (data IS NOT NULL)) WHERE data IS NOT NULL');
   openPop(db);     // 01/12 : Codex, couche population (pop_day, seen_at, guilds.n60)
   db.exec('CREATE TABLE IF NOT EXISTS refresh_log (key TEXT PRIMARY KEY, at INTEGER NOT NULL, found INTEGER NOT NULL DEFAULT 1) WITHOUT ROWID');   // 02/12 : bouton « Rafraîchir »
   // 02/12 (raids) : chaque horodatage de boss vu à une lecture complète (dernier kill selon l'armurerie), gardé pour vérifier les kills
@@ -139,6 +156,10 @@ export function addChars(db, items, src, today = dayOf()) {
 export const rosterSignal = { up: 0, idle: 0 };   // depuis le démarrage : relus le lendemain (niveau monté), repoussés à 28 jours
 export function addGuild(db, region, slug, name, src) {
   if (!slug) return;
+  if (writeDiffOn()) {   // 08/12 : déjà là avec ce nom (ou sans nom donné) : rien à écrire
+    const g = db.prepare('SELECT name FROM guilds WHERE key = ?').get(`${region}/${String(slug).toLowerCase()}`);
+    if (g && (name == null || g.name === name)) return;
+  }
   db.prepare(`INSERT INTO guilds (key, region, slug, name, src) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = COALESCE(excluded.name, name)`)
     .run(`${region}/${String(slug).toLowerCase()}`, region, String(slug).toLowerCase(), name ?? null, src);
 }
@@ -205,7 +226,57 @@ export function saveChar(db, player, today = dayOf(), now = Date.now(), { full =
   try { const r = saveCharTx(db, player, today, now, full); db.exec('RELEASE save_char'); return r; }
   catch (err) { try { db.exec('ROLLBACK TO save_char'); db.exec('RELEASE save_char'); } catch { /* déjà annulée */ } throw err; }
 }
+// 08/12 (gels du fil du relevé) : réglage writeDiff (hs-index.mjs) à 1 : la ligne du personnage, son point du jour et sa guilde ne
+// sont réécrits que si quelque chose change, et seulement les colonnes qui changent (chaque colonne écrite déplace aussi ses index :
+// chars en a une vingtaine). Une relecture sans changement n'écrit plus que fetched et next_at. Contenu final identique (testé).
+const CHAR_COLS = 'data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at, active_at, prio, level, fetched, next_at, gone, fails, guild, nf, sf, total, name, surname, cls, race, faction, gname';
+const sameBytes = (a, b) => {
+  if (a === b || (a == null && b == null)) return true;
+  if (typeof a === 'string' || typeof b === 'string' || a == null || b == null) return false;
+  return Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
+};
 function saveCharTx(db, player, today, now, full = true) {
+  if (!writeDiffOn()) return saveCharTxFull(db, player, today, now, full);
+  const cur = db.prepare(`SELECT ${CHAR_COLS} FROM chars WHERE key = ?`).get(player.key);
+  // mêmes objets qu'avant : before (fiche lue, colonnes Hardcore et relecture rapprochée) ; old (toute ligne)
+  const before = cur?.data != null ? { data: cur.data, hot_at: cur.hot_at, hot_n: cur.hot_n, hc: cur.hc, hc_mode: cur.hc_mode, hc_state: cur.hc_state, alive_at: cur.alive_at } : undefined;
+  const old = cur ? { active_at: cur.active_at, prio: cur.prio } : undefined;
+  const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
+  const hot = keen ? hotNext(progressed(before ? parseData(before.data) : null, player), { at: before?.hot_at ?? null, n: before?.hot_n ?? 0 }, now) : { at: null, n: 0 };
+  const pt = histPoint(player);
+  const prev = db.prepare('SELECT t, s, hk FROM hist WHERE key = ? AND d < ? ORDER BY d DESC LIMIT 1').get(player.key, today);
+  const prevPt = prev ? { t: prev.t, s: JSON.parse(prev.s), ...(prev.hk != null ? { hk: prev.hk } : {}) } : null;
+  const active = moved(prevPt, pt) ? today : (old?.active_at ?? null);
+  // point du jour : r = MAX(r, lecture complète) comme l'upsert ; rien d'écrit s'il est déjà là, identique
+  const h = { t: pt.t, s: JSON.stringify(pt.s), hk: pt.hk ?? null, ll: Number(player.lastLogin) || null }, r = full ? 1 : 0;
+  const was = db.prepare('SELECT t, s, hk, r, ll FROM hist WHERE key = ? AND d = ?').get(player.key, today);
+  if (!was || !sameVal(was.t, h.t) || was.s !== h.s || !sameVal(was.hk, h.hk) || !sameVal(was.ll, h.ll) || was.r !== Math.max(was.r ?? 0, r))
+    db.prepare('INSERT INTO hist (key, d, t, s, hk, r, ll) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(key, d) DO UPDATE SET t = excluded.t, s = excluded.s, hk = excluded.hk, r = MAX(IFNULL(hist.r, 0), excluded.r), ll = excluded.ll')
+      .run(player.key, today, h.t, h.s, h.hk, r, h.ll);
+  const gkey = player.guild?.slug ? `${player.region}/${player.guild.slug.toLowerCase()}` : null;
+  const next = nextVisit(today, active, !prevPt, { keen, level: player.level });
+  if (!cur) {   // nouvelle ligne : comme avant
+    db.prepare(`INSERT INTO chars (key, region, slug, src, prio, level, found, fetched, next_at, active_at, gone, fails, guild, nf, sf, total, data)
+        VALUES (?, ?, ?, 'site', 3, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?)`)
+      .run(player.key, player.region, player.slug, player.level, today, today, next, active, gkey, fold(player.name), fold(player.surname), player.total, packData(player));
+    db.prepare('UPDATE chars SET name = ?, surname = ?, cls = ?, race = ?, faction = ?, gname = ?, hot_at = ?, hot_n = ? WHERE key = ?')
+      .run(player.name ?? null, player.surname ?? null, player.classId ?? null, player.raceId ?? null, player.faction ?? null, player.guild?.name ?? null, hot.at, hot.n, player.key);
+  } else {
+    const want = { level: player.level, fetched: today, next_at: next, active_at: active, gone: 0, fails: 0, guild: gkey, nf: fold(player.name), sf: fold(player.surname),
+      total: player.total, data: packData(player), name: player.name ?? null, surname: player.surname ?? null, cls: player.classId ?? null, race: player.raceId ?? null,
+      faction: player.faction ?? null, gname: player.guild?.name ?? null, hot_at: hot.at, hot_n: hot.n };
+    const ch = Object.keys(want).filter(c => (c === 'data' ? !sameBytes(cur.data, want.data) : !sameVal(cur[c], want[c])));
+    if (ch.length) db.prepare(`UPDATE chars SET ${ch.map(c => `${c} = ?`).join(', ')} WHERE key = ?`).run(...ch.map(c => want[c]), player.key);
+  }
+  if (gkey) addGuild(db, player.region, player.guild.slug, player.guild.name, 'char');
+  indexChar(db, player.key);
+  recordCaps(db, player, prevPt, pt, today);
+  const hc = saveHc(db, player, before, now);
+  return { hc, active: active != null && today - active <= CRAWL.ACTIVE_DAYS, hot: hot.at != null };
+}
+const sameVal = (a, b) => a === b || (a == null && b == null);
+// chemin d'avant (writeDiff = 0) : tout réécrire
+function saveCharTxFull(db, player, today, now, full = true) {
   const before = db.prepare('SELECT data, hot_at, hot_n, hc, hc_mode, hc_state, alive_at FROM chars WHERE key = ? AND data IS NOT NULL').get(player.key);
   const old = db.prepare('SELECT active_at, prio FROM chars WHERE key = ?').get(player.key);
   const keen = isKeen(db, player.key, { prio: old?.prio, hc: before?.hc === 1 || HC_CONF.rulesets.includes(player.rulesetId) }, today);
@@ -257,7 +328,9 @@ export function buildExportGz(db, status, now = Date.now()) {
   const flush = () => { if (buf.length) { out.push(gzipSync(buf.join(''), { level: 6 })); buf = []; size = 0; } };
   const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
-  for (const r of db.prepare('SELECT key, data, fetched FROM chars WHERE data IS NOT NULL').iterate()) {
+  // 08/12 : par tranches de rowid (read-slices.mjs) : une seule lecture de toutes les fiches bloquait la recopie du WAL (26 s sur la
+  // copie de prod, minutes à froid) ; fiches dans l'ordre des rowid
+  for (const r of rowsSliced(db, 'SELECT key, data, fetched FROM chars NOT INDEXED WHERE {R} AND data IS NOT NULL')) {
     const p = parseData(r.data);
     p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
@@ -429,22 +502,22 @@ export function pickWork(db, n, skip, today = dayOf(), regions = null, now = Dat
   const lim = n + skip.size, full = () => out.length >= n;
   // 29/11 : inscrits d'abord, puis les joueurs qui progressent (relecture rapprochée due), puis le reste comme avant.
   // 30/11 : on s'arrête dès que n personnages sont trouvés (avant : toutes les requêtes à chaque choix) ; index partiels imposés
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'reg');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio = 0 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'reg');
   if (full()) return out;
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_hot WHERE hot_at IS NOT NULL AND fetched IS NOT NULL AND gone = 0 AND hot_at <= ? ${R} ORDER BY prio = 0 DESC, hot_at LIMIT ?`).all(now, lim), 'hot');
   if (full()) return out;
   // sources sûres (prio ≤ 3) puis actifs ces 14 jours : même ordre qu'avant (prio, puis next_at), en deux requêtes indexées
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio <= 3 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'prio');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_prio WHERE fetched IS NOT NULL AND gone = 0 AND prio <= 3 AND next_at <= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, lim), 'prio');
   if (full()) return out;
-  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_act WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL AND prio > 3 AND next_at <= ? AND active_at >= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
+  take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_act WHERE fetched IS NOT NULL AND gone = 0 AND active_at IS NOT NULL AND prio > 3 AND next_at <= ? AND active_at >= ? ${R} ORDER BY prio, next_at LIMIT ?`).all(today, today - CRAWL.ACTIVE_DAYS, lim), 'prio');
   if (full()) return out;
   // découverte : inscrits et Scout d'abord, puis les plus hauts niveaux quelle que soit la source (28/11 : 1 370 niveaux 60
   // attendaient derrière 276 000 personnages de moins de 40 venus des guildes suivies)
   const fresh = () => {
     take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND prio <= 1 ${R} ORDER BY prio, level DESC LIMIT ?`).all(lim), 'fresh');
-    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim), 'fresh');
+    if (out.length < n) take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_fresh_lv WHERE fetched IS NULL AND gone = 0 ${R} ORDER BY level DESC, prio LIMIT ?`).all(lim), 'fresh');
   };
-  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pick_due WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
+  const due = () => take(db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_pk_due WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ? ${R} ORDER BY next_at LIMIT ?`).all(today, lim), 'due');
   for (const f of (pickTurn++ % 2 ? [due, fresh] : [fresh, due])) if (out.length < n) f();
   return out;
 }
@@ -459,8 +532,8 @@ export function pickFresh(db, skip, regions = null, probe = null) {
   // 01/12 (Codex en deux couches, go du user) : fin de la course aux non-lus ; les listes de guilde les comptent (pop_day).
   // Après les inscrits, le scout et la sonde : seulement les niveaux 60 jamais lus (FRESH_MIN_LEVEL)
   const rest = regions?.length === 1 && (regions[0] === 'eu' || regions[0] === 'us')
-    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_rg WHERE fetched IS NULL AND gone = 0 AND region = ? AND level >= ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], CRAWL.FRESH_MIN_LEVEL, lim)
-    : db.prepare(`SELECT key, region, slug FROM chars WHERE fetched IS NULL AND gone = 0 AND level >= ? ${R} ORDER BY level DESC, prio LIMIT ?`).all(CRAWL.FRESH_MIN_LEVEL, lim);
+    ? db.prepare('SELECT key, region, slug FROM chars INDEXED BY chars_fresh_lv WHERE fetched IS NULL AND gone = 0 AND region = ? AND level >= ? ORDER BY level DESC, prio LIMIT ?').all(regions[0], CRAWL.FRESH_MIN_LEVEL, lim)
+    : db.prepare(`SELECT key, region, slug FROM chars INDEXED BY chars_fresh_lv WHERE fetched IS NULL AND gone = 0 AND level >= ? ${R} ORDER BY level DESC, prio LIMIT ?`).all(CRAWL.FRESH_MIN_LEVEL, lim);
   for (const r of rest) if (!skip.has(r.key)) return r;
   return null;
 }
@@ -493,7 +566,7 @@ export function makeRegionPicker() {
 export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest = 10 * 60e3 } = {}) {
   const start = `${region}/`, end = `${region}0`;   // clés « région/… » : seulement celles de la région ('0' suit '/')
   let cursor = start, queue = [], probed = new Set(), done = 0, idleUntil = 0;   // tour fini : pause de rest (10 min) avant le suivant
-  const q = db.prepare(`SELECT g.key AS gk, (SELECT c.key FROM chars c WHERE c.guild = g.key AND c.fetched IS NULL AND c.gone = 0 ORDER BY c.level DESC, c.key LIMIT 1) AS ck
+  const q = db.prepare(`SELECT g.key AS gk, (SELECT c.key FROM chars c INDEXED BY chars_probe WHERE c.guild = g.key AND c.fetched IS NULL AND c.gone = 0 AND c.guild IS NOT NULL ORDER BY c.level DESC, c.key LIMIT 1) AS ck
     FROM guilds g WHERE g.key > ? AND g.key < ? AND g.region = ? AND NOT EXISTS (SELECT 1 FROM gagg a WHERE a.key = g.key) ORDER BY g.key LIMIT ?`);
   const row = db.prepare('SELECT key, region, slug FROM chars WHERE key = ? AND fetched IS NULL AND gone = 0');
   const refill = () => {
@@ -525,8 +598,13 @@ export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest =
 export function saveBossLog(db, key, list, now = Date.now()) {
   if (!list?.length) return 0;
   const ins = db.prepare('INSERT OR IGNORE INTO boss_log (key, id, at, q, name, seen) VALUES (?, ?, ?, ?, ?, ?)');
+  // 08/12 (prod : « boss (historique) » 196 ms en moyenne par lecture, jusqu'à 3,5 s) : chaque ligne était sa propre transaction
+  // (une écriture dans le WAL par boss) ; une seule transaction par fiche, mêmes lignes
   let n = 0;
-  for (const b of list) if (b.at) n += ins.run(key, b.id, b.at, b.q, b.name, now).changes;
+  // name ?? null : Node 24 (prod, CI) refuse de lier undefined
+  db.exec('SAVEPOINT boss_log');
+  try { for (const b of list) if (b.at) n += ins.run(key, b.id, b.at, b.q, b.name ?? null, now).changes; db.exec('RELEASE boss_log'); }
+  catch (err) { try { db.exec('ROLLBACK TO boss_log'); db.exec('RELEASE boss_log'); } catch { /* déjà annulée */ } throw err; }
   return n;
 }
 // 02/12 (soir) : raideurs à relire, guilde par guilde (curseur sur la clé de guilde, index chars_guild), 20 au plus par appel.
@@ -638,23 +716,66 @@ export function rankPage(db, region, page = 1, per = 50) {
   const rows = db.prepare('SELECT data, fetched FROM chars WHERE region = ? AND data IS NOT NULL ORDER BY total DESC, key LIMIT ? OFFSET ?').all(region, per, (page - 1) * per);
   return { total: n, page, per, rows: rows.map((r, i) => { const p = parseData(r.data); return { r: (page - 1) * per + i + 1, key: p.key, name: p.name, surname: p.surname, level: p.level, classId: p.classId, total: p.total, guild: p.guild?.name ?? null, fetched: r.fetched }; }) };
 }
+// 08/12 : index chars_read et chars_pk_due quand ils existent (créés par le fil du relevé ; la connexion du fil des statistiques est en
+// lecture seule) ; sinon les requêtes d'avant. Mêmes comptes (test counts.test.mjs).
+const hasIndex = (db, name) => { try { return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(name); } catch { return false; } };
 export function crawlCounts(db, today = dayOf()) {
   const one = sql => db.prepare(sql).get(today - CRAWL.ACTIVE_DAYS)?.n ?? 0;
+  const R = hasIndex(db, 'chars_read') ? ' INDEXED BY chars_read' : '', D = hasIndex(db, 'chars_pk_due') ? ' INDEXED BY chars_pk_due' : '';
   return {
     known: db.prepare('SELECT COUNT(*) AS n FROM chars').get().n,
-    read: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE data IS NOT NULL').get().n,
+    read: db.prepare(`SELECT COUNT(*) AS n FROM chars${R} WHERE data IS NOT NULL`).get().n,
     waiting: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE fetched IS NULL AND gone = 0').get().n,
-    due: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ?').get(today).n,
+    due: db.prepare(`SELECT COUNT(*) AS n FROM chars${D} WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ?`).get(today).n,
     gone: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE gone > 0').get().n,
     active: one('SELECT COUNT(*) AS n FROM chars WHERE active_at >= ?'),
-    lvl60: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE data IS NOT NULL AND level >= 60').get().n,
+    lvl60: db.prepare(`SELECT COUNT(*) AS n FROM chars${R} WHERE data IS NOT NULL AND level >= 60`).get().n,
     guilds: db.prepare('SELECT COUNT(*) AS n FROM guilds').get().n,
     guildsDue: db.prepare('SELECT COUNT(*) AS n FROM guilds WHERE roster_at IS NULL OR roster_at <= ?').get(today - CRAWL.ROSTER_DAYS).n,
     // guildes distinctes parmi les personnages lus (accueil du site), toutes régions : même nom dans deux régions = deux guildes
-    guildsRead: db.prepare("SELECT COUNT(DISTINCT region || '/' || gname) AS n FROM chars WHERE data IS NOT NULL AND gone = 0 AND gname IS NOT NULL").get().n,
+    guildsRead: db.prepare(`SELECT COUNT(DISTINCT region || '/' || gname) AS n FROM chars${R} WHERE data IS NOT NULL AND gone = 0 AND gname IS NOT NULL`).get().n,
     // 30/11 (nuit) : non-lus par région (index partiel chars_pending), pour la part de chaque région dans la découverte
     waitingBy: Object.fromEntries(db.prepare('SELECT region, COUNT(*) AS n FROM chars INDEXED BY chars_pending WHERE data IS NULL AND gone = 0 GROUP BY region').all().map(r => [r.region, r.n])),
   };
+}
+
+// 08/12 : fil de recopie du WAL (wal-worker.mjs) ; info() : dernière recopie ; relancé (une fois par minute au plus) s'il s'arrête.
+// 08/12 (soir, 1er déploiement retiré) : un lecteur resté ouvert ailleurs empêche toute recopie (« done 0 ») ; le WAL est monté à
+// 559 Mo, puis, le lecteur fermé, la recopie automatique du fil du relevé (au-delà de 40 000 pages) a tout recopié d'un coup dans ce
+// fil (gel de 42,6 s). Désormais : recopie à part toutes les 5 s (elle rattrape l'arriéré dès que le lecteur se ferme, hors du fil
+// du relevé) ; le fil du relevé ne recopie lui-même qu'en dernier recours (WAL_SAFETY, ≈ 1 Go) ; alerte au journal si rien ne passe.
+// Réglage walWorker (0 par défaut) : 0 = comme avant le 08/12 (recopie automatique de ce fil à WAL_OLD pages, pas de fil à part),
+// 1 = fil à part ; changeable sans redémarrage (premier déploiement : le gros du gain d'abord, le fil du WAL ensuite).
+export const WAL_OLD = 10000, WAL_SAFETY = 250000, WAL_EVERY = 5e3, WAL_STUCK_PAGES = 25600, WAL_STUCK_MS = 60e3, WAL_WARN_EVERY = 5 * 60e3;
+// alerte : plus de WAL_STUCK_PAGES pages (100 Mo) pas encore recopiées depuis plus de WAL_STUCK_MS, répétée toutes les 5 min
+export function startWalWorker(file, { every = WAL_EVERY, log = console, stuckPages = WAL_STUCK_PAGES, stuckMs = WAL_STUCK_MS, warnEvery = WAL_WARN_EVERY } = {}) {
+  let w = null, last = null, starts = 0, lastStart = 0, stopped = false, stuckSince = null, warnedAt = 0, stuck = null;
+  const start = () => {
+    if (stopped || Date.now() - lastStart < 60e3) return;
+    lastStart = Date.now(); starts++;
+    try {
+      w = new Worker(new URL('./wal-worker.mjs', import.meta.url), { workerData: { file, every, truncateAt: stuckPages } });
+      w.unref();
+      w.on('message', m => {
+        if (m?.type !== 'wal') return;
+        last = m;
+        if (m.error) { log.warn?.(`WAL (fil de recopie) : ${m.error}`); return; }
+        // recopie bloquée : beaucoup de pages pas encore recopiées (un lecteur garde une vue ancienne)
+        if (m.log - m.done >= stuckPages) {
+          stuckSince ??= m.at;
+          stuck = { since: stuckSince, log: m.log, done: m.done };
+          if (m.at - stuckSince >= stuckMs && m.at - warnedAt >= warnEvery) {
+            warnedAt = m.at;
+            log.warn?.(`WAL : recopie bloquée depuis ${Math.round((m.at - stuckSince) / 60e3)} min (${Math.round((m.log - m.done) * 4096 / 1048576)} Mo pas encore recopiés, ${m.log} pages) : un lecteur reste ouvert`);
+          }
+        } else { stuckSince = null; stuck = null; }
+      });
+      w.on('error', err => log.warn?.(`WAL (fil de recopie) : ${err.message}`));
+      w.on('exit', () => { w = null; if (!stopped) setTimeout(start, 60e3).unref?.(); });
+    } catch (err) { log.warn?.(`WAL (fil de recopie) : ${err.message}`); }
+  };
+  start();
+  return { info: () => ({ last, starts, running: !!w, stuck }), now: () => w?.postMessage('now'), stop: () => { stopped = true; w?.postMessage('stop'); } };
 }
 
 // ---------------------------------------------------------------------------------------------- moteur
@@ -672,7 +793,14 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // statistiques (checkpoint toutes les 5 min, stats-worker.mjs) et ramené à 64 Mo au plus ; le checkpoint automatique de ce fil
   // (recopie dans le fil du relevé, plusieurs secondes avec un gros WAL) ne sert plus que de secours (10 000 pages) ;
   // busy_timeout : la troncature du WAL prend un instant le verrou d'écriture
-  db.exec('PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = 10000; PRAGMA busy_timeout = 2000');
+  // 08/12 : ce secours se déclenchait toutes les 10 à 80 s à 5 appels/s (gels de 1 à 5 s). La recopie est faite toutes les 30 s par
+  // un fil à part (wal-worker.mjs) ; le secours de ce fil passe à WAL_SAFETY pages (≈ 1 Go), au cas où ce fil s'arrêterait.
+  db.exec(`PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = ${WAL_OLD}; PRAGMA busy_timeout = 2000`);
+  let wal = null;   // fil de recopie (réglage walWorker), null = recopie automatique de ce fil comme avant
+  const walSetting = on => {
+    if (on && !wal) { wal = startWalWorker(join(stateDir, 'crawl.db'), { log }); setAutoCheckpoint(db, WAL_SAFETY); log.warn?.('WAL : recopie par un fil à part (walWorker = 1)'); }
+    else if (!on && wal) { wal.stop(); wal = null; setAutoCheckpoint(db, WAL_OLD); log.warn?.('WAL : recopie par le fil du relevé (walWorker = 0)'); }
+  };
   boot.ms.open = Date.now() - t0;
   let target = CRAWL.RATE, rate = CRAWL.RATE, last429 = 0, bucket = 0, lastFill = Date.now(), tok = null, tokExp = 0, stopped = false, busy = 0, errors = 0, lastErr = null, refused = 0, manualWaiting = 0;
   const manualMin = new Array(60).fill(0);   // appels manuels par minute (visiteurs, connexions Battle.net, sondes, jeton)
@@ -1343,6 +1471,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       SCHED_ON = s.scheduler === 1;
+      walSetting(s.walWorker === 1);   // 08/12 : fil de recopie du WAL, 0 par défaut
+      setWriteDiff(s.writeDiff !== 0);   // 08/12 : écritures du relevé par différence (hs-index.mjs), 1 par défaut ; 0 = ancien chemin
       setDataZ(s.dataZ === 1);   // 03/12 : fiches écrites compressées (zdata.mjs), 0 par défaut   // 02/12 : file unique (0 = ancien chemin)
       raidWatchDay = Number.isInteger(s.raidWatchDay) ? s.raidWatchDay : RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (0 = coupé)
       sched.configure({ shares: { p1: s.queueP1 / 100, p2: s.queueP2 / 100, p3: s.queueP3 / 100 }, max: { p1: s.queueMaxP1, p2: s.queueMaxP2, p3: s.queueMaxP3 } });   // réglages de l'admin (absents : valeurs par défaut)
@@ -1404,7 +1534,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const ROSTER_BATCH = 200;
   // 30/11 : temps de chaque tâche synchrone du fil (statut : tasks) ; sync(nom, fn) mesure et renvoie le résultat
   const tasks = makeTaskTimes();
-  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); } };
+  // 08/12 : une fois la tâche finie, l'étape devient « <tâche> (finie) » : un gel qui arrive ensuite (écriture non mesurée, recopie
+  // du WAL, ramasse-miettes) n'est plus compté à la tâche (avant : 15 011 gels « pickWork » en 7 jours, sans savoir lesquels l'étaient)
+  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); mark(name + ' (finie)'); } };
   // 30/11 : retard de la boucle du fil du relevé (ms), sur la dernière minute complète : p50, p99, max, moyenne
   const loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable();
   let loopStat = null;
@@ -1419,7 +1551,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
     const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap };
     stalls.push(e); if (stalls.length > 20) stalls.shift();
-    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label})`);
+    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label}, marquée ${Math.max(0, e.lastAgoMs)} ms avant le gel)`);
   };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
@@ -1668,7 +1800,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
           fallback: { enabled: fallbackEnabled, active: fallback.active, since: fallback.since, offUntil: fallback.offUntil > Date.now() ? new Date(fallback.offUntil).toISOString() : null, last: fallback.last },
           tier: { level: tier.level, since: new Date(tier.at).toISOString(), nextAt: tierNextAt(tier) ? new Date(tierNextAt(tier)).toISOString() : null, max: TIER.MAX } },
         mode: regMode({ rate, target, hourCalls: calls, manualLastMin: manual }), manualLastMin: manual, perMin, last429: last429 ? new Date(last429).toISOString() : null,
-        boot, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
+        boot, wal: wal ? wal.info() : { off: true }, etaHours: crawlEta(c.waiting, callsLast10() * 6), since: Number(db.prepare("SELECT v FROM meta WHERE k = 'since'").get()?.v ?? 0) || null,
         seeded: db.prepare("SELECT v FROM meta WHERE k = 'seeded'").get()?.v ?? null,
         // 03/12 : « classement mis à jour à » (site) : dernier Score global écrit, dernières guildes, prochain créneau (toutes les 6 h)
         ranks: { at: db.prepare("SELECT v FROM meta WHERE k = 'ranksAt'").get()?.v ?? null, guildsAt: db.prepare("SELECT v FROM meta WHERE k = 'guildsAt'").get()?.v ?? null,
@@ -1795,6 +1927,6 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     manualCall: n => manualCall(n),
     retryNow: who => retryNow(who),
     mark,
-    stop() { stopped = true; timers.forEach(clearInterval); slotTimers.forEach(t => t.stop()); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
+    stop() { stopped = true; wal?.stop(); timers.forEach(clearInterval); slotTimers.forEach(t => t.stop()); if (probeTimer) clearTimeout(probeTimer); saveDaily(); },
   };
 }

@@ -6,6 +6,7 @@
 // - type de royaume : celui de la fiche lue (rs), sinon celui de la guilde (prs), sinon 0 (« inconnu ») : Forever n'a pas
 //   de royaume dans la clé ni dans l'appel de la liste de guilde, le type vient d'un membre lu ;
 // - calcul en lecture (fil des statistiques, regroupement SQLite lu en flux : quelques milliers de lignes), écriture par le relevé.
+import { groupSliced } from './read-slices.mjs';
 export const POP_DAYS = 30, POP_HISTORY = 90, POP_MIN_LEVEL = 10;
 export function openPop(db) {
   for (const sql of ['ALTER TABLE chars ADD COLUMN seen_at INTEGER', 'ALTER TABLE guilds ADD COLUMN n60 INTEGER']) { try { db.exec(sql); } catch { /* déjà là */ } }
@@ -13,12 +14,11 @@ export function openPop(db) {
       cls INTEGER NOT NULL, race INTEGER NOT NULL, faction TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, region, rs, level, cls, race, faction)) WITHOUT ROWID`);
 }
 // lignes [region, rs, level, cls, race, faction, n] de la population du jour day (lecture seule, en flux)
+// 08/12 : par tranches de rowid (read-slices.mjs : la lecture de toute la table bloquait la recopie du WAL 7 s, minutes à froid)
 export function popRows(db, day, { days = POP_DAYS, minLevel = POP_MIN_LEVEL } = {}) {
-  const q = db.prepare(`SELECT region, COALESCE(rs, prs, 0) AS rs, level, COALESCE(cls, 0) AS cls, COALESCE(race, 0) AS race, COALESCE(faction, '?') AS faction, COUNT(*) AS n
-    FROM chars WHERE gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?) GROUP BY 1, 2, 3, 4, 5, 6`);
-  const out = [];
-  for (const r of q.iterate(minLevel, day - days, day - days)) out.push([r.region, r.rs, r.level, r.cls, r.race, r.faction, r.n]);
-  return out;
+  return groupSliced(db, `SELECT region, COALESCE(rs, prs, 0) AS rs, level, COALESCE(cls, 0) AS cls, COALESCE(race, 0) AS race, COALESCE(faction, '?') AS faction, COUNT(*) AS n
+    FROM chars NOT INDEXED WHERE {R} AND gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?) GROUP BY 1, 2, 3, 4, 5, 6`, [minLevel, day - days, day - days],
+  { group: ['region', 'rs', 'level', 'cls', 'race', 'faction'], sum: ['n'] }).map(r => [r.region, r.rs, r.level, r.cls, r.race, r.faction, r.n]);
 }
 // écriture du jour (relevé) : le jour est remplacé en entier, en une transaction ; on garde POP_HISTORY jours
 export function popApply(db, day, rows, { keep = POP_HISTORY } = {}) {
@@ -95,11 +95,13 @@ export function surnameStats(db, region, { top = 20, days = POP_DAYS, today } = 
     if (t.length < top || n > t[t.length - 1].n) { t.push({ surname, n }); t.sort((a, b) => b.n - a.n || (a.surname < b.surname ? -1 : 1)); if (t.length > top) t.pop(); }
   };
   const live = 'gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?)', reg = region === ALL ? '' : ' AND region = ?', ra = region === ALL ? [] : [region];
-  for (const r of db.prepare(`SELECT COALESCE(rs, prs, 0) AS rs, sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars
-      WHERE sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2`).iterate(...ra, POP_MIN_LEVEL, day - days, day - days)) keep(r.rs, r.sf, r.surname, r.n);
+  // 08/12 : par tranches de rowid, fusionnées dans l'ordre du GROUP BY (read-slices.mjs) : mêmes noms gardés, ex æquo compris
+  const la = [...ra, POP_MIN_LEVEL, day - days, day - days];
+  for (const r of groupSliced(db, `SELECT COALESCE(rs, prs, 0) AS rs, sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
+      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2`, la, { group: ['rs', 'sf'], sum: ['n'], max: ['surname'] })) keep(r.rs, r.sf, r.surname, r.n);
   // tous les types ensemble (rs = 'all') : une passe de plus, regroupée par nom seulement
-  for (const r of db.prepare(`SELECT sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars
-      WHERE sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1`).iterate(...ra, POP_MIN_LEVEL, day - days, day - days)) keep(ALL, r.sf, r.surname, r.n);
+  for (const r of groupSliced(db, `SELECT sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
+      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1`, la, { group: ['sf'], sum: ['n'], max: ['surname'] })) keep(ALL, r.sf, r.surname, r.n);
   const list = Object.keys(WORD_CLASS);
   for (const r of db.prepare(`SELECT COALESCE(rs, prs, 0) AS rs, sf, cls, COUNT(*) AS n FROM chars INDEXED BY chars_sf
       WHERE sf IN (${list.map(() => '?').join(',')})${reg} AND ${live} GROUP BY 1, 2, 3`).iterate(...list, ...ra, POP_MIN_LEVEL, day - days, day - days)) {

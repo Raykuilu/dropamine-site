@@ -102,6 +102,6 @@ const API = {
 parentPort.on('message', async m => {
   if (m.type === 'readRaw:res' || m.type === 'netCheck:res') { const res = waiting.get(m.id); waiting.delete(m.id); res?.(m.data); return; }
   if (m.type !== 'call') return;
-  try { crawl.mark?.('api:' + m.fn); const a = performance.now(), p = API[m.fn](...(m.args ?? [])); crawl.taskTime('api:' + m.fn, performance.now() - a); parentPort.postMessage({ type: 'res', id: m.id, r: await p }); }
+  try { crawl.mark?.('api:' + m.fn); const a = performance.now(), p = API[m.fn](...(m.args ?? [])); crawl.taskTime('api:' + m.fn, performance.now() - a); crawl.mark?.('api:' + m.fn + ' (finie)'); parentPort.postMessage({ type: 'res', id: m.id, r: await p }); }
   catch (err) { parentPort.postMessage({ type: 'res', id: m.id, err: err.message }); }
 });

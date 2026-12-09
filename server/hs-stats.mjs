@@ -5,6 +5,7 @@
 import { pickRs, rowOut , gainPoints } from './hs-index.mjs';
 import { txSliced, holdCheckpoint, checkpointNow } from './slices.mjs';
 import { scpFor } from './score-db.mjs';
+import { rowsSliced } from './read-slices.mjs';
 
 const DAY = 864e5;
 const iso = d => new Date(d * DAY).toISOString().slice(0, 10);
@@ -249,13 +250,33 @@ const pctOf = (sorted, v, absent, n) => {
 };
 // 30/11 (status.tasks : 59 s d'un bloc dans le fil du relevé) : scoreCompute = le calcul seul, en lecture (fil des statistiques) ;
 // scoreApply = l'écriture par lots, sans trou ni doublon visibles (voir plus bas). computeScores garde l'ancien chemin (repli, tests).
+// 08/12 : compétences d'un type dans l'ordre de la clé primaire de sk (saut d'une compétence à la suivante, sans tout lire)
+export let SCORE_PAGE = 20000;
+export const setScorePage = n => { SCORE_PAGE = n; };
+export function* skRowsPaged(db, region, rs) {
+  const next = st(db, 'SELECT skill FROM sk WHERE region = ? AND rs = ? AND skill > ? ORDER BY skill LIMIT 1');
+  const first = st(db, 'SELECT skill, v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? ORDER BY v DESC, key LIMIT ?');
+  const more = st(db, 'SELECT skill, v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill = ? AND v <= ? AND (v < ? OR key > ?) ORDER BY v DESC, key LIMIT ?');
+  for (let skill = next.get(region, rs, '')?.skill; skill != null; skill = next.get(region, rs, skill)?.skill) {
+    if (skill === 'score' || (skill.startsWith('~') && skill !== '~defense')) continue;   // comme « skill != 'score' AND (skill NOT LIKE '~%' OR skill = '~defense') »
+    let page = first.all(region, rs, skill, SCORE_PAGE);
+    while (page.length) {
+      yield* page;
+      if (page.length < SCORE_PAGE) break;
+      const z = page[page.length - 1];
+      page = more.all(region, rs, skill, z.v, z.v, z.key, SCORE_PAGE);
+    }
+  }
+}
 export function scoreCompute(db) {
   const types = st(db, 'SELECT DISTINCT region, rs FROM sk WHERE skill = \'total\'').all();
   const rows = [], parts = [];
   for (const { region, rs } of types) {
     const by = new Map(), people = new Map();
-    // une seule lecture : toutes les valeurs du type, par compétence et par personnage
-    for (const r of st(db, "SELECT skill, v, key, cls, fac FROM sk WHERE region = ? AND rs = ? AND skill != 'score' AND (skill NOT LIKE '~%' OR skill = '~defense')").iterate(region, rs)) {
+    // toutes les valeurs du type, par compétence et par personnage, dans l'ordre de la clé (compétence, valeur décroissante, clé).
+    // 08/12 : par pages de SCORE_PAGE lignes (skRowsPaged) au lieu d'une seule lecture (jusqu'à 4,6 s par type sur la copie de prod,
+    // recopie du WAL bloquée pendant ce temps) ; mêmes lignes, même ordre
+    for (const r of skRowsPaged(db, region, rs)) {
       const p = people.get(r.key) ?? people.set(r.key, { cls: r.cls, fac: r.fac, v: {} }).get(r.key);
       if (r.skill === '~defense') { p.defEst = true; continue; }   // Défense estimée (30/11) : pas une vraie valeur, notée comme absente
       (by.get(r.skill) ?? by.set(r.skill, []).get(r.skill)).push(r.v);
@@ -455,8 +476,9 @@ export function openPending(db) {
 // 30/11 : même calcul, en lecture (fil des statistiques) : [clé, type] des seules lignes qui changent ; écrites ensuite par lots
 export function pendingCompute(db, all = false) {
   const typeOf = '(SELECT g.rs FROM gagg g WHERE g.key = chars.guild ORDER BY g.n DESC LIMIT 1)';
-  return db.prepare(`SELECT key, ${typeOf} AS t FROM chars
-    WHERE data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`).all().map(r => [r.key, r.t]);
+  // 08/12 : par tranches de rowid (read-slices.mjs) : une seule lecture bloquait la recopie du WAL (4,3 s sur la copie de prod)
+  return [...rowsSliced(db, `SELECT key, ${typeOf} AS t FROM chars NOT INDEXED
+    WHERE {R} AND data IS NULL AND gone = 0 AND guild IS NOT NULL${all ? '' : ' AND prs IS NULL'} AND prs IS NOT ${typeOf}`)].map(r => [r.key, r.t]);
 }
 export async function pendingApply(db, changes, { batch = 2000, yieldFn = () => new Promise(r => setImmediate(r)), slicer = null } = {}) {
   const up = st(db, 'UPDATE chars SET prs = ? WHERE key = ? AND data IS NULL');

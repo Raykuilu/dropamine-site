@@ -91,6 +91,11 @@ export function holdCheckpoint(db) {
     db.exec(`PRAGMA wal_autocheckpoint = ${h.prev}`);
   };
 }
+// 08/12 : change le checkpoint automatique de la connexion ; pendant une écriture par lots (coupé), la valeur rendue à la fin change
+export function setAutoCheckpoint(db, pages) {
+  const h = HOLDS.get(db);
+  if (h) h.prev = pages; else db.exec(`PRAGMA wal_autocheckpoint = ${pages}`);
+}
 // checkpoint PASSIVE (n'attend personne) ; { ckMs, ckPages (taille du WAL, en pages), ckDone (pages recopiées) }
 export function checkpointNow(db, slicer = null, label = 'checkpoint') {
   if (HOLDS.has(db)) return { ckMs: 0, ckPages: null, ckDone: null, ckLater: true };   // une autre écriture est en cours : elle le fera
