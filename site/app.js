@@ -3645,6 +3645,9 @@ function repsPanel(p) {
 const RAID_OPEN = 1796857200e3;   // 2026-12-09T23:00:00Z
 const OPEN_RAIDS = new Set(['Onyxia', 'BarrowDeeps', 'HyjalSummit']);
 const raidsOpen = () => Date.now() >= RAID_OPEN;
+// raids ouverts d'après l'API : open, ou heure d'ouverture passée (09/12 : à 23:00 UTC, /hs/raids peut encore dire open:false jusqu'à
+// son prochain calcul ; la page montrait alors « C'est ce soir » et un compte à rebours bloqué à 00, redessiné chaque seconde)
+const apiOpen = j => !!j && (!!j.open || (raidsOpen() && j.opensAt > 0 && Date.now() >= j.opensAt * 1e3));
 const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
 function raidBanner() {
   const left = RAID_OPEN - Date.now();
@@ -6169,7 +6172,7 @@ const Raids = (() => {
   }
   const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
   function homeHtml() {
-    if (!hc || hc.err || !hc.j?.open) return '';
+    if (!hc || hc.err || !apiOpen(hc.j)) return '';
     const j = norm(hc.j), jo = norm(hc.jo), reg = hc.reg, other = reg === 'eu' ? 'us' : 'eu';
     const raids = (j.raids || []).filter(r => (r.bosses || []).length && r.id !== 'other').sort((a, b) => a.order - b.order);
     const all = [...(j.firsts || []).map(f => ({ ...f, reg })), ...(jo?.firsts || []).map(f => ({ ...f, reg: other }))];
@@ -6227,7 +6230,7 @@ const Raids = (() => {
       const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
       // avant l'ouverture (RAID_OPEN) : open et opensAt de l'API sont ignorés ; la page garde sa structure (page B, lives) et le compte
       // à rebours passe tout en haut (09/12, user) ; ensuite, comportement normal
-      box.innerHTML = !raidsOpen() ? raidBanner() + pageB(j, jo, me, p, lv) : j.open ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
+      box.innerHTML = !raidsOpen() ? raidBanner() + pageB(j, jo, me, p, lv) : apiOpen(j) ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
       $('#raids-panel .rb-pills')?.addEventListener('scroll', rbPw, { passive: true }); rbPw();
       clearInterval(tick);
       tick = setInterval(() => {

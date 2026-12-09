@@ -40,7 +40,7 @@ test('carte double : la course X/22 et les 3 raids, le dernier kill, sans live l
   assert.ok(card.includes("const foot = last ? t('hrLatest'"));
   assert.ok(card.includes("<section class=\"hr-card${main ? '' : ' hr-nolive'}\""));
   assert.ok(css.includes('.hr-nolive .hr-bd{grid-template-columns:minmax(0,1fr)}'));
-  assert.ok(card.includes("if (!hc || hc.err || !hc.j?.open) return '';"), 'API muette ou raids fermés : pas de carte');
+  assert.ok(card.includes("if (!hc || hc.err || !apiOpen(hc.j)) return '';"), 'API muette ou raids fermés : pas de carte (ouverts : open, ou heure d’ouverture passée)');
 });
 
 test('carte double : libellés dans les 7 langues', () => {
