@@ -50,7 +50,9 @@ test('Score global inchangé (pas de date), gains inchangés, et rattrapage prog
   assert.match(idx, /ALTER TABLE sk ADD COLUMN at INTEGER NOT NULL DEFAULT \$\{AT_NONE\}/, 'colonne ajoutée sans réécrire la table');
   assert.match(idx, /CREATE INDEX IF NOT EXISTS sk_rank ON sk \(region, rs, skill, v DESC, at, key\)/);
   assert.match(idx, /const order = by \? `\$\{by\} DESC, v DESC, key` : 'v DESC, at, key';/, 'tri par gain inchangé');
-  assert.match(src, /LIMIT 100'\)\.all\(atCursor\)/, '100 fiches à la fois');
+  // 09/12 : atBackfillStep (curseur rowid, position dans meta), toujours 100 fiches à la fois ; voir gels-guildes.test.mjs
+  assert.match(src, /export function atBackfillStep\(db, \{ today = dayOf\(\), n = 100, budgetMs = 40 \} = \{\}\)/, '100 fiches à la fois');
+  assert.match(src, /WHERE rowid > \? AND data IS NOT NULL ORDER BY rowid LIMIT \?'\)\.all\(from, n\)/);
   assert.match(src, /setInterval\(\(\) => \{ try \{ atBackfill\(\); \}/);
   const db = openCrawlDb(':memory:'); openCrawlDb(':memory:');
   const cols = db.prepare("SELECT name FROM pragma_table_info('sk')").all().map(r => r.name);
