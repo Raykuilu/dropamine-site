@@ -83,7 +83,7 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, now = Date.now
 export const PENDING_MAX_PAGE = 200;
 export const HS_PARAMS = new Set(['r', 'rs', 'skill', 'k', 'cls', 'fac', 'pg', 'per', 'sort', 'est', 'low', 'm', 'q', 'full', 'n', 'ranks']);
 export const hsKey = url => url.pathname + '?' + [...url.searchParams].filter(([k]) => HS_PARAMS.has(k)).sort().map(([k, v]) => k + '=' + String(v).slice(0, 80)).join('&');
-export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now }) {
+export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null }) {
   let lastStatus = null;
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
@@ -303,7 +303,11 @@ return async function crawlRoute(req, res, url) {
         return c;
       }, 'char') : null;
       if (r?.body) crawl.call('seen', k).catch(() => {});   // 30/11 : fiche vue sur le site → relue chaque jour (sans attendre)
-      r?.body ? sendPublic(req, res, r.body, 300, r) : send(res, 404, { error: 'inconnu' }, cors);
+      // 09/12 (encadré « En live ») : personnage relié à un streamer → live (objet en direct, null hors ligne), réponse gardée 2 min seulement ;
+      // personnage relié à aucun streamer : réponse inchangée (pas de champ live, 5 min)
+      let lv; try { lv = r?.body && charLive ? charLive(k) : undefined; } catch { lv = undefined; }
+      if (r?.body && lv !== undefined) sendPublic(req, res, { ...r.body, live: lv }, 120);
+      else r?.body ? sendPublic(req, res, r.body, 300, r) : send(res, 404, { error: 'inconnu' }, cors);
     }
     else if (p === '/hs/lookup') {
       // recherche directe chez Blizzard (5 appels) : 10 par heure et par adresse, 300 par heure en tout

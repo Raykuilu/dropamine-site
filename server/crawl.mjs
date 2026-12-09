@@ -701,6 +701,33 @@ export function knownCounts(db, region) {
     guilds: groupSliced(db, "SELECT DISTINCT gname FROM chars NOT INDEXED WHERE {R} AND region = ? AND gone = 0 AND gname IS NOT NULL", [region], { group: ['gname'] }).length,
   };
 }
+// 09/12 (lien streamer → guilde) : état connu de quelques clés, sans charger les fiches (clé primaire seulement, 400 clés au plus).
+// gname vient de l'armurerie (profil ou liste de membres de la guilde) ; fetched = dernière lecture du profil (ms) ou null.
+export function charsBriefDb(db, keys) {
+  const ks = [...new Set((keys ?? []).filter(validCharKey))].slice(0, 400), out = [];
+  const q = db.prepare('SELECT key, region, name, surname, gname, guild, cls, fetched, gone, rs FROM chars WHERE key = ?');
+  for (const k of ks) { const r = q.get(k); if (r) out.push(r); }
+  return out;
+}
+// personnages par prénom et nom repliés (sans accents ni casse), [[nf, sf], …] (200 paires au plus, 20 personnages par paire).
+// Index du prénom (chars_nf ou chars_nfs, comme la recherche du site) ; nom filtré sur ces lignes. Personnage disparu : nf effacé, donc jamais trouvé ici.
+export function charsByNamesDb(db, pairs) {
+  const ids = new Set(), q = db.prepare('SELECT key FROM chars WHERE nf = ? AND +sf = ? LIMIT 20');
+  for (const [nf, sf] of (pairs ?? []).slice(0, 200)) { if (typeof nf !== 'string' || typeof sf !== 'string' || !nf || !sf) continue; for (const r of q.all(fold(nf), fold(sf))) ids.add(r.key); }
+  return charsBriefDb(db, [...ids]);
+}
+// membres connus de la guilde du titre (« <Echo> »), 3 noms au plus, 1 000 membres par guilde ; guilde cherchée par sa clé
+// (slug Blizzard : minuscules, espaces → tirets ; apostrophe gardée, retirée ou en tiret), en eu et en us : clé primaire et index chars_guild seulement
+export function guildRosterDb(db, names) {
+  const out = [], g = db.prepare('SELECT key, region, name FROM guilds WHERE key = ?');
+  const m = db.prepare('SELECT key, region, name, surname, gname, guild, cls, fetched, gone, rs FROM chars WHERE guild = ? LIMIT 1000');
+  for (const n of (names ?? []).slice(0, 3)) {
+    const base = String(n ?? '').trim().toLowerCase().slice(0, 60);
+    const slugs = [...new Set([base.replace(/\s+/g, '-'), base.replace(/['’]/g, '').replace(/\s+/g, '-'), base.replace(/['’\s]+/g, '-')])].filter(Boolean);
+    for (const region of ['eu', 'us']) for (const sl of slugs) { const gr = g.get(region + '/' + sl); if (gr) for (const r of m.all(gr.key)) out.push({ ...r, gname: r.gname ?? gr.name }); }
+  }
+  return out;
+}
 export function guildMembers(db, gkey) {
   const g = db.prepare('SELECT key, name, members, roster_at FROM guilds WHERE key = ?').get(gkey);
   const agg = db.prepare('SELECT rs, faction FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey);
@@ -1919,14 +1946,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (last && Date.now() - last.at < refreshPerCharMs) return { state: last.found ? 'done' : 'notfound', refreshedAt: iso(last.at), nextAt: iso(last.at + refreshPerCharMs), ...(last.found ? { char: charByKey(db, key) } : {}) };
       return { state: 'idle' };
     },
-    // 09/12 (lien streamer → guilde) : état connu de quelques clés, sans charger les fiches (clé primaire seulement, 400 clés au plus).
-    // gname vient de l'armurerie (profil ou liste de membres de la guilde) ; fetched = dernière lecture du profil (ms) ou null.
-    charsBrief(keys) {
-      const ks = [...new Set((keys ?? []).filter(validCharKey))].slice(0, 400), out = [];
-      const q = db.prepare('SELECT key, region, name, surname, gname, guild, fetched, gone, rs FROM chars WHERE key = ?');
-      for (const k of ks) { const r = q.get(k); if (r) out.push(r); }
-      return out;
-    },
+    // 09/12 (lien streamer → guilde) : voir charsBriefDb, charsByNamesDb, guildRosterDb
+    charsBrief: keys => charsBriefDb(db, keys),
+    charsByNames: pairs => charsByNamesDb(db, pairs),
+    guildRoster: names => guildRosterDb(db, names),
     // recherche directe : un joueur que le relevé ne connaît pas encore est lu tout de suite chez Blizzard (5 appels).
     // Garde-fous : base locale d'abord (cache), nom introuvable pas redemandé avant 24 h, LOOKUP_MIN / LOOKUP_HOUR lectures au plus.
     async lookup(region, name) {

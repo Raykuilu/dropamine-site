@@ -299,6 +299,7 @@ const LIVE_FILE = STATE_DIR + 'twitch-live.json';
 // Base du relevé seulement (charsBrief, clé primaire) ; Blizzard n'est appelé que sur choix de l'admin (lookup) ou relecture d'un lien (refresh, file p1).
 const STREAMERS_FILE = STATE_DIR + 'streamers.json';
 const STREAMERS = makeStreamers({
+  byNames: pairs => crawlCall('charsByNames', pairs), roster: names => crawlCall('guildRoster', names),
   brief: keys => crawlCall('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
   legacy: async () => (await SETTINGS.get())?.twitchGuilds ?? {},
   // .state/streamers-inbox.jsonl : actions déposées par la console (CHEF), lues puis supprimées au passage Twitch suivant (4 min)
@@ -807,6 +808,7 @@ const huntShareRoute = makeHuntShareRoute({ getCrawl: () => crawl, send, cors, r
   data: makeHuntData({ siteUrl: CFG.siteUrl, readLocal: name => readFileSync(new URL('../site/data/' + name, import.meta.url), 'utf8') }) });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS, ranksFile: STATE_DIR + 'ranks.gz', cacheFile: STATE_DIR + 'hs-cache.txt',
   // 03/12 (bloc « Derniers Wrapped ») : liste gardée sur disque ; personnages retirés par leur joueur (optout du registre) exclus
+  charLive: k => STREAMERS.charLive(k, LIVE.watchOf),   // 09/12 : encadré « En live » de la fiche personnage
   latestFile: STATE_DIR + 'wrapped-latest.json', hiddenKeys: async () => { const got = await readRegistry(); return got?.registry ? new Set((got.registry.optout ?? []).map(k => String(k).toLowerCase())) : null; } });   // 03/12 : /hs/ranks.gz ; dernières réponses gardées au redémarrage
 
 const server = createServer(async (req, res) => {

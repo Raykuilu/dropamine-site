@@ -34,7 +34,7 @@ function firstsOf(list) {
   return { world, region, realm };
 }
 
-// streamers : [{ login, name?, guild, region?, role?, live?, viewers?, title?, thumb?, lastLive? }] (twitch-live.mjs guildStreamers)
+// streamers : [{ login, name?, guild, region?, role?, char?, live?, viewers?, title?, thumb?, lastLive? }] (streamers.mjs guildStreamers)
 export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(Date.now() / 1000), table: table0 = RAIDS, bosses = null, opensAt = RAIDS_OPEN_AT, verify = () => false, streamers = [] } = {}) {
   const list = standings(kills);
   const id = guildKey(region, guild);
@@ -62,14 +62,20 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
   for (const k of log) if (k.first) firsts[k.first]++;
   const gl = String(g.guild).toLowerCase();
   const streams = streamers.filter(s => String(s?.guild ?? '').toLowerCase() === gl && (!s.region || s.region === g.region))
-    .map(s => ({ login: s.login, name: s.name ?? s.login, role: s.role ?? null, live: s.live ?? null, viewers: s.viewers ?? null, title: s.title ?? null, thumb: s.thumb ?? null, lastLive: s.lastLive ?? null }))
+    .map(s => ({ login: s.login, name: s.name ?? s.login, char: s.char?.key ? { key: s.char.key, name: s.char.name ?? null } : null, role: s.role ?? null, live: s.live ?? null, viewers: s.viewers ?? null, title: s.title ?? null, thumb: s.thumb ?? null, lastLive: s.lastLive ?? null }))
     .sort((a, b) => (b.live === true) - (a.live === true) || (b.viewers ?? 0) - (a.viewers ?? 0) || String(b.lastLive ?? '').localeCompare(String(a.lastLive ?? '')) || a.login.localeCompare(b.login));
+  // 09/12 (encadré « En live ») : membres de la guilde en direct, avec leur personnage (lien relu sur l'armurerie, guilde du personnage)
+  const charUrl = k => `https://dropamine.app/?p=char&c=${encodeURIComponent(k)}`;
+  const live = streamers.filter(s => s?.live === true && String(s?.guild ?? '').toLowerCase() === gl && (!s.region || s.region === g.region))
+    .map(s => ({ login: s.login, name: s.name ?? s.login, char: s.char?.key ? { key: s.char.key, name: s.char.name ?? null, url: charUrl(s.char.key) } : null, role: s.role ?? null,
+      title: s.title ?? null, viewers: s.viewers ?? null, thumb: s.thumb ?? null, url: `https://www.twitch.tv/${s.login}` }))
+    .sort((a, b) => (b.viewers ?? 0) - (a.viewers ?? 0) || a.login.localeCompare(b.login));
   return {
     v: 1, region: g.region, at: now, opensAt, open: now >= opensAt,
     guild: { name: g.guild, region: g.region, realm: g.realm, realmName: g.realmName },
     rank, progress: { down: raids.reduce((n, r) => n + r.down, 0), total: raids.reduce((n, r) => n + r.total, 0), raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) },
     firsts, last: log[0] ? { e: log[0].e, name: log[0].name, t: log[0].t } : null,
-    raids, log, streamers: streams,
+    raids, log, streamers: streams, live,
     sources: { wcl: log.some(k => k.source !== 'addon'), addon: log.some(k => k.source !== 'wcl') },
   };
 }

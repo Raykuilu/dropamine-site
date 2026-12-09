@@ -20,7 +20,7 @@ function world() {
   refreshGuilds(db); computeScores(db);
   return db;
 }
-function app(db) {
+function app(db, extra = {}) {
   const crawl = { call: async (fn, a, ...r) => ({
     char: () => charByKey(db, a), ranks: () => ranksOf(db, a), scoreParts: () => scoreParts(db, a), rankList: () => rankList(db, a),
     guild: () => guildMembers(db, a), guildFull: () => guildFull(db, a), guilds: () => guildList(db, a),
@@ -29,7 +29,7 @@ function app(db) {
     allGz: () => gzipSync(JSON.stringify({ at: 'x', status: {}, players: [] })),
   })[fn]?.() };
   const send = (res, code, body) => { res.code = code; res.body = body; };
-  const route = hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'] });
+  const route = hsRoutes({ getCrawl: () => crawl, send, cors: {}, validKey: k => /^(eu|us)\/[a-z0-9-]+$/.test(k), regions: ['eu', 'us'], ...extra });
   return async path => {
     const res = { code: 0, headers: {}, writeHead(c, h) { this.code = c; this.headers = h; }, end(b) { this.raw = b; } };
     await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app' + path));
@@ -210,4 +210,17 @@ test('/hs/status borné (02/12) : relevé occupé → dernier état connu (marqu
   assert.equal(c.code, 503, 'aucun état connu : 503');
   await new Promise(r => setTimeout(r, 250));
   slow = false; assert.equal((await get(route)).body.stale, undefined, 'relevé de retour : état frais');
+});
+
+test('/hs/char : encadré « En live » (live objet en direct, null hors ligne, absent si non relié), gardé 2 min', async () => {
+  const db = world();
+  const state = { 'eu/p-1': { login: 'pone', name: 'POne', title: 'Forever raid', viewers: 42, thumb: 't', url: 'https://www.twitch.tv/pone' }, 'eu/p-2': null };
+  const get = app(db, { charLive: k => state[k] });
+  const on = await get('/hs/char?k=eu/p-1');
+  assert.deepEqual([on.code, on.body.live.login, on.body.live.viewers, on.headers['Cache-Control']], [200, 'pone', 42, 'public, max-age=120']);
+  const off = await get('/hs/char?k=eu/p-2');
+  assert.deepEqual([off.body.live, off.headers['Cache-Control']], [null, 'public, max-age=120']);
+  const none = await get('/hs/char?k=eu/p-3');
+  assert.deepEqual(['live' in none.body, none.headers['Cache-Control']], [false, 'public, max-age=300']);
+  assert.equal((await get('/hs/char?k=eu/inconnu')).code, 404);
 });

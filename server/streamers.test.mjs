@@ -1,9 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameKeys, titleKeys, decide, makeStreamers, STREAMERS } from './streamers.mjs';
+import { nameKeys, titleKeys, decide, makeStreamers, STREAMERS, titleClues, fold } from './streamers.mjs';
 import { makeTwitchLive, makeTwitchClient } from './twitch-live.mjs';
 
 const row = (key, gname, extra = {}) => ({ key, region: key.split('/')[0], name: key.split('/')[1].split('-')[0], surname: key.split('/')[1].split('-')[1], gname, guild: null, fetched: Date.parse('2026-12-09T12:00:00Z'), gone: 0, rs: 1, ...extra });
+// base simulée : recherche par prénom et nom repliés (charsByNames), par clé (charsBrief), membres d'une guilde (guildRoster)
+const base = known => ({
+  byNames: async pairs => { const want = new Set(pairs.map(p => p.join('|'))); return [...known.values()].filter(r => !r.gone && want.has(fold(r.name) + '|' + fold(r.surname))); },
+  brief: async keys => keys.map(k => known.get(k)).filter(Boolean),
+  roster: async names => [...known.values()].filter(r => names.some(n => fold(n) === fold(r.gname))),
+});
 
 test('streamers : clés possibles du login, du nom affiché et du titre', () => {
   assert.ok(nameKeys('raykuilu').includes('eu/ray-kuilu'));
@@ -20,18 +26,18 @@ test('streamers : un seul personnage par le nom → lien ; plusieurs, titre seul
   assert.equal(decide({ login: 'raykuilu', name: 'RayKuilu', title: 'x' }, [row('eu/ray-kuilu', 'Les Veilleurs')]).link.key, 'eu/ray-kuilu');
   const two = decide({ login: 'raykuilu', name: 'RayKuilu', title: '' }, [row('eu/ray-kuilu', 'A'), row('us/ray-kuilu', 'B')]);
   assert.equal(two.reason, 'several');
-  assert.deepEqual(two.candidates.map(r => r.key).sort(), ['eu/ray-kuilu', 'us/ray-kuilu']);
+  assert.deepEqual(two.candidates.map(c => c.r.key).sort(), ['eu/ray-kuilu', 'us/ray-kuilu']);
   const t = decide({ login: 'bigstreamer', name: 'BigStreamer', title: 'avec Ray Kuilu' }, [row('eu/ray-kuilu', 'A')]);
   assert.deepEqual([t.reason, t.candidates.length], ['title', 1]);   // jamais deviné depuis le titre seul
   assert.equal(decide({ login: 'raykuilu', name: 'x', title: '' }, [row('eu/ray-kuilu', 'A', { gone: 1 })]).reason, 'armory');
-  assert.deepEqual(decide({ login: 'zzz', name: 'zzz', title: '' }, []), { reason: 'none', candidates: [] });
+  assert.deepEqual(decide({ login: 'zzz', name: 'zzz', title: '' }, []), { reason: 'none', clues: { guild: null, cls: null, region: null }, candidates: [] });
 });
 
 test('streamers : passage Twitch → lien auto ou cas à confirmer (vignette 1920×1080, titre, live), choix de l\'admin définitif', async () => {
   let t = Date.parse('2026-12-10T21:00:00Z'), saved = null;
   const known = new Map([['eu/ray-kuilu', row('eu/ray-kuilu', 'Les Veilleurs')], ['eu/nyssa-vale', row('eu/nyssa-vale', 'Autres')], ['us/nyssa-vale', row('us/nyssa-vale', 'Yanks')], ['eu/bram-orme', row('eu/bram-orme', 'Les Veilleurs')]]);
   const refreshed = [];
-  const S = makeStreamers({ now: () => t, brief: async keys => keys.map(k => known.get(k)).filter(Boolean), refresh: async k => { refreshed.push(k); },
+  const S = makeStreamers({ now: () => t, ...base(known), refresh: async k => { refreshed.push(k); },
     lookup: async (r, name) => (name === 'Bram Orme' ? { key: `${r}/bram-orme` } : null), save: x => { saved = x; }, legacy: async () => ({ OldOne: 'Vieille Guilde' }) });
   const big = l => `https://static-cdn.jtvnw.net/previews-ttv/live_user_${l}-1920x1080.jpg`;
   const r = await S.pass({ streams: [
@@ -39,9 +45,9 @@ test('streamers : passage Twitch → lien auto ou cas à confirmer (vignette 192
     { login: 'nyssavale', name: 'NyssaVale', title: 'Forever heals', big: big('nyssavale') },
     { login: 'bigstreamer', name: 'BigStreamer', title: 'Forever avec Bram Orme', big: big('bigstreamer') },
   ] });
-  assert.deepEqual(r, { checked: 3, linked: 1, pending: 2 });
+  assert.deepEqual(r, { checked: 3, linked: 1, pending: 2, relinked: 0 });
   let v = S.view();
-  assert.deepEqual(v.counts, { links: 2, pending: 2, ignored: 0 });   // + lien importé de twitchGuilds
+  assert.deepEqual(v.counts, { links: 2, pending: 2, pendingUser: 0, pendingChef: 2, ignored: 0 });   // + lien importé de twitchGuilds
   const ray = v.links.find(l => l.login === 'raykuilu');
   assert.deepEqual([ray.char.key, ray.guild, ray.region, ray.source], ['eu/ray-kuilu', 'Les Veilleurs', 'eu', 'auto']);
   assert.deepEqual(v.links.find(l => l.login === 'oldone'), { ...v.links.find(l => l.login === 'oldone'), guild: 'Vieille Guilde', source: 'admin', char: null });
@@ -49,7 +55,7 @@ test('streamers : passage Twitch → lien auto ou cas à confirmer (vignette 192
   assert.deepEqual([ny.reason, ny.live, ny.thumb, ny.title], ['several', true, big('nyssavale'), 'Forever heals']);
   assert.deepEqual(ny.candidates.map(c => [c.key, c.guild, c.url]).sort(), [['eu/nyssa-vale', 'Autres', 'https://dropamine.app/?p=char&c=eu%2Fnyssa-vale'], ['us/nyssa-vale', 'Yanks', 'https://dropamine.app/?p=char&c=us%2Fnyssa-vale']]);
   assert.equal(v.pending.find(p => p.login === 'bigstreamer').reason, 'title');
-  assert.equal(S.counts().pending, 2);
+  assert.deepEqual([S.counts().pending, S.counts().pendingChef], [0, 2]);   // badge de l'accueil : cas pour l'utilisateur seulement
   assert.ok(saved.links.raykuilu);
   // admin : choisit un candidat, saisit un autre personnage, ignore ; erreurs vérifiées
   assert.deepEqual(await S.act({ login: 'nyssavale', action: 'pick', key: 'eu/nope-nope' }), { error: 'introuvable' });
@@ -84,7 +90,7 @@ test('streamers : passage Twitch → lien auto ou cas à confirmer (vignette 192
 
 test('streamers : un cas à confirmer hors ligne garde sa vignette mais live=false', async () => {
   let t = Date.parse('2026-12-10T21:00:00Z');
-  const S = makeStreamers({ now: () => t, brief: async () => [] });
+  const S = makeStreamers({ now: () => t });
   await S.pass({ streams: [{ login: 'ghost', name: 'Ghost', title: 'Forever', big: 'b' }] });
   t += 60e3;
   await S.pass({ streams: [] });
@@ -122,7 +128,7 @@ test('streamers : noms courants derrière le login (table du CHEF : lapi-forever
 test('streamers : boîte de dépôt (console du CHEF) appliquée au passage suivant, résultat visible', async () => {
   let box = ['{"login":"lapi","action":"char","name":"eu/lapi-forever","region":"eu"}', '{"login":"rosaberry__","action":"char","name":"eu/ima-secret","region":"eu","role":"x"}', 'pas du json'];
   const known = new Map([['eu/lapi-forever', row('eu/lapi-forever', 'Never Again')], ['eu/ima-secret', row('eu/ima-secret', null)]]);
-  const S = makeStreamers({ brief: async keys => keys.map(k => known.get(k)).filter(Boolean), lookup: async (r, name) => { const k = `${r}/${name.toLowerCase().replace(' ', '-')}`; return known.has(k) ? { key: k } : null; },
+  const S = makeStreamers({ ...base(known), lookup: async (r, name) => { const k = `${r}/${name.toLowerCase().replace(' ', '-')}`; return known.has(k) ? { key: k } : null; },
     inbox: async () => { const b = box; box = []; return b; } });
   await S.pass({ streams: [] });
   const v = S.view();
