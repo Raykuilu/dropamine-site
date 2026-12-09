@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openStats, recordCaps, backfillCaps, purgeCaps, wall, weekSkill, quantiles, compare, computeScores, scoreParts, openPending, refreshPending, pendingList , scoreApply, pendingApply, scoreComputeSliced, pendingComputeSliced, skTypes, skSkills } from './hs-stats.mjs';
 import { makeSlicer, txSliced, setAutoCheckpoint } from './slices.mjs';
-import { rowsSliced, groupSliced } from './read-slices.mjs';
+import { rowsSliced, groupSliced, countTree, cmpSql } from './read-slices.mjs';
 import { hcState, addonDeath, profileSignals, makeHcWatch, normRulesetList } from './hardcore.mjs';
 import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
@@ -721,13 +721,22 @@ export function rankPage(db, region, page = 1, per = 50) {
 // 08/12 : index chars_read et chars_pk_due quand ils existent (créés par le fil du relevé ; la connexion du fil des statistiques est en
 // lecture seule) ; sinon les requêtes d'avant. Mêmes comptes (test counts.test.mjs).
 const hasIndex = (db, name) => { try { return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get(name); } catch { return false; } };
+// 09/12 (CHEF) : known, waiting et waitingBy, les trois lectures longues du job « counts » (11 à 14 s à froid en prod, ≈ 160 Mo
+// d'index), comptés par petits groupes le long des index (countTree) : même total, plus aucune requête longue.
 export function crawlCounts(db, today = dayOf()) {
   const one = sql => db.prepare(sql).get(today - CRAWL.ACTIVE_DAYS)?.n ?? 0;
   const R = hasIndex(db, 'chars_read') ? ' INDEXED BY chars_read' : '', D = hasIndex(db, 'chars_pk_due') ? ' INDEXED BY chars_pk_due' : '';
+  // known et waiting d'un seul parcours de chars_new_lv (fetched, gone, level) : waiting = le groupe (fetched NULL, gone 0)
+  let waiting = 0;
+  const known = countTree(db, 'chars INDEXED BY chars_new_lv', '1', ['fetched', 'gone', 'level'], { split: 2,
+    onGroup: (v, n) => { if (v.length === 2 && v[0] === null && v[1] === 0) waiting = n; } });
+  const waitingBy = {};
+  countTree(db, 'chars INDEXED BY chars_pending', 'data IS NULL AND gone = 0', ['region', 'prs', 'level'], { split: 2,
+    onGroup: (v, n) => { if (v.length === 1 && n > 0) waitingBy[v[0]] = n; } });
   return {
-    known: db.prepare('SELECT COUNT(*) AS n FROM chars').get().n,
+    known,
     read: db.prepare(`SELECT COUNT(*) AS n FROM chars${R} WHERE data IS NOT NULL`).get().n,
-    waiting: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE fetched IS NULL AND gone = 0').get().n,
+    waiting,
     due: db.prepare(`SELECT COUNT(*) AS n FROM chars${D} WHERE fetched IS NOT NULL AND gone = 0 AND next_at <= ?`).get(today).n,
     gone: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE gone > 0').get().n,
     active: one('SELECT COUNT(*) AS n FROM chars WHERE active_at >= ?'),
@@ -737,7 +746,7 @@ export function crawlCounts(db, today = dayOf()) {
     // guildes distinctes parmi les personnages lus (accueil du site), toutes régions : même nom dans deux régions = deux guildes
     guildsRead: db.prepare(`SELECT COUNT(DISTINCT region || '/' || gname) AS n FROM chars${R} WHERE data IS NOT NULL AND gone = 0 AND gname IS NOT NULL`).get().n,
     // 30/11 (nuit) : non-lus par région (index partiel chars_pending), pour la part de chaque région dans la découverte
-    waitingBy: Object.fromEntries(db.prepare('SELECT region, COUNT(*) AS n FROM chars INDEXED BY chars_pending WHERE data IS NULL AND gone = 0 GROUP BY region').all().map(r => [r.region, r.n])),
+    waitingBy: Object.fromEntries(Object.entries(waitingBy).sort((a, b) => cmpSql(a[0], b[0]))),
   };
 }
 

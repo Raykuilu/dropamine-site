@@ -53,3 +53,30 @@ export function* rowsSliced(db, sql, args = [], { table = 'chars', span = READ_S
   const st = db.prepare(sql.replace('{R}', 'rowid >= ? AND rowid < ?'));
   for (const [lo, hi] of rowidRanges(db, table, span)) yield* st.all(lo, hi, ...args);
 }
+
+// 09/12 (CHEF, job « counts ») : COUNT(*) découpé le long d'un index. from : table et index (« chars INDEXED BY x ») ; where : condition
+// fixe (partie de l'index) ; cols : colonnes de tête de l'index, dans l'ordre. Un groupe (valeurs fixées sur les premières colonnes,
+// NULL compris, par « IS ») est compté d'une requête s'il a au plus cap lignes ; sinon on passe ses valeurs suivantes une à une
+// (requête « ORDER BY col LIMIT 1 » : une descente d'index), chaque sous-groupe à part. Aucune requête ne lit plus de cap + 1 entrées,
+// sauf un groupe plus gros que cap sur toutes les colonnes (compté d'un coup). onGroup(valeurs, n) : appelé pour chaque groupe compté
+// ou découpé (n = total du groupe), en partant des plus fins ; split : groupes toujours découpés jusqu'à cette profondeur (pour
+// avoir les sous-totaux voulus même quand tout est petit) ; rend le total.
+export let COUNT_CAP = 100000;
+export const setCountCap = n => { COUNT_CAP = n; };
+export function countTree(db, from, where, cols, { args = [], cap = COUNT_CAP, onGroup, split = 0 } = {}) {
+  const st = new Map(), prep = s => { let p = st.get(s); if (!p) st.set(s, p = db.prepare(s)); return p; };
+  const pre = d => cols.slice(0, d).map(c => ` AND ${c} IS ?`).join('');
+  const walk = (vals) => {
+    const d = vals.length, w = `${where}${pre(d)}`, a = [...args, ...vals];
+    if (d === cols.length) { const n = prep(`SELECT COUNT(*) AS n FROM ${from} WHERE ${w}`).get(...a).n; onGroup?.(vals, n); return n; }
+    const small = d < split ? Infinity : prep(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${from} WHERE ${w} LIMIT ${cap + 1})`).get(...a).n;
+    if (small <= cap) { onGroup?.(vals, small); return small; }
+    const c = cols[d];
+    let n = walk([...vals, null]);
+    for (let v = prep(`SELECT ${c} AS v FROM ${from} WHERE ${w} AND ${c} IS NOT NULL ORDER BY ${c} LIMIT 1`).get(...a)?.v; v != null;
+      v = prep(`SELECT ${c} AS v FROM ${from} WHERE ${w} AND ${c} > ? ORDER BY ${c} LIMIT 1`).get(...a, v)?.v) n += walk([...vals, v]);
+    onGroup?.(vals, n);
+    return n;
+  };
+  return walk([]);
+}

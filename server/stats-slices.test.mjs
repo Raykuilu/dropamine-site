@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openCrawlDb, saveChar, addChars } from './crawl.mjs';
-import { setReadSpan, setKeyBatch, keyBatches, cmpSql } from './read-slices.mjs';
+import { setReadSpan, setKeyBatch, keyBatches, cmpSql, countTree, setCountCap } from './read-slices.mjs';
 import { buildStats, loadRegions, PlayerStore } from './stats-build.mjs';
 import { knownAgg } from './codex-lib.mjs';
 import { timeTo60 } from './detail-lib.mjs';
@@ -148,4 +148,55 @@ test('couples (région, type) de sk : tous, dans l’ordre, chacun trouvé par u
   assert.deepEqual(skPairs(db), db.prepare('SELECT DISTINCT region, rs FROM sk ORDER BY region, rs').all().map(r => [r.region, r.rs]));
   const plan = db.prepare('EXPLAIN QUERY PLAN SELECT region, rs FROM sk WHERE (region, rs) > (?, ?) ORDER BY region, rs LIMIT 1').all('eu', 1).map(r => r.detail).join(' ');
   assert.match(plan, /SEARCH sk USING .*INDEX/);
+});
+
+// 09/12 (CHEF) : job « counts » (11 à 14 s toutes les 5 min en prod) : known, waiting et waitingBy comptés par petits groupes d'index
+test('job counts : mêmes comptes que les COUNT d’avant, quelle que soit la taille des groupes ; chaque requête cherche dans l’index', async () => {
+  const { crawlCounts } = await import('./crawl.mjs');
+  const db = sample();
+  // cas limites : disparus, non-lus sans niveau ni type, région sans non-lu
+  db.exec("UPDATE chars SET gone = 20790 WHERE key LIKE 'eu/n-1%'");
+  db.exec("UPDATE chars SET level = NULL WHERE key IN ('eu/n-3', 'eu/n-4')");
+  db.exec("UPDATE chars SET prs = NULL WHERE key LIKE 'eu/n-5%'");
+  const old = {
+    known: db.prepare('SELECT COUNT(*) AS n FROM chars').get().n,
+    waiting: db.prepare('SELECT COUNT(*) AS n FROM chars WHERE fetched IS NULL AND gone = 0').get().n,
+    waitingBy: Object.fromEntries(db.prepare('SELECT region, COUNT(*) AS n FROM chars INDEXED BY chars_pending WHERE data IS NULL AND gone = 0 GROUP BY region').all().map(r => [r.region, r.n])),
+  };
+  assert.ok(old.waiting > 50 && old.known > old.waiting && Object.keys(old.waitingBy).length >= 1);
+  const prep = db.prepare.bind(db), seen = [];
+  db.prepare = sql => { if (/INDEXED BY chars_(new_lv|pending)/.test(sql)) seen.push(sql); return prep(sql); };
+  for (const cap of [1, 2, 5, 40, 100000]) {
+    setCountCap(cap);
+    try {
+      const c = crawlCounts(db, TODAY);
+      assert.deepEqual({ known: c.known, waiting: c.waiting, waitingBy: c.waitingBy }, old, `cap ${cap}`);
+      assert.deepEqual(Object.keys(c.waitingBy), Object.keys(old.waitingBy).sort(cmpSql));
+    } finally { setCountCap(100000); }
+  }
+  db.prepare = prep;
+  for (const sql of new Set(seen)) {
+    const args = Array.from(sql.matchAll(/\?/g), () => 0);
+    const plan = db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(x => x.detail).join(' | ');
+    // première valeur d'une colonne (« IS NOT NULL ORDER BY … LIMIT 1 ») : parcours dans l'ordre de l'index, arrêté à la première entrée
+    if (/IS NOT NULL ORDER BY \w+ LIMIT 1$/.test(sql)) assert.match(plan, /^(SEARCH|SCAN) chars USING (COVERING )?INDEX chars_(new_lv|pending)( \(|$)/, sql + '\n' + plan);
+    else assert.match(plan, /SEARCH chars USING (COVERING )?INDEX chars_(new_lv|pending) \(/, sql + '\n' + plan);
+    assert.doesNotMatch(plan, /TEMP B-TREE/, sql);
+  }
+});
+
+test('countTree : total et sous-totaux exacts, NULL et groupe indivisible plus gros que cap compris', () => {
+  const db = openCrawlDb(':memory:');
+  db.exec('CREATE TABLE t (a INTEGER, b TEXT, c INTEGER); CREATE INDEX t_ab ON t (a, b DESC)');
+  const ins = db.prepare('INSERT INTO t VALUES (?, ?, ?)');
+  for (let i = 0; i < 300; i++) ins.run(i % 7 === 0 ? null : i % 4, i % 5 === 0 ? null : ['x', 'é', 'Z'][i % 3], i);
+  for (let i = 0; i < 30; i++) ins.run(1, 'x', i);   // groupe (1, 'x') plus gros que cap
+  const want = db.prepare('SELECT a, COUNT(*) AS n FROM t GROUP BY a').all().map(r => ({ ...r }));
+  for (const cap of [1, 3, 10, 1000]) {
+    const by = [];
+    const n = countTree(db, 't INDEXED BY t_ab', '1', ['a', 'b'], { cap, split: 1, onGroup: (v, k) => { if (v.length === 1) by.push({ a: v[0], n: k }); } });
+    assert.equal(n, 330);
+    assert.deepEqual(by.filter(r => r.n), want);
+    assert.equal(countTree(db, 't INDEXED BY t_ab', 'c >= ?', ['a', 'b'], { cap, args: [20] }), db.prepare('SELECT COUNT(*) AS n FROM t WHERE c >= 20').get().n);
+  }
 });
