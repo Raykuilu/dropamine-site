@@ -25,16 +25,28 @@ test('pour tous depuis le 09/12 (« push nouveau ui texte ») : LX vide, aucune 
   assert.match(app, /document\.documentElement\.classList\.toggle\('lx', !!me\?\.admin\)/);
 });
 
-test('texte courant 16 px au moins, 17 sur téléphone ; gris éclaircis ; EB Garamond 500', () => {
-  assert.match(block, /\n:root\{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:16px\}\n@media \(max-width:600px\)\{:root\{--lx-min:17px\}\}\n:root body\{font-weight:500\}/);
-  for (const [, v] of block.matchAll(/font-size:([^;}]+)/g)) assert.match(v, /^max\(.+,var\(--lx-min\)\)(!important)?$/);
+test('taille 2, option B (09/12) : texte courant 18 px au moins, libellés 15 px au moins ; gris éclaircis ; EB Garamond 500', () => {
+  assert.match(block, /\n:root\{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:18px;--lx-lab:15px\}\n:root body\{font-weight:500\}/);
+  assert.match(block, /\nbody\{font-size:max\(clamp\(16px,1\.05vw,18px\),var\(--lx-min\)\)/);
+  for (const [, v] of block.matchAll(/font-size:([^;}]+)/g)) assert.match(v, /^max\(.+,var\(--lx-(min|lab)\)\)(!important)?$/);
 });
 
-test('seulement les polices de la charte ; Cormorant SC sous 20 px et Cormorant Garamond sous 18 px passent en EB Garamond', () => {
+test('seulement les polices de la charte ; libellés, puces et boutons en casse normale (plus de capitales ni de petites capitales)', () => {
   assert.doesNotMatch(block, /@font-face|Segoe|system-ui|sans-serif/);
   for (const f of block.match(/font-family:[^;}]+/g)) assert.equal(f, 'font-family:var(--serif)');
-  assert.match(block, /\n\.kicker\{font-family:var\(--serif\);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:\.04em;text-transform:uppercase/);
-  assert.match(block, /\n\.chip\{font-family:var\(--serif\);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max\(14px,var\(--lx-min\)\)\}/);
+  assert.doesNotMatch(block, /text-transform:uppercase/);
+  assert.match(block, /\n\.kicker\{font-family:var\(--serif\);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max\(13px,var\(--lx-lab\)\)\}/);
+  assert.match(block, /\n\.chip\{font-family:var\(--serif\);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max\(14px,var\(--lx-lab\)\)\}/);
+});
+
+test('logo du téléphone jamais coupé ; en-tête des classements : « # » sur téléphone, libellés en casse normale dans les 7 langues', () => {
+  assert.match(css, /\.nav-brand\{flex:none\}\n\.nav-brand span\{overflow:visible;text-overflow:clip;white-space:nowrap\}/);
+  assert.match(css, /\.row\.th>span:first-child::after\{content:"#";font-size:var\(--lx-lab\)\}/);
+  assert.match(app, /rank: \['Rank', 'Rang'\], character: \['Character', 'Personnage'\]/);
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
+    const u = JSON.parse(readFileSync(join(site, 'data/i18n', l + '.json'), 'utf8')).ui;
+    for (const k of ['rank', 'character', 'value', 'lvlH', 'members']) assert.notEqual(u[k], u[k].toUpperCase(), `${l}.${k}`);
+  }
 });
 
 test('plus d\'italique sous 20 px : chaque règle d\'origine en italique est reprise en romain', () => {

@@ -64,12 +64,16 @@ export function generate(css) {
 // Aucune nouvelle police. D'abord pour les admins (LX = '.lx' : classe lx sur <html>, posée par index.html et Bnet) ; public depuis le 09/12
 // (« push nouveau ui texte », user) : LX = ''. Remettre '.lx' et relancer le script la réserve de nouveau aux admins.
 export const LX = '';
+// taille 2 (09/12, user : « go B ») : texte courant et libellés
+export const RUN = 18, LAB = 15;
 const B_BEGIN = `/* ---- Lisibilité B : ${LX ? 'réservée aux admins (LX = « .lx »)' : 'pour tous (LX vide)'} ---- */`;
 export function generateB(clean) {
   const out = [], size = new Map(), fam = new Map();
   // échelle --fs-12 … --fs-60 (:root) : tailles en variable comptées à leur valeur
   const fsv = Object.fromEntries([...clean.matchAll(/(--fs-\d+):\s*([\d.]+)px/g)].map(m => [m[1], +m[2]]));
-  const px = v => { const k = /^var\((--fs-\d+)(?:,\s*[\d.]+px)?\)(?:\s*!important)?$/.exec(v || ''); if (k) return fsv[k[1]] ?? null; const m = /^([\d.]+)px(?:\s*!important)?$/.exec(v || ''); if (m) return +m[1]; const c = /^clamp\(\s*[\d.]+px\s*,[^,]+,\s*([\d.]+)px\s*\)/.exec(v || ''); return c ? +c[1] : null; };
+  const px = v => { const k = /^var\((--fs-\d+)(?:,\s*[\d.]+px)?\)(?:\s*!important)?$/.exec(v || ''); if (k) return fsv[k[1]] ?? null; const m = /^([\d.]+)px(?:\s*!important)?$/.exec(v || ''); if (m) return +m[1]; const c = /^clamp\(\s*[\d.]+px\s*,[^,]+,\s*([\d.]+)px\s*\)/.exec(v || ''); if (c) return +c[1];
+    // clamp(var(--fs-28),3.2vw,var(--fs-40)) : compté à son maximum (titres)
+    const cv = /^clamp\(.*,\s*var\((--fs-\d+)(?:,\s*[\d.]+px)?\)\s*\)$/.exec(v || ''); return cv ? fsv[cv[1]] ?? null : null; };
   const walk = (text, wrap, pass) => {
     let i = 0;
     while (i < text.length) {
@@ -89,8 +93,8 @@ export function generateB(clean) {
   };
   walk(clean, null, 0); walk(clean, null, 1);
   const root = LX ? `html${LX}` : ':root';
-  return `${B_BEGIN}\n${root}{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:16px}\n@media (max-width:600px){${root}{--lx-min:17px}}\n`
-    // em, i et small des navigateurs (sans règle du site ; :where : toute règle du site l'emporte) : romain, small à 16/17 px au moins
+  return `${B_BEGIN}\n${root}{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:${RUN}px;--lx-lab:${LAB}px}\n`
+    // em, i et small des navigateurs (sans règle du site ; :where : toute règle du site l'emporte) : romain, small à 18 px au moins
     + `${root} body{font-weight:500}\n:where(${root}) :is(em,i){font-style:normal}\n:where(${root}) small{font-size:max(.83em,var(--lx-min))}\n${out.join('\n')}`;
 }
 // commandes (boutons, liens, onglets, compte) : casse telle qu'écrite, pas de capitales (plus larges, l'en-tête du téléphone déborderait)
@@ -112,17 +116,28 @@ function ruleB(sel, d, sh, s, f, size, fam) {
   // italique sans police ni taille propres (hérite du texte autour) : en romain aussi
   if (!kind) return it && !(big >= 20) && !/Arial|monospace/.test(ff) && scope(sel) ? `${scope(sel)}{font-style:normal}` : null;
   const o = [], imp = /!important/.test(d['font-size'] || '') ? '!important' : '';
-  const raise = v => o.push(`font-size:max(${v.replace(/\s*!important/, '')},var(--lx-min))${imp}`);
+  const raise = (v, k = 'lx-min') => o.push(`font-size:max(${v.replace(/\s*!important/, '')},var(--${k}))${imp}`);
   const sz = d['font-size'] || sh?.[3];
-  // sous 16 px : taille fixe, ou taille fluide dont le minimum est sous 16 px
-  const low = sz && s && (s < 16 || +(/^clamp\(\s*([\d.]+)px/.exec(sz)?.[1] ?? 99) < 16);
+  // taille 2, option B (09/12, user) : texte courant à 18 px au moins (--lx-min) ; libellés, puces et boutons à 15 px au moins (--lx-lab),
+  // en casse normale. Sous le seuil : taille fixe, ou taille fluide dont le minimum est sous le seuil
+  const under = n => !!(sz && s && (s < n || +(/^clamp\(\s*([\d.]+)px/.exec(sz)?.[1] ?? 99) < n));
+  const low = under(RUN);
   // taille que le script ne sait pas lire (calc(var(--fs)*var(--u)), em, cqw : grands chiffres du Wrapped) : pas du petit texte, laissée telle quelle
   const unk = sz && s == null && !/^clamp/.test(sz);
   if (unk && !it) return null;
-  if ((kind === 'sc' && !(big >= 20)) || (kind === 'cg' && (!(big >= 18) || low))) {
-    // petit texte en Cormorant : EB Garamond 500 ; libellés en capitales (les petites capitales n'existent pas en EB Garamond livré), boutons tels qu'écrits
+  // libellé : commande (bouton, puce, onglet, lien), petites capitales ou capitales sous 14,5 px, ou règle en capitales
+  const lab = isCtl(sel) || (kind === 'sc' && (big != null ? big < 14.5 : !sz)) || d['text-transform'] === 'uppercase' || /small-caps/.test(d['font-variant'] || d['font-variant-caps'] || '');
+  if ((kind === 'sc' || kind === 'cg' || kind === 'eb') && lab && !(big >= 20)) {
+    // libellés, puces, boutons : EB Garamond 500 en casse normale, 15 px au moins (plus de petites capitales ni de capitales espacées)
+    o.push('font-family:var(--serif)', 'font-weight:500', 'font-style:normal', 'font-variant-caps:normal', 'letter-spacing:normal', 'text-transform:none');
+    if (under(LAB)) raise(sz, 'lx-lab');
+  } else if (kind === 'sc' && !(big >= 20)) {
+    // noms et intertitres en petites capitales (14,5 à 20 px : noms du podium, en-têtes de cartes) : Cormorant SC gardé, 18 px au moins
+    if (it) o.push('font-style:normal');
+    if (low) raise(sz);
+  } else if (kind === 'cg' && (!(big >= 18) || low)) {
+    // petit texte en Cormorant Garamond : EB Garamond 500, 18 px au moins
     o.push('font-family:var(--serif)', 'font-weight:500', 'font-style:normal');
-    if (kind === 'sc') o.push('font-variant-caps:normal', ...(isCtl(sel) ? ['letter-spacing:normal', 'text-transform:none'] : ['letter-spacing:.04em', 'text-transform:uppercase']));
     if (low) raise(sz);
   } else if (kind === 'eb') {
     if (it && !(big >= 20)) o.push('font-style:normal');

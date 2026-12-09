@@ -2967,6 +2967,15 @@ html.static .wr-s{animation:none}
 .wr-sb.ok{border-color:#7fb069;color:#bfe3a8}
 .wr-sb-n,.wr-sb-c{padding:0 calc(14*var(--u))}
 .wsoc{--u:1px;justify-content:center}   /* page /w/ (hors du dialogue Wrapped) */
+/* ---------- Taille 2, option B (09/12, user « go B mais sans tronquer le logo dropamine ») ---------- */
+/* logo du téléphone : jamais coupé (« DROPAMI… ») ; ce sont les boutons de l'en-tête qui se serrent */
+.nav-brand{flex:none}
+.nav-brand span{overflow:visible;text-overflow:clip;white-space:nowrap}
+/* en-tête des classements sur téléphone : colonne du rang (44 px) trop étroite pour « Rang » / « Posição » à 15 px, collé à « Personnage » : « # » */
+@media (max-width:720px){
+  .row.th>span:first-child{font-size:0!important;letter-spacing:0}
+  .row.th>span:first-child::after{content:"#";font-size:var(--lx-lab)}
+}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -3272,90 +3281,93 @@ footer b{font-size:max(13px,var(--t-sc-min));font-weight:var(--t-label-w);letter
 .hr-hint{font-size:var(--t-body-size);font-weight:var(--t-body-w)}
 @media (max-width:560px){.hr-rn{font-size:max(12px,var(--t-sc-min));font-weight:var(--t-label-w)}}
 /* ---- Lisibilité B : pour tous (LX vide) ---- */
-:root{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:16px}
-@media (max-width:600px){:root{--lx-min:17px}}
+:root{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:18px;--lx-lab:15px}
 :root body{font-weight:500}
 :where(:root) :is(em,i){font-style:normal}
 :where(:root) small{font-size:max(.83em,var(--lx-min))}
-.brand p{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(clamp(12px,1vw,15px),var(--lx-min))}
+body{font-size:max(clamp(16px,1.05vw,18px),var(--lx-min));font-weight:500}
+.brand p{font-size:max(clamp(12px,1vw,15px),var(--lx-min))}
 .hero .tag{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(clamp(15px,1.4vw,19px),var(--lx-min))}
-.tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(clamp(14px,1.15vw,17px),var(--lx-min))}
-.region{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(clamp(14px,1.15vw,17px),var(--lx-lab))}
+.region{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .search input{font-size:max(15px,var(--lx-min));font-weight:500}
 .search input::placeholder{font-style:normal}
-.suggest a{font-size:max(15px,var(--lx-min));font-weight:500}
+.suggest a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .suggest a small{font-style:normal}
 .suggest .none{font-family:var(--serif);font-weight:500;font-style:normal}
 .suggest .ld-slow{font-size:max(15px,var(--lx-min));font-weight:500}
-.btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}
-.nav .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
+.btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.nav .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .head .note{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(clamp(15px,1.3vw,18px),var(--lx-min))}
-.chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
+.chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .empty{font-family:var(--serif);font-weight:500;font-style:normal}
 .cta{font-style:normal;font-size:max(15px,var(--lx-min));font-weight:500}
-.skills .grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.skills .grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .skills a span{font-size:max(14px,var(--lx-min));font-weight:500}
-.row.th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.row.th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.nm b{font-size:max(clamp(17px,1.3vw,19px),var(--lx-min));font-weight:500}
 .nm small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .tot em{font-style:normal;font-size:max(13px,var(--lx-min))}
 .legend{font-size:max(14px,var(--lx-min));font-weight:500}
-.seal{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.score .r{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
-.split .k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.who p{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(clamp(16px,1.5vw,20px),var(--lx-min))}
+.seal{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.score .r{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.split .k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .split .s{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.sub span{font-family:var(--serif);font-weight:500;font-style:normal}
+.sub span{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(16px,var(--lx-min))}
 .prof span{font-size:max(15px,var(--lx-min));font-weight:500}
-.feat .k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.feat .k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .feat .s{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .up{font-family:var(--serif);font-weight:500;font-style:normal}
-.back{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
-.kicker{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.back{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.kicker{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .intro h2 em{font-family:var(--serif);font-weight:500;font-style:normal}
+.intro .lead{font-size:max(clamp(17px,1.4vw,20px),var(--lx-min));font-weight:500}
 .intro .meta{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.feature .new{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
-.trio b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.feature .new{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .trio span{font-size:max(15px,var(--lx-min));font-weight:500}
-.release .ver small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
-.release h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.release .ver small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
+.release h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .release.folded .toggle{font-style:normal}
-.card h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
 .card p{font-size:max(15px,var(--lx-min));font-weight:500}
 footer{font-size:max(14px,var(--lx-min));font-weight:500}
-footer b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+footer b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 footer p{font-style:normal}
-@media (max-width:900px){.skills .grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
-.lang-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.bnet .who-bn a{font-size:max(14px,var(--lx-min));font-weight:500}
+@media (max-width:900px){.skills .grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
+.lang-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.bnet .who-bn a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .bnet label small{font-style:normal}
-.bnet .tagged{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(11px,var(--lx-min))}
+.bnet .tagged{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}
 .bnet .msg{font-style:normal}
 .fine{font-size:max(14px,var(--lx-min));font-weight:500}
 .pv-note{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.acct{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
-.mine-pick>span:first-child{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.acct{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.mine-pick>span:first-child{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-.you-sep{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.you-sep{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 @media (max-width:560px){.acct{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 .newver{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .estnote{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
+.tile .num b{font-size:max(clamp(17px,1.6vw,21px),var(--lx-min));font-weight:500}
 .tile .num small{font-size:max(clamp(11px,1vw,13px),var(--lx-min));font-weight:500}
 .tile.est .num b{font-style:normal}
 .dbar .dn small{font-size:max(15px,var(--lx-min))}
+.gtip b{font-size:max(16px,var(--lx-min));font-weight:500}
 .gtip .est{font-style:normal}
 .snm small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
 .sv{font-family:var(--serif);font-weight:500;font-style:normal}
 .sv small{font-size:max(14px,var(--lx-min));font-weight:500}
 .spl{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-.more{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.share{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
+.more{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.share{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .gt b{font-size:max(15px,var(--lx-min));font-weight:500}
 .gt small{font-style:normal;font-size:max(12px,var(--lx-min));font-weight:500}
 .pulse{font-size:max(14px,var(--lx-min));font-weight:500}
-.mini b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
 .mini span{font-size:max(15px,var(--lx-min));font-weight:500}
 .ld-slow{font-style:normal;font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .cact button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .dbook .db-when{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
+.db-card h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .db-big small{font-size:max(15px,var(--lx-min));font-weight:500}
 .db-note{font-size:max(13px,var(--lx-min));font-weight:500}
 .db-list li{font-size:max(15px,var(--lx-min));font-weight:500}
@@ -3363,14 +3375,14 @@ footer p{font-style:normal}
 .db-list.hunt em{font-size:max(13px,var(--lx-min));font-weight:500}
 .gsort label{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .gsort .note{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.secnav a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}
-.cathead .src{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.secnav a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.cathead .src{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .cathead .cx2{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.minor{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.minor{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .minor span{font-family:var(--serif);font-weight:500;font-style:normal}
-.stile .stl{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.stile .stl{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .stile small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-.kd .tl{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.kd .tl{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .kd small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .tier{font-size:max(14px,var(--lx-min));font-weight:500}
 .tier b{font-family:var(--serif);font-weight:500;font-style:normal}
@@ -3378,8 +3390,8 @@ footer p{font-style:normal}
 .run .nm small{font-style:normal}
 .run .nm em{font-size:max(12px,var(--lx-min));font-weight:500}
 .runs-src{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-.cband{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.cdn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.cband{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cdn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .cdun summary b{font-family:var(--serif);font-weight:500;font-style:normal}
 .cbn{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .itip{font-size:max(14px,var(--lx-min));font-weight:500}
@@ -3400,8 +3412,8 @@ footer p{font-style:normal}
 .fit{font-size:max(12px,var(--lx-min));font-weight:500}
 .glabel{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .gp{font-size:max(14px,var(--lx-min));font-weight:500}
-.pform label{font-size:max(13px,var(--lx-min));font-weight:500}
-.dblock .dw,.dblock .dm{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.pform label{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.dblock .dw,.dblock .dm{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .dblock .dt{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(15px,var(--lx-min))}
 .pti .when{font-style:normal}
 .comp .cnt{font-size:max(14px,var(--lx-min));font-weight:500}
@@ -3409,92 +3421,92 @@ footer p{font-style:normal}
 .lnk{font-size:max(13px,var(--lx-min));font-weight:500}
 .pfil select{font-size:max(14px,var(--lx-min));font-weight:500}
 .pfil .pcount{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.day{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.day{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .joinf small{font-style:normal}
 .dh-l p{font-style:normal}
-.dh-g{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.dh-g{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .dh-g .up,.dash .up{font-family:var(--serif);font-weight:500;font-style:normal}
-.dcard h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(15px,var(--lx-min))}
-.drun b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.dcard h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.drun b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .drun span{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .dhunt small{font-style:normal}
 .dsteps b{font-family:var(--serif);font-weight:500;font-style:normal}
 .dsteps small{font-style:normal}
 .tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-@media (max-width:720px){.tabbar :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-min))}}
-.lv-count span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+@media (max-width:720px){.tabbar :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}}
+.lv-count span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.lv-feed li>span{font-size:max(16px,var(--lx-min));font-weight:500}
 .lv-feed em,.ltoast em{font-style:normal}
 .lv-feed time{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.podium b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(15px,var(--lx-min))}
-.lv-h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.lv-guilds b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.podium b{font-size:max(15px,var(--lx-min))}
+.lv-h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.lv-guilds b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .lv-guilds small{font-style:normal}
 .ltoast{font-size:max(15px,var(--lx-min));font-weight:500}
 .tabs :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-.hs-t small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.hs-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.hs-t small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.hs-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .hs-t em{font-style:normal;font-size:max(12px,var(--lx-min));font-weight:500}
 .hmid p{font-style:normal}
 .hmid .hsm{font-size:max(14px,var(--lx-min));font-weight:500}
-.hlist b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.hlist b{font-size:max(16px,var(--lx-min))}
 .hlist .src{font-style:normal;font-size:max(15px,var(--lx-min));font-weight:500}
 .hlist .rt{font-size:max(14px,var(--lx-min));font-weight:500}
-.hsg h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.hsg h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .hsg h4 small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-.hopt b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}
-.hopt small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.hopt .gain{font-family:var(--serif);font-weight:500;font-style:normal}
-.hcode [data-hcount]{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.hopt b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.hopt small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.hopt .gain{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.hcode [data-hcount]{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .hcode code{font-size:max(13px,var(--lx-min));font-weight:500}
 .hcode small{font-style:normal}
 .dh-last{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.loot b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.loot b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .loot small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
+.hs-q input{font-size:max(16px,var(--lx-min));font-weight:500}
 .hs-q input::placeholder{font-style:normal}
 .hsearch select{font-size:max(15px,var(--lx-min));font-weight:500}
 .hs-row .pcount{font-style:normal}
 .dload{font-style:normal}
-.hs-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-@media (max-width:560px){.hsg h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
+.hs-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .rb-t p:last-child{font-style:normal}
-.rb-c span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.rb-c span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-.rtabs button em{font-family:var(--serif);font-weight:500;font-style:normal}
-.rday{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.rtabs button em{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.rday{font-size:max(17px,var(--lx-min))}
 .rday small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .rr-when small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-.rr-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
 .rr-t .lvl{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(15px,var(--lx-min))}
 .rr-t small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .rr-need small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
 .rr-who em{font-family:var(--serif);font-weight:500;font-style:normal}
-.rr-act .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-@media (max-width:560px){.rr-act .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-min))}}
-@media (max-width:560px){.rr-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
+.rr-act .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+@media (max-width:560px){.rr-act .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}}
+@media (max-width:560px){.rr-t b{font-size:max(16px,var(--lx-min))}}
 .rr-x .nm small{font-style:normal}
 .rr-x .nm em{font-size:max(12px,var(--lx-min));font-weight:500}
 .rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-@media (max-width:560px){.rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}}
-@media (max-width:560px){.rr-t b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
-.npanel .np-t{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+@media (max-width:560px){.rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
+.npanel .np-t{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .npanel small{font-style:normal}
 .ntoast{font-size:max(15px,var(--lx-min));font-weight:500}
 .npanel button.chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-@media (max-width:640px){.secnav a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}}
-.hw-steps b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+@media (max-width:640px){.secnav a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}}
+.hw-steps b{font-size:max(17px,var(--lx-min))}
 .hw-steps p{font-size:max(15px,var(--lx-min));font-weight:500}
 .hw-n{font-family:var(--serif);font-weight:500;font-style:normal}
 .fresh{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
 .start li>i{font-family:var(--serif);font-weight:500;font-style:normal}
-.start b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.start b{font-size:max(16px,var(--lx-min))}
 .start small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .release .ver small.en-only{font-style:normal}
-.skills button.grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
+.skills button.grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .skills .sgn{font-size:max(12px,var(--lx-min));font-weight:500}
 @media (max-width:900px){.skills button.grp{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 .hsite p{font-style:normal}
 .hsite code{font-size:max(13px,var(--lx-min));font-weight:500}
-.cathead .hshare-all{font-size:max(15px,var(--lx-min));font-weight:500}
+.hlist .hdel{font-size:max(16px,var(--lx-min));font-weight:500}
+.cathead .hshare-all{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .hs-tip{font-size:max(14px,var(--lx-min));font-weight:500}
 .vchk{font-size:max(11px,var(--lx-min));font-weight:500}
 .rcompo .rc{font-size:max(12px,var(--lx-min));font-weight:500}
@@ -3502,21 +3514,22 @@ footer p{font-style:normal}
 .pvweeks li small{font-size:max(12px,var(--lx-min));font-weight:500}
 .pend{font-style:normal}
 .pendnote{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-@media (max-width:720px){.fbtn small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-min))}}
-@media (max-width:720px){.fbtn b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}}
-@media (max-width:720px){.fs-h b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
+@media (max-width:720px){.fbtn small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}}
+@media (max-width:720px){.fbtn b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}}
+@media (max-width:720px){.fs-h b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (max-width:720px){.nm>span>.plus{font-size:max(12px,var(--lx-min));font-weight:500}}
-@media (max-width:420px){#sub,.brand .sub{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(11px,var(--lx-min))}}
-@media (max-width:420px){.row.th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(11px,var(--lx-min))}}
+@media (max-width:420px){#sub,.brand .sub{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}}
+@media (max-width:420px){.row.th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}}
 .rk-raidl{font-size:max(15px,var(--lx-min));font-weight:500}
 .rk-raidl a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 @media (max-width:720px){.dgon{font-size:max(14px,var(--lx-min));font-weight:500}}
-@media (max-width:420px){.rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}}
-@media (max-width:420px){.rtabs button em{font-family:var(--serif);font-weight:500;font-style:normal}}
+@media (max-width:420px){.rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}}
+@media (max-width:420px){.rtabs button em{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (max-width:420px){.snm b{font-size:max(15px,var(--lx-min));font-weight:500}}
-@media (max-width:420px){.kdsw .chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}}
+@media (max-width:420px){.kdsw .chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}}
 .wk-cd{font-style:normal}
-.wk-lbl{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.wk-lbl{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.wk-goal{font-size:max(17px,var(--lx-min));font-weight:500}
 .wk-line{font-size:max(15px,var(--lx-min));font-weight:500}
 .wk-how{font-size:max(13px,var(--lx-min));font-weight:500}
 .wk-done{font-style:normal}
@@ -3525,34 +3538,33 @@ footer p{font-style:normal}
 .wk-list li::before{font-family:var(--serif);font-weight:500;font-style:normal}
 .wk-empty{font-family:var(--serif);font-weight:500;font-style:normal}
 .wk-big small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.wk-wn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.wk-wn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .wk-foot{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
 .wk-badge{font-size:max(13px,var(--lx-min));font-weight:500}
 .wk-all{font-size:max(14px,var(--lx-min));font-weight:500}
-.wk-day span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.wk-day span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .wk-lbl.sm{font-size:max(12px,var(--lx-min));font-weight:500}
 .wk-goal.sm{font-size:max(15px,var(--lx-min));font-weight:500}
 .fs-dir{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .fs-path{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
 .fsync .fs-how{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .fs-or{font-style:normal;font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.sync2 h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.sync2 h4{font-size:max(17px,var(--lx-min))}
 .xd b{font-size:max(15px,var(--lx-min));font-weight:500}
 .xd small{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
 .xgrp>summary.xband span{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(12px,var(--lx-min))}
 .ci.xi em{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(11px,var(--lx-min))}
 .xgate-c .xsum{font-style:normal}
-@media (max-width:560px){.rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}}
-.pg{font-family:var(--serif);font-weight:500;font-style:normal}
+@media (max-width:560px){.rtabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
+.pg{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(16px,var(--lx-min))}
 .pg-x{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.yt-cap{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(clamp(14px,1.2vw,17px),var(--lx-min))}
+.yt-cap{font-size:max(clamp(14px,1.2vw,17px),var(--lx-min))}
 #suggest a.lookup{font-style:normal}
 .st-tile span{font-size:max(14px,var(--lx-min));font-weight:500}
-.rows.rk-lv .row.th .lv{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-@media (max-width:900px){.rows.rk-lv .lv{font-family:var(--serif);font-weight:500;font-style:normal}}
+.rows.rk-lv .row.th .lv{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+@media (max-width:900px){.rows.rk-lv .lv{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(17px,var(--lx-min))}}
 .gfac{font-size:max(13px,var(--lx-min));font-weight:500}
 .gtab{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-.gunread h3{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
 .gunread h3 small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .gu span{font-family:var(--serif);font-weight:500;font-style:normal}
 .gweek li small{font-style:normal}
@@ -3564,45 +3576,47 @@ footer p{font-style:normal}
 .qlist b{font-family:var(--serif);font-weight:500;font-style:normal}
 .qlist em{font-size:max(14px,var(--lx-min));font-weight:500}
 @media (max-width:560px){.qlist b{font-family:var(--serif);font-weight:500;font-style:normal}}
-.adm-b{font-size:max(11px,var(--lx-min));font-weight:500}
-.scoreb h3{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.adm-b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}
+.sc-top b small{font-size:max(16px,var(--lx-min));font-weight:500}
 .pausebar{font-size:max(13px,var(--lx-min));font-weight:500}
 .gpv .v{font-size:max(clamp(15px,1.5vw,20px),var(--lx-min));font-weight:500}
-.start.sm .st-tg b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.start.sm .st-tg b{font-size:max(17px,var(--lx-min))}
 .start.sm .st-n{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(14px,var(--lx-min))}
 .start.sm li>i{font-size:max(12px,var(--lx-min));font-weight:500}
-.start.sm li>span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.start.sm li>span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .start.sm li>span .st-x{font-size:max(14px,var(--lx-min));font-weight:500}
-.start.sm li .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-min))}
+.start.sm li .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .qtip{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(13px,var(--lx-min))}
 .qpop{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(14px,var(--lx-min))}
 .pend-tag{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.pend-dl dt{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.pend-dl dt{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.pend-dl dd{font-size:max(17px,var(--lx-min));font-weight:500}
 .codex .num{font-family:var(--serif);font-weight:500;font-style:normal}
-.cx-eye{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.cx-eye{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .cx-note{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-lede{font-style:normal}
 .cx-meta{font-size:max(14px,var(--lx-min));font-weight:500}
-.cx-pill{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.cx-cnt span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.cx-chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.cx-chip .num{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
-.cx-toc b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.cx-toc button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.cx-card h3{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.cx-pill{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-cnt span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-chip .num{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.cx-toc b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.cx-toc button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .cx-card h3 small{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
-.cx-chn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.cx-chs{font-family:var(--serif);font-weight:500;font-style:normal}
+.cx-chn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-chs{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(17px,var(--lx-min))}
 .cx-me-h p{font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-rb{font-size:max(15px,var(--lx-min));font-weight:500}
+.cx-rb .cx-rv{font-size:max(17px,var(--lx-min));font-weight:500}
 .cx-rb .cx-rp{font-size:max(13px,var(--lx-min));font-weight:500}
-.cx-fs b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.cx-fs b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .cx-fbar em{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(15px,var(--lx-min))}
-@media (min-width:861px){.cx-toc b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}}
-@media (min-width:861px){.cx-toc button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}}
-@media (min-width:861px){.cx-toc button i{font-size:max(13px,var(--lx-min));font-weight:500}}
-@media (min-width:861px){.cx-fs b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
+@media (min-width:861px){.cx-toc b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}}
+@media (min-width:861px){.cx-toc button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
+@media (min-width:861px){.cx-toc button i{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}}
+@media (min-width:861px){.cx-fs b{font-size:max(16px,var(--lx-min))}}
 .cx-nm{font-size:max(15px,var(--lx-min));font-weight:500}
+.cx-v{font-size:max(17px,var(--lx-min));font-weight:500}
 .cx-sm{font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-axis{font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-hm{font-size:max(13px,var(--lx-min));font-weight:500}
@@ -3612,26 +3626,29 @@ footer p{font-style:normal}
 @media (max-width:860px){.cx-hm .cx-tot{font-size:max(11px,var(--lx-min));font-weight:500}}
 .cx-gn{font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-gs{font-size:max(12px,var(--lx-min));font-weight:500}
-.cx-tro-h{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.cx-tro-h{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .cx-tro-p small{font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-f3 p{font-size:max(15px,var(--lx-min));font-weight:500}
 .cx-small{font-size:max(12px,var(--lx-min))!important;font-weight:500}
 .cx-mode dt{font-size:max(13px,var(--lx-min));font-weight:500}
+.cx-mode dd{font-size:max(16px,var(--lx-min));font-weight:500}
 .cx-base{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-lead{font-size:max(15px,var(--lx-min));font-weight:500}
-.cx-card h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(15px,var(--lx-min))}
+.cx-card h4{font-size:max(15px,var(--lx-min))}
 .cx-dl{font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-dr{font-size:max(14px,var(--lx-min));font-weight:500}
+.cx-rk{font-size:max(16px,var(--lx-min));font-weight:500}
 .cx-g{font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-sm2{font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-kpi span{font-size:max(15px,var(--lx-min));font-weight:500}
 .cx-vb .num{font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-vk{font-size:max(12px,var(--lx-min));font-weight:500}
 .cx-fp{font-size:max(14px,var(--lx-min));font-weight:500}
-.cx-tab{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.cx-tab small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
-.cx-tabs-n{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
-.cx-more{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
+.cx-tab{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-tab small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-tabs-n{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.cx-more{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.cx-t10 h3{font-size:max(17px,var(--lx-min));font-weight:500}
 .cx-t10 li .cx-nm{font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-t10 li .cx-g{font-size:max(12px,var(--lx-min));font-weight:500}
 .cx-pot-l{font-size:max(13px,var(--lx-min));font-weight:500}
@@ -3639,73 +3656,76 @@ footer p{font-style:normal}
 @media (max-width:860px){.cx-fp{font-size:max(13px,var(--lx-min));font-weight:500}}
 .prefs-btn,.search-btn,.search-x{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 @media (max-width:560px){.prefs-btn,.search-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
-@media (max-width:560px){.prefs-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-min))}}
+@media (max-width:560px){.prefs-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}}
 @media (max-width:560px){.nav .tools.prefs-open .prefs .region{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}}
-@media (max-width:560px){.nav .tools .btn.gold{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-min))}}
+@media (max-width:560px){.nav .tools .btn.gold{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}}
+@media (max-width:560px){body.search-open .search input{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media (max-width:420px){.prefs-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (pointer:coarse),(max-width:560px){.btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (pointer:coarse),(max-width:560px){.gtab,.pg-go input{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (pointer:coarse),(max-width:560px){.chip,.lnk,.wk-all,.wk-day,.pg,.cx-chip,.cx-tab,.more,.share{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
-.rk-eye{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-14),var(--lx-min))}
-.rk-band h2{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.rk-sub{font-style:normal}
+.rk-eye{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
+.rk-sub{font-style:normal;font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .rk-upd{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.rk-kpi span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-min))}
+.rk-kpi span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
 .rk-pod small{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.rk-ord{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-14),var(--lx-min))}
+.rk-ord{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
 .rk-at.pre{font-style:normal}
 .rk-gap{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(var(--fs-12),var(--lx-min))}
 .rk-pod .rk-gap{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-@media (max-width:640px){.rk-pod b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
+@media (max-width:640px){.rk-pod b{font-size:max(var(--fs-16),var(--lx-min))}}
 @media (max-width:640px){.rk-pod small{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
-.rtabs.seg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-min))}
-@media (max-width:560px){.rtabs.seg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-min))}}
-.ver-pill{font-family:var(--serif);font-weight:500;font-style:normal}
+.rtabs.seg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
+@media (max-width:560px){.rtabs.seg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}}
+.lempty p{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.ver-pill{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .rel-card header small{font-style:normal;font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.rel-card h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.rel-card h4{font-size:max(var(--fs-16),var(--lx-min))}
 .rel-card.folded .toggle{font-style:normal}
 .rel-more{font-style:normal}
-.hfan-l{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-14),var(--lx-min))}
-.skills .sg-t{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-12),var(--lx-min))}
-@media (max-width:560px){.g-top .chips.gfacs.seg .chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-min))}}
-.chv h2{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.chv-sub{font-style:normal}
+.hfan-l{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
+.skills .sg-t{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
+@media (max-width:560px){.g-top .chips.gfacs.seg .chip{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}}
+.chv-sub{font-style:normal;font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .chv-fresh{font-size:max(var(--fs-14, 14px),var(--lx-min));font-weight:500}
-.chv-tot .n{font-family:var(--serif);font-weight:500;font-style:normal}
-.chv-tot span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-12),var(--lx-min))}
-body.pv #char .secnav a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-min))}
+.chv-tot span{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
+.chv-kpis b small{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+body.pv #char .secnav a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
 .chv-total h3 small{font-style:normal;font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .chv-n span{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.chv-h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-14),var(--lx-min))}
+.chv-h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
 .chv-info{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.gpv-head h2{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.gpv-nav .back{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-min))}
-.gpv-bars b{font-family:var(--serif);font-weight:500;font-style:normal}
-.dpv-band h2{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.gpv-nav .back{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
+.gpv-l{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.gpv-bars b{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(var(--fs-16),var(--lx-min))}
+.dpv-band .rk-kpi b small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .dpv-g{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.pv-keep h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-12),var(--lx-min))}
+.pv-keep h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
+.pv-keep ul{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 body.pv #join .fine{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
+body.pv .empty:has(> b){font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.rel-rib{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-12),var(--lx-min))}
+.rel-rib{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
+.rk.rk5{font-size:max(16px,var(--lx-min));font-weight:500}
 .rk.rk6{font-size:max(14px,var(--lx-min));font-weight:500}
 @media (max-width:720px){.rk.rk4{font-size:max(15px,var(--lx-min));font-weight:500}}
 @media (max-width:720px){.rk.rk5{font-size:max(13px,var(--lx-min));font-weight:500}}
 @media (max-width:720px){.rk.rk6{font-size:max(12px,var(--lx-min));font-weight:500}}
 .rows .row .tot .kdd{font-size:max(12px,var(--lx-min));font-weight:500}
-.home-kpis .home-kpis-t{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(var(--fs-12),var(--lx-min))}
-.home-kpis .rk-kpi small{font-style:normal;font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-@media (max-width:560px){.nav .tools .acct:not(.on):not(.install){font-size:max(14px,var(--lx-min));font-weight:500}}
+.home-kpis .home-kpis-t{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
+.home-kpis .rk-kpi small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
+@media (max-width:560px){.nav .tools .acct:not(.on):not(.install){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}}
 .acct-menu a,.acct-menu button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
-.acct-menu small{font-size:max(13px,var(--lx-min));font-weight:500}
+.acct-menu small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .am-who small{font-size:max(13px,var(--lx-min));font-weight:500}
-.wb-k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.wb-k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .wb-t>span:last-child{font-size:max(15px,var(--lx-min));font-weight:500}
 .tabbar :is(button,a){font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .qlist li .sc-est,.sc-est{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
-.cx-toc b.cx-tg{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-@media (min-width:861px){.cx-toc b.cx-tg{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}}
+.cx-toc b.cx-tg{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+@media (min-width:861px){.cx-toc b.cx-tg{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}}
 .cx-part{font-size:max(15px,var(--lx-min));font-weight:500}
-.cx-part b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.cx-part b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .cx-hk span{font-size:max(14px,var(--lx-min));font-weight:500}
 .cx-hk .cx-hd{font-size:max(13px,var(--lx-min));font-weight:500}
 .cx-partial{font-style:normal}
@@ -3717,14 +3737,15 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .d2-empty{font-family:var(--serif);font-weight:500;font-style:normal}
 .d2-dry small{font-size:max(13px,var(--lx-min));font-weight:500}
 .d2-dry .d2-luck{font-style:normal}
-.a2-eb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
-.a2-lk{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.a2-eb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
+.a2-lk{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .a2-fnt{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
 .a2 .num{font-family:var(--serif);font-weight:500;font-style:normal}
-.a2-lb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.a2-lb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .a2-void{font-style:normal}
 .a2-pc{font-size:max(15px,var(--lx-min));font-weight:500}
 .a2-mt{font-style:normal}
+.a2-figs .num small{font-size:max(17px,var(--lx-min));font-weight:500}
 .a2-nxbar .num{font-size:max(15px,var(--lx-min));font-weight:500}
 .a2-rl span{font-size:max(14px,var(--lx-min));font-weight:500}
 .a2-ok{font-size:max(15px,var(--lx-min));font-weight:500}
@@ -3732,89 +3753,101 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .a2-w{font-size:max(13px,var(--lx-min));font-weight:500}
 .a2-lt{font-size:max(12.5px,var(--lx-min));font-weight:500}
 .a2-lt.soon{font-style:normal}
-.a2-when span:last-child{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(11px,var(--lx-min))}
-.a2-what b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.a2-gr{font-size:max(16px,var(--lx-min));font-weight:500}
+.a2-when span:last-child{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}
 .a2-what>span{font-size:max(14px,var(--lx-min));font-weight:500}
+.a2-fill{font-size:max(16px,var(--lx-min));font-weight:500}
 .a2-need{font-style:normal;font-size:max(14px,var(--lx-min));font-weight:500}
+.a2-run.sm .a2-what b{font-size:max(16px,var(--lx-min));font-weight:500}
 .a2-feed li span{font-size:max(15px,var(--lx-min));font-weight:500}
 .a2-feed small{font-style:normal;font-size:max(12.5px,var(--lx-min));font-weight:500}
-.a2-guild>h3{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.a2-guild>h3{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .a2-old{font-size:max(15px,var(--lx-min));font-weight:500}
-@media (max-width:760px){.a2-mt{font-family:var(--serif);font-weight:500;font-style:normal}}
-.a2-guild h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+@media (max-width:760px){.a2-mt{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(16px,var(--lx-min))}}
+.a2-guild h4{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
+.a2-guild .dg{font-size:max(17px,var(--lx-min));font-weight:500}
+.a2-guild .dlist b{font-size:max(16px,var(--lx-min));font-weight:500}
 .a2-guild .dlist .up{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(15px,var(--lx-min))}
+.a2-wr p{font-size:max(16px,var(--lx-min));font-weight:500}
 .rf-msg{font-style:normal;font-size:max(13px,var(--lx-min));font-weight:500}
-.rd-k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.rd-k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .rd-sub{font-size:max(15px,var(--lx-min));font-weight:500}
 .rd-none{font-family:var(--serif);font-weight:500;font-style:normal}
-.rd-mb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.rd-more{font-size:max(14px,var(--lx-min));font-weight:500}
-.rd-f .chip small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-min))}
-.rd-lh b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
-.rd-lh a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-min))}
+.rd-mb{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.rd-more{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.rd-f .chip small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
+.rd-lh b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
+.rd-lh a{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
 .rd-live time{font-size:max(12px,var(--lx-min));font-weight:500}
 .rd-live li b{font-size:max(15px,var(--lx-min))}
 .rd-live li span{font-size:max(13px,var(--lx-min));font-weight:500}
-.rd-md{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(14px,var(--lx-min))}
+.rd-md{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .rd-md.sm{font-size:max(11px,var(--lx-min));font-weight:500}
 .rd-key span{font-size:max(14px,var(--lx-min));font-weight:500}
-.rd-b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(11px,var(--lx-min))}
-.rd-th,.rd-rl>li{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.rd-th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.rd-b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}
+.rd-th,.rd-rl>li{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.rd-th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .rd-bo small,.rd-fk small{font-size:max(13px,var(--lx-min));font-weight:500}
 .rd-fk time{font-size:max(13px,var(--lx-min));font-weight:500}
 .rd-fk.none{font-size:max(14px,var(--lx-min));font-weight:500}
-.rd-rg{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
-.rd-ph,.rd-gl>li{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
-.rd-ph{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}
+.rd-rg{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
+.rd-ph,.rd-gl>li{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.rd-ph{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}
 .rd-ph .rd-gr small{font-size:max(11px,var(--lx-min));font-weight:500}
 .rd-n{font-size:max(14px,var(--lx-min));font-weight:500}
 .rd-gn small{font-size:max(12px,var(--lx-min));font-weight:500}
 .rd-gr em,.rd-ml em{font-size:max(14px,var(--lx-min));font-weight:500}
 .rd-il li span:not(.rd-b){font-size:max(13px,var(--lx-min));font-weight:500}
-.rd-cd small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(11px,var(--lx-min))}
+.rd-cd small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(11px,var(--lx-lab))}
 .rd-wh b{font-size:max(15px,var(--lx-min));font-weight:500}
-@media (max-width:760px){.rd-th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
-@media (max-width:760px){.rd-ph{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}}
+@media (max-width:760px){.rd-th{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
+@media (max-width:760px){.rd-ph{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 @media (max-width:760px){.rd-ph .rd-gr small{font-size:max(10px,var(--lx-min));font-weight:500}}
 .rb-sub{font-style:normal;font-size:max(15px,var(--lx-min));font-weight:500}
+.rb-h .rb-sub{font-size:max(17px,var(--lx-min));font-weight:500}
 .rb-rg{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(12px,var(--lx-min))}
 .rb-src{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(12px,var(--lx-min))}
 .rb-tag{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(14px,var(--lx-min))}
-.rb-pv{font-style:normal}
+.rb-pv{font-style:normal;font-size:max(16px,var(--lx-min));font-weight:500}
 .rb-vw{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(14px,var(--lx-min))}
 .rb-ps{font-size:max(15px,var(--lx-min));font-weight:500}
 .rb-tt{font-size:max(15px,var(--lx-min));font-weight:500}
 .rb-live{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(13px,var(--lx-min))}
 .rb-demo{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(13px,var(--lx-min))}
 .rb-tw{font-size:max(15px,var(--lx-min))}
-.rb-pills b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(15px,var(--lx-min))}
-.rb-pills small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
-.rb-nolive{font-style:normal}
-.rb-sr p b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase}
+.rb-pills b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.rb-pills small{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
+.rb-nolive{font-style:normal;font-size:max(16px,var(--lx-min));font-weight:500}
+.rb-sr p b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
+.rb-sr em small{font-size:max(16px,var(--lx-min));font-weight:500}
+.rb-nb b{font-size:max(16px,var(--lx-min));font-weight:500}
 .rb-nb small{font-size:max(14px,var(--lx-min));font-weight:500}
-.rb-nokill{font-style:normal}
+.rb-nokill{font-style:normal;font-size:max(16px,var(--lx-min));font-weight:500}
 .rb-lt{font-size:max(15px,var(--lx-min));font-weight:500}
 .rb-ny{font-style:normal}
 .rb-fl time small{font-size:max(14px,var(--lx-min));font-weight:500}
 .rb-fl p{font-size:max(15px,var(--lx-min));font-weight:500}
 .rb-fl li>div>small{font-size:max(14px,var(--lx-min));font-weight:500}
+.rb-bl b{font-size:max(16px,var(--lx-min));font-weight:500}
 .rb-bl small{font-size:max(14px,var(--lx-min));font-weight:500}
 .rb-bl li.ny small{font-style:normal}
 .rb-pm{font-size:max(14px,var(--lx-min));font-weight:500}
 .rb-pod em small,.rb-gl em small{font-size:max(15px,var(--lx-min));font-weight:500}
+.rb-gl b{font-size:max(16px,var(--lx-min));font-weight:500}
 .rb-gl small{font-size:max(14px,var(--lx-min));font-weight:500}
 .rb-srcs p{font-size:max(14px,var(--lx-min));font-weight:500}
 .rb-cta p{font-size:max(15px,var(--lx-min));font-weight:500}
-.hr-k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
-.hr-go{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-min))}
+@media (max-width:760px){.rb-pod b{font-size:max(16px,var(--lx-min));font-weight:500}}
+.hr-k{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.hr-go{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(14px,var(--lx-lab))}
 .hr-tt{font-size:max(15px,var(--lx-min));font-weight:500}
 .hr-m{font-size:max(15px,var(--lx-min));font-weight:500}
-.hr-rn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(13px,var(--lx-min))}
+.hr-rn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(13px,var(--lx-lab))}
+.hr-c small{font-size:max(16px,var(--lx-min));font-weight:500}
 .hr-lt{font-size:max(15px,var(--lx-min));font-weight:500}
 .hr-ny,.hr-hint{font-style:normal}
 .hr-hint{font-size:max(14px,var(--lx-min));font-weight:500}
-@media (max-width:560px){.hr-rn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:.04em;text-transform:uppercase;font-size:max(12px,var(--lx-min))}}
+@media (max-width:560px){.hr-rn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(12px,var(--lx-lab))}}
 .wr-btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .wr-chips button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .wr-eq{font-style:normal}
