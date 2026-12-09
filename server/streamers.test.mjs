@@ -111,3 +111,24 @@ test('Twitch : logins rattachés suivis hors des lives, onPass reçoit chaque st
   await live.run();
   assert.deepEqual([live.watchOf('nyssa').live, live.watchOf('nyssa').lastLive], [false, '2026-12-10T21:00:00.000Z']);
 });
+
+test('streamers : noms courants derrière le login (table du CHEF : lapi-forever, lanje-forever, minpojke-twitchtv, raythis-twitch)', () => {
+  assert.ok(nameKeys('lapi').includes('eu/lapi-forever'));
+  assert.ok(nameKeys('lanje_live').includes('us/lanje-forever'));
+  assert.ok(nameKeys('minpojke').includes('eu/minpojke-twitchtv'));
+  assert.ok(nameKeys('raythis').includes('eu/raythis-twitch'));
+});
+
+test('streamers : boîte de dépôt (console du CHEF) appliquée au passage suivant, résultat visible', async () => {
+  let box = ['{"login":"lapi","action":"char","name":"eu/lapi-forever","region":"eu"}', '{"login":"rosaberry__","action":"char","name":"eu/ima-secret","region":"eu","role":"x"}', 'pas du json'];
+  const known = new Map([['eu/lapi-forever', row('eu/lapi-forever', 'Never Again')], ['eu/ima-secret', row('eu/ima-secret', null)]]);
+  const S = makeStreamers({ brief: async keys => keys.map(k => known.get(k)).filter(Boolean), lookup: async (r, name) => { const k = `${r}/${name.toLowerCase().replace(' ', '-')}`; return known.has(k) ? { key: k } : null; },
+    inbox: async () => { const b = box; box = []; return b; } });
+  await S.pass({ streams: [] });
+  const v = S.view();
+  assert.deepEqual(v.links.map(l => [l.login, l.char.key, l.guild, l.source]), [['lapi', 'eu/lapi-forever', 'Never Again', 'admin'], ['rosaberry__', 'eu/ima-secret', null, 'admin']]);
+  assert.deepEqual(v.inbox.map(x => [x.login, x.ok, x.error]), [['lapi', true, null], ['rosaberry__', true, null], [null, false, 'json']]);
+  // jamais écrasé par l'automatique
+  await S.pass({ streams: [{ login: 'lapi', name: 'Lapi', title: 'Forever' }] });
+  assert.equal(S.view().links.find(l => l.login === 'lapi').source, 'admin');
+});

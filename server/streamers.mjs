@@ -18,6 +18,9 @@ const WORD = /^\p{L}{2,16}$/u;
 const lc = s => String(s ?? '').toLowerCase();
 // bruit courant des logins et noms de chaîne (« raykuilu_tv », « TTV_RayKuilu », « raykuilu2 »)
 const NOISE = new Set(['tv', 'ttv', 'live', 'twitch', 'wow', 'gaming', 'games', 'yt', 'the', 'official', 'real', 'its', 'iam']);
+// 09/12 (table du CHEF : trapi-forever, raythis-twitch, minpojke-twitchtv, lanje-forever) : noms de famille courants des streamers,
+// essayés derrière le login nettoyé
+const SURNAMES = ['forever', 'twitch', 'twitchtv', 'ttv', 'tv', 'live', 'stream', 'streams', 'yt', 'wow'];
 
 // paires (prénom, nom) possibles d'un mot collé : « raykuilu » → ray|kuilu, rayk|uilu… (2 lettres au moins de chaque côté)
 function splits(w) {
@@ -35,7 +38,8 @@ export function nameKeys(text) {
   if (parts.length === 2 && parts.every(p => WORD.test(p))) pairs.push(parts);
   const camel = raw.replace(/[^\p{L}]+/gu, ' ').trim().split(/(?<=\p{Ll})(?=\p{Lu})|\s+/u).filter(Boolean).filter(p => !NOISE.has(lc(p)));
   if (camel.length === 2 && camel.every(p => WORD.test(p))) pairs.push(camel);
-  for (const p of parts.length ? [parts.join('')] : []) pairs.push(...splits(p));
+  for (const p of parts.length ? [parts.join('')] : []) { pairs.push(...splits(p)); if (WORD.test(p)) for (const sn of SURNAMES) pairs.push([p, sn]); }
+  for (const p of parts) if (WORD.test(p) && parts.length > 1) for (const sn of SURNAMES) pairs.push([p, sn]);
   const keys = [];
   for (const [a, b] of pairs) for (const r of REGIONS) keys.push(`${r}/${lc(a)}-${lc(b)}`);
   return [...new Set(keys)];
@@ -67,7 +71,7 @@ export function decide({ login, name, title }, rows) {
 }
 
 // magasin : brief(keys) → lignes connues ; lookup(region, name) → fiche lue sur l'armurerie (ou null) ; refresh(key) → relecture demandée
-export function makeStreamers({ brief = async () => [], lookup = async () => null, refresh = async () => {}, now = Date.now, load = () => null, save = () => {}, log = () => {}, legacy = async () => ({}) } = {}) {
+export function makeStreamers({ brief = async () => [], lookup = async () => null, refresh = async () => {}, now = Date.now, load = () => null, save = () => {}, log = () => {}, legacy = async () => ({}), inbox = async () => [] } = {}) {
   const st = { links: {}, pending: {}, ignored: {}, tried: {}, imported: false };
   try { const s = load(); if (s && typeof s === 'object') for (const k of ['links', 'pending', 'ignored', 'tried']) if (s[k] && typeof s[k] === 'object') st[k] = s[k]; st.imported = !!s?.imported; } catch { /* état illisible */ }
   const iso = t => new Date(t).toISOString();
@@ -87,8 +91,21 @@ export function makeStreamers({ brief = async () => [], lookup = async () => nul
     if (ks.length > STREAMERS.MAX_PENDING) ks.sort((a, b) => String(st.pending[a].at).localeCompare(String(st.pending[b].at))).slice(0, ks.length - STREAMERS.MAX_PENDING).forEach(k => delete st.pending[k]);
   }
   // un passage Twitch : streams Forever en direct (login, name, title, big = vignette 1920×1080)
+  // 09/12 (CHEF sans session admin) : actions déposées dans un fichier par la console, une par ligne JSON (mêmes champs que POST),
+  // appliquées au début de chaque passage ; résultat noté dans st.inboxLog (10 derniers), vu par GET /admin/streamers
+  async function applyInbox() {
+    const lines = (await inbox().catch(() => [])) ?? [];
+    for (const line of lines.slice(0, 200)) {
+      let body = null; try { body = JSON.parse(line); } catch { /* ligne illisible */ }
+      const r = body ? await act(body).catch(err => ({ error: 'indisponible', detail: String(err?.message ?? err).slice(0, 120) })) : { error: 'json' };
+      (st.inboxLog ??= []).push({ at: iso(now()), login: body?.login ?? null, action: body?.action ?? null, ok: !r.error, error: r.error ?? null });
+      log(`streamers (dépôt) : ${body?.login ?? '?'} ${body?.action ?? '?'} → ${r.error ?? 'ok'}`);
+    }
+    if (st.inboxLog?.length > 50) st.inboxLog = st.inboxLog.slice(-50);
+  }
   async function pass({ streams = [] } = {}) {
     await importLegacy();
+    await applyInbox();
     const t = now(), live = new Set(streams.map(s => s.login));
     for (const p of Object.values(st.pending)) p.live = live.has(p.login);   // vignette lisible seulement en direct
     for (const s of streams) if (st.pending[s.login]) { st.pending[s.login].seenAt = iso(t); st.pending[s.login].title = s.title ?? st.pending[s.login].title; if (s.big) st.pending[s.login].thumb = s.big; }
@@ -169,6 +186,7 @@ export function makeStreamers({ brief = async () => [], lookup = async () => nul
     links: Object.values(st.links).sort((a, b) => a.login.localeCompare(b.login)),
     pending: Object.values(st.pending).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     ignored: Object.entries(st.ignored).map(([login, at]) => ({ login, at })),
+    inbox: (st.inboxLog ?? []).slice(-10),
   });
   return {
     pass, act, view,

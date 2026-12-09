@@ -41,7 +41,7 @@ import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthe
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
   sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
 import { SessionMap, makeAccountChars, within, SESSION_DAYS, adminLoginSession } from './session-store.mjs';
@@ -301,6 +301,8 @@ const STREAMERS_FILE = STATE_DIR + 'streamers.json';
 const STREAMERS = makeStreamers({
   brief: keys => crawlCall('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
   legacy: async () => (await SETTINGS.get())?.twitchGuilds ?? {},
+  // .state/streamers-inbox.jsonl : actions déposées par la console (CHEF), lues puis supprimées au passage Twitch suivant (4 min)
+  inbox: async () => { const f = STATE_DIR + 'streamers-inbox.jsonl'; if (!existsSync(f)) return []; const t = readFileSync(f, 'utf8'); unlinkSync(f); return t.split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean); },
   load: () => existsSync(STREAMERS_FILE) ? JSON.parse(readFileSync(STREAMERS_FILE, 'utf8')) : null,
   save: st => { writeFileSync(STREAMERS_FILE + '.tmp', JSON.stringify(st)); renameSync(STREAMERS_FILE + '.tmp', STREAMERS_FILE); },
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
