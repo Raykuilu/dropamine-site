@@ -48,3 +48,11 @@ test('serveur : réglages lus et écrits sur le disque, plus de commit ; relevé
   const crawl = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(crawl, /readRaw\('data\/settings\.json', null\); if \(!s \|\| typeof s !== 'object'\) return;/, 'lecture ratée : réglage courant gardé (jamais relais coupé par défaut)');
 });
+
+test('réglages : walWorker et writeDiff (0 ou 1) acceptés à chaud, autre valeur refusée (09/12)', async () => {
+  const { applySettings } = await import('./lib.mjs');
+  assert.deepEqual(applySettings({}, { walWorker: 1, writeDiff: 0 }).registry, { walWorker: 1, writeDiff: 0 });
+  assert.deepEqual(applySettings({ walWorker: 1 }, { walWorker: 0 }).registry, { walWorker: 0 });
+  assert.equal(applySettings({}, { walWorker: 2 }).error, 'walWorker');
+  assert.equal(applySettings({}, { writeDiff: -1 }).error, 'writeDiff');
+});

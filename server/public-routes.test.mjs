@@ -171,7 +171,7 @@ test('POST /hs/refresh (02/12, bouton « Rafraîchir ») : états, 20 par jour e
 
 test('file unique (02/12) : réglages de l’admin (liste blanche), adresses des demandeurs jamais dans le statut public', async () => {
   const { applySettings, SETTINGS_RANGE } = await import('./lib.mjs');
-  for (const k of ['scheduler', 'queueP1', 'queueP2', 'queueP3', 'queueMaxP1', 'queueMaxP2', 'queueMaxP3', 'refreshIpDay', 'refreshHours']) assert.ok(SETTINGS_RANGE[k], k);
+  for (const k of ['scheduler', 'queueP1', 'queueP2', 'queueP3', 'queueMaxP1', 'queueMaxP2', 'queueMaxP3', 'refreshIpDay', 'refreshHours', 'walWorker', 'writeDiff']) assert.ok(SETTINGS_RANGE[k], k);
   assert.deepEqual(applySettings({}, { scheduler: 1, queueP1: 30, refreshIpDay: 50 }).registry, { scheduler: 1, queueP1: 30, refreshIpDay: 50 });
   assert.equal(applySettings({}, { scheduler: 2 }).error, 'scheduler');
   const st = publicStatus({ known: 1, queue: { on: true, sizes: { p1: 2 }, top: [{ ip: '1.2.3.x', n: 2 }], topToday: [{ ip: '1.2.3.x', n: 5 }] } });
