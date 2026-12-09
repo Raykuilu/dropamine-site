@@ -132,3 +132,15 @@ test('streamers : boîte de dépôt (console du CHEF) appliquée au passage suiv
   await S.pass({ streams: [{ login: 'lapi', name: 'Lapi', title: 'Forever' }] });
   assert.equal(S.view().links.find(l => l.login === 'lapi').source, 'admin');
 });
+
+test('streamers : dépôt pendant que le relevé démarre → réessayé au passage suivant', async () => {
+  let ready = false, box = ['{"login":"lapi","action":"char","name":"eu/lapi-forever","region":"eu"}'];
+  const known = new Map([['eu/lapi-forever', row('eu/lapi-forever', 'Never Again')]]);
+  const S = makeStreamers({ brief: async keys => { if (!ready) throw new Error('relevé absent'); return keys.map(k => known.get(k)).filter(Boolean); },
+    lookup: async (r, name) => { if (!ready) throw new Error('relevé absent'); return { key: 'eu/lapi-forever' }; }, inbox: async () => { const b = box; box = []; return b; } });
+  await S.pass({ streams: [] });
+  assert.equal(S.view().links.length, 0);
+  ready = true;
+  await S.pass({ streams: [] });
+  assert.equal(S.view().links[0].guild, 'Never Again');
+});

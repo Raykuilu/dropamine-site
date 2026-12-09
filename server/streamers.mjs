@@ -73,9 +73,9 @@ export function decide({ login, name, title }, rows) {
 // magasin : brief(keys) → lignes connues ; lookup(region, name) → fiche lue sur l'armurerie (ou null) ; refresh(key) → relecture demandée
 export function makeStreamers({ brief = async () => [], lookup = async () => null, refresh = async () => {}, now = Date.now, load = () => null, save = () => {}, log = () => {}, legacy = async () => ({}), inbox = async () => [] } = {}) {
   const st = { links: {}, pending: {}, ignored: {}, tried: {}, imported: false };
-  try { const s = load(); if (s && typeof s === 'object') for (const k of ['links', 'pending', 'ignored', 'tried']) if (s[k] && typeof s[k] === 'object') st[k] = s[k]; st.imported = !!s?.imported; } catch { /* état illisible */ }
+  try { const s = load(); if (s && typeof s === 'object') for (const k of ['links', 'pending', 'ignored', 'tried']) if (s[k] && typeof s[k] === 'object') st[k] = s[k]; st.imported = !!s?.imported; if (Array.isArray(s?.retry)) st.retry = s.retry; } catch { /* état illisible */ }
   const iso = t => new Date(t).toISOString();
-  const persist = () => { try { save({ links: st.links, pending: st.pending, ignored: st.ignored, tried: st.tried, imported: st.imported }); } catch (err) { log('streamers (disque) : ' + err.message, 'warn'); } };
+  const persist = () => { try { save({ links: st.links, pending: st.pending, ignored: st.ignored, tried: st.tried, imported: st.imported, retry: st.retry ?? [] }); } catch (err) { log('streamers (disque) : ' + err.message, 'warn'); } };
   // réglage twitchGuilds (08/12, saisie à la main) importé une fois comme liens « admin » sans personnage
   async function importLegacy() {
     if (st.imported) return;
@@ -94,10 +94,13 @@ export function makeStreamers({ brief = async () => [], lookup = async () => nul
   // 09/12 (CHEF sans session admin) : actions déposées dans un fichier par la console, une par ligne JSON (mêmes champs que POST),
   // appliquées au début de chaque passage ; résultat noté dans st.inboxLog (10 derniers), vu par GET /admin/streamers
   async function applyInbox() {
-    const lines = (await inbox().catch(() => [])) ?? [];
-    for (const line of lines.slice(0, 200)) {
+    // relevé pas encore prêt (démarrage) : la ligne est gardée et réessayée aux passages suivants (5 fois au plus)
+    const retry = st.retry ?? []; st.retry = [];
+    const lines = [...retry, ...((await inbox().catch(() => [])) ?? []).map(l => ({ l, n: 0 }))];
+    for (const { l: line, n } of lines.slice(0, 200)) {
       let body = null; try { body = JSON.parse(line); } catch { /* ligne illisible */ }
       const r = body ? await act(body).catch(err => ({ error: 'indisponible', detail: String(err?.message ?? err).slice(0, 120) })) : { error: 'json' };
+      if (r.error === 'indisponible' && n < 4) { st.retry.push({ l: line, n: n + 1 }); continue; }
       (st.inboxLog ??= []).push({ at: iso(now()), login: body?.login ?? null, action: body?.action ?? null, ok: !r.error, error: r.error ?? null });
       log(`streamers (dépôt) : ${body?.login ?? '?'} ${body?.action ?? '?'} → ${r.error ?? 'ok'}`);
     }
