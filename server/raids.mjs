@@ -79,6 +79,41 @@ function nearName(a, b) {
   }
   return prev[b.length] <= 2;
 }
+// 09/12 (CHEF, ouverture des raids) : boss ajoutés à chaud par l'équipe, sans redémarrage : fichier .state/raid-bosses.json relu
+// à chaque appel (seulement s'il a changé). Format : { "<raid>": [{ "e": 1234, "order": 3, "name": { "en": "…", "fr": "…" },
+// "replaces": -2003 | "Amethrax" }] } ; raid = ony | barrow | hyjal (un id inconnu est ignoré). Même e déjà dans le raid : nom et ordre
+// mis à jour, boss confirmé. replaces (ID provisoire ou nom anglais proche) : ce boss provisoire prend l'ID. Sinon : boss ajouté.
+// Un e rangé ici sort des autres raids de la table (une saisie corrige aussi un mauvais classement). Appliqué avant Warcraft Logs.
+const cleanName = (n, fb) => { const en = typeof n?.en === 'string' && n.en.trim() ? n.en.trim().slice(0, 80) : null, fr = typeof n?.fr === 'string' && n.fr.trim() ? n.fr.trim().slice(0, 80) : null; return en || fr ? { en: en ?? fr, fr: fr ?? en } : fb; };
+export function tableManual(table, manual) {
+  if (!manual || typeof manual !== 'object') return table;
+  const ids = new Set(table.map(r => r.id)), moved = new Set();
+  for (const [rid, list] of Object.entries(manual)) if (ids.has(rid) && Array.isArray(list)) for (const w of list) if (Number.isInteger(w?.e) && w.e > 0) moved.add(w.e);
+  return table.map(r => {
+    const list = r.bosses.filter(b => !moved.has(b.e) || (manual[r.id] ?? []).some(w => w?.e === b.e)).map(b => ({ ...b }));
+    for (const w of Array.isArray(manual[r.id]) ? manual[r.id] : []) {
+      if (!Number.isInteger(w?.e) || w.e <= 0) continue;
+      const ord = Number.isInteger(w.order) && w.order > 0 ? w.order : null;
+      let b = list.find(x => x.e === w.e);
+      if (!b && w.replaces != null) b = list.find(x => x.provisional && (x.e === w.replaces || (typeof w.replaces === 'string' && nearName(x.name?.en, w.replaces))));
+      if (b) { b.e = w.e; b.provisional = false; b.name = cleanName(w.name, b.name); if (ord) b.order = ord; continue; }
+      list.push({ e: w.e, order: ord ?? list.length + 1, name: cleanName(w.name, null) });
+    }
+    return { ...r, bosses: list.sort((a, b) => a.order - b.order) };
+  });
+}
+// fichier relu seulement si sa date a changé ; illisible ou JSON cassé : dernière version bonne gardée, erreur exposée (statut)
+export function makeBossFile(path, { stat, read }) {
+  let mt = null, data = null, error = null;
+  return {
+    get() {
+      let m; try { m = stat(path).mtimeMs; } catch { mt = null; data = null; error = null; return null; }   // pas de fichier : table fixe
+      if (m !== mt) { mt = m; try { const j = JSON.parse(read(path)); if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('objet attendu'); data = j; error = null; } catch (err) { error = String(err?.message ?? err).slice(0, 200); } }
+      return data;
+    },
+    info: () => ({ loaded: !!data, error, mtime: mt ? new Date(mt).toISOString() : null }),
+  };
+}
 export function tableWith(table, bosses) {
   if (!bosses) return table;
   return table.map(r => {

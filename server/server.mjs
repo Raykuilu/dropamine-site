@@ -29,7 +29,7 @@ import { createLimiter, clientIp, setClientIpHook, SECURITY_HEADERS, readBody } 
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
-import { raidsView, myRaids, raidKills, mergeKills } from './raids.mjs';
+import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
 import { guildRace } from './raid-guild.mjs';
 import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
@@ -286,6 +286,9 @@ const STATE_DIR = fileURLToPath(new URL('./.state/', import.meta.url));
 // 08/12 (CHEF) : course aux raids d'après Warcraft Logs, seulement si WCL_CLIENT_ID et WCL_CLIENT_SECRET sont dans server/.env.
 // Résultats calculés seuls dans .state/wcl-raids.json ; une passe toutes les 12 min, 1 min après le démarrage.
 const WCL_FILE = STATE_DIR + 'wcl-raids.json';
+// 09/12 (ouverture des raids) : boss ajoutés à chaud dans .state/raid-bosses.json (voir raids.mjs, tableManual), sans redémarrage
+const RAID_BOSSES = makeBossFile(STATE_DIR + 'raid-bosses.json', { stat: p => nodeFs.statSync(p), read: p => readFileSync(p, 'utf8') });
+const raidTable = () => tableManual(RAIDS, RAID_BOSSES.get());
 const WCLT = process.env.WCL_CLIENT_ID && process.env.WCL_CLIENT_SECRET ? makeWclTracker({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
   load: () => existsSync(WCL_FILE) ? JSON.parse(readFileSync(WCL_FILE, 'utf8')) : null,
@@ -849,7 +852,7 @@ const server = createServer(async (req, res) => {
       const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);   // 08/12 : sans uploads.json, les kills Warcraft Logs restent servis
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
       const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
-      return send(res, 200, raidsView(uploads, { region, ...wcl }), { ...cors, 'Cache-Control': 'public, max-age=60' });
+      return send(res, 200, { ...raidsView(uploads, { region, table: raidTable(), ...wcl }), manual: RAID_BOSSES.info() }, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {
@@ -858,7 +861,7 @@ const server = createServer(async (req, res) => {
       const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
       const kills = ['eu', 'us'].flatMap(r => mergeKills(raidKills(uploads, r), WCLT ? WCLT.killsFor(r) : []).map(k => ({ ...k, region: r })));
-      const v = guildRace({ kills, region, guild: name, bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) });
+      const v = guildRace({ kills, region, guild: name, table: raidTable(), bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) });
       if (!v) return send(res, 404, { error: 'guilde inconnue' }, { ...cors, 'Cache-Control': 'public, max-age=60' });
       return send(res, 200, v, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
