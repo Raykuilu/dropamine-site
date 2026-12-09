@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { mkdtemp, mkdir, copyFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { raidsState, raidsOgSvg, raidsPageHtml, ogVersion, writeRaidsOg, TXT } from './raids-og.mjs';
+import { raidsState, raidsOgSvg, raidsPageHtml, ogVersion, writeRaidsOg, TXT, RAID_OPEN_S } from './raids-og.mjs';
+const AFTER = RAID_OPEN_S * 1e3 + 1;
 
 const raid = (id, order, n, en, fr) => ({ id, order, name: { en, fr }, bosses: Array.from({ length: n }, (_, i) => ({ e: order * 100 + i, order: i + 1, name: { en: `${en} boss ${i + 1}`, fr: `${fr} boss ${i + 1}` } })) });
 const RAIDS = [raid('ony', 1, 1, "Onyxia's Lair", "Repaire d'Onyxia"), raid('barrow', 2, 8, 'Barrow Deeps', 'Barrow Deeps'), raid('hyjal', 3, 13, 'Hyjal Summit', "Sommet d'Hyjal"), { id: 'other', order: 9, name: {}, bosses: [{ e: 1 }] }];
@@ -24,7 +25,7 @@ test('état : EU + US, le premier kill le plus ancien par boss, raids triés, «
 });
 
 test('image : grand chiffre, ligne « the race is open » ou dernier kill, pastilles, lives seulement s’il y en a', () => {
-  const st0 = raidsState({ open: true, raids: RAIDS, firsts: [] }, null, { live: [] });
+  const st0 = raidsState({ open: true, raids: RAIDS, firsts: [] }, null, { live: [] }, AFTER);
   const en0 = raidsOgSvg(st0, { lang: 'en' });
   assert.match(en0, /bosses down · the race is open/);
   assert.match(en0, />0<\/tspan>.*>22<\/tspan>/s);
@@ -69,17 +70,17 @@ test('relevé : écrit site/raids.html, site/fr/raids.html et les deux PNG 1200 
     const fake = async u => ({ ok: true, json: async () => (/live/.test(u) ? { live: [{}, {}] } : /r=us/.test(u) ? US : EU) });
     const r = await writeRaidsOg(root, { fetchFn: fake, now: new Date('2026-12-09T10:16:00Z') });
     assert.deepEqual(r.urls, ['https://dropamine.app/raids', 'https://dropamine.app/fr/raids']);
-    assert.equal(r.v, '3-2-2026120910');
+    assert.equal(r.v, '3-2-2026120910-pre');
     for (const lang of ['en', 'fr']) {
       const png = await readFile(join(root, `site/img/og-raids-${lang}.png`));
       assert.equal(png.readUInt32BE(16), 1200); assert.equal(png.readUInt32BE(20), 630);
       assert.ok(png.length < 300e3, 'image légère (WhatsApp)');
     }
-    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /og-raids-en\.png\?v=3-2-2026120910/);
-    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /og-raids-fr\.png\?v=3-2-2026120910/);
+    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /og-raids-en\.png\?v=3-2-2026120910-pre/);
+    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /og-raids-fr\.png\?v=3-2-2026120910-pre/);
     // API muette : l'image d'avant reste, avec sa version
     const r2 = await writeRaidsOg(root, { fetchFn: async () => ({ ok: false }) });
-    assert.equal(r2.v, '3-2-2026120910');
+    assert.equal(r2.v, '3-2-2026120910-pre');
     // jamais d'image : l'image générique du site
     await rm(join(root, 'site/img/og-raids.v'));
     await writeRaidsOg(root, { fetchFn: async () => { throw new Error('réseau'); } });
@@ -90,4 +91,18 @@ test('relevé : écrit site/raids.html, site/fr/raids.html et les deux PNG 1200 
 test('pages et images générées non versionnées', () => {
   const gi = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8');
   for (const p of ['site/raids.html', 'site/img/og-raids-*.png', 'site/img/og-raids.v', 'site/fr/']) assert.ok(gi.split(/\r?\n/).includes(p), p);
+});
+
+test('avant l’ouverture (09/12 23:00 UTC) : open de l’API ignoré, ligne « Opens 9 Dec… » / « Ouverture ce soir 00:00 », v marqué -pre', () => {
+  const api = { open: true, raids: RAIDS, firsts: [] };
+  const pre = raidsState(api, api, { live: [{}] }, RAID_OPEN_S * 1e3 - 1);
+  assert.equal(pre.pre, true); assert.equal(pre.open, false);
+  assert.match(raidsOgSvg(pre, { lang: 'en' }), /bosses down · Opens 9 Dec, 3pm PST · midnight EU/);
+  assert.match(raidsOgSvg(pre, { lang: 'fr' }), /boss tombés · Ouverture ce soir 00:00/);
+  assert.ok(!/race is open/.test(raidsOgSvg(pre, { lang: 'en' })));
+  assert.equal(ogVersion(pre, new Date('2026-12-09T11:00:00Z')), '0-1-2026120911-pre');
+  const open = raidsState(api, api, { live: [{}] }, RAID_OPEN_S * 1e3);
+  assert.equal(open.pre, false); assert.equal(open.open, true);
+  assert.match(raidsOgSvg(open, { lang: 'en' }), /the race is open/);
+  assert.equal(ogVersion(open, new Date('2026-12-09T23:00:00Z')), '0-1-2026120923');
 });

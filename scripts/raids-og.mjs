@@ -20,16 +20,20 @@ const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 export const TXT = {
   en: { title: 'Forever Raid Race — live first kills · Dropamine',
     desc: 'Onyxia, Barrow Deeps, Hyjal Summit: 22 bosses, every server first tracked live, top guilds and Twitch streams.',
-    alt: 'Forever Raid Race: {n}/{t} bosses down', kick: 'Forever Raid Race', down: 'bosses down', open: 'the race is open', soon: 'the race opens soon',
+    alt: 'Forever Raid Race: {n}/{t} bosses down', kick: 'Forever Raid Race', down: 'bosses down', open: 'the race is open', soon: 'the race opens soon', pre: 'Opens 9 Dec, 3pm PST · midnight EU',
     latest: 'latest', live: n => `${n} live`, path: '/raids', go: '/?p=raids', link: 'Open the Forever Raid Race' },
   fr: { title: 'Course aux raids Forever — premiers kills en direct · Dropamine',
     desc: 'Onyxia, Barrow Deeps, Hyjal Summit : 22 boss, chaque premier kill suivi en direct, top guildes et lives Twitch.',
-    alt: 'Course aux raids Forever : {n}/{t} boss tombés', kick: 'Course aux raids Forever', down: 'boss tombés', open: 'la course est ouverte', soon: 'la course ouvre bientôt',
+    alt: 'Course aux raids Forever : {n}/{t} boss tombés', kick: 'Course aux raids Forever', down: 'boss tombés', open: 'la course est ouverte', soon: 'la course ouvre bientôt', pre: 'Ouverture ce soir 00:00',
     latest: 'dernier', live: n => `${n} ${n > 1 ? 'lives' : 'live'}`, path: '/fr/raids', go: '/?p=raids&lang=fr', link: 'Ouvrir la course aux raids Forever' },
 };
 
 // état de la course, EU + US, comme la page Raids du site (site/app.js, pageB) : le premier kill le plus ancien par boss gagne
-export function raidsState(eu, us, live) {
+// ouverture officielle (Blizzard) : 09/12 23:00 UTC, toutes régions ; avant, open de l'API est ignoré (il renvoie open:true à tort ;
+// même règle que le compte à rebours du site, RAID_OPEN dans site/app.js)
+export const RAID_OPEN_S = 1796857200;
+export function raidsState(eu, us, live, now = Date.now()) {
+  const pre = now < RAID_OPEN_S * 1e3;
   const base = eu?.raids?.length ? eu : us;
   const raids = (base?.raids || []).filter(r => (r.bosses || []).length && r.id !== 'other').sort((a, b) => a.order - b.order);
   const all = [...(eu?.firsts || []).map(f => ({ ...f, reg: 'eu' })), ...(us?.firsts || []).map(f => ({ ...f, reg: 'us' }))];
@@ -37,7 +41,7 @@ export function raidsState(eu, us, live) {
   const boss = new Map(raids.flatMap(r => r.bosses.map(b => [b.e, b])));
   const rows = raids.map(r => ({ name: r.name || {}, n: r.bosses.filter(b => first.has(b.e)).length, t: r.bosses.length }));
   const last = [...first.values()].filter(f => boss.has(f.e)).sort((a, b) => b.t - a.t)[0] || null;
-  return { raids: rows, down: rows.reduce((s, r) => s + r.n, 0), total: rows.reduce((s, r) => s + r.t, 0), open: !!(eu?.open || us?.open),
+  return { raids: rows, down: rows.reduce((s, r) => s + r.n, 0), total: rows.reduce((s, r) => s + r.t, 0), open: !pre && !!(eu?.open || us?.open), pre,
     latest: last ? { boss: boss.get(last.e).name || {}, guild: String(last.guild || ''), reg: last.reg } : null,
     live: Array.isArray(live?.live) ? live.live.length : null };
 }
@@ -50,7 +54,7 @@ export function textW(s, size, ls = 0) {
   return w * size + ls * [...String(s)].length;
 }
 const cut = (s, max) => ([...s].length > max ? [...s].slice(0, max - 1).join('').trimEnd() + '…' : s);
-export const ogVersion = (st, now = new Date()) => `${st.down}-${st.live ?? 0}-${now.toISOString().slice(0, 13).replace(/\D/g, '')}`;
+export const ogVersion = (st, now = new Date()) => `${st.down}-${st.live ?? 0}-${now.toISOString().slice(0, 13).replace(/\D/g, '')}${st.pre ? '-pre' : ''}`;   // -pre : l'adresse change à l'ouverture (cache des messageries)
 
 export function raidsOgSvg(st, { lang = 'en', logo = null } = {}) {
   const T = TXT[lang] || TXT.en, nm = o => o?.[lang] || o?.en || '';
@@ -77,7 +81,7 @@ export function raidsOgSvg(st, { lang = 'en', logo = null } = {}) {
   // la ligne : dernier premier kill, sinon « boss tombés · la course est ouverte »
   const line = st.latest
     ? `${T.latest}${lang === 'fr' ? ' :' : ':'} ${nm(st.latest.boss)} · ${cut(st.latest.guild, 22)}${st.latest.reg ? ` (${st.latest.reg.toUpperCase()})` : ''}`
-    : `${T.down} · ${st.open ? T.open : T.soon}`;
+    : `${T.down} · ${st.pre ? T.pre : st.open ? T.open : T.soon}`;
   const lsz = Math.min(40, Math.floor(40 * 1040 / Math.max(1, textW(line, 40, 2.5))));
   out.push(`<text x="600" y="386" text-anchor="middle" font-family="${SC}" font-weight="600" font-size="${lsz}" letter-spacing="${st.latest ? 1.5 : 2.5}" fill="${C.gold}">${esc(line)}</text>`);
   // une pastille par raid, centrées ; réduites ensemble si elles débordent
@@ -153,7 +157,7 @@ const getJson = (u, fetchFn) => fetchFn(u, { signal: AbortSignal.timeout(30e3) }
 // la dernière image écrite reste (si elle existe), sinon l'image générique du site ; les pages sont toujours écrites.
 export async function writeRaidsOg(root, { fetchFn = fetch, now = new Date() } = {}) {
   const [eu, us, live] = await Promise.all([getJson(`${API}/hs/raids?r=eu`, fetchFn), getJson(`${API}/hs/raids?r=us`, fetchFn), getJson(`${API}/hs/live`, fetchFn)]);
-  const st = eu?.raids?.length || us?.raids?.length ? raidsState(eu, us, live) : null;
+  const st = eu?.raids?.length || us?.raids?.length ? raidsState(eu, us, live, now.getTime()) : null;
   const vFile = join(root, 'site/img/og-raids.v');
   let v = st ? ogVersion(st, now) : await readFile(vFile, 'utf8').then(s => s.trim()).catch(() => '');
   if (st) {
