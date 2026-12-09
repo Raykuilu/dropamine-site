@@ -29,7 +29,8 @@ import { createLimiter, clientIp, setClientIpHook, SECURITY_HEADERS, readBody } 
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
-import { raidsView, myRaids } from './raids.mjs';
+import { raidsView, myRaids, raidKills, mergeKills } from './raids.mjs';
+import { guildRace } from './raid-guild.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
 import { makeTwitchClient, makeTwitchLive, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
@@ -830,6 +831,17 @@ const server = createServer(async (req, res) => {
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
       const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
       return send(res, 200, raidsView(uploads, { region, ...wcl }), { ...cors, 'Cache-Control': 'public, max-age=60' });
+    }
+    // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
+    if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {
+      const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu', name = String(url.searchParams.get('g') ?? '').trim().slice(0, 60);
+      if (!name) return send(res, 400, { error: 'guilde manquante' }, cors);
+      const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
+      if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
+      const kills = ['eu', 'us'].flatMap(r => mergeKills(raidKills(uploads, r), WCLT ? WCLT.killsFor(r) : []).map(k => ({ ...k, region: r })));
+      const v = guildRace({ kills, region, guild: name, bosses: WCLT?.bosses() ?? null, streamers: LIVE.guildStreamers() });
+      if (!v) return send(res, 404, { error: 'guilde inconnue' }, { ...cors, 'Cache-Control': 'public, max-age=60' });
+      return send(res, 200, v, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
     // 08/12 (page Raids, option B) : lives Twitch de WoW Forever { live: [{ login, name, title, viewers, thumb, guild? }], at, mode }
     if (url.pathname === '/hs/live' && req.method === 'GET') return send(res, 200, LIVE.view(), { ...cors, 'Cache-Control': 'public, max-age=60' });
