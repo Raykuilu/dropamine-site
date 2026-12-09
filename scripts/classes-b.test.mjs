@@ -49,3 +49,14 @@ test('page guilde : les données de démo (localhost, ?demo=rg) portent le badge
   assert.match(app, /rgDemo: \['Mockup', 'Maquette'\]/);
   assert.match(app, /const DEMO = location\.hostname === 'localhost' \?/);   // jamais en production
 });
+
+test('raids : ouverture par raid, le contrat serveur rg6 (raids[i].opensAt / open) l’emporte sur l’horaire en dur', () => {
+  const src = app.slice(app.indexOf('const RAID_AT = '), app.indexOf('const roIn = '));
+  const raidShut = new Function('RAID_OPEN', src + '; return raidShut;')(1796857200e3);
+  const now = Date.now(), soon = Math.floor(now / 1e3) + 3600, past = Math.floor(now / 1e3) - 3600;
+  assert.equal(raidShut({ id: 'barrow', opensAt: past }), false);          // serveur : déjà ouvert
+  assert.equal(raidShut({ id: 'barrow', opensAt: soon }), true);           // serveur : pas encore
+  assert.equal(raidShut({ id: 'barrow', open: true, opensAt: soon }), false);   // open:true par raid gagne
+  assert.equal(raidShut({ id: 'zzz' }), false);                            // raid inconnu, sans champ : ouvert
+  assert.equal(raidShut({ id: 'barrow' }), now < 1796922000e3);           // sans champ : horaire en dur (10/12 17:00 UTC)
+});

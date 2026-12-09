@@ -3660,11 +3660,12 @@ const raidsOpen = () => Date.now() >= RAID_OPEN;
 const apiOpen = j => !!j && (!!j.open || (raidsOpen() && j.opensAt > 0 && Date.now() >= j.opensAt * 1e3));
 const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
 /* 09/12 (live de ZeratoR, CHEF) : à minuit (Paris) seul le Repaire d'Onyxia ouvre ; Barrow Deeps et Sommet d'Hyjal ouvrent le 10/12 à 18:00 Paris (17:00 UTC).
-   Un raid fermé affiche « Ouvre demain à 18:00 » et un compte à rebours, pas « 0/8, pas encore tué ». L'heure par raid de /hs/raids
-   (raids[].opensAt, en secondes) l'emporte si elle est plus tardive. */
+   Un raid fermé affiche « Ouvre demain à 18:00 » et un compte à rebours, pas « 0/8, pas encore tué ». Contrat serveur rg6 (DEV SERVEUR) :
+   raids[i].opensAt (secondes UTC) et raids[i].open (booléen) ; quand ils existent, ils l'emportent sur l'horaire en dur ci-dessous.
+   Sans eux (prod du 09/12 au soir : open:true global, rien par raid), l'horaire en dur fait foi. */
 const RAID_AT = { ony: RAID_OPEN, barrow: 1796922000e3, hyjal: 1796922000e3 };   // 2026-12-10T17:00:00Z
-const raidAt = r => Math.max(RAID_AT[r?.id] || 0, r?.opensAt > 0 ? r.opensAt * 1e3 : 0);
-const raidShut = r => Date.now() < raidAt(r);
+const raidAt = r => r?.opensAt > 0 ? r.opensAt * 1e3 : RAID_AT[r?.id] || 0;
+const raidShut = r => r?.open === true ? false : Date.now() < raidAt(r);
 const roIn = at => { const m = Math.max(1, Math.ceil((at - Date.now()) / 6e4)), h = Math.floor(m / 60);
   return t('roIn', { t: h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min` }); };
 function roWhen(at, tz = 'Europe/Paris') {   // « demain à 18:00 », dans le fuseau de la page (Paris ; Pacifique pour une guilde US)
