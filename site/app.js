@@ -5843,6 +5843,8 @@ Object.assign(I18N, {
   rbEye: ['Forever · Raids', 'Forever · Raids'], rbT: ['Raids, live', 'Raids, en direct'], rbSub: ['Watch the race as it happens, EU and US.', 'Suis la course en direct, EU et US.'],
   rbLiveTag: ['LIVE', 'LIVE'], rbPlay: ['Play {n}’s stream', 'Lancer le live de {n}'], rbDemo: ['Demo', 'Démo'],
   rbPreview: ['Preview — no stream live right now', 'Aperçu — aucun live en cours'],
+  rbOpenTw: ['Open on Twitch ↗', 'Ouvrir sur Twitch ↗'], rbMoreLives: ['More streams', 'Autres lives'], rbNext: ['Up next', 'À suivre'],
+  rbNoKill: ['No boss down yet — first kills coming soon.', 'Aucun boss tombé pour l’instant — premiers kills attendus bientôt.'],
   rbDemoTip: ['Demo streams, shown to admins until the live list is online.', 'Lives de démo, montrés aux admins en attendant la liste des lives.'],
   rbNoLive: ['No Forever raid stream live right now.', 'Aucun live de raid Forever en ce moment.'],
   rbRace: ['The race', 'La course'], rbDownR: ['{n}/{t} bosses down, EU + US', '{n}/{t} boss tombés, EU + US'], rbLatest: ['Latest first kills', 'Derniers premiers kills'],
@@ -5948,7 +5950,7 @@ const Raids = (() => {
   function cells(r, have) {
     return (r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => `<i class="rd-q ${have.has(b.e) ? 'g' : b.name ? 'd' : 'u'}"></i>`).join('');
   }
-  function openPage(j, jo, me, p) {
+  function openPage(j, jo, me, p) {   // ancienne page ouverte, plus affichée depuis le 09/12 (page B pour tous) : gardée pour revenir en arrière
     const bx = index(j), raids = (j.raids || []).filter(r => r.id !== 'other' || (r.bosses || []).length).sort((a, b) => a.order - b.order);
     const shown = raids.filter(r => (raid === 'all' || r.id === raid) && (r.bosses || []).length);   // raid sans boss connus de la table : rien à montrer
     const k = j.keys || {};
@@ -6007,20 +6009,22 @@ const Raids = (() => {
     return `<div class="rd rd-open">${head}${band}${keys}<div class="rd-lay"><div class="rd-main">${race}${prog}</div><aside class="rd-side">${side}</aside></div></div>`;
   }
 
-  // ---------- page B « Live d'abord » (08/12, validée par le user, « Magnifique ») : admins seulement, la page ouverte reste celle des visiteurs ----------
+  // ---------- page B « Live d'abord » (08/12, validée par le user, « Magnifique ») : ouverte à tous le 09/12 (vrais lives de /hs/live) ----------
   // Maquettes du graphiste : raids-B-live-dabord-390, raids-B-pc-live-1440, raids-B-pc-sans-live-1440. Données : /hs/raids des deux régions
   // (firsts[].source et sources.wcl de la branche serveur wcl-raids : facultatifs), lives : /hs/live { live: [{ login, name, title, viewers,
-  // thumb, guild? }], at } quand il existera ; en attendant, des lives de démo (badge « Démo »), puisque la page n'est vue que des admins.
+  // thumb, guild? }], at }. Lives de démo (badge « Démo ») : seulement pour un admin qui les demande (Raids.lvMode('demo'), contrôle de mise en page).
   const RB_DEMO = [
     { login: 'emberoath_tv', name: 'emberoath_tv', title: 'Hyjal prog — Sylvestris pulls', viewers: 1284, guild: { name: 'Ember Oath', region: 'us' }, raid: 'Hyjal Summit' },
     { login: 'veilleurs_live', name: 'veilleurs_live', title: 'Barrow Deeps, soirée 2', viewers: 612, guild: { name: 'Les Veilleurs', region: 'eu' }, raid: 'Barrow Deeps' },
     { login: 'ironroot_raid', name: 'ironroot_raid', title: 'Hyjal Summit', viewers: 233, raid: 'Hyjal Summit' },
     { login: 'mira_heals', name: 'mira_heals', title: 'Onyxia', viewers: 88, raid: 'Onyxia’s Lair' },
   ];
-  let rbReg = 'all', rbRs = 0, rbMain = '', rbPlay = '', rbLv = '';   // rbLv : 'none' (aucun live) ou 'demo' pour le contrôle de mise en page
-  const RB_ON = () => !!Bnet.admin?.();
-  const lives = () => rbLv === 'none' ? Promise.resolve({ live: [] }) : rbLv === 'demo' ? Promise.resolve(null)
-    : Hs.get('/hs/live', 60e3).then(x => x && Array.isArray(x.live) ? x : null).catch(() => null);
+  let rbReg = 'all', rbRs = 0, rbMain = '', rbPlay = '', rbLv = '';   // rbMain : chaîne choisie pour le lecteur (vide : la plus regardée) ; rbLv : 'none' (aucun live) ou 'demo' pour le contrôle de mise en page
+  // contrôles de démo réservés aux admins ; pour tous les autres, /hs/live en panne ou vide = « aucun live », jamais la démo
+  const rbLvA = () => Bnet.admin?.() ? rbLv : '';
+  const NO_LIVE = { live: [] };
+  const lives = () => { const m = rbLvA(); return m === 'none' ? Promise.resolve(NO_LIVE) : m === 'demo' ? Promise.resolve(null)
+    : Hs.get('/hs/live', 60e3).then(x => x && Array.isArray(x.live) ? x : NO_LIVE).catch(() => NO_LIVE); };
   const rbAbbr = r => ({ barrow: 'BD', hyjal: 'HS', ony: 'Ony' })[r.id] || String(r.en || r.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase();
   const rbRegChip = g => g ? `<span class="rb-rg">${esc(String(g).toUpperCase())}</span>` : '';
   // source d'un kill : « wcl », « addon » ou « both » (serveur) ; avant ces champs, le statut « logged » vaut Warcraft Logs, le reste l'addon
@@ -6033,8 +6037,13 @@ const Raids = (() => {
     if (!rbRsMap) { rbRsMap = new Map(); for (const p of DATA.players || []) if (p.guild?.name && p.rulesetId) rbRsMap.set(`${p.region || 'eu'}|${p.guild.name.toLowerCase()}`, p.rulesetId); }
     return rbRsMap.get(`${g.reg}|${String(g.guild || '').toLowerCase()}`) || 0; };
 
+  const RB_EYE = '<svg class="rb-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const rbTitle = s => String(s || '').replace(/(^|[\s|])[!#@][^\s|!#@]+/gu, '$1').split('|')
+    .map(x => x.replace(/\s+/g, ' ').replace(/^[\s\-–—>:<,]+|[\s\-–—>:<,]+$/gu, '')).filter(x => /[\p{L}\p{N}]/u.test(x)).join(' | ');
   function livePart(L, demo) {
     if (!L.length) return { top: '', none: `<p class="rb-nolive">${t('rbNoLive')}</p>` };
+    // le bandeau garde tous les lives, par spectateurs (L est trié) ; la chaîne du lecteur y est marquée active : choisir un autre
+    // live l'échange avec le lecteur, l'ancienne chaîne reste à sa place dans le bandeau (09/12, CHEF)
     const main = L.find(x => x.login === rbMain) || L[0];
     // parent : dropamine.app (et www.), plus l'hôte courant s'il diffère (essais en local) ; Twitch refuse l'embed sans le bon parent
     const parents = [...new Set(['dropamine.app', 'www.dropamine.app', location.hostname].filter(Boolean))].map(h => '&parent=' + encodeURIComponent(h)).join('');
@@ -6048,13 +6057,14 @@ const Raids = (() => {
       ? `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(main.login)}${parents}&muted=true&autoplay=true" title="${esc(main.name || main.login)} · Twitch" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
       : `<button type="button" class="rb-poster" data-rbplay="${esc(main.login)}" aria-label="${esc(t('rbPlay', { n: main.name || main.login }))}"${thumb(main) ? ` style="background-image:url('${esc(thumb(main))}')"` : ''}>
           <span class="rb-tag">${t('rbLiveTag')}</span><span class="rb-pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
-          ${main.viewers != null ? `<span class="rb-vw"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>${fmt(main.viewers)}</span>` : ''}</button>`;
+          ${main.viewers != null ? `<span class="rb-vw">${RB_EYE}${fmt(main.viewers)}</span>` : ''}</button>`;
+    const tt = rbTitle(main.title);
     const sub = [main.guild?.name ? `<b>${esc(main.guild.name)}</b>${rbRegChip(main.guild.region)}` : '', main.raid ? esc(main.raid) : ''].filter(Boolean).join(' · ');
     const card = `<section class="rb-player"><div class="rb-scr">${screen}</div>
-      <div class="rb-pi"><div><p class="rb-ln">${esc(main.name || main.login)}${demo ? ` <span class="rb-demo" title="${esc(t('rbDemoTip'))}">${t('rbDemo')}</span>` : ''}</p>${sub ? `<p class="rb-ps">${sub}</p>` : ''}${main.title ? `<p class="rb-tt">${esc(main.title)}</p>` : ''}</div>
-      ${demo ? '' : `<a class="rb-tw" href="https://www.twitch.tv/${encodeURIComponent(main.login)}" target="_blank" rel="noopener">twitch</a>`}</div></section>`;
-    const others = L.filter(x => x !== main);
-    const pills = others.length ? `<ul class="rb-pills">${others.map(x => `<li><button type="button" data-rbpick="${esc(x.login)}"><span class="rb-dot" aria-hidden="true"></span><span><b>${esc(x.name || x.login)}</b><small>${x.viewers != null ? fmt(x.viewers) : ''}${x.raid ? ' · ' + esc(x.raid) : ''}</small></span></button></li>`).join('')}</ul>` : '';
+      <div class="rb-pi"><div><p class="rb-ln">${esc(main.name || main.login)}${demo ? ` <span class="rb-demo" title="${esc(t('rbDemoTip'))}">${t('rbDemo')}</span>` : ` <span class="rb-live">${t('rbLiveTag')}</span>`}</p>${sub ? `<p class="rb-ps">${sub}</p>` : ''}${tt ? `<p class="rb-tt" title="${esc(tt)}">${esc(tt)}</p>` : ''}</div>
+      ${demo ? '' : `<a class="rb-tw" href="https://www.twitch.tv/${encodeURIComponent(main.login)}" target="_blank" rel="noopener">${t('rbOpenTw')}</a>`}</div></section>`;
+    const pills = L.length > 1 ? `<div class="rb-pw"><ul class="rb-pills">${L.map(x => `<li><button type="button"${x === main ? ' class="on" aria-current="true"' : ''} data-rbpick="${esc(x.login)}"><span class="rb-dot" aria-hidden="true"></span><span><b>${esc(x.name || x.login)}</b><small>${x.viewers != null ? `${RB_EYE}${fmt(x.viewers)}` : ''}${x.raid ? ' · ' + esc(x.raid) : ''}</small></span></button></li>`).join('')}</ul>
+      <button type="button" class="rb-nx" data-rbnext aria-label="${esc(t('rbMoreLives'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>` : '';
     return { top: card + pills, none: '' };
   }
 
@@ -6075,14 +6085,16 @@ const Raids = (() => {
     // course résumée (à droite du lecteur ; sans live : trois cartes en haut)
     const sum = raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length;
       return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>`; }).join('');
+    const nextB = raids.flatMap(r => r.bosses.slice().sort((a, b) => a.order - b.order).filter(b => !down.has(b.e)).slice(0, chrono.length ? 1 : 2).map(b => ({ b, r })));
     const race = lp.top
       ? `<section class="rd-c rb-race"><h2>${t('rbRace')}</h2><p class="rb-sub">${t('rbDownR', { n: nDown, t: tot })}</p>${sum}
-          ${chrono.length ? `<p class="rd-k rb-lk">${t('rbLatest')}</p><ol class="rb-fl">${chrono.slice(0, 3).map(fRow).join('')}</ol>` : ''}</section>`
+          ${chrono.length ? `<p class="rd-k rb-lk">${t('rbLatest')}</p><ol class="rb-fl">${chrono.slice(0, 3).map(fRow).join('')}</ol>` : ''}
+          ${nextB.length ? `<p class="rd-k rb-lk">${t('rbNext')}</p><ol class="rb-nb">${nextB.map(({ b, r }) => `<li><b>${bName(b.e)}</b><small>${esc(r.name)}</small></li>`).join('')}</ol>` : ''}</section>`
       : `<div class="rb-hd"><h2>${t('rbRace')}</h2><p class="rb-sub">${t('rbDownR', { n: nDown, t: tot })}</p></div><div class="rb-sum">${raids.map(r => `<section class="rd-c">${(() => { const n = r.bosses.filter(b => down.has(b.e)).length, last = chrono.find(f => bx.get(f.e)?.r.id === r.id);
           return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>${last ? `<p class="rb-lt">${t('rbLatestOne', { b: `<b>${bName(last.e)}</b>`, g: `<b>${esc(last.guild || '')}</b>` })}${rbRegChip(last.reg)}</p>` : `<p class="rb-lt rb-ny">${t('rbNoneYet')}</p>`}`; })()}</section>`).join('')}</div>`;
     const top = lp.top ? `<div class="rb-top"><div class="rb-lv">${lp.top}</div>${race}</div>` : `${lp.none}${race}`;
     // la course en détail : une carte par raid, une ligne par boss
-    const det = `<div class="rb-hd"><h2>${t('rbDetail')}</h2><p class="rb-sub">${t('rbPerBoss')}</p></div>
+    const det = !nDown ? `<p class="rb-nokill">${t('rbNoKill')}</p>` : `<div class="rb-hd"><h2>${t('rbDetail')}</h2><p class="rb-sub">${t('rbPerBoss')}</p></div>
       <div class="rb-det">${raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length;
         return `<section class="rd-c rb-rc"><div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}</div>
           <ol class="rb-bl">${r.bosses.slice().sort((a, b) => a.order - b.order).map(b => { const f = first.get(b.e);
@@ -6122,11 +6134,12 @@ const Raids = (() => {
     const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
     if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
     try {
-      let [j, jo, me, lv] = await Promise.all([get(state.region), get(other).catch(() => null), mine(), RB_ON() ? lives() : null, loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? loadMeDash() : null]);
+      let [j, jo, me, lv] = await Promise.all([get(state.region), get(other).catch(() => null), mine(), lives(), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? loadMeDash() : null]);
       if (k !== n || state.view !== 'raids') return;
       j = norm(j); jo = norm(jo);
       const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
-      box.innerHTML = j.open ? (RB_ON() ? pageB(j, jo, me, p, lv) : openPage(j, jo, me, p)) : waitPage(j, me, p);
+      box.innerHTML = j.open ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
+      $('#raids-panel .rb-pills')?.addEventListener('scroll', rbPw, { passive: true }); rbPw();
       clearInterval(tick);
       tick = setInterval(() => {
         if (state.view !== 'raids') return clearInterval(tick);
@@ -6138,14 +6151,19 @@ const Raids = (() => {
       box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button></div>`;
     }
   }
+  // bandeau des lives : fondu et flèche à droite tant qu'il reste des lives à faire défiler
+  const rbPw = () => { const u = $('#raids-panel .rb-pills'); if (u) u.parentElement.classList.toggle('rb-mo', u.scrollLeft + u.clientWidth < u.scrollWidth - 4); };
+  addEventListener('resize', rbPw, { passive: true });
   // en direct : relu toutes les 60 s tant que la page est ouverte et visible (raids ouverts)
   setInterval(() => { if (state.view === 'raids' && !document.hidden && $('#raids-panel .rd-open, #raids-panel .rb') && !$('#raids-panel .rb-scr iframe')) render(); }, 61e3);
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump],[data-rbreg],[data-rbrs],[data-rbplay],[data-rbpick]'); if (!b) return;
+    const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump],[data-rbreg],[data-rbrs],[data-rbplay],[data-rbpick],[data-rbnext]'); if (!b) return;
+    if ('rbnext' in b.dataset) { const u = b.parentElement.querySelector('.rb-pills'); return u?.scrollBy({ left: u.clientWidth * .8, behavior: 'smooth' }); }
     if (b.dataset.rbreg) { rbReg = b.dataset.rbreg; return render(); }
     if (b.dataset.rbrs) { rbRs = +b.dataset.rbrs; return render(); }
     if (b.dataset.rbplay) { rbPlay = b.dataset.rbplay; return render(); }   // le lecteur Twitch ne se charge qu'au clic
-    if (b.dataset.rbpick) { rbMain = b.dataset.rbpick; rbPlay = rbPlay ? rbMain : ''; return render(); }
+    if (b.dataset.rbpick) { if (b.classList.contains('on')) return;   // échange avec le lecteur
+      rbMain = b.dataset.rbpick; rbPlay = rbPlay ? rbMain : ''; $('#raids-panel .rb-player')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return render(); }
     if (b.dataset.rdraid) { raid = b.dataset.rdraid; render(); }
     else if (b.dataset.rdreg) { if (b.dataset.rdreg !== state.region) { state.region = b.dataset.rdreg; render(); writeUrl(false); } }
     else if (b.dataset.rdmore) { if (b.dataset.rdmore === 'g') more = true; else lootMore = true; render(); }
@@ -6154,7 +6172,7 @@ const Raids = (() => {
   });
   // check-layout : variante des fausses données (« &wait=1 » : page d'attente)
   const q = x => { qx = x; render(); };
-  const lvMode = x => { rbLv = x; render(); };   // check-layout : 'none' (sans live) ou 'demo'
+  const lvMode = x => { if (!Bnet.admin?.()) return; rbLv = x; render(); };   // check-layout (admin) : 'none' (sans live) ou 'demo'
   return { render, q, lvMode };
 })();
 function renderRaids() { Raids.render(); }
