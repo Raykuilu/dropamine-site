@@ -6312,7 +6312,9 @@ Object.assign(I18N, {
   lxMore: ['+ {n} more live', '+ {n} autres en live'], lxViewers: ['{n} watching', '{n} spectateurs'],
 });
 const liveThumb = s => (s.thumb && !/404_preview/.test(s.thumb) ? String(s.thumb).replace('{width}', '640').replace('{height}', '360') : '');
-const liveWho = s => [s.role, s.char ? [s.char.name, s.char.cls && s.char.level ? `${s.char.cls} ${s.char.level}` : s.char.cls].filter(Boolean).join(' · ') : ''].filter(Boolean).map(esc).join(' · ');
+// char : { key, name, cls (id de classe Blizzard), level } ou null (lien ancien pas encore relu) : la ligne se passe de ce qui manque
+const liveCls = c => (typeof c?.cls === 'number' ? L2(CLASS[c.cls]) : c?.cls) || '';
+const liveWho = s => [s.role, s.char ? [s.char.name, [liveCls(s.char), s.char.level].filter(Boolean).join(' ')].filter(Boolean).join(' · ') : ''].filter(Boolean).map(esc).join(' · ');
 function liveBox(list, { kick = 'lxGuild', max = 4 } = {}) {
   const L = (list || []).filter(s => s?.live && s.login).sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
   if (!L.length) return '';
@@ -6441,8 +6443,8 @@ const RGuild = (() => {
     return { v: 1, region: reg, guild: { name: g, region: reg, realm: 'eu-normal', realmName: reg.toUpperCase() + ' Normal' }, rank: { world: 2, region: 1, realm: 1 },
       progress: { down: 6, total: 22, raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) }, firsts: { world: 2, region: 3, realm: 1 }, last: log[0], raids, log,
       streamers: [{ login: 'veilleurs_live', name: 'veilleurs_live', role: 'Guild channel', char: { name: 'Aldren' }, live: true, viewers: 612, title: 'Barrow Deeps 5/8 — on vise Well of Sorrow ce soir, venez nombreux, raid complet en direct avec les commentaires de toute la guilde', thumb: null, lastLive: null },
-        { login: 'nyssa_heals', name: 'nyssa_heals', role: null, char: { name: 'Nyssa', cls: 'Priest', level: 60 }, live: true, viewers: 148, title: 'Raid night, healer POV', thumb: null, lastLive: null },
-        { login: 'gromvar_tv', name: 'Gromvar_TV', role: null, char: { name: 'Gromvar', cls: 'Warrior', level: 60 }, live: true, viewers: 64, title: '', thumb: null, lastLive: null },
+        { login: 'nyssa_heals', name: 'nyssa_heals', role: null, char: { key: 'eu/nyssa', name: 'Nyssa', cls: 5, level: 60 }, live: true, viewers: 148, title: 'Raid night, healer POV', thumb: null, lastLive: null },
+        { login: 'gromvar_tv', name: 'Gromvar_TV', role: null, char: { key: 'eu/gromvar', name: 'Gromvar', cls: 1, level: 60 }, live: true, viewers: 64, title: '', thumb: null, lastLive: null },
         { login: 'bram_tanks', name: 'bram_tanks', role: 'Main tank', live: false, viewers: null, title: null, thumb: null, lastLive: new Date(Date.now() - 864e5).toISOString() }] };
   }
   return { render, link, slug };
