@@ -43,3 +43,9 @@ test('partout où un personnage apparaît : nom coloré (nmC) dans le classement
   assert.ok(app.includes('tierV(r, j.total, showVal(sk, v, p, decD.get(pkey(p))))') && app.includes('tierV(x.r, j.total, showVal(sk, x.v, x.p'));
   assert.ok(app.includes("kpi(tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v)), t('scoreT')"));
 });
+
+test('page guilde : les données de démo (localhost, ?demo=rg) portent le badge « Maquette »', () => {
+  assert.ok(app.includes("${DEMO === 'rg' ? ` <span class=\"adm-b rg-demo\">${t('rgDemo')}</span>` : ''}</p>"));
+  assert.match(app, /rgDemo: \['Mockup', 'Maquette'\]/);
+  assert.match(app, /const DEMO = location\.hostname === 'localhost' \?/);   // jamais en production
+});

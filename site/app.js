@@ -6342,7 +6342,7 @@ Object.assign(I18N, {
   rgPlayers: ['{n} players', '{n} joueurs'], rgNotYet: ['not killed yet', 'pas encore tué'], rgStreams: ['Guild streams', 'Streams de la guilde'],
   rgLiveN: ['{n} live', '{n} en live'], rgWatching: ['{n} watching', '{n} spectateurs'], rgOffline: ['offline', 'hors ligne'],
   rgLastLive: ['last live {d}', 'dernier live {d}'], rgNever: ['not seen live yet', 'pas encore vu en live'], rgLog: ['Kill log', 'Journal des kills'],
-  rgLatestFirst: ['{z}, latest first', '{z}, le plus récent d’abord'], rgPreview: ['Link preview', 'Aperçu du lien'], rgPrevSub: ['WhatsApp, Discord, X', 'WhatsApp, Discord, X'],
+  rgLatestFirst: ['{z}, latest first', '{z}, le plus récent d’abord'], rgDemo: ['Mockup', 'Maquette'], rgPreview: ['Link preview', 'Aperçu du lien'], rgPrevSub: ['WhatsApp, Discord, X', 'WhatsApp, Discord, X'],
   rgShare: ['Share', 'Partager'], rgCopied: ['Link copied', 'Lien copié'], rgNone: ['This guild has not killed a raid boss yet.', 'Cette guilde n’a pas encore tué de boss de raid.'],
   rgFoot: ['<span class="rg-src">WCL</span> Data: Warcraft Logs · <span class="rg-src">addon</span> declared via the Dropamine addon. Times in {z}. Boss list from the game files, may change.',
     '<span class="rg-src">WCL</span> Données : Warcraft Logs · <span class="rg-src">addon</span> déclaré par l’addon Dropamine. Heures {z}. Liste des boss tirée des fichiers du jeu, susceptible de changer.'],
@@ -6396,7 +6396,7 @@ const RGuild = (() => {
     const prev = `<section class="rg-side rg-prev" hidden><div class="rg-hd"><h2>${t('rgPreview')}</h2><p class="rg-sub snote">${t('rgPrevSub')}</p></div>
       <img src="${ogImg}" alt="" width="1200" height="630" loading="lazy" onload="this.closest('.rg-prev').hidden=false"></section>`;
     return `<div class="rg"><p class="rg-back"><a href="/?p=raids" data-view-link="raids"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${t('rgBack')}</a></p>
-      <div class="rg-top"><div><p class="rg-kick">${[t('rgKick'), j.guild.realmName ? esc(j.guild.realmName) : R].join(' · ')}</p><h1>${esc(j.guild.name)}</h1>
+      <div class="rg-top"><div><p class="rg-kick">${[t('rgKick'), j.guild.realmName ? esc(j.guild.realmName) : R].join(' · ')}${DEMO === 'rg' ? ` <span class="adm-b rg-demo">${t('rgDemo')}</span>` : ''}</p><h1>${esc(j.guild.name)}</h1>
       ${pills.length ? `<p class="rg-pills">${pills.map(p => `<span>${p}</span>`).join('')}</p>` : ''}</div>
       <button type="button" class="btn ghost rg-share" data-rgshare="${esc(reg + '/' + slug(j.guild.name))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>${t('rgShare')}</span></button></div>
       ${liveBox(Array.isArray(j.live) ? j.live.map(s => ({ ...s, live: true })) : j.streamers)}<div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub snote">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
