@@ -65,7 +65,7 @@ export function generate(css) {
 // (« push nouveau ui texte », user) : LX = ''. Remettre '.lx' et relancer le script la réserve de nouveau aux admins.
 export const LX = '';
 // taille 2 (09/12, user : « go B ») : texte courant et libellés
-export const RUN = 18, LAB = 15;
+export const RUN = 20, LAB = 16;
 const B_BEGIN = `/* ---- Lisibilité B : ${LX ? 'réservée aux admins (LX = « .lx »)' : 'pour tous (LX vide)'} ---- */`;
 export function generateB(clean) {
   const out = [], size = new Map(), fam = new Map();

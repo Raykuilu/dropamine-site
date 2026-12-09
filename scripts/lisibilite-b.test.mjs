@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LX } from './typo-d2.mjs';
+import { LX, RUN, LAB } from './typo-d2.mjs';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const css = readFileSync(join(site, 'style.css'), 'utf8'), app = readFileSync(join(site, 'app.js'), 'utf8'), html = readFileSync(join(site, 'index.html'), 'utf8');
@@ -25,8 +25,9 @@ test('pour tous depuis le 09/12 (« push nouveau ui texte ») : LX vide, aucune 
   assert.match(app, /document\.documentElement\.classList\.toggle\('lx', !!me\?\.admin\)/);
 });
 
-test('taille 2, option B (09/12) : texte courant 18 px au moins, libellés 15 px au moins ; gris éclaircis ; EB Garamond 500', () => {
-  assert.match(block, /\n:root\{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:18px;--lx-lab:15px\}\n:root body\{font-weight:500\}/);
+test('taille C (09/12, après B) : texte courant 20 px au moins, libellés et petits titres 16 px au moins ; gris éclaircis ; EB Garamond 500', () => {
+  assert.deepEqual([RUN, LAB], [20, 16]);
+  assert.ok(block.includes(`\n:root{--muted:#e2d5b8;--faint:#e2d5b8;--lx-min:${RUN}px;--lx-lab:${LAB}px}\n:root body{font-weight:500}`));
   assert.match(block, /\nbody\{font-size:max\(clamp\(16px,1\.05vw,18px\),var\(--lx-min\)\)/);
   for (const [, v] of block.matchAll(/font-size:([^;}]+)/g)) assert.match(v, /^max\(.+,var\(--lx-(min|lab)\)\)(!important)?$/);
 });
@@ -85,7 +86,7 @@ test('en-tête trop serré (zoom, polices) : fitHeader efface « Installer » pu
   assert.match(app, /function fitHeader\(\) \{/);
   assert.match(app, /document\.body\.classList\.add\('hdr-tight'\)/);
   assert.match(app, /fs = Math\.max\(12, fs - \.5\); brand\.style\.fontSize = fs \+ 'px'/);
-  assert.match(app, /new ResizeObserver\(\(\) => \{ cancelAnimationFrame\(q\); q = requestAnimationFrame\(fitHeader\); \}\)\.observe\(\$\('#acct'\)\)/);
+  assert.match(app, /new ResizeObserver\(\(\) => \{ cancelAnimationFrame\(q\); q = requestAnimationFrame\(fitHeader\); \}\)\.observe\(\$\('\.nav \.tools'\)\)/);
   assert.match(app, /function fitTabbar\(\) \{\n  fitHeader\(\);/);
   assert.match(css, /body\.hdr-tight \.nav \.tools #install\{display:none\}/);
   assert.doesNotMatch(css.slice(css.indexOf('Taille 2, option B')), /nav-brand[^{]*\{[^}]*text-overflow:ellipsis/);

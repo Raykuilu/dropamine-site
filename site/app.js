@@ -6318,15 +6318,15 @@ function fitHeader() {
   // bords des boutons, pas scrollWidth : la zone de toucher (::after, 4 px autour) dépasse toujours un peu
   const tools = $('.tools', nav), over = () => {
     const r = nav.getBoundingClientRect(), last = tools && [...tools.children].filter(e => e.offsetWidth).pop();
-    return !!last && (last.getBoundingClientRect().right > r.right + .5 || brand.getBoundingClientRect().right + 4 > tools.getBoundingClientRect().left);
+    return !!last && (Math.max(last.getBoundingClientRect().right, tools.getBoundingClientRect().right) > r.right + .5 || brand.getBoundingClientRect().right + 4 > tools.getBoundingClientRect().left);
   };
   if (!over()) return;
   document.body.classList.add('hdr-tight');
   const fs0 = parseFloat(getComputedStyle(brand).fontSize) || 17;
   for (let fs = fs0; over() && fs > 12; ) { fs = Math.max(12, fs - .5); brand.style.fontSize = fs + 'px'; brand.style.letterSpacing = '0'; }
 }
-// le bouton du compte change de largeur après coup (« Connexion », avatar, réponse de /me) : remesure
-if (window.ResizeObserver && $('#acct')) { let q = 0; new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(fitHeader); }).observe($('#acct')); }
+// les boutons changent de largeur après coup (« Connexion », avatar, réponse de /me, « Installer » montré par le navigateur) : remesure
+if (window.ResizeObserver && $('.nav .tools')) { let q = 0; new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(fitHeader); }).observe($('.nav .tools')); }
 function fitTabbar() {
   fitHeader();
   const bar = $('.tabbar'); if (!bar || !bar.offsetWidth) return;
