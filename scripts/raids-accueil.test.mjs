@@ -1,5 +1,5 @@
 // Accueil : carte double des raids (option A, 09/12, choisie par le user) : vignette + live à gauche, la course à droite.
-// Admins d'abord (l'ancien bandeau reste aux visiteurs), jamais d'iframe sur l'accueil, vignettes grises de Twitch écartées.
+// Admins d'abord, puis pour tous le même jour (l'ancien bandeau s'efface), jamais d'iframe sur l'accueil, vignettes grises de Twitch écartées.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,9 +9,9 @@ const mod = app.slice(app.indexOf('const Raids = (() => {'), app.indexOf('functi
 const card = mod.slice(mod.indexOf('accueil, option A « carte double »'), mod.indexOf('  let n = 0;'));
 const langs = ['de', 'es', 'it', 'pt', 'ru'].map(l => [l, JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui]);
 
-test('carte double : admins seulement, l’ancien bandeau reste aux visiteurs', () => {
-  assert.ok(card.includes("if (!Bnet.admin?.()) { el?.remove(); return; }"), 'hors admin : pas de carte');
-  assert.ok(app.includes("if (left <= 0 && preview()) return '';"), 'admins : l’ancien bandeau des raids s’efface');
+test('carte double : pour tous (09/12, user), l’ancien bandeau des raids s’efface', () => {
+  assert.ok(!/Bnet.admin/.test(card), 'plus de restriction admin');
+  assert.ok(app.includes("if (left <= 0) return '';"), 'raids ouverts : plus d’ancien bandeau, pour personne');
   assert.ok(/renderLive\(\);\n  Raids\.home\(\);/.test(app), 'dessinée avec l’accueil');
   assert.ok(mod.includes('return { render, q, lvMode, home };'));
   assert.ok(css.includes(':not(#wrban):not(#hraid){display:none}'), 'visible aussi sur l’accueil connecté');

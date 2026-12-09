@@ -1417,7 +1417,7 @@ function renderHome() {
   renderWeek();
   loadCf();
   renderLive();
-  Raids.home();   // carte double des raids (option A, 09/12) : admins seulement pour l'instant
+  Raids.home();   // carte double des raids (option A, 09/12) : pour tous depuis le 09/12
   fillPulse();
 
   $$('.bridge a[href="?p=join"]').forEach(a => { a.style.display = Bnet.registered?.() ? 'none' : ''; });   // .btn impose display : hidden ne suffit pas
@@ -3647,7 +3647,7 @@ const raidAvailable = d => raidsOpen() && OPEN_RAIDS.has(d.key);
 function raidBanner() {
   const left = RAID_OPEN - Date.now();
   if (left < -3 * 864e5) return '';   // trois jours après l'ouverture, le bandeau s'efface
-  if (left <= 0 && preview()) return '';   // admins (09/12) : la carte double des raids (Raids.home), en haut de l'accueil, le remplace
+  if (left <= 0) return '';   // raids ouverts : la carte double (Raids.home), en haut de l'accueil, remplace ce bandeau pour tous (09/12, user)
   const date = new Date(RAID_OPEN).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
   return `<section class="raidb${left <= 0 ? ' open' : ''}" style="--art:url('https://render.worldofwarcraft.com/eu/zones/onyxias-lair-small.jpg')">
     <div class="rb-t"><p class="kicker">${t('raidK')}</p><h3>${left > 0 ? t('raidT') : t('raidOpenT')}</h3><p>${left > 0 ? t('raidSub', { d: date }) : t('raidOpenSub')}</p></div>
@@ -6132,7 +6132,7 @@ const Raids = (() => {
       ${top}${det}<div class="rb-low">${guilds}${firsts}</div><div class="rb-foot">${src}${cta}</div></div>`;
   }
 
-  // ---------- accueil, option A « carte double » (09/12, user ; admins d'abord : l'ancien bandeau reste aux visiteurs) ----------
+  // ---------- accueil, option A « carte double » (09/12, user ; admins d'abord, puis pour tous le même jour) ----------
   // Maquettes du graphiste : accueil-raids-A-390 / -1440. Jamais d'iframe sur l'accueil : une vignette avec bouton lecture, dont le clic
   // ouvre la page Raids sur ce live, lecteur lancé. Twitch renvoie une vignette grise (redirection vers …/404_preview-…) pour une
   // partie des lives : on met en avant le plus regardé qui a une vraie vignette (redirection testée, CORS ouvert sur static-cdn.jtvnw.net).
@@ -6187,7 +6187,6 @@ const Raids = (() => {
   }
   function home() {
     let el = $('#hraid');
-    if (!Bnet.admin?.()) { el?.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'hraid'; el.className = 'hraid'; el.hidden = true; }
     // accueil connecté : en haut, sous le bandeau Wrapped (au-dessus de la mosaïque) ; accueil visiteur : sous les chiffres clés
     const at = $('#home').classList.contains('logged') ? $('#wrban') : $('#home-kpis') || $('#home .intro'); if (at && at.nextElementSibling !== el) at.after(el);
