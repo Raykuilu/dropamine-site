@@ -109,7 +109,7 @@ test('Codex : réponse en deux couches (population, history, detail avec sample 
   const empty = codexOf({ at: 0, by: {}, codex: { eu: { levels: { byRs: {}, unknown: [] } } } }, 'eu', 1);
   assert.deepEqual([empty.population, empty.history, empty.detail], [null, [], null], 'avant le premier jour compté');
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /job\('pop', \(\) => \{ const day = dayOf\(\), rows = popRows\(base\(\), day\)/);
+  assert.match(sw, /job\('pop', \(\) => \{ const day = dayOf\(\), \{ rows, surnames \} = popScan\(base\(\), day/);   // 10/12 : une seule lecture (popScan)
   assert.match(srv, /m\.job !== 'counts' && m\.job !== 'pop'/, 'population calculée même avec statsCompute = 0');
   assert.match(readFileSync(new URL('./job-msg.mjs', import.meta.url), 'utf8'), /pop: 'applyPop'/);   // 03/12 : table déplacée dans job-msg.mjs
   assert.match(cr, /applyPop\(v\) \{/); assert.match(cr, /openPop\(db\);/);

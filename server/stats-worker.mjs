@@ -1,6 +1,6 @@
 // Statistiques de tout le serveur (/hs/stats) calculées dans leur propre fil, en tâche de fond, sur une connexion SQLite
 // en lecture seule. Le calcul parcourt toutes les fiches (≈ 1 min sur l'hébergement) : il n'est jamais fait pendant une
-// requête. Chaque version (refaite toutes les 30 min, gardée sur disque pour les redémarrages, au plus 30 jours comme le
+// requête. Chaque version (refaite toutes les heures, gardée sur disque pour les redémarrages, au plus 30 jours comme le
 // relevé) est envoyée au fil principal ({ type: 'stats', cache }), qui répond lui-même : jamais d'attente pendant un calcul.
 import { parentPort, workerData } from 'node:worker_threads';
 import { timedJob } from './job-msg.mjs';
@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { heapInfo } from './mem-watch.mjs';
-import { buildExportGz, EXPORT_TTL, crawlCounts, metaAge } from './crawl.mjs';
+import { buildExportGz, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
 import { buildStats, writeJsonChunked } from './stats-build.mjs';
@@ -18,7 +18,7 @@ import { syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
 import { dayOf, SLOTS, onSlots } from './crawl-lib.mjs';
 import { enrichCompare } from './codex-lib.mjs';
-import { popRows, surnameStats, ALL } from './pop-lib.mjs';
+import { popScan, ALL } from './pop-lib.mjs';
 import { sitemapFiles, writeSitemap } from './wrapped-seo.mjs';
 import * as nodeFs from 'node:fs';
 import { writeRanksGz } from './ranks-export.mjs';
@@ -35,7 +35,8 @@ const AGG_FILE = join(workerData.stateDir, 'wrapped-agg.json');
 let AGG = null;
 const RS_FILE = join(workerData.stateDir, 'rulesets.json');   // styles de jeu classés, réglables
 syncRulesetsFile(RS_FILE); setInterval(() => syncRulesetsFile(RS_FILE), 60e3).unref();
-const EVERY = 30 * 60e3, FIRST = workerData.firstDelay ?? 60e3, KEEP = 30 * 864e5;
+// 10/12 (CHEF : fil occupé > 90 % du temps en prod, stats ≈ 1 050 s) : grands chiffres toutes les heures au lieu de 30 min
+const EVERY = 60 * 60e3, FIRST = workerData.firstDelay ?? 60e3, KEEP = 30 * 864e5;
 // journal : chaque avertissement ou erreur du fil part aussi au journal des erreurs du fil principal (errors.mjs)
 for (const level of ['warn', 'error']) {
   const orig = console[level].bind(console);
@@ -69,10 +70,14 @@ setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, Math.max
 
 // export /hs/all.gz (30/11) : construit ici, plus dans le fil du relevé (≈ plusieurs secondes de blocage à chaque fois).
 // Même contenu qu'avant ({ at, status, players }), même cache de 10 min ; status = celui du relevé, transmis par le fil principal.
+// 10/12 (CHEF : export ≈ 600 s en prod) : construit au plus toutes les 50 min (avant : 10). Le site le lit une fois par heure (build de :41) :
+// il reçoit toujours un export neuf, mais une autre lecture (essais, relances du build) ne relance plus une construction complète.
+export const EXPORT_KEEP = 50 * 60e3;
 let exp = null;
 // 30/11 : calculs lourds sortis du fil du relevé (status.tasks : Score global 59 s, comptes 4 à 14 s, en attente 9 s, guildes 3 s).
 // Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
-const JOBS = { counts: 5 * 60e3, pop: 3 * 3600e3 };   // 03/12 : guildes et scores aux créneaux de 6 h (SLOTS), voir plus bas
+// 10/12 : population toutes les 6 h (avant : 3 h ; ≈ 500 s en prod), en une seule lecture de la table (popScan)
+const JOBS = { counts: 5 * 60e3, pop: 6 * 3600e3 };   // 03/12 : guildes et scores aux créneaux de 6 h (SLOTS), voir plus bas
 // 01/12 : population du jour (pop_day, écrite par le relevé) et noms de famille (gardés ici pour le Codex), toutes les 3 h
 let POPX = null;
 let pendingAll = true;
@@ -119,7 +124,7 @@ const scoreJob = () => {
   catch (err) { console.warn('Score (fichier à part) :', err.message); return r; }
 };
 const jobScores = () => { job('scores', scoreJob); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
-const jobPop = () => job('pop', () => { const day = dayOf(), rows = popRows(base(), day); POPX = { at: Date.now(), surnames: Object.fromEntries([...REGIONS, ALL].map(r => [r, surnameStats(base(), r, { today: day })])) }; return { day, rows }; });
+const jobPop = () => job('pop', () => { const day = dayOf(), { rows, surnames } = popScan(base(), day, { regions: [...REGIONS, ALL] }); POPX = { at: Date.now(), surnames }; return { day, rows }; });
 setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }, 20e3).unref?.();
 setTimeout(() => { jobPop(); setInterval(jobPop, JOBS.pop).unref?.(); }, 4 * 60e3).unref?.();
 // 03/12 (décision du user) : guildes, Score global et « en attente » toutes les 6 h aux créneaux fixes (SLOTS.RANKS_AT_MS), plus en
@@ -156,7 +161,7 @@ parentPort.on('message', m => {
   }
   if (m?.type !== 'export') return;
   try {
-    if (!exp || Date.now() - exp.at > EXPORT_TTL) exp = { at: Date.now(), gz: timed('export', () => buildExportGz(base(), m.status ?? null)) };
+    if (!exp || Date.now() - exp.at > EXPORT_KEEP) exp = { at: Date.now(), gz: timed('export', () => buildExportGz(base(), m.status ?? null)) };
     parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });
   } catch (err) { parentPort.postMessage({ type: 'export:res', id: m.id, err: err.message }); }
 });

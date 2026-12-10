@@ -7,9 +7,8 @@
 // chaînes et guildes partagées) ; chaque calcul parcourt une « collection » qui recrée à la volée, une par une, des fiches de
 // même forme que worldSlim (stats-lib.mjs). Les fonctions de calcul ne changent pas ; ordre des fiches identique (ordre de la
 // table, une région après l'autre), donc mêmes égalités et mêmes tops.
-import { knownCounts } from './crawl.mjs';
 import { parseData } from './zdata.mjs';
-import { rowsSliced } from './read-slices.mjs';
+import { rowsSliced, cmpSql } from './read-slices.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { skFor } from './score-db.mjs';
@@ -153,8 +152,48 @@ export class Players {
 // fiches lues des régions voulues, en UNE lecture de la table (ordre de la table, comme allPlayers région par région) ; région de la
 // fiche comme allPlayers (COALESCE(json_extract(data, '$.region'), 'eu')), lue ici après décompression (zdata.mjs) : chaque fiche
 // n'est lue et décompressée qu'une fois. Avatars des inscrits (ov) quand l'armurerie n'en a pas. Renvoie les numéros par région.
-export function loadRegions(db, store, regions, av = overlayAvatars(db)) {
+// 10/12 (CHEF : fil des statistiques occupé > 90 % du temps en prod) : knownCounts (crawl.mjs) relisait toute la table quatre fois
+// par région (classes × tranches, races, factions, guildes distinctes : 8 lectures complètes par calcul ; les colonnes ajoutées après
+// « data » obligent SQLite à lire chaque fiche entière). Ces comptes sont faits ici, pendant la lecture des fiches : une seule lecture
+// de la table pour tout. Même résultat que knownCounts (test stats-load.test.mjs). known : { [région] : accumulateur } ou null.
+export function knownAcc() { return { cl: new Map(), races: new Map(), factions: new Map(), gnames: new Set() }; }
+export function knownAdd(a, r) {
+  if (r.gone !== 0) return;
+  if (r.gname != null) a.gnames.add(r.gname);
+  if (r.cls == null) return;
+  const k = r.level == null ? null : r.level >= 60 ? 60 : Math.trunc(r.level / 10) * 10, ck = r.cls + '|' + k;
+  const o = a.cl.get(ck); if (o) o.n++; else a.cl.set(ck, { cls: r.cls, k, n: 1 });
+  if (r.race != null) a.races.set(r.race, (a.races.get(r.race) ?? 0) + 1);
+  if (r.faction != null) a.factions.set(r.faction, (a.factions.get(r.faction) ?? 0) + 1);
+}
+export function knownOf(a) {
+  const cl = [...a.cl.values()].sort((x, y) => cmpSql(x.cls, y.cls) || cmpSql(x.k, y.k));
+  const sumBy = (rows, key) => { const o = {}; for (const r of rows) o[r[key]] = (o[r[key]] ?? 0) + r.n; return o; };
+  const at60 = cl.filter(r => r.k === 60), byLevel = sumBy(cl.filter(r => r.k != null), 'k');
+  const sorted = m => [...m].sort((x, y) => cmpSql(x[0], y[0]));
+  return {
+    n: cl.reduce((t, r) => t + r.n, 0), lvl60: at60.reduce((t, r) => t + r.n, 0),
+    classes: sumBy(cl, 'cls'),
+    classes60: sumBy(at60, 'cls'),
+    races: Object.fromEntries(sorted(a.races)),
+    factions: Object.fromEntries(sorted(a.factions)),
+    levels: Object.entries(byLevel).map(([k, n]) => ({ a: +k, b: +k === 60 ? 60 : +k + 9, n })).sort((x, y) => x.a - y.a),
+    guilds: a.gnames.size,
+  };
+}
+export function loadRegions(db, store, regions, av = overlayAvatars(db), known = null) {
   const ix = Object.fromEntries(regions.map(x => [x, []]));
+  if (known) {
+    for (const r of rowsSliced(db, 'SELECT key, data, fetched, region, gone, cls, level, race, faction, gname FROM chars NOT INDEXED WHERE {R}')) {
+      if (Object.hasOwn(known, r.region)) knownAdd(known[r.region], r);
+      if (r.data == null) continue;
+      const p = parseData(r.data), rg = p.region ?? 'eu';
+      if (typeof rg !== 'string' || !Object.hasOwn(ix, rg)) continue;
+      if (!p.avatar && av.has(p.key)) p.avatar = av.get(p.key);
+      ix[rg].push(store.add(p, r.fetched));
+    }
+    return ix;
+  }
   // 09/12 (prod : walWorker = 1 bloqué ≈ 4 min après un redémarrage) : une seule lecture de toutes les fiches (36 s sur la copie, des
   // minutes à froid) empêchait la recopie du WAL. Par tranches de rowid (read-slices.mjs), dans l'ordre de la table comme avant.
   for (const r of rowsSliced(db, 'SELECT key, data, fetched FROM chars NOT INDEXED WHERE {R} AND data IS NOT NULL')) {
@@ -200,11 +239,12 @@ export function writeJsonChunked(fs, file, data, chunk = 2 ** 20) {
 // popx : population et noms de famille (POPX du fil des statistiques). Renvoie aussi le plan du site et les agrégats du Wrapped.
 export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
   const by = {}, codex = {}, pct = {}, sitemap = [], agg = makeWrappedAgg();
-  const store = new PlayerStore(), ix = loadRegions(d, store, regions, overlayAvatars(d));
+  const known = Object.fromEntries(regions.map(x => [x, knownAcc()]));
+  const store = new PlayerStore(), ix = loadRegions(d, store, regions, overlayAvatars(d), known);
   store.fit();
   for (const x of regions) {
     const all = store.select(ix[x]);
-    by[x] = { ...computeStats(all, x), known: knownCounts(d, x) };
+    by[x] = { ...computeStats(all, x), known: knownOf(known[x]) };
     codex[x] = { ...levelCounts(d, all, x), agg: knownAgg(d, all, x) };
     codex[x].pop = { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, x, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, x), surnames: popx?.surnames?.[x] ?? null, guilds: popGuilds(d, x) };
     by[x].detail = { ...detailExtras(all), weapons: weaponSkills(d, x, ALL), timeTo60: timeTo60(d, x, ALL) };

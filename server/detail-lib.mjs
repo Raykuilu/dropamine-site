@@ -41,9 +41,19 @@ export function weaponSkills(db, region, rs) {
 // temps pour atteindre le 60 : jours entre la première lecture (encore sous le 60) et l'arrivée au 60 (dates d'arrivée,
 // sk.at). Seulement les personnages vus avant leur 60 (pre = 0) : c'est le temps observé, pas l'âge du personnage.
 // couples (région, type) présents dans sk, lus en sautant dans l'index (une recherche par couple, jamais tout l'index)
+// 10/12 : « (region, rs) > (?, ?) » parcourait tout le reste du couple dans l'index (200 ms par pas sur la copie de prod, 120 pas par calcul
+// des statistiques) ; deux recherches simples à la place (rs suivant dans la région, sinon région suivante) : 0,03 ms, mêmes couples.
 export function skPairs(db) {
-  const first = db.prepare('SELECT region, rs FROM sk ORDER BY region, rs LIMIT 1'), next = db.prepare('SELECT region, rs FROM sk WHERE (region, rs) > (?, ?) ORDER BY region, rs LIMIT 1');
-  const out = []; for (let r = first.get(); r; r = next.get(r.region, r.rs)) out.push([r.region, r.rs]);
+  const first = db.prepare('SELECT region, rs FROM sk ORDER BY region, rs LIMIT 1'), nextRs = db.prepare('SELECT rs FROM sk WHERE region = ? AND rs > ? ORDER BY rs LIMIT 1'),
+    nextRg = db.prepare('SELECT region FROM sk WHERE region > ? ORDER BY region LIMIT 1'), firstRs = db.prepare('SELECT rs FROM sk WHERE region = ? ORDER BY rs LIMIT 1');
+  const out = [];
+  for (let r = first.get(); r; ) {
+    out.push([r.region, r.rs]);
+    const s = nextRs.get(r.region, r.rs);
+    if (s) { r = { region: r.region, rs: s.rs }; continue; }
+    const g = nextRg.get(r.region);
+    r = g ? { region: g.region, rs: firstRs.get(g.region).rs } : null;
+  }
   return out;
 }
 export function timeTo60(db, region, rs) {

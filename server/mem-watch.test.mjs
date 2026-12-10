@@ -57,7 +57,7 @@ test('mémoire : statistiques sans historique, export fiche par fiche (même tex
   const before = JSON.stringify({ at: new Date(0).toISOString(), status: { a: 1 }, players: allPlayers(db) });
   assert.equal(gunzipSync(buildExportGz(db, { a: 1 }, 0)).toString(), before, 'export : exactement le même texte');
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), sb = readFileSync(new URL('./stats-build.mjs', import.meta.url), 'utf8');
-  assert.match(sb, /ix = loadRegions\(d, store, regions, overlayAvatars\(d\)\)/); assert.match(sw, /buildStats\(base\(\), \{ popx: POPX \}\)/);
+  assert.match(sb, /ix = loadRegions\(d, store, regions, overlayAvatars\(d\), known\)/); assert.match(sw, /buildStats\(base\(\), \{ popx: POPX \}\)/);
   assert.match(srv, /if \(fn === 'stats'\) return statsOf\(\.\.\.args\);/, '/hs/stats : jamais calculé dans le relevé, servi même fil des statistiques arrêté');
 });
 

@@ -6,7 +6,7 @@
 // - type de royaume : celui de la fiche lue (rs), sinon celui de la guilde (prs), sinon 0 (« inconnu ») : Forever n'a pas
 //   de royaume dans la clé ni dans l'appel de la liste de guilde, le type vient d'un membre lu ;
 // - calcul en lecture (fil des statistiques, regroupement SQLite lu en flux : quelques milliers de lignes), écriture par le relevé.
-import { groupSliced } from './read-slices.mjs';
+import { groupSliced, rowsSliced, cmpSql, maxSql } from './read-slices.mjs';
 export const POP_DAYS = 30, POP_HISTORY = 90, POP_MIN_LEVEL = 10;
 export function openPop(db) {
   for (const sql of ['ALTER TABLE chars ADD COLUMN seen_at INTEGER', 'ALTER TABLE guilds ADD COLUMN n60 INTEGER']) { try { db.exec(sql); } catch { /* déjà là */ } }
@@ -89,19 +89,31 @@ export const CLASS_WORDS = { 1: ['warrior', 'guerrier'], 2: ['paladin'], 3: ['hu
 const WORD_CLASS = Object.fromEntries(Object.entries(CLASS_WORDS).flatMap(([c, ws]) => ws.map(w => [w, +c])));
 export function surnameStats(db, region, { top = 20, days = POP_DAYS, today } = {}) {
   const day = today ?? Math.floor(Date.now() / 864e5);
-  const tops = {}, words = {};
+  const live = 'gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?)', reg = region === ALL ? '' : ' AND region = ?', ra = region === ALL ? [] : [region];
+  // 08/12 : par tranches de rowid, fusionnées dans l'ordre du GROUP BY (read-slices.mjs) : mêmes noms gardés, ex æquo compris
+  const la = [...ra, POP_MIN_LEVEL, day - days, day - days];
+  const byRs = groupSliced(db, `SELECT COALESCE(rs, prs, 0) AS rs, sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
+      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2`, la, { group: ['rs', 'sf'], sum: ['n'], max: ['surname'] });
+  // tous les types ensemble (rs = 'all') : une passe de plus, regroupée par nom seulement
+  const bySf = groupSliced(db, `SELECT sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
+      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1`, la, { group: ['sf'], sum: ['n'], max: ['surname'] });
+  return { tops: surnameTops(byRs, bySf, top), classWords: classWords(db, region, day, days) };
+}
+// tops des noms de famille : groupes (rs, sf) puis (sf), chacun trié comme le GROUP BY de SQLite (l'ordre départage les ex æquo du dernier rang)
+function surnameTops(byRs, bySf, top) {
+  const tops = {};
   const keep = (rs, sf, surname, n) => {   // top : petit tableau trié, jamais plus de `top` éléments
     const t = tops[rs] ??= [];
     if (t.length < top || n > t[t.length - 1].n) { t.push({ surname, n }); t.sort((a, b) => b.n - a.n || (a.surname < b.surname ? -1 : 1)); if (t.length > top) t.pop(); }
   };
+  for (const r of byRs) keep(r.rs, r.sf, r.surname, r.n);
+  for (const r of bySf) keep(ALL, r.sf, r.surname, r.n);
+  return tops;
+}
+// noms de famille qui sont un nom de classe (index chars_sf : quelques lignes)
+function classWords(db, region, day, days = POP_DAYS) {
+  const words = {};
   const live = 'gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?)', reg = region === ALL ? '' : ' AND region = ?', ra = region === ALL ? [] : [region];
-  // 08/12 : par tranches de rowid, fusionnées dans l'ordre du GROUP BY (read-slices.mjs) : mêmes noms gardés, ex æquo compris
-  const la = [...ra, POP_MIN_LEVEL, day - days, day - days];
-  for (const r of groupSliced(db, `SELECT COALESCE(rs, prs, 0) AS rs, sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
-      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2`, la, { group: ['rs', 'sf'], sum: ['n'], max: ['surname'] })) keep(r.rs, r.sf, r.surname, r.n);
-  // tous les types ensemble (rs = 'all') : une passe de plus, regroupée par nom seulement
-  for (const r of groupSliced(db, `SELECT sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
-      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1`, la, { group: ['sf'], sum: ['n'], max: ['surname'] })) keep(ALL, r.sf, r.surname, r.n);
   const list = Object.keys(WORD_CLASS);
   for (const r of db.prepare(`SELECT COALESCE(rs, prs, 0) AS rs, sf, cls, COUNT(*) AS n FROM chars INDEXED BY chars_sf
       WHERE sf IN (${list.map(() => '?').join(',')})${reg} AND ${live} GROUP BY 1, 2, 3`).iterate(...list, ...ra, POP_MIN_LEVEL, day - days, day - days)) {
@@ -109,7 +121,50 @@ export function surnameStats(db, region, { top = 20, days = POP_DAYS, today } = 
     for (const k of [r.rs, ALL]) { const w = (words[k] ??= {})[c] ??= { n: 0, same: 0 }; w.n += r.n; if (r.cls === c) w.same += r.n; }
   }
   for (const byCls of Object.values(words)) for (const w of Object.values(byCls)) w.sameShare = ratio(w.same, w.n);
-  return { tops, classWords: words };
+  return words;
+}
+// 10/12 (CHEF : fil des statistiques occupé > 90 % du temps en prod ; pop ≈ 500 s) : popRows et surnameStats (une région après l'autre,
+// plus le Monde) relisaient toute la table 7 fois, et ces colonnes, rangées après « data », obligent SQLite à lire chaque fiche entière.
+// Ici : une seule lecture de la table, regroupée en JS. Mêmes lignes et mêmes noms que popRows et surnameStats (test pop-scan.test.mjs).
+// regions : régions dont on veut les noms de famille (ALL : toutes, comme surnameStats(db, ALL)).
+export function popScan(db, day, { regions = ['eu', 'us', ALL], top = 20, days = POP_DAYS, minLevel = POP_MIN_LEVEL } = {}) {
+  // mémoire : groupes de noms rangés par région → type → nom (Map imbriquées, sans clé texte par groupe) ; le Monde n'est formé qu'à la
+  // fin, en fusionnant les régions déjà servies (pic ≈ celui de l'ancienne lecture du Monde, la plus grosse des 7)
+  const pop = new Map(), reg = new Map();
+  for (const r of rowsSliced(db, `SELECT region, COALESCE(rs, prs, 0) AS rs, level, COALESCE(cls, 0) AS cls, COALESCE(race, 0) AS race,
+      COALESCE(faction, '?') AS faction, sf, surname FROM chars NOT INDEXED WHERE {R} AND gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?)`,
+    [minLevel, day - days, day - days])) {
+    const pk = JSON.stringify([r.region, r.rs, r.level, r.cls, r.race, r.faction]), o = pop.get(pk);
+    if (o) o.n++; else pop.set(pk, { g: [r.region, r.rs, r.level, r.cls, r.race, r.faction], n: 1 });
+    if (r.sf == null || r.sf === '' || r.level < POP_MIN_LEVEL) continue;
+    let R = reg.get(r.region); if (!R) reg.set(r.region, R = new Map());
+    let M = R.get(r.rs); if (!M) R.set(r.rs, M = new Map());
+    const s = M.get(r.sf); if (s) { s.n++; s.s = maxSql(s.s, r.surname); } else M.set(r.sf, { n: 1, s: r.surname });
+  }
+  const rows = [...pop.values()].sort((x, y) => { for (let i = 0; i < 6; i++) { const d = cmpSql(x.g[i], y.g[i]); if (d) return d; } return 0; }).map(o => [...o.g, o.n]);
+  pop.clear();
+  const cmpK = (x, y) => cmpSql(x[0], y[0]);
+  // groupes (rs, sf) dans l'ordre du GROUP BY, puis (sf) tous types confondus : comme surnameStats
+  const topsOf = R => {
+    const byRs = [], bySf = new Map();
+    for (const [rs, M] of [...(R?.entries() ?? [])].sort(cmpK)) for (const [sf, o] of [...M.entries()].sort(cmpK)) {
+      byRs.push({ rs, sf, surname: o.s, n: o.n });
+      const t = bySf.get(sf); if (t) { t.n += o.n; t.surname = maxSql(t.surname, o.s); } else bySf.set(sf, { sf, surname: o.s, n: o.n });
+    }
+    return surnameTops(byRs, [...bySf.values()].sort((x, y) => cmpSql(x.sf, y.sf)), top);
+  };
+  const surnames = {};
+  for (const rg of regions) if (rg !== ALL) surnames[rg] = { tops: topsOf(reg.get(rg)), classWords: classWords(db, rg, day, days) };
+  if (regions.includes(ALL)) {
+    let W = null;   // toutes les régions fusionnées dans la première (déjà servie, plus lue)
+    for (const R of reg.values()) {
+      if (!W) { W = R; continue; }
+      for (const [rs, M] of R) { let D = W.get(rs); if (!D) { W.set(rs, M); continue; } for (const [sf, o] of M) { const t = D.get(sf); if (t) { t.n += o.n; t.s = maxSql(t.s, o.s); } else D.set(sf, o); } }
+      R.clear();
+    }
+    surnames[ALL] = { tops: topsOf(W), classWords: classWords(db, ALL, day, days) };
+  }
+  return { rows, surnames: Object.fromEntries(regions.map(r => [r, surnames[r]])) };
 }
 // guildes par type de royaume (type dominant de la guilde, depuis gagg ; 0 = pas encore de membre lu) : nombre et plus grosses
 // (membres et 60 de la dernière liste) ; couverture : part des guildes de la région dont la liste a été relue ces 24 h
