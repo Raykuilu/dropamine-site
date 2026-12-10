@@ -3,7 +3,7 @@
 // Sortie : rangs (monde, région, royaume), progression x/22 par raid, chaque boss (heure, first, source), journal, streamers.
 // Fonctions pures ; heures en secondes Unix UTC. Une guilde = région + nom sans casse (comme raidsView).
 // « royaume » = serveur Warcraft Logs (Forever n'a pas de serveurs nommés : région + type, ex. « EU Normal ») ; null si inconnu.
-import { RAIDS, RAIDS_OPEN_AT, tableWith, nextOpen } from './raids.mjs';
+import { RAIDS, RAIDS_OPEN_AT, tableWith, nextOpen, rsOf } from './raids.mjs';
 
 export const guildKey = (region, name) => `${region}|guild|${String(name ?? '').trim().toLowerCase()}`;
 
@@ -80,7 +80,7 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
     .sort((a, b) => (b.viewers ?? 0) - (a.viewers ?? 0) || a.login.localeCompare(b.login));
   return {
     v: 1, region: g.region, at: now, ...(gi < 0 ? { unranked: true } : {}), opensAt, open: now >= opensAt, nextOpensAt: nextOpen(raids, now),
-    guild: { name: g.guild, region: g.region, realm: g.realm, realmName: g.realmName },
+    guild: { name: g.guild, region: g.region, realm: g.realm, rs: rsOf(g.realm), realmName: g.realmName },
     rank, progress: { down: raids.reduce((n, r) => n + r.down, 0), total: raids.reduce((n, r) => n + r.total, 0), raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) },
     firsts, last: log[0] ? { e: log[0].e, name: log[0].name, t: log[0].t } : null,
     raids, log, streamers: streams, live,

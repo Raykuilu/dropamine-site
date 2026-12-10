@@ -306,6 +306,8 @@ const readOrCrawl = (fn, ...args) => (reader ? reader.call(fn, ...args) : crawlC
 const STREAMERS = makeStreamers({
   // 09/12 (gels « api:charsByNames » du fil du relevé) : ces trois lectures passent par le fil de lecture (relevé en secours s'il est arrêté) ;
   // lookup, lookupWhy et refresh restent dans le relevé (ils écrivent)
+  // 10/12 : personnages par prénom seul (racines du login), par la recherche du site puis leur état (clé primaire) ; 40 prénoms au plus par passage
+  byFirst: async names => { const keys = []; for (const n of names) for (const r of (await readOrCrawl('search', n, 20)) ?? []) keys.push(r.key); return keys.length ? readOrCrawl('charsBrief', keys) : []; },
   byNames: pairs => readOrCrawl('charsByNames', pairs), roster: names => readOrCrawl('guildRoster', names),
   brief: keys => readOrCrawl('charsBrief', keys), lookup: (r, name) => crawlCall('lookup', r, name), lookupWhy: (r, name) => crawlCall('lookupWhy', r, name), refresh: k => crawlCall('refresh', k, 'streamers'),
   legacy: async () => (await SETTINGS.get())?.twitchGuilds ?? {},

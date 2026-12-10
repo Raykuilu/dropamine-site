@@ -83,7 +83,7 @@ test('guildRace : guilde sans kill avec un streamer relié → fiche minimale ; 
   assert.equal(guildRace({ kills, region: 'us', guild: 'Never Again', streamers }), null, 'autre région : rien');
   const v = guildRace({ kills, region: 'eu', guild: 'never again', streamers, now: 1796900000 });
   assert.equal(v.unranked, true);
-  assert.deepEqual(v.guild, { name: 'Never Again', region: 'eu', realm: null, realmName: null });
+  assert.deepEqual(v.guild, { name: 'Never Again', region: 'eu', realm: null, rs: null, realmName: null });
   assert.deepEqual([v.rank.world, v.rank.region, v.rank.realm], [null, null, null]);
   assert.equal(v.rank.of.world, 1);
   assert.equal(v.progress.down, 0); assert.ok(v.progress.total > 0);
@@ -91,4 +91,14 @@ test('guildRace : guilde sans kill avec un streamer relié → fiche minimale ; 
   assert.deepEqual(v.streamers.map(s => s.login), ['jokerdtv', 'zerator']);
   assert.deepEqual(v.live.map(s => s.login), ['jokerdtv']);
   assert.equal(guildRace({ kills, region: 'eu', guild: 'Rhapsody', streamers }).unranked, undefined, 'guilde classée : inchangée');
+});
+
+// 10/12 (DEV SITE) : realm = type de royaume Forever seulement ; nom de serveur WCL (« Illidan ») dans realmName ; rs numérique
+test('raids : realm limité au type (pvp, normal, rp, rp-pvp), rs numérique, nom de serveur gardé dans realmName', async () => {
+  const { realmType, rsOf, REALM_RS } = await import('./raids.mjs');
+  assert.deepEqual(REALM_RS, { pvp: 1, normal: 2, rp: 3, 'rp-pvp': 15 });
+  assert.deepEqual(['pvp', 'Normal', 'rp', 'rp-pvp', 'rppvp', 'RP PvP', 'illidan', 'nightslayer', null].map(realmType), ['pvp', 'normal', 'rp', 'rp-pvp', 'rp-pvp', 'rp-pvp', null, null, null]);
+  assert.deepEqual(['pvp', 'normal', 'rp', 'rp-pvp', 'dreamscythe'].map(rsOf), [1, 2, 3, 15, null]);
+  const m = mergeKills([], [{ e: 1084, t: 1796800000, guild: 'G', realm: 'illidan', realmName: 'Illidan', region: 'us' }, { e: 1084, t: 1796800000, guild: 'H', realm: 'pvp', realmName: 'PvP', region: 'us' }]);
+  assert.deepEqual(m.map(k => [k.realm, k.realmName]), [[null, 'Illidan'], ['pvp', 'PvP']]);
 });

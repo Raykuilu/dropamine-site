@@ -55,14 +55,19 @@ export function raidKills(uploads, region) {
 // 08/12 (CHEF, Warcraft Logs) : kills de wcl-raids.mjs (premier kill par guilde, région et boss) fusionnés aux kills de l'addon.
 // Même guilde (sans casse), même boss, à RAID_MERGE_S près : un seul kill, source « both », royaume et heure la plus ancienne gardés.
 export const RAID_MERGE_S = 1800;
+// 10/12 (DEV SITE : « illidan », « nightslayer », « dreamscythe » dans realm en US) : realm = type de royaume Forever seulement
+// (pvp, normal, rp, rp-pvp) ; un autre nom de serveur Warcraft Logs reste dans realmName. rs = numéro du type (1 pvp, 2 normal, 3 rp, 15 rp-pvp).
+export const REALM_RS = { pvp: 1, normal: 2, rp: 3, 'rp-pvp': 15 };
+export const realmType = slug => { const x = String(slug ?? '').toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, ''); const y = x === 'rppvp' ? 'rp-pvp' : x; return y in REALM_RS ? y : null; };
+export const rsOf = realm => REALM_RS[realmType(realm)] ?? null;
 export function mergeKills(addon, wcl) {
   const out = addon.map(k => ({ ...k }));
   for (const w of wcl ?? []) {
     if (!w?.guild || !Number.isInteger(w.e) || !Number.isFinite(w.t)) continue;
     const gk = `guild|${String(w.guild).toLowerCase()}`;
     const a = out.find(k => k.gk === gk && k.e === w.e && Math.abs(k.t - w.t) <= RAID_MERGE_S);
-    if (a) { a.source = a.source === 'wcl' ? 'wcl' : 'both'; a.realm ??= w.realm ?? null; a.realmName ??= w.realmName ?? null; a.t = Math.min(a.t, w.t); a.code ??= w.code ?? null; continue; }
-    out.push({ e: w.e, t: w.t, d: 0, n: null, guild: w.guild, realm: w.realm ?? null, realmName: w.realmName ?? null, char: null, key: null, gk, keys: [], source: 'wcl', code: w.code ?? null });
+    if (a) { a.source = a.source === 'wcl' ? 'wcl' : 'both'; a.realm ??= realmType(w.realm); a.realmName ??= w.realmName ?? null; a.t = Math.min(a.t, w.t); a.code ??= w.code ?? null; continue; }
+    out.push({ e: w.e, t: w.t, d: 0, n: null, guild: w.guild, realm: realmType(w.realm), realmName: w.realmName ?? null, char: null, key: null, gk, keys: [], source: 'wcl', code: w.code ?? null });
   }
   return out.sort((x, y) => x.t - y.t);
 }
@@ -153,7 +158,7 @@ export function raidsView(uploads, { region = 'eu', now = Math.floor(Date.now() 
   const other = [...firstBy.keys()].filter(e => !known.has(e));
   const raids = [...table, ...(other.length ? [{ id: 'other', order: 99, size: null, name: null, bosses: other.map((e, i) => ({ e, order: i + 1, name: null })) }] : [])]
     .map(r => ({ id: r.id, order: r.order, size: r.size ?? null, name: r.name, opensAt: r.id === 'other' ? null : r.opensAt ?? opensAt, open: r.id === 'other' ? true : now >= (r.opensAt ?? opensAt), bosses: r.bosses.map(b => ({ e: b.e, order: b.order, name: b.name ?? null, ...(b.provisional ? { provisional: true } : {}) })) }));   // 08/12 : noms donnés dès l'ouverture
-  const pub = k => ({ guild: k.guild, realm: k.realm ?? null, realmName: k.realmName ?? realmName(k.realm) });
+  const pub = k => ({ guild: k.guild, realm: realmType(k.realm), rs: rsOf(k.realm), realmName: k.realmName ?? realmName(k.realm) });
   const firsts = [...firstBy.values()].map(k => ({ e: k.e, ...pub(k), t: k.t, status: status(k), source: k.source }));
   const gmap = new Map();
   for (const k of kills) {

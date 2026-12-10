@@ -70,6 +70,21 @@ export function namePairs(text) {
   if (parts.length > 1) for (const p of parts) if (WORD.test(p)) for (const sn of SURNAMES) pairs.push([p, sn]);
   return uniqPairs(pairs);
 }
+// 10/12 (CHEF : JokerdTV relié à trapi-forever, PsheroTV sans candidat) : prénoms possibles tirés du login et du nom affiché, bruit retiré
+// au début ou à la fin même collé (« psherotv » → pshero, « ttvfoo » → foo, « ziqoftw » → ziqo), chiffres retirés ; 3 lettres au moins, 4 racines au plus.
+// Cherchés comme PRÉNOM seul dans la base (nom de famille quelconque : jokerd-prime, pshero-brickasso, hawnk-prime).
+const STEM_NOISE = ['ttv', 'tv', 'live', 'ftw', 'wow', 'yt', 'twitch', 'gaming', 'games', 'official', 'its', 'iam', 'the', 'real'];
+export function loginStems(login, name) {
+  const out = new Set();
+  const strip = w => { let x = w, again = true; while (again) { again = false; for (const n of STEM_NOISE) { if (x.length - n.length >= 3 && x.endsWith(n)) { x = x.slice(0, -n.length); again = true; } else if (x.length - n.length >= 3 && x.startsWith(n)) { x = x.slice(n.length); again = true; } } } return x; };
+  for (const t of [login, name]) {
+    const raw = String(t ?? '');
+    const words = raw.replace(/[^\p{L}]+/gu, ' ').trim().split(/(?<=\p{Ll})(?=\p{Lu})|\s+/u).map(fold).filter(w => w && !NOISE.has(w) && !STEM_NOISE.includes(w));
+    const whole = fold(raw).replace(/[^\p{L}]+/gu, '');
+    for (const w of [whole, ...words]) { const x = strip(w); if (/^\p{L}{3,16}$/u.test(x)) out.add(x); }
+  }
+  return [...out].slice(0, 4);
+}
 // paires du titre : mots voisins (« Ray Kuilu », « Ray-Kuilu »), hors guilde entre chevrons, 30 paires au plus
 export function titlePairs(title) {
   const w = String(title ?? '').replace(/<[^<>]*>/g, ' ').split(/[^\p{L}-]+/u).flatMap(x => x.split('-')).filter(x => WORD.test(x) && !NOISE.has(fold(x)));
@@ -98,7 +113,7 @@ function memberMatch(r, s) {
 
 // décision pour un stream { login, name, title } ; rows = lignes de la base trouvées par les noms, roster = membres de la guilde du titre
 // → { link, clues, why } | { reason, clues, candidates: [{ r, score, why }] }
-export function decide(s, rows, roster = []) {
+export function decide(s, rows, roster = [], { first = [], guilds = new Set() } = {}) {
   const clues = titleClues(s.title);
   const nameSet = new Set([...namePairs(s.login), ...namePairs(s.name)].map(p => p.join('|')));
   const titleSet = new Set(titlePairs(s.title).map(p => p.join('|')));
@@ -106,8 +121,12 @@ export function decide(s, rows, roster = []) {
   const add = (r, why) => { const c = byKey.get(r.key) ?? { r, why: new Set() }; c.why.add(why); byKey.set(r.key, c); };
   for (const r of rows) { const p = pairOf(r).join('|'); if (nameSet.has(p)) add(r, 'name'); else if (titleSet.has(p)) add(r, 'title-name'); }
   for (const r of roster) if (clues.guild && sameGuild(r.gname, clues.guild) && memberMatch(r, s)) add(r, 'guild-member');
+  const stems = new Set(loginStems(s.login, s.name));
+  for (const r of first) if (stems.has(pairOf(r)[0]) && !byKey.has(r.key)) add(r, 'first');
   const scored = [...byKey.values()].map(({ r, why }) => {
-    let score = why.has('name') ? 100 : why.has('guild-member') ? 60 : 40;
+    let score = why.has('name') ? 100 : why.has('first') ? 70 : why.has('guild-member') ? 60 : 40;
+    if (r.gname && guilds.has(letters(r.gname))) { score += 25; why.add('streamer-guild'); }   // guilde où un autre streamer est déjà relié
+    if ((r.level ?? 0) >= 60) { score += 5; why.add('max-level'); }
     if (clues.guild && sameGuild(r.gname, clues.guild)) { score += 30; why.add('title-guild'); }
     if (clues.cls && r.cls === clues.cls) { score += 10; why.add('title-class'); }
     if (clues.region && regionOf(r) === clues.region) { score += 5; why.add('region'); }
@@ -128,6 +147,14 @@ export function decide(s, rows, roster = []) {
   const members = alive.filter(c => c.why.includes('guild-member'));
   if (members.length === 1) return { link: members[0].r, clues, why: members[0].why };   // login ⊃ nom d'un membre de la guilde du titre
   if (members.length > 1) { const c = tieBreak(members); return c ? { link: c.r, clues, why: c.why } : out('several'); }
+  // 10/12 : prénom seul (nom de famille quelconque) : un seul candidat de niveau 60, ou un candidat qui devance le suivant de 20 points
+  const firsts = alive.filter(c => c.why.includes('first'));
+  if (firsts.length) {
+    if (clues.guild) { const g = firsts.filter(c => sameGuild(c.r.gname, clues.guild)); if (g.length === 1) return { link: g[0].r, clues, why: g[0].why }; }
+    const top = firsts.filter(c => (c.r.level ?? 0) >= 60), [a, b] = top.length ? top : firsts;
+    if (a && (!b || a.score - b.score >= 20) && ((a.r.level ?? 0) >= 60 || a.why.includes('title-class'))) return { link: a.r, clues, why: a.why };
+    return out(firsts.length > 1 ? 'several' : 'title');
+  }
   if (scored.some(c => c.r.gone && c.why.includes('name'))) return out('armory');
   if (alive.length) return out('title');   // jamais deviné depuis le titre seul
   return out('none');
@@ -138,7 +165,7 @@ const NO_CLUES = { guild: null, cls: null, region: null };
 const charOf = r => ({ key: r.key, name: display(r), cls: r.cls ?? null, level: r.level ?? null });
 // magasin : byNames(pairs) / brief(keys) / roster(names) → lignes de la base ; lookup(region, name) → fiche (base, sinon armurerie) ;
 // refresh(key) → relecture demandée au relevé ; inbox() → lignes JSON déposées par la console ; legacy() → ancien réglage twitchGuilds
-export function makeStreamers({ byNames = async () => [], brief = async () => [], roster = async () => [], lookup = async () => null, lookupWhy = null, refresh = async () => {},
+export function makeStreamers({ byFirst = async () => [], byNames = async () => [], brief = async () => [], roster = async () => [], lookup = async () => null, lookupWhy = null, refresh = async () => {},
   now = Date.now, load = () => null, save = () => {}, log = () => {}, legacy = async () => ({}), inbox = async () => [] } = {}) {
   const st = { links: {}, pending: {}, ignored: {}, tried: {}, imported: false, retry: [], inboxLog: [] };
   try {
@@ -226,15 +253,32 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
     for (const s of streams) { const p = st.pending[s.login]; if (p) { p.seenAt = iso(t); if (s.title) p.title = s.title; if (s.big) p.thumb = s.big; } }
     const wait = s => (st.links[s.login] ? STREAMERS.RECHECK_MS : st.pending[s.login] ? STREAMERS.RETRY_MS : 0);
     const due = streams.filter(s => s.login && !st.ignored[s.login] && st.links[s.login]?.source !== 'admin' && !(st.tried[s.login] > t - wait(s))).slice(0, STREAMERS.PER_PASS);
+    // 10/12 : liens de l'admin des streams en direct revus chaque jour : jamais changés, mais un autre candidat nettement meilleur → cas « conflict »
+    const dueAdmin = streams.filter(s => st.links[s.login]?.source === 'admin' && st.links[s.login]?.char && !st.pending[s.login] && !(st.tried[s.login] > t - STREAMERS.RECHECK_MS)).slice(0, STREAMERS.PER_PASS);
     let linked = 0, pend = 0;
-    if (due.length) {
-      const rows = await byNames(uniqPairs(due.flatMap(s => [...namePairs(s.login), ...namePairs(s.name), ...titlePairs(s.title)])));
+    const all = [...due, ...dueAdmin];
+    if (all.length) {
+      const rows = await byNames(uniqPairs(all.flatMap(s => [...namePairs(s.login), ...namePairs(s.name), ...titlePairs(s.title)])));
+      const first = await byFirst([...new Set(all.flatMap(s => loginStems(s.login, s.name)))].slice(0, 40)).catch(() => []);
+      const guilds = new Set(Object.values(st.links).filter(l => l.guild).map(l => letters(l.guild)));
+      const guildsBut = login => { const own = st.links[login]?.guild; if (!own) return guilds; const n = Object.values(st.links).filter(l => l.guild && letters(l.guild) === letters(own)).length; if (n > 1) return guilds; const g = new Set(guilds); g.delete(letters(own)); return g; };
+      for (const s of dueAdmin) {
+        st.tried[s.login] = t;
+        const tag = titleClues(s.title).guild, cur = st.links[s.login];
+        const d = decide(s, rows, [], { first, guilds: guildsBut(s.login) });
+        const other = d.link && d.link.key !== cur.char.key ? d.link : null;
+        if (other && !(tag && sameGuild(cur.guild, tag))) {
+          setPending(s, { reason: 'conflict', clues: d.clues, candidates: [{ r: other, score: 100, why: [...(d.why ?? []), 'better'] }] });
+          st.pending[s.login].note = `lien de l'admin : ${cur.char.key} [${cur.guild ?? '-'}] ; candidat automatique : ${other.key} [${other.gname ?? '-'}]`.slice(0, STREAMERS.NOTE);
+          log(`streamers : ${s.login} : lien admin ${cur.char.key} contredit par ${other.key} (cas à confirmer)`); pend++;
+        }
+      }
       const tags = [...new Set(due.map(s => titleClues(s.title).guild).filter(Boolean))];
       const members = tags.length ? await roster(tags) : [];
       for (const s of due) {
         st.tried[s.login] = t;
         const tag = titleClues(s.title).guild;
-        const d = decide(s, rows, tag ? members.filter(m => sameGuild(m.gname, tag)) : []);
+        const d = decide(s, rows, tag ? members.filter(m => sameGuild(m.gname, tag)) : [], { first, guilds: guildsBut(s.login) });
         const cur = st.links[s.login];
         if (d.link) {
           if (cur?.char?.key === d.link.key) { recheck(cur, d.link, t); cur.why = d.why; }   // même personnage : guilde relue, changement noté
@@ -256,8 +300,8 @@ export function makeStreamers({ byNames = async () => [], brief = async () => []
     const lk = Object.keys(st.links);
     if (lk.length > STREAMERS.MAX_LINKS) lk.filter(k => st.links[k].source === 'auto').sort((a, b) => String(st.links[a].at).localeCompare(String(st.links[b].at))).slice(0, lk.length - STREAMERS.MAX_LINKS).forEach(k => delete st.links[k]);
     persist();
-    if (due.length || relinks.length) log(`streamers : ${due.length} stream(s) examiné(s), ${linked} lien(s) auto, ${pend} cas à confirmer, ${relinks.length} lien(s) relu(s)`);
-    return { checked: due.length, linked, pending: pend, relinked: relinks.length };
+    if (all.length || relinks.length) log(`streamers : ${due.length} stream(s) examiné(s), ${linked} lien(s) auto, ${pend} cas à confirmer, ${relinks.length} lien(s) relu(s)`);
+    return { checked: due.length, ...(dueAdmin.length ? { admin: dueAdmin.length } : {}), linked, pending: pend, relinked: relinks.length };
   }
   // admin ou console : { login, action, … } → { ok, link?, pending? } | { error }
   // pick (key) | char (name, region) | guild (guild, region) | ignore | auto | note (note) | escalate (note?) | back ; role facultatif

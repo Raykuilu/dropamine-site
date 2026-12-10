@@ -150,3 +150,35 @@ test('streamers : dépôt pendant que le relevé démarre → réessayé au pass
   await S.pass({ streams: [] });
   assert.equal(S.view().links[0].guild, 'Never Again');
 });
+
+// 10/12 (CHEF, cas réels du soir) : prénom seul tiré du login, guilde où d'autres streamers sont reliés, lien de l'admin contredit → cas
+test('streamers : lien renforcé — prénom seul (jokerd-prime, pshero-brickasso), guilde des streamers, conflit sur un lien admin', async () => {
+  const { decide, loginStems, makeStreamers } = await import('./streamers.mjs');
+  assert.deepEqual(loginStems('jokerdtv', 'JokerdTV'), ['jokerd']);
+  assert.deepEqual(loginStems('psherotv', 'PsheroTV'), ['pshero']);
+  assert.deepEqual(loginStems('ziqoftw', 'Ziqoftw'), ['ziqo']);
+  const row = (key, gname, level = 60, cls = 4) => { const [r, s] = key.split('/'); const [name, surname] = s.split('-'); return { key, region: r, name, surname, gname, level, cls, fetched: 1, gone: 0 }; };
+  // un seul de niveau 60 → relié ; titre « Rogue » ok
+  const p = decide({ login: 'psherotv', name: 'PsheroTV', title: 'Forever Rogue PvE/PvP' }, [], [], { first: [row('eu/pshero-brickasso', 'Advanced Target Dummies'), row('us/pshero-dasilva', 'Holy Land', 43)] });
+  assert.equal(p.link?.key, 'eu/pshero-brickasso'); assert.ok(p.why.includes('first'));
+  // deux de niveau 60 : la guilde où d'autres streamers sont reliés départage (Never Again)
+  const two = [row('eu/jokerd-prime', 'Never Again', 60, 7), row('eu/jokerd-other', 'Random', 60, 7)];
+  assert.equal(decide({ login: 'jokerdtv', name: 'JokerdTV', title: 'RAIDING ALL DAY' }, [], [], { first: two, guilds: new Set(['neveragain']) }).link?.key, 'eu/jokerd-prime');
+  assert.equal(decide({ login: 'jokerdtv', name: 'JokerdTV', title: 'x' }, [], [], { first: two }).reason, 'several', 'sans indice : cas pour l admin');
+  // seul candidat sous le niveau 60 et sans indice de classe : jamais deviné
+  assert.equal(decide({ login: 'ziqoftw', name: 'Ziqoftw', title: '60 forever mage' }, [], [], { first: [row('eu/ziqo-gold', 'Breakfast', 21, 1)] }).link, undefined);
+  // magasin : lien admin contredit par un candidat net → cas « conflict » (lien gardé), compteur visible
+  const db = { 'eu/jokerd-prime': row('eu/jokerd-prime', 'Never Again', 60, 7), 'eu/trapi-forever': row('eu/trapi-forever', 'Make Azeroth Great Agane', 60, 7), 'eu/zerator-forever': row('eu/zerator-forever', 'Never Again', 60, 2) };
+  const S = makeStreamers({ now: () => 1796900000000, brief: async ks => ks.map(k => db[k]).filter(Boolean), byFirst: async ns => Object.values(db).filter(r => ns.includes(r.name)) });
+  await S.act({ login: 'zerator', action: 'pick', key: 'eu/zerator-forever' });
+  await S.act({ login: 'jokerdtv', action: 'pick', key: 'eu/trapi-forever' });
+  const r = await S.pass({ streams: [{ login: 'jokerdtv', name: 'JokerdTV', title: 'FOREVER RAIDING ALL DAY' }] });
+  assert.equal(r.admin, 1); assert.equal(r.pending, 1);
+  const v = S.view();
+  assert.equal(v.links.find(l => l.login === 'jokerdtv').char.key, 'eu/trapi-forever', 'choix de l admin jamais écrasé');
+  const c = v.pending.find(x => x.login === 'jokerdtv');
+  assert.equal(c.reason, 'conflict'); assert.equal(c.candidates[0].key, 'eu/jokerd-prime'); assert.match(c.note, /trapi-forever/);
+  assert.equal(S.counts().pendingChef, 1);
+  // relu le lendemain seulement
+  assert.equal((await S.pass({ streams: [{ login: 'jokerdtv', name: 'JokerdTV', title: 'x' }] })).admin, undefined);
+});
