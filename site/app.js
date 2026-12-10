@@ -6301,6 +6301,12 @@ const Raids = (() => {
       // 10/12 : cause affichée en petit (diagnostic d'un échec vu seulement sur un téléphone)
       const why = typeof e === 'number' ? 'HTTP ' + e : String(e?.name || '') + ': ' + String(e?.message || e).slice(0, 160);
       box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button><p class="snote">${esc(why)}</p></div>`;
+      // échec réseau (« Failed to fetch ») : sondes pour séparer refus CORS, blocage de l'adresse et coupure réseau
+      if (e instanceof TypeError) { const u = `${API}/hs/raids?r=${state.region}`, p = [];
+        await fetch(u, { mode: 'no-cors', cache: 'no-store' }).then(() => p.push('nocors ok'), x => p.push('nocors ' + x.name));
+        await fetch(u, { cache: 'no-store' }).then(r => p.push('cors ' + r.status), x => p.push('cors ' + x.name));
+        await fetch(`${API}/hs/status`, { cache: 'no-store' }).then(r => p.push('status ' + r.status), x => p.push('status ' + x.name));
+        const s = box.querySelector('.snote'); if (s && k === n) s.textContent += ' · ' + p.join(' · ') + ' · ' + (navigator.onLine ? 'online' : 'offline'); }
     }
   }
   // bandeau des lives : fondu et flèche à droite tant qu'il reste des lives à faire défiler
