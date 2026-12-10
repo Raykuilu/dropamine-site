@@ -42,7 +42,7 @@ test('seulement les polices de la charte ; libellés, puces et boutons en casse 
 
 test('logo du téléphone jamais coupé ; en-tête des classements : « # » sur téléphone, libellés en casse normale dans les 7 langues', () => {
   assert.match(css, /\.nav-brand\{flex:none\}\n\.nav-brand span\{overflow:visible;text-overflow:clip;white-space:nowrap\}/);
-  assert.match(css, /\.row\.th>span:first-child::after\{content:"#";font-size:var\(--lx-lab\)\}/);
+  assert.match(css, /\.row\.th>span:first-child(?::not\(\.rk\))?::after\{content:"#";font-size:var\(--lx-lab\)\}/);
   assert.match(app, /rank: \['Rank', 'Rang'\], character: \['Character', 'Personnage'\]/);
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
     const u = JSON.parse(readFileSync(join(site, 'data/i18n', l + '.json'), 'utf8')).ui;

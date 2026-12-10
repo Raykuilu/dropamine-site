@@ -509,6 +509,23 @@ const locale = () => LOCALES[LANG] || 'en-GB';
 const fmt = n => Math.round(n).toLocaleString(locale());
 // rangs longs (« 12 052 ») : une taille plus petite pour tenir dans la colonne des rangs, jusqu'à 6 chiffres
 const rkC = r => r >= 100000 ? ' rk6' : r >= 10000 ? ' rk5' : r >= 1000 ? ' rk4' : '';
+// 10/12 (user, pour tous) : la colonne du rang prend la largeur du plus long rang affiché, chiffres alignés à droite (style.css,
+// .rows[style*="--rkn"]). --rkn = nombre de caractères (le séparateur de milliers compte pour ½), en ch de la police du rang ;
+// toute la liste prend la taille du plus long (rk4…rk6) pour que les largeurs se répondent ; l'en-tête devient « # » à cette taille
+const rkFit = box => {
+  const ks = $$(':scope>.row:not(.th)>.rk', box); if (!ks.length) return;
+  let n = 1, big = '';
+  for (const k of ks) { const s = k.textContent.trim(), d = s.replace(/\D/g, '').length; n = Math.max(n, d + (s.length - d) / 2); const c = (k.className.match(/\brk[4-6]\b/) || [''])[0]; if (c > big) big = c; }
+  const th = $(':scope>.row.th>span:first-child', box);
+  if (th && !th.classList.contains('rk')) { th.setAttribute('aria-label', th.textContent); th.textContent = '#'; }
+  for (const k of th ? [th, ...ks] : ks) k.className = 'rk' + (big ? ' ' + big : '');
+  box.style.setProperty('--rkn', n);
+};
+new MutationObserver(ms => {
+  const seen = new Set();
+  for (const m of ms) for (const a of m.addedNodes) if (a.nodeType === 1) { const b = a.closest('.rows.rk-lv'); (b ? [b] : $$('.rows.rk-lv', a)).forEach(x => seen.add(x)); }
+  seen.forEach(rkFit);
+}).observe(document.documentElement, { childList: true, subtree: true });
 // rang ordinal, avec le séparateur de milliers de la langue (« 50 894ᵉ », « 50,894th »)
 const ord = n => { const f = fmt(n); return LANG === 'fr' ? (n === 1 ? '1ᵉʳ' : f + 'ᵉ') : LANG === 'de' ? f + '.' : LANG === 'ru' ? f + '-й' : extra() ? f + 'º' : f + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); };
 
@@ -6521,7 +6538,7 @@ function markNav() {
 function fitHeader() {
   const nav = $('.nav .wrap'), brand = $('.nav-brand'), sp = brand && $('span', brand);
   if (!nav || !sp) return;
-  document.body.classList.remove('hdr-tight'); brand.style.fontSize = ''; brand.style.letterSpacing = '';
+  document.body.classList.remove('hdr-tight', 'hdr-tight2'); brand.style.fontSize = ''; brand.style.letterSpacing = '';
   if (!brand.offsetWidth || !sp.offsetWidth) return;
   // bords des boutons, pas scrollWidth : la zone de toucher (::after, 4 px autour) dépasse toujours un peu
   const tools = $('.tools', nav), over = () => {
@@ -6532,6 +6549,7 @@ function fitHeader() {
   document.body.classList.add('hdr-tight');
   const fs0 = parseFloat(getComputedStyle(brand).fontSize) || 17;
   for (let fs = fs0; over() && fs > 12; ) { fs = Math.max(12, fs - .5); brand.style.fontSize = fs + 'px'; brand.style.letterSpacing = '0'; }
+  if (over()) document.body.classList.add('hdr-tight2');   // 10/12 : texte déjà à 12 px (zoom fort) : l'icône repasse de 32 à 28 px, écart 6 px
 }
 // les boutons changent de largeur après coup (« Connexion », avatar, réponse de /me, « Installer » montré par le navigateur) : remesure
 if (window.ResizeObserver && $('.nav .tools')) { let q = 0; new ResizeObserver(() => { cancelAnimationFrame(q); q = requestAnimationFrame(fitHeader); }).observe($('.nav .tools')); }
