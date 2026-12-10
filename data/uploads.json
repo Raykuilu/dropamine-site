@@ -1422,5 +1422,186 @@
       "hkToday": 0,
       "honorToday": 0
     }
+  },
+  "us/licher-barleeknoher": {
+    "weapons": 382,
+    "weaponList": [
+      {
+        "id": "axes",
+        "rank": 0
+      },
+      {
+        "id": "axes2h",
+        "rank": 107
+      },
+      {
+        "id": "maces",
+        "rank": 38
+      },
+      {
+        "id": "maces2h",
+        "rank": 104
+      },
+      {
+        "id": "swords",
+        "rank": 0
+      },
+      {
+        "id": "swords2h",
+        "rank": 124
+      },
+      {
+        "id": "polearms",
+        "rank": 0
+      },
+      {
+        "id": "staves",
+        "rank": 0
+      },
+      {
+        "id": "fist",
+        "rank": 0
+      },
+      {
+        "id": "daggers",
+        "rank": 0
+      },
+      {
+        "id": "unarmed",
+        "rank": 9
+      },
+      {
+        "id": "feral",
+        "rank": 0
+      },
+      {
+        "id": "bows",
+        "rank": 0
+      },
+      {
+        "id": "guns",
+        "rank": 0
+      },
+      {
+        "id": "crossbows",
+        "rank": 0
+      },
+      {
+        "id": "thrown",
+        "rank": 0
+      },
+      {
+        "id": "wands",
+        "rank": 0
+      }
+    ],
+    "defense": 120,
+    "level": 25,
+    "professions": [
+      {
+        "id": "alchemy",
+        "rank": 0
+      },
+      {
+        "id": "blacksmithing",
+        "rank": 97
+      },
+      {
+        "id": "enchanting",
+        "rank": 0
+      },
+      {
+        "id": "engineering",
+        "rank": 0
+      },
+      {
+        "id": "herbalism",
+        "rank": 0
+      },
+      {
+        "id": "leatherworking",
+        "rank": 0
+      },
+      {
+        "id": "mining",
+        "rank": 93
+      },
+      {
+        "id": "skinning",
+        "rank": 0
+      },
+      {
+        "id": "tailoring",
+        "rank": 0
+      },
+      {
+        "id": "cooking",
+        "rank": 21
+      },
+      {
+        "id": "fishing",
+        "rank": 1
+      },
+      {
+        "id": "firstaid",
+        "rank": 96
+      },
+      {
+        "id": "riding",
+        "rank": 0
+      }
+    ],
+    "version": "3.21.0",
+    "at": "2026-12-10",
+    "lc": "enUS",
+    "equipped": [
+      "swords2h"
+    ],
+    "collection": {
+      "x": 2,
+      "y": 1619,
+      "dungeons": [
+        {
+          "name": "Shadowfang Keep",
+          "x": 2,
+          "y": 39
+        }
+      ],
+      "items": [
+        6319,
+        251345,
+        251349,
+        273086,
+        273646
+      ]
+    },
+    "achievements": {
+      "n": 4,
+      "total": 38,
+      "ids": [
+        "total100",
+        "total500",
+        "run30",
+        "run60"
+      ]
+    },
+    "records": {
+      "bestSession": 9,
+      "bestHour": 7,
+      "bestDay": 16,
+      "longestCombo": 6,
+      "sessions": 8,
+      "goalsHit": 0,
+      "playtime": 36720
+    },
+    "pvp": {
+      "hkWeek": 0,
+      "honorWeek": 0,
+      "honor": 0,
+      "dkLife": 0,
+      "highest": 0,
+      "hkToday": 0,
+      "honorToday": 0
+    }
   }
 }
