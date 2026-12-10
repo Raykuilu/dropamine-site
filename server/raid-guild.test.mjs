@@ -72,3 +72,23 @@ test('page guilde : streamers de la guilde (sans casse, région respectée), en 
   assert.equal(v.streamers[2].lastLive, '2026-12-09T20:00:00.000Z');
 });
 
+
+// 10/12 (CHEF) : Never Again en direct (JokerdTV, ZeratoR) sans aucun kill relevé → fiche minimale au lieu de « guilde inconnue »
+test('guildRace : guilde sans kill avec un streamer relié → fiche minimale ; sans streamer → null', async () => {
+  const { guildRace } = await import('./raid-guild.mjs');
+  const kills = [{ e: 3201, t: 1796800000, guild: 'Rhapsody', realm: 'pvp', region: 'eu', source: 'wcl' }];
+  const streamers = [{ login: 'jokerdtv', name: 'JokerdTV', guild: 'Never Again', region: 'eu', char: { key: 'eu/jokerd-prime', name: 'Jokerd Prime', cls: 8, level: 60 }, live: true, viewers: 6500, title: 'raid' },
+    { login: 'zerator', name: 'ZeratoR', guild: 'Never Again', region: 'eu', live: false }];
+  assert.equal(guildRace({ kills, region: 'eu', guild: 'Personne', streamers }), null);
+  assert.equal(guildRace({ kills, region: 'us', guild: 'Never Again', streamers }), null, 'autre région : rien');
+  const v = guildRace({ kills, region: 'eu', guild: 'never again', streamers, now: 1796900000 });
+  assert.equal(v.unranked, true);
+  assert.deepEqual(v.guild, { name: 'Never Again', region: 'eu', realm: null, realmName: null });
+  assert.deepEqual([v.rank.world, v.rank.region, v.rank.realm], [null, null, null]);
+  assert.equal(v.rank.of.world, 1);
+  assert.equal(v.progress.down, 0); assert.ok(v.progress.total > 0);
+  assert.deepEqual(v.log, []); assert.equal(v.last, null); assert.deepEqual(v.firsts, { world: 0, region: 0, realm: 0 });
+  assert.deepEqual(v.streamers.map(s => s.login), ['jokerdtv', 'zerator']);
+  assert.deepEqual(v.live.map(s => s.login), ['jokerdtv']);
+  assert.equal(guildRace({ kills, region: 'eu', guild: 'Rhapsody', streamers }).unranked, undefined, 'guilde classée : inchangée');
+});

@@ -39,11 +39,19 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
   const list = standings(kills);
   const id = guildKey(region, guild);
   const gi = list.findIndex(g => g.id === id);
-  if (gi < 0) return null;
-  const g = list[gi], F = firstsOf(list);
+  // 10/12 (CHEF, Never Again en direct sans aucun kill relevé) : guilde sans kill mais avec un streamer relié → fiche minimale
+  // (aucun rang, aucun kill, streamers et lives), au lieu de « guilde inconnue »
+  let g = list[gi];
+  if (!g) {
+    const gl0 = String(guild ?? '').trim().toLowerCase(), s0 = gl0 ? streamers.find(s => String(s?.guild ?? '').toLowerCase() === gl0 && (!s.region || s.region === region)) : null;
+    if (!s0) return null;
+    g = { id, guild: String(s0.guild), region, realm: null, realmName: null, first: new Map() };
+  }
+  const F = firstsOf(list);
   const inRegion = list.filter(x => x.region === g.region);
   const inRealm = g.realm ? inRegion.filter(x => x.realm === g.realm) : null;
-  const rank = { world: gi + 1, region: inRegion.indexOf(g) + 1, realm: inRealm ? inRealm.indexOf(g) + 1 : null, of: { world: list.length, region: inRegion.length, realm: inRealm?.length ?? null } };
+  const rank = gi < 0 ? { world: null, region: null, realm: null, of: { world: list.length, region: inRegion.length, realm: null } }
+    : { world: gi + 1, region: inRegion.indexOf(g) + 1, realm: inRealm ? inRealm.indexOf(g) + 1 : null, of: { world: list.length, region: inRegion.length, realm: inRealm?.length ?? null } };
   // badge le plus fort seulement (monde > région > royaume), comme la maquette : chaque kill a au plus un badge
   const firstOf = e => (F.world.get(e)?.id === g.id ? 'world' : F.region.get(`${g.region}|${e}`)?.id === g.id ? 'region'
     : g.realm && F.realm.get(`${g.region}|${g.realm}|${e}`)?.id === g.id ? 'realm' : null);
@@ -71,7 +79,7 @@ export function guildRace({ kills = [], region = 'eu', guild, now = Math.floor(D
       title: s.title ?? null, viewers: s.viewers ?? null, thumb: s.thumb ?? null, url: `https://www.twitch.tv/${s.login}` }))
     .sort((a, b) => (b.viewers ?? 0) - (a.viewers ?? 0) || a.login.localeCompare(b.login));
   return {
-    v: 1, region: g.region, at: now, opensAt, open: now >= opensAt, nextOpensAt: nextOpen(raids, now),
+    v: 1, region: g.region, at: now, ...(gi < 0 ? { unranked: true } : {}), opensAt, open: now >= opensAt, nextOpensAt: nextOpen(raids, now),
     guild: { name: g.guild, region: g.region, realm: g.realm, realmName: g.realmName },
     rank, progress: { down: raids.reduce((n, r) => n + r.down, 0), total: raids.reduce((n, r) => n + r.total, 0), raids: raids.map(r => ({ id: r.id, down: r.down, total: r.total })) },
     firsts, last: log[0] ? { e: log[0].e, name: log[0].name, t: log[0].t } : null,

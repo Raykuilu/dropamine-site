@@ -294,3 +294,39 @@ test('wcl : rapport privé dans un lot → les autres lus, le privé sauté et n
   assert.equal(asked.length, 5, 'rapport privé noté vu : pas relu');
   assert.ok(saved.seen.some(x => x[0] === 'priv'));
 });
+
+// 10/12 (CHEF) : log « raiding all day » : sorti de la fenêtre de 4 h de la liste, il reste relu tant que sa fin bouge
+test('wcl : rapport en cours relu hors de la fenêtre, abandonné après 3 passes sans nouvelle fin', async () => {
+  const { trackActive } = await import('./wcl-raids.mjs');
+  let t = T0, spent = 1, endMin = 30;
+  const rep = () => ({ code: 'live1', startTime: T0, endTime: T0 + endMin * 60e3, guild: { name: 'Never Again', server: { name: 'Normal', slug: 'normal', region: { slug: 'eu' } } },
+    fights: [[3201, 20]].map(([e, m]) => ({ encounterID: e, endTime: m * 60e3, kill: true })) });
+  const reads = [];
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: spent, pointsResetIn: 3000 }, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ZONES };
+    if (query.includes('r0:')) { reads.push(t); return ok({ r0: { report: rep() } }); }
+    // liste : filtrée par le début du rapport (fenêtre), comme la passe le suppose
+    const inWin = variables.zone === 2003 && T0 >= variables.start;
+    return ok({ reportData: { reports: { has_more_pages: false, data: inWin ? [{ code: 'live1', endTime: rep().endTime }] : [] } } });
+  };
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t });
+  t = T0 + 31 * 60e3; await tr.run();
+  assert.equal(reads.length, 1); assert.equal(tr.info().active, 1, 'fin récente : suivi comme en cours');
+  // 6 h plus tard : encore listé (fenêtre = dernière passe - 4 h), lu car il a grandi
+  endMin = 355; t = T0 + 360 * 60e3; await tr.run(); assert.equal(reads.length, 2);
+  // passe suivante : sorti de la liste (début < dernière passe - 4 h) mais encore en cours → relu quand même
+  endMin = 365; t += 12 * 60e3; await tr.run();
+  assert.equal(reads.length, 3, 'relu hors de la fenêtre'); assert.equal(tr.info().active, 1);
+  // fin figée : relu encore 3 passes au plus, puis abandonné
+  for (let i = 0; i < 4; i++) { t += 12 * 60e3; await tr.run(); }
+  assert.equal(tr.info().active, 0);
+  const n = reads.length; t += 12 * 60e3; await tr.run(); assert.equal(reads.length, n, 'plus relu');
+  // règles de trackActive
+  const m = new Map();
+  assert.equal(trackActive(m, 'a', 1, T0, T0 + 31 * 60e3), null, 'déjà fini : pas suivi');
+  assert.ok(trackActive(m, 'b', 1, T0, T0 + 60e3));
+  assert.equal(trackActive(m, 'b', 1, T0, T0 + 19 * 3600e3), null, '18 h au plus');
+});

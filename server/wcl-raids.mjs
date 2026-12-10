@@ -23,6 +23,9 @@ export const WCL = {
   SEEN_MAX: 20000,                             // rapports déjà lus gardés (code → fin), les plus récents
   RAIDS: [{ id: 'ony', re: /onyxia/i }, { id: 'barrow', re: /barrow/i }, { id: 'hyjal', re: /hyjal/i }],
   REGIONS: ['eu', 'us', 'tw'],
+  // 10/12 (CHEF, logs « raiding all day » des streamers) : un rapport lu alors qu'il venait de bouger (fin < 30 min) est suivi comme « en cours »
+  // et relu à chaque passe, même sorti de la fenêtre de 4 h ; abandonné après 3 passes sans nouvelle fin, ou 18 h après son premier suivi
+  ACTIVE: { RECENT_MS: 30 * 60e3, IDLE_PASSES: 3, MAX_AGE_MS: 18 * 3600e3, MAX: 300 },
 };
 
 export const WCL_ID_OFFSET = 250000;
@@ -35,7 +38,7 @@ export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters {
 export const Q_LIST = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
   reportData { reports(zoneID: $zone, startTime: $start, page: $page, limit: $limit) { has_more_pages data { code endTime } } } }`;
 // combats de plusieurs rapports en une requête : r0, r1… (codes Warcraft Logs : lettres et chiffres seulement)
-export const qFights = codes => `query { ${RATE} ` + codes.map((c, i) => `r${i}: reportData { report(code: "${String(c).replace(/[^A-Za-z0-9]/g, '')}") { code startTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } }`).join(' ') + ' }';
+export const qFights = codes => `query { ${RATE} ` + codes.map((c, i) => `r${i}: reportData { report(code: "${String(c).replace(/[^A-Za-z0-9]/g, '')}") { code startTime endTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } }`).join(' ') + ' }';
 export const Q_REPORTS = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
   reportData { reports(zoneID: $zone, startTime: $start, page: $page, limit: $limit) { has_more_pages
     data { code startTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } } } }`;
@@ -97,6 +100,17 @@ export function killsOfReports(reports, encounters = null) {
   return out;
 }
 
+// 10/12 : suivi des rapports en cours (voir WCL.ACTIVE) ; renvoie l'état gardé (null : plus suivi)
+export function trackActive(active, code, zone, end, t, A = WCL.ACTIVE) {
+  const prev = active.get(code);
+  if (!prev && t - end > A.RECENT_MS) return null;
+  const a = prev && end <= prev.end ? { ...prev, idle: prev.idle + 1 } : { zone, end: Math.max(end, prev?.end ?? 0), since: prev?.since ?? t, idle: 0 };
+  if (a.idle >= A.IDLE_PASSES || t - a.since > A.MAX_AGE_MS) { active.delete(code); return null; }
+  active.set(code, a);
+  if (active.size > A.MAX) { const old = [...active.entries()].sort((x, y) => x[1].end - y[1].end)[0][0]; active.delete(old); if (old === code) return null; }
+  return a;
+}
+
 // premier kill par guilde, région et boss (clé région|guilde en minuscules|boss) ; garde le plus ancien
 export const killKey = k => `${k.region}|${String(k.guild).toLowerCase()}|${k.e}`;
 export function mergeFirsts(map, kills) {
@@ -114,7 +128,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
   // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
   // seen : code → fin du rapport déjà lu ; todo : rapports à lire [{ code, zone, end }] (sur disque : rien perdu au redémarrage)
-  const st = { zones: null, zonesAt: 0, firsts: new Map(), seen: new Map(), todo: [], lastRun: 0, at: null, rate: null, rateAt: 0, err: null, running: false };
+  const st = { zones: null, zonesAt: 0, firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, at: null, rate: null, rateAt: 0, err: null, running: false };
   const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); } };
   const freshRate = () => (st.rate && now() - st.rateAt <= (Number(st.rate.pointsResetIn) > 0 ? st.rate.pointsResetIn * 1000 : 3600e3) ? st.rate : null);
   try {
@@ -125,9 +139,10 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
     if (Array.isArray(s?.seen)) st.seen = new Map(s.seen.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1])));
     if (Array.isArray(s?.todo)) st.todo = s.todo.filter(x => typeof x?.code === 'string' && Number.isInteger(x.zone) && Number.isFinite(x.end));
+    if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
   async function run() {
     if (st.running) return { skipped: 'en cours' };
     st.running = true;
@@ -144,7 +159,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       // 1) liste légère (≈ 1 point la page) : rapports nouveaux ou qui ont grandi depuis leur dernière lecture → file todo
       const start = Math.max(WCL.SINCE, (st.lastRun || 0) - WCL.OVERLAP_MS);
       let listed = 0, pages = 0, stopped = null;
-      const queued = new Set(st.todo.map(x => x.code));
+      const queued = new Set(st.todo.map(x => x.code)), listedCodes = new Set();
       for (const z of st.zones) {
         for (let page = 1; page <= WCL.LIST_PAGES; page++) {
           if (!underBudget(freshRate())) { stopped = 'quota'; break; }
@@ -154,7 +169,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
           const r = d.reportData?.reports;
           for (const x of r?.data ?? []) {
             if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime)) continue;
-            listed++;
+            listed++; listedCodes.add(x.code);
             if (st.seen.get(x.code) === x.endTime || queued.has(x.code)) continue;
             st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
           }
@@ -163,6 +178,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
         }
         if (stopped) break;
       }
+      // rapports en cours sortis de la liste (fenêtre de 4 h dépassée) : relus à chaque passe ; ceux encore listés suivent la règle « a grandi »
+      for (const [code, a] of st.active) if (!queued.has(code) && !listedCodes.has(code)) { st.todo.push({ code, zone: a.zone, end: a.end }); queued.add(code); }
       if (!stopped) st.lastRun = t0;   // fenêtre avancée seulement si la liste est complète
       // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus anciens d'abord
       st.todo.sort((a, b) => a.end - b.end);   // 10/12 décision CHEF : les plus ANCIENS d'abord (course aux premiers kills juste au plus tôt)
@@ -191,6 +208,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
           const encs = encsOf.get(x.zone);
           if (rep) added += mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null));
           st.seen.set(x.code, x.end);
+          if (rep) trackActive(st.active, x.code, x.zone, Number.isFinite(rep.endTime) ? rep.endTime : x.end, now());
         });
         st.todo.splice(0, batch.length);
         read += batch.length;
@@ -214,7 +232,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     killsFor: region => [...st.firsts.values()].filter(k => k.region === region),
     // boss des zones découvertes, par raid (noms anglais de Warcraft Logs)
     bosses: () => Object.fromEntries((st.zones ?? []).map(z => [z.raid, z.encounters])),
-    info: () => ({ at: st.at, err: st.err, todo: st.todo.length, seen: st.seen.size, zones: (st.zones ?? []).map(z => ({ raid: z.raid, zone: z.zone, bosses: z.encounters.length })), firsts: st.firsts.size,
+    info: () => ({ at: st.at, err: st.err, todo: st.todo.length, active: st.active.size, seen: st.seen.size, zones: (st.zones ?? []).map(z => ({ raid: z.raid, zone: z.zone, bosses: z.encounters.length })), firsts: st.firsts.size,
       rate: st.rate ? { limit: st.rate.limitPerHour, spent: st.rate.pointsSpentThisHour, resetIn: st.rate.pointsResetIn } : null }),
   };
 }
