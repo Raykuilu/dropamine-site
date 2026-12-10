@@ -3166,6 +3166,18 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rb-gw{flex:0 1 auto;min-width:0;max-width:60%}
 .rg-top>div,.rg-log li>div,.rg-sn{min-width:0}
 .rb-gw b,.rb-pod b,.rb-gl b,.rg-top h1,.rb-pod b>a,.rb-gl b>a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* 10/12 (user sur PC, /raids : « c'est quoi ce grand vide ? » sous le titre du live ; « plus aucune cohésion fontsize ») :
+   la carte du live suit son contenu ; Raids et page guilde : nom = corps 20 px, toute info secondaire = note .snote (16 px, #a8946f),
+   pastilles WCL / EU / addon / premier = étiquette 16 px, sur la ligne */
+.rb-top{align-items:start}
+.rb-player,.rb-pi{flex:0 0 auto}
+:is(#raids-panel,#rguild-panel) :is(.rb-sub:not(.rb-h *),.rb-bl small,.rb-fl small,.rb-nb small,.rb-gl li>div>small,.rb-pm,.rb-ps,.rb-pills small,.rb-srcs p,.rb-lt,.rg-raid small,.rg-sn small,.rg-log small,.rg-foot,.lv-who,.lv-mn small){font-family:var(--serif);font-size:var(--note-fs);font-weight:400;font-style:normal;letter-spacing:normal;line-height:var(--note-lh);color:var(--note-c)}
+:is(#raids-panel,#rguild-panel) :is(.rb-sub,.rb-bl small,.rb-fl small,.rb-nb small,.rb-gl li>div>small,.rb-pm,.rb-ps,.rb-srcs p,.rb-lt,.rg-raid small,.rg-sn small,.rg-log small,.rg-foot) :is(.num,small,b){font-size:inherit;line-height:inherit}
+:is(#raids-panel,#rguild-panel) :is(.rb-rg,.rb-src,.rg-src,.rg-b){font-family:var(--serif);font-size:var(--lx-lab,16px);font-weight:600;font-style:normal;letter-spacing:.04em;line-height:1.3;vertical-align:baseline}
+#raids-panel .rb-gw{display:flex;align-items:baseline;justify-content:flex-end;gap:6px}
+#raids-panel .rb-gw>b{min-width:0}
+#raids-panel .rb-gw .rb-rg{flex:none;margin:0}
+#raids-panel .rb-bl li>div:first-child{min-width:auto}#raids-panel .rb-bl li>div>small{white-space:nowrap}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
