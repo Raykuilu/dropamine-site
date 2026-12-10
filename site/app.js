@@ -525,7 +525,22 @@ new MutationObserver(ms => {
   const seen = new Set();
   for (const m of ms) for (const a of m.addedNodes) if (a.nodeType === 1) { const b = a.closest('.rows.rk-lv'); (b ? [b] : $$('.rows.rk-lv', a)).forEach(x => seen.add(x)); }
   seen.forEach(rkFit);
+  if (ms.some(m => [...m.addedNodes].some(a => a.nodeType === 1 && (a.matches('.rk-podium,.rk-pod,.rows,.row') || a.querySelector?.('.rk-pod,.row .nm'))))) nameFit();
 }).observe(document.documentElement, { childList: true, subtree: true });
+// 10/12 (CHEF, même règle que les raids) : un nom n'est jamais coupé en plein mot (« BULLHEADE / DLY ») : retour à la ligne entre les mots
+// seulement (style.css), et la taille baisse (jusqu'à 12 px) tant que le plus long mot dépasse. Podium partout ; lignes des classements
+// sur écran large (le téléphone garde une ligne avec « … ») ; seuls les noms qui dépassent sont touchés
+const fitWords = el => {
+  el.style.removeProperty('font-size'); if (!el.clientWidth) return;
+  for (let fs = parseFloat(getComputedStyle(el).fontSize) || 16; el.scrollWidth > el.clientWidth + .5 && fs > 12; ) { fs = Math.max(12, fs - .5); el.style.setProperty('font-size', fs + 'px', 'important'); }
+};
+const nameFit = () => {
+  $$('.rk-pod b').forEach(fitWords);
+  const wide = matchMedia('(min-width:561px)').matches;
+  for (const el of $$('.rows .row .nm b,.rows .row .nm small,#home-top .row .nm b,#home-top .row .nm small'))
+    if (!wide) el.style.removeProperty('font-size'); else if (el.style.fontSize || el.scrollWidth > el.clientWidth + .5) fitWords(el);
+};
+{ let q = 0; addEventListener('resize', () => { cancelAnimationFrame(q); q = requestAnimationFrame(nameFit); }); document.fonts?.ready.then(nameFit); }
 // rang ordinal, avec le séparateur de milliers de la langue (« 50 894ᵉ », « 50,894th »)
 const ord = n => { const f = fmt(n); return LANG === 'fr' ? (n === 1 ? '1ᵉʳ' : f + 'ᵉ') : LANG === 'de' ? f + '.' : LANG === 'ru' ? f + '-й' : extra() ? f + 'º' : f + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'); };
 

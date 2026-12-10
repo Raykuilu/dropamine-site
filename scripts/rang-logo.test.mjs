@@ -37,7 +37,7 @@ test('rang : rkFit compte les caractères du plus long rang (séparateur de mill
   assert.equal(far.th.textContent, '#'); assert.equal(far.th.attrs['aria-label'], 'Rang');
   assert.equal(run([['1,234', 'rk rk4']]).n, 4.5);
   assert.equal(run([['–', 'rk']]).n, 1);
-  assert.match(app, /new MutationObserver\(ms => \{\n  const seen = new Set\(\);[\s\S]{0,260}\.rows\.rk-lv[\s\S]{0,120}seen\.forEach\(rkFit\);\n\}\)\.observe\(document\.documentElement, \{ childList: true, subtree: true \}\);/);
+  assert.match(app, /new MutationObserver\(ms => \{\n  const seen = new Set\(\);[\s\S]{0,260}\.rows\.rk-lv[\s\S]{0,120}seen\.forEach\(rkFit\);\n[^\n]*nameFit\(\);\n\}\)\.observe\(document\.documentElement, \{ childList: true, subtree: true \}\);/);
 });
 
 test('logo du téléphone : icône 32 px, texte 24 px, 11 px entre les deux ; plus de réduction à 17 px sous 390 px', () => {

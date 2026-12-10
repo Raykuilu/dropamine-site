@@ -3204,6 +3204,11 @@ html.ts :is(a.cx-tro-p span>small,a.wk-who span>small,a.wk-who.hk span>small,but
 @media (max-width:560px){ .nav-brand{gap:11px;font-size:24px;letter-spacing:.06em} .nav-brand img{width:32px;height:32px} }
 /* zoom fort : texte déjà ramené à 12 px par fitHeader et toujours trop large : l'icône reprend 28 px */
 body.hdr-tight2 .nav-brand{gap:6px}body.hdr-tight2 .nav-brand img{width:28px;height:28px}
+/* ---------- 10/12 (CHEF, même règle que a49d2db0) : classements et podiums, jamais de mot coupé en plein milieu ---------- */
+/* lignes (écran large) : nom et guilde vont à la ligne entre les mots seulement ; un mot seul trop long : nameFit (app.js) baisse sa taille */
+@media (min-width:561px){ .rows .row .nm b,.rows .row .nm small,#home-top .row .nm b,#home-top .row .nm small{overflow-wrap:normal;word-break:normal;hyphens:manual} }
+/* podium : retour entre les mots, la taille baisse avec podFit (app.js) tant qu'un mot dépasse ; « … » si 12 px ne suffit pas */
+.rk-pod b{display:block;overflow-wrap:normal;word-break:normal;hyphens:manual;overflow:hidden;text-overflow:ellipsis}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
