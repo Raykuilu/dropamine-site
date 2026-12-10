@@ -9,7 +9,8 @@
 // minute sont rendus (journal), pour savoir ce qui a rempli le compteur.
 import { isCloudflare, cfClient } from './cloudflare-ip.mjs';
 const FREQUENT = new Set(['/runs', '/hs/search', '/hs/feed', '/hit', '/hs/rank', '/hs/guilds', '/hs/movers', '/hs/me-dash', '/hs/rsinfo', '/hs/char',
-  '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending', '/hs/wrapped-latest']);
+  '/hs/guild', '/hs/wall', '/hs/weekskill', '/hs/quantiles', '/hs/compare', '/hs/pending', '/hs/wrapped-latest',
+  '/config/env.js']);   // 10/12 (audit) : env.js est chargé par chaque page du site (40 / min touchait les captures multi-résolutions et les box partagées)
 const ADMIN = new Set(['/me', '/hs/status', '/hs/stats', '/hs/codex']);
 // 03/12 (revue de sécurité) : « coûteux » (60 / min) : lectures lentes du fil de lecture ou rendu d'image, une par adresse et par
 // paramètres différents (le cache ne protège pas d'une boucle sur des clés variées) : page guilde complète, Wrapped, fiche avec

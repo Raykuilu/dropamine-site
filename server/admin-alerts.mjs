@@ -121,7 +121,7 @@ export function autopilotToAlerts(e, alerts) {
   switch (e.action) {
     case 'arrêt sortie': out.push(alerts.open('egress', 'egress', 'Relevé arrêté : sortie du relais', reason)); break;
     case 'pause refus': out.push(alerts.open('refusal', 'refusal', 'Refus de Blizzard : relevé en pause', reason)); break;
-    case 'pause réseau': alerts.info('netpause', reason); break;
+    case 'pause réseau': case 'Blizzard lent': alerts.info('netpause', reason); break;   // 10/12 : « Blizzard lent » (délais dépassés, fil non figé) = pause réseau courte
     case 'reprise':
       out.push(alerts.close('egress', 'Sortie du relais rétablie', reason), alerts.close('refusal', 'Relevé reparti', reason));
       alerts.info('resume', reason); break;

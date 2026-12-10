@@ -327,7 +327,9 @@ if (WCLT) setTimeout(() => { WCLT.run(); setInterval(() => WCLT.run(), WCL.EVERY
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
-setClientIpHook(m => { const msg = `adresse du client : mode « ${m.mode} » (avant « ${m.was} ») ; ${m.multi} requêtes sur ${m.n} avec plusieurs entrées publiques`; console.warn(msg); ERRORS.record('warn', 'http', msg); });
+// 10/12 (audit) : le mode repart de « first » à chaque démarrage ; n'est noté au journal (alerte admin) que s'il diffère du dernier mode gardé sur le disque
+const IPMODE_FILE = STATE_DIR + 'client-ip-mode.txt';
+setClientIpHook(m => { const msg = `adresse du client : mode « ${m.mode} » (avant « ${m.was} ») ; ${m.multi} requêtes sur ${m.n} avec plusieurs entrées publiques`; console.warn(msg); let prev = null; try { prev = readFileSync(IPMODE_FILE, 'utf8').trim(); } catch { /* premier démarrage */ } if (prev !== m.mode) { ERRORS.record('warn', 'http', msg); try { writeFileSync(IPMODE_FILE, m.mode); } catch { /* disque */ } } });
 process.on('uncaughtExceptionMonitor', (err, origin) => ERRORS.record('fatal', 'process', err, { origin }));
 // 30/11 : journal des arrêts et de la mémoire (.state/exits.jsonl, .state/mem.json) — raison et mémoire au moment de l'arrêt
 const STATS_SLOW = [];   // 09/12 : 20 derniers travaux du fil des statistiques au-delà de 2 s (stats-worker.mjs, timed), dans /hs/status

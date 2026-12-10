@@ -189,6 +189,14 @@ export function paceGap(rate, rnd = Math.random, max = GUARD.MAIN_MAX) {
   const r = Math.min(max, GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;
   return Math.round(1000 / r * (1 + GUARD.JITTER * rnd()));
 }
+// 10/12 (audit, GO du CHEF) : file unique (scheduler = 1) : un seul créneau pour tout le relevé. paceGap le bornait à PER_SEC (7)
+// avec un aléa de 0 à +40 % (moyenne +20 %) : 5,8 / s réels, palier 9 jamais atteint. Ici l'aléa est centré (±20 %) et la borne est
+// le palier courant (TIER, 7 à 9), sans dépasser SCHED_MAX (32 000 / h). Après un 429 récent, l'appelant revient à paceGap.
+export const SCHED_MAX = HOUR_MAX / 3600, SCHED_429_MS = 3600e3;   // 429 dans l’heure : retour à l’ancien rythme (7 / s, aléa +20 %)
+export function schedGap(rate, tierLevel = TIER.MIN, rnd = Math.random) {
+  const r = Math.min(rate, Math.max(GUARD.PER_SEC, Math.min(tierLevel || 0, TIER.MAX)), SCHED_MAX); if (!(r > 0)) return Infinity;
+  return Math.round(1000 / r * (1 + GUARD.JITTER * (rnd() - 0.5)));
+}
 // plafond par jour effectif : réglage dayCap (0 à DAY), DAY sinon
 export const dayCapOf = v => (Number.isInteger(v) && v >= 0 ? Math.min(GUARD.DAY, v) : GUARD.DAY);
 // budget : peut-on faire n appels de plus ? total = heure glissante tout compris, bg = relevé de fond seul, day = jour UTC.
@@ -383,7 +391,7 @@ export function pauseRefused(st, { now, status }) {
 // NET_MAX ; un vrai refus (403/429 de Blizzard, refus du relais) garde l'attente longue (jusqu'à 6 h). kind = 'net' | 'refus'.
 export const BREAKER_NET_MAX = 5 * 60e3;   // 02/12 (soir) : 30 → 5 min ; panne locale : 30 s, 1, 2, 5 min (LOCAL_RETRY)
 export function makeBreaker({ threshold = 3, ...opts } = {}) {
-  const b = { fails: 0, trips: 0, until: 0, blocked: false, blockedSince: null, probing: false, kind: null, tripTimes: [] };
+  const b = { fails: 0, trips: 0, until: 0, blocked: false, blockedSince: null, probing: false, kind: null, tripTimes: [], blizz: false };   // blizz (10/12) : la dernière série d'échecs contient une réponse de Blizzard (403 / 429 / 5xx)
   b.allow = (now = Date.now()) => {
     if (now < b.until) return false;
     if (b.fails >= threshold) { if (b.probing) return false; b.probing = true; }   // demi-ouvert : un seul essai à la fois
@@ -393,6 +401,7 @@ export function makeBreaker({ threshold = 3, ...opts } = {}) {
   b.tripsLastHour = (now = Date.now()) => b.tripTimes.filter(t => now - t < 3600e3).length;
   b.fail = (status, now = Date.now(), retryAfter = 0) => {
     b.fails++; b.probing = false;
+    b.blizz = (b.fails > 1 && b.blizz) || status === 403 || status === 429 || status >= 500;
     const refus = status === 403 || status === 429;
     if (refus || b.kind == null || b.fails === 1) b.kind = refus ? 'refus' : (b.kind === 'refus' && b.fails > 1 ? 'refus' : 'net');
     const dopts = b.kind === 'net' ? { ...opts, max: Math.min(opts.max ?? BACKOFF.MAX, BREAKER_NET_MAX) } : opts;

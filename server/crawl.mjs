@@ -24,7 +24,7 @@ import { rankMarks } from './hs-index.mjs';
 import { skFor, dropScorePointer } from './score-db.mjs';
 import { makeScheduler } from './scheduler.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, setWriteDiff, writeDiffOn, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
-import { SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
+import { schedGap, SCHED_429_MS, SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
 
@@ -1023,7 +1023,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         if (!(r > 0)) { await sleep(5000); continue; }
         const now = Date.now(), slot = SCHED_ON || manual ? 'main' : lane;   // 02/12 : file unique → un seul créneau, au débit total
         if (now < nextSlot[slot]) { await sleep(Math.min(nextSlot[slot] - now, 5000)); continue; }
-        nextSlot[slot] = now + paceGap(r, Math.random, SCHED_ON ? GUARD.PER_SEC : slot === 'disc' ? GUARD.DISC_BOOST_MAX : GUARD.MAIN_TIER_MAX) * n;   // 30/11 : plafonds des voies au partage 60 % et aux paliers
+        nextSlot[slot] = now + (SCHED_ON && !manual && Date.now() - last429 > SCHED_429_MS ? schedGap(r, fallback.active ? GUARD.PER_SEC : tier.level) : paceGap(r, Math.random, SCHED_ON ? GUARD.PER_SEC : slot === 'disc' ? GUARD.DISC_BOOST_MAX : GUARD.MAIN_TIER_MAX)) * n;   // 30/11 : plafonds des voies au partage 60 % et aux paliers
         count(n, manual, lane); return;
       }
     } finally { if (manual) manualWaiting--; }
@@ -1091,9 +1091,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       const refus = brk.kind === 'refus';
       // 02/12 (soir) : le délai d'un disjoncteur réseau est celui des échecs locaux (30 s, 1, 2 puis 5 min au plus), jamais 30 min ;
       // si la passerelle répondait hors du fil il y a moins de 5 min, c'est un échec local (nos délais), pas une panne réseau
-      const local = !refus && lastCheck && gatewayUp(lastCheck.status) && now - Date.parse(lastCheck.at) < 5 * 60e3;
+      const local = !refus && gwRecent(now) && frozeRecently(now);   // 10/12 : local = fil du relevé figé (gel > 1 s) dans la dernière minute ; sinon les délais viennent de Blizzard (lent)
       const wait = Math.max(1, Math.round((brk.until - now) / 1000)), waitTxt = wait < 90 ? `${wait} s` : `${Math.round(wait / 60)} min`;
-      decide(refus ? 'pause refus' : local ? 'échec local' : 'pause réseau', refus ? `Blizzard ou le relais refuse (arrêt net)${brk.blocked ? ', adresse bloquée' : ''}` : local ? `appels expirés chez nous (passerelle joignable hors du fil il y a peu) : nouvel essai dans ${waitTxt}` : `panne réseau ou relais injoignable : nouvel essai dans ${waitTxt} (5 min au plus), passerelle testée hors du fil`, { next: brk.until, alert: true });
+      const slow = !refus && !local && gwRecent(now);
+      decide(refus ? 'pause refus' : local ? 'échec local' : slow ? 'Blizzard lent' : 'pause réseau', refus ? `Blizzard ou le relais refuse (arrêt net)${brk.blocked ? ', adresse bloquée' : ''}` : local ? `appels expirés chez nous (fil du relevé figé, passerelle joignable) : nouvel essai dans ${waitTxt}` : slow ? `appels sans réponse de Blizzard en 20 s (fil du relevé non figé, passerelle joignable) : nouvel essai dans ${waitTxt}` : `panne réseau ou relais injoignable : nouvel essai dans ${waitTxt} (5 min au plus), passerelle testée hors du fil`, { next: brk.until, alert: true });
     }
     if (!open && apWasOpen && brk.fails === 0) onBreakerClosed();   // refermé ailleurs (sonde réussie) : même reprise douce
     apWasOpen = open || brk.fails >= 3;
@@ -1114,9 +1115,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     try {
       const r = await indepCheck(bnet.via === 'relay' ? 'relay' : 'direct');
       if (r && gatewayUp(r.status) && brk.kind === 'net' && Date.now() < brk.until) {
-        localFails.confirmed++;
+        const local = frozeRecently();   // 10/12 : sans gel du fil du relevé, les délais viennent de Blizzard, pas de chez nous
+        if (local) localFails.confirmed++;
         brk.until = Math.min(brk.until, Date.now() + 30e3);
-        decide('échec local', `passerelle joignable hors du fil (${r.status} en ${r.ms} ms) : nos appels ont expiré chez nous, nouvel essai dans 30 s`, { next: brk.until, alert: true });
+        decide(local ? 'échec local' : 'Blizzard lent', local ? `passerelle joignable hors du fil (${r.status} en ${r.ms} ms) et fil du relevé figé : nos appels ont expiré chez nous, nouvel essai dans 30 s` : `passerelle joignable hors du fil (${r.status} en ${r.ms} ms), fil du relevé non figé : Blizzard n'a pas répondu à temps, nouvel essai dans 30 s`, { next: brk.until, alert: true });
       }
     } finally { confirming = false; }
   }
@@ -1213,6 +1215,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   function onBreakerClosed() {
     if (!apWasOpen) return;
     apWasOpen = false;
+    // 10/12 (audit, CHEF) : reprise douce seulement si Blizzard a répondu par un refus ou une erreur (403 / 429 / 5xx) ; après des
+    // délais dépassés seuls (rien reçu de Blizzard), reprise directe au plein rythme : il n'y a eu aucun refus à ménager
+    if (!brk.blizz) { recovery = null; decide('reprise', 'essai réussi après des délais dépassés (aucun refus de Blizzard) : plein rythme, sans reprise douce'); return; }
     recovery = recoveryStart(brk.tripsLastHour(), Date.now());
     decide('reprise', `essai réussi après la pause ; reprise douce à ${Math.round(recovery.factor * 100)} %`, { next: recovery.nextStepAt, alert: true });
   }
@@ -1247,7 +1252,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // vient d'un échec local (le bouton « réessayer » de l'admin peut la lever ; jamais celle d'un refus)
   const localFails = { token: 0, calls: 0, confirmed: 0 }; let tokLocal = false;
   // contrôle indépendant (fil principal, voir crawl-worker) : { status, ms } ou null ; dernier résultat gardé pour le statut
-  let lastCheck = null;
+  let lastCheck = null, last5xx = null;   // last5xx (10/12) : personnage du dernier 5xx compté
   async function indepCheck(via) {
     if (!netCheck) return null;
     const r = await netCheck(via).catch(() => null);
@@ -1388,7 +1393,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         throw tokenPause(`${region}${path} → ${res.status}`);
       }
       if (res.status >= 500) {
-        tally('fails'); if (!net) refusal(region, res.status);
+        tally('fails');
+        // 10/12 (audit, CHEF) : un 5xx sur le même personnage que le précédent 5xx de la série ne compte pas pour le disjoncteur (Blizzard
+        // renvoie des 500 durables sur quelques fiches) : seuls des personnages différents en échec arrêtent le relevé. La fiche est remise à plus tard.
+        const who = `${region}${path.split('?')[0].split('/').slice(0, 6).join('/')}`;
+        if (!net && brk.fails > 0 && who === last5xx) { log.warn(`Blizzard : ${res.status} encore sur ${region}${path} (même personnage), disjoncteur non compté`); throw tokenPause(`${region}${path} → ${res.status}`); }
+        last5xx = who; if (!net) refusal(region, res.status);
         if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
         throw tokenPause(`${region}${path} → ${res.status}`);
       }
@@ -1704,6 +1714,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   let activity = { label: 'démarrage', at: Date.now() };
   const mark = label => { activity = { label, at: Date.now() }; };
   const BEAT_MS = 250, stalls = []; let beatAt = Date.now();
+  const gwRecent = (now = Date.now()) => !!(lastCheck && gatewayUp(lastCheck.status) && now - Date.parse(lastCheck.at) < 5 * 60e3);
+  function frozeRecently(now = Date.now(), win = 60e3) { return stalls.some(s => now - Date.parse(s.at) < win); }
   const beat = () => {
     const now = Date.now(), gap = now - beatAt - BEAT_MS; beatAt = now;   // 02/12 (soir) : battement à 250 ms (à 1 s, un gel de 1,3 s pouvait n'en montrer que 0,3)
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
