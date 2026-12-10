@@ -1551,28 +1551,47 @@
         "rank": 0
       }
     ],
-    "version": "3.20.0",
+    "version": "3.21.0",
     "at": "2026-12-10",
     "lc": "enUS",
     "equipped": [
-      "unarmed"
+      "swords2h"
     ],
     "collection": {
-      "x": 5,
+      "x": 9,
       "y": 1619,
       "dungeons": [
+        {
+          "name": "Ruins of Lordaeron",
+          "x": 2,
+          "y": 25
+        },
+        {
+          "name": "Wailing Caverns",
+          "x": 1,
+          "y": 28
+        },
         {
           "name": "Shadowfang Keep",
           "x": 2,
           "y": 39
+        },
+        {
+          "name": "Razorfen Kraul",
+          "x": 1,
+          "y": 34
         }
       ],
       "items": [
+        1975,
         6319,
+        6627,
         251345,
         251349,
+        271211,
         273086,
-        273646
+        273646,
+        286981
       ]
     },
     "achievements": {
@@ -1590,9 +1609,9 @@
       "bestHour": 7,
       "bestDay": 16,
       "longestCombo": 6,
-      "sessions": 6,
+      "sessions": 8,
       "goalsHit": 0,
-      "playtime": 35724
+      "playtime": 37154
     },
     "pvp": {
       "hkWeek": 0,
