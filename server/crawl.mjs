@@ -1930,7 +1930,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     timers.push(setTimeout(() => { const age = metaAge(db, 'ranksAt'); if (!statsJobs && age != null && age > SLOTS.STALE_MS) { guildsAgg(); scores(); } }, 120e3));
     slotTimers.push(onSlots(() => { guildsAgg(); scores(); }, SLOTS.RANKS_AT_MS), onSlots(() => { purgeJob(); }, SLOTS.PURGE_AT_MS));   // ménage : 3 h après (avant : toutes les 6 h depuis le démarrage)
     timers.push(setInterval(overlay, 3600e3), setInterval(() => watchForum(), 30 * 60e3));
-    timers.push(setInterval(beat, BEAT_MS));
+    beatAt = Date.now(); timers.push(setInterval(beat, BEAT_MS));   // 10/12 : départ du battement après le démarrage (sinon toute la durée du démarrage comptait comme un faux gel de 7 à 8 s)
     timers.push(setInterval(autoTick, 15e3), setInterval(() => { try { atBackfill(); } catch (err) { log.warn("dates d'arrivée :", err.message); } }, 10e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3));
     timers.forEach(t => t.unref?.());
     for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier

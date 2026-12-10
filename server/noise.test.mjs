@@ -22,3 +22,7 @@ test('pause Blizzard : une alerte par épisode, les suivantes en info', () => {
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /const first = Date\.now\(\) > brkLogUntil; brkLogUntil = brk\.until \+ 60e3; \(first \? log\.warn : log\.info \?\? log\.warn\)\(`Blizzard : /);
 });
+test('battement : pas de faux gel au démarrage', () => {
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes('beatAt = Date.now(); timers.push(setInterval(beat, BEAT_MS));'));
+});
