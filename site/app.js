@@ -3238,7 +3238,7 @@ const Wrapped = (() => {
   let TITLES = null;
   // ?v= : empreinte du module (8 premiers caractères du sha256 de site/wrapped-titles.mjs, vérifiée par wrapped-site.test) ; sans elle le navigateur
   // gardait l'ancienne table (« the Adventurer » sur la page, « le Duelliste » sur la bande, 03/12). WR_V : réponses /hs/wrapped d'avant les tranches de niveau
-  const TITLES_V = '752e7e16', WR_V = 't2';
+  const TITLES_V = '3df16016', WR_V = 't2';
   const titles = () => TITLES ??= import(`./wrapped-titles.mjs?v=${TITLES_V}`).catch(() => null);
   let dlg, cur = null, idx = 0, want = '', cards = {}, kind = 'sq';
 

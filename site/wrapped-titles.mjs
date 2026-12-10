@@ -131,10 +131,14 @@ export function pctOfStat(s, { clsOnly = false } = {}) {
   return null;
 }
 // nombres : entier, ou 1 décimale sous 10 (virgule en français)
+// 10/12 (serveur : 31 s par calcul des statistiques) : toLocaleString en fran\u00e7ais puis en anglais, en alternance, recr\u00e9ait un formateur
+// \u00e0 chaque appel (60 fois plus lent) ; un formateur gard\u00e9 par langue, m\u00eame texte (toLocaleString(l) = new Intl.NumberFormat(l).format)
+let NF = null;
 export const fmtNum = (x, lang = 'fr') => {
   if (!Number.isFinite(x)) return '';
   const r = Math.abs(x) < 10 ? Math.round(x * 10) / 10 : Math.round(x);
-  return lang === 'en' ? r.toLocaleString('en-US') : r.toLocaleString('fr-FR').replace(/\u202f/g, '\u00a0');
+  NF ??= { en: new Intl.NumberFormat('en-US'), fr: new Intl.NumberFormat('fr-FR') };
+  return lang === 'en' ? NF.en.format(r) : NF.fr.format(r).replace(/\u202f/g, '\u00a0');
 };
 // {s:x} : « s » du pluriel selon la valeur affichée de x (03/12, CHEF : « 0,7 mort par donjon ») ; FR : pluriel à partir de 2,
 // EN : singulier pour 1 seulement (« 0.7 deaths », « 1 death »). vals._l : langue
