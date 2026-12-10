@@ -1551,14 +1551,14 @@
         "rank": 0
       }
     ],
-    "version": "3.21.0",
+    "version": "3.20.0",
     "at": "2026-12-10",
     "lc": "enUS",
     "equipped": [
-      "swords2h"
+      "unarmed"
     ],
     "collection": {
-      "x": 2,
+      "x": 5,
       "y": 1619,
       "dungeons": [
         {
@@ -1590,9 +1590,9 @@
       "bestHour": 7,
       "bestDay": 16,
       "longestCombo": 6,
-      "sessions": 8,
+      "sessions": 6,
       "goalsHit": 0,
-      "playtime": 36720
+      "playtime": 35724
     },
     "pvp": {
       "hkWeek": 0,
