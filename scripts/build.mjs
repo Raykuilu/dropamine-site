@@ -332,11 +332,78 @@ export function serverMode(srv) {
 // export du relevé serveur (/hs/all.gz) : sa première construction après un redémarrage peut prendre ~55 s, et le proxy peut
 // répondre une erreur avant (03/12) : 120 s par essai, puis 2 nouveaux essais espacés de 30 s avant de conclure « export absent »
 export const EXPORT_TRY = { timeout: 120e3, retries: 2, wait: 30e3 };
+// 10/12 (soir) : l'export décompressé (454 Mo de texte pour 59 Mo de .gz le 09/12, environ 7,65 fois) approchait la taille maximale
+// d'une chaîne V8 (536 870 888 caractères) : toString levait une erreur, le .catch la changeait en « export absent » et plus rien
+// n'était publié. Lu désormais à partir du Buffer, valeur par valeur : les fiches de players une à une, jamais de chaîne de la taille
+// de l'export. Même résultat que JSON.parse du texte entier (mêmes clés, même ordre) ; JSON invalide → erreur, comme JSON.parse.
+const WS = new Set([0x20, 0x09, 0x0a, 0x0d]);
+const skipWs = (b, i) => { while (i < b.length && WS.has(b[i])) i++; return i; };
+// fin (exclue) de la valeur JSON qui commence en i : chaîne, objet ou tableau (profondeur, chaînes et échappements suivis), ou valeur simple
+function valueEnd(b, i) {
+  const c = b[i];
+  if (c === 0x22) { for (let j = i + 1; j < b.length; j++) { if (b[j] === 0x5c) j++; else if (b[j] === 0x22) return j + 1; } throw new SyntaxError('export : chaîne non terminée'); }
+  if (c === 0x7b || c === 0x5b) {
+    let depth = 0;
+    for (let j = i; j < b.length; j++) {
+      const x = b[j];
+      if (x === 0x22) { for (j++; j < b.length && b[j] !== 0x22; j++) if (b[j] === 0x5c) j++; }
+      else if (x === 0x7b || x === 0x5b) depth++;
+      else if ((x === 0x7d || x === 0x5d) && --depth === 0) return j + 1;
+    }
+    throw new SyntaxError('export : objet ou tableau non terminé');
+  }
+  let j = i; while (j < b.length && !WS.has(b[j]) && b[j] !== 0x2c && b[j] !== 0x7d && b[j] !== 0x5d) j++;
+  if (j === i) throw new SyntaxError(`export : valeur attendue à l'octet ${i}`);
+  return j;
+}
+// maxString : plus longue chaîne permise (tests) ; par défaut aucune limite autre que celle de V8, jamais atteinte fiche par fiche
+export function parseExportBuf(b, { maxString = Infinity, split = 'players' } = {}) {
+  const str = (s, e) => { if (e - s > maxString) throw new RangeError(`export : morceau de ${e - s} octets (limite ${maxString})`); return b.toString('utf8', s, e); };
+  const parse = (s, e) => JSON.parse(str(s, e));
+  let i = skipWs(b, 0);
+  if (b[i] !== 0x7b) return parse(0, b.length);   // pas un objet (jamais le cas du serveur) : lu en entier, comme avant
+  const out = {}, put = (k, v) => Object.defineProperty(out, k, { value: v, writable: true, enumerable: true, configurable: true });
+  i = skipWs(b, i + 1);
+  if (b[i] === 0x7d) i++;
+  else for (;;) {
+    if (b[i] !== 0x22) throw new SyntaxError(`export : clé attendue à l'octet ${i}`);
+    const ke = valueEnd(b, i), k = parse(i, ke);
+    i = skipWs(b, ke); if (b[i] !== 0x3a) throw new SyntaxError(`export : « : » attendu à l'octet ${i}`);
+    i = skipWs(b, i + 1);
+    const ve = valueEnd(b, i);
+    if (k === split && b[i] === 0x5b) {
+      const arr = [];
+      let j = skipWs(b, i + 1);
+      if (b[j] !== 0x5d) for (;;) {
+        const e = valueEnd(b, j); arr.push(parse(j, e));
+        j = skipWs(b, e);
+        if (b[j] === 0x2c) { j = skipWs(b, j + 1); continue; }
+        if (b[j] === 0x5d) break;
+        throw new SyntaxError(`export : « , » ou « ] » attendu à l'octet ${j}`);
+      }
+      put(k, arr);
+    } else put(k, parse(i, ve));
+    i = skipWs(b, ve);
+    if (b[i] === 0x2c) { i = skipWs(b, i + 1); continue; }
+    if (b[i] === 0x7d) { i++; break; }
+    throw new SyntaxError(`export : « , » ou « } » attendu à l'octet ${i}`);
+  }
+  if (skipWs(b, i) !== b.length) throw new SyntaxError(`export : texte en trop après l'octet ${i}`);
+  return out;
+}
+// une réponse → données, ou une erreur qui dit la vraie cause (journalisée par fetchExport avant de réessayer)
+export async function readExport(r) {
+  if (!r.ok) throw new Error(`HTTP ${r.status ?? '?'}`);
+  let raw, b;
+  try { raw = Buffer.from(await r.arrayBuffer()); } catch (err) { throw new Error(`lecture de la réponse échouée : ${err.message}`); }
+  try { b = gunzipSync(raw); } catch (err) { throw new Error(`gunzip échoué (${raw.length} octets reçus) : ${err.message}`); }
+  try { return parseExportBuf(b); } catch (err) { throw new Error(`export illisible (${Math.round(b.length / 1e6)} Mo de texte) : ${err.message}`); }
+}
 export async function fetchExport({ fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, url = 'https://api.dropamine.app/hs/all.gz' } = {}) {
   for (let i = 0; i <= EXPORT_TRY.retries; i++) {
     if (i) { log(`export du serveur pas encore prêt : nouvel essai dans ${EXPORT_TRY.wait / 1e3} s (${i}/${EXPORT_TRY.retries})`); await sleep(EXPORT_TRY.wait); }
-    const j = await fetchImpl(url, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) })
-      .then(async r => (r.ok ? JSON.parse(gunzipSync(Buffer.from(await r.arrayBuffer())).toString('utf8')) : null)).catch(() => null);
+    const j = await fetchImpl(url, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) }).then(readExport)
+      .catch(err => { log(`export du serveur : essai ${i + 1}/${EXPORT_TRY.retries + 1} échoué : ${err?.message ?? err}`); return null; });
     if (j) return j;
   }
   return null;
