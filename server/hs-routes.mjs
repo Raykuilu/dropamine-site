@@ -269,7 +269,9 @@ return async function crawlRoute(req, res, url) {
     else if (p === '/hs/compare') await sendHs(req, res, url, 600, () => crawl.call('compare', { region: regionOf(url) }));
     // 02/12 (accueil 2.0) : valeur du 10e, du 100e et du 1 000e par compétence ; 10 min en cache interne, 3 h dans le navigateur
     else if (p === '/hs/marks') await sendHs(req, res, url, 600, () => crawl.call('marks', { region: regionOf(url), rs: rsParam(url) }), BROWSER_TTL.rank);
-    else if (p === '/hs/movers') await sendHs(req, res, url, 300, () => crawl.call('movers', { region: regionOf(url), rs: rsParam(url), n: intParam(url, 'n', 10, 1, 30) }));
+    // 10/12 : gains du jour et de la semaine (changent au fil des lectures, pas à la minute) : 30 min en cache au lieu de 5 ; le 1er calcul
+    // lit à froid les fiches de tous ceux qui ont progressé (1,2 s en prod), une fois par demi-heure et par région au lieu de 6
+    else if (p === '/hs/movers') await sendHs(req, res, url, 1800, () => crawl.call('movers', { region: regionOf(url), rs: rsParam(url), n: intParam(url, 'n', 10, 1, 30) }));
     else if (p === '/hs/me-dash') {
       const keys = [...new Set(String(url.searchParams.get('k') || '').toLowerCase().split(',').map(s => s.trim()).filter(validKey))].slice(0, 10);
       if (!keys.length) { send(res, 400, { error: 'clé' }, cors); return true; }

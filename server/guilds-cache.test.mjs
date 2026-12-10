@@ -96,3 +96,9 @@ test('fil de lecture : une lecture qui rend une promesse répond à sa fin ; bra
   assert.match(src, /const guildSkills = \(\) => \(gsc \?\?= makeGuildSkillCache\(base\(\)\)\);/);
   assert.match(src, /setTimeout\(\(\) => \{ try \{ guildSkills\(\)\.warm\(\)/);
 });
+
+test('/hs/movers : 30 min en cache sur le serveur (2 min dans le navigateur)', () => {
+  const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(src, /p === '\/hs\/movers'\) await sendHs\(req, res, url, 1800, /);
+  assert.match(src, /sendPublic\(req, res, r\.body, browser \|\| Math\.min\(ttl, 120\), r, browser\);/);
+});
