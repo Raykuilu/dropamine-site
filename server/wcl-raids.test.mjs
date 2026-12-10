@@ -164,3 +164,42 @@ test('wcl : ID Warcraft Logs Forever ramenés aux ID du jeu (−250000, table ex
   assert.equal(v.firsts[0].source, 'both');
   assert.deepEqual(v.raids.find(r => r.id === 'ony').bosses.map(b => [b.e, !!b.provisional]), [[1084, false]]);
 });
+
+// 10/12 02:40 : quota dépassé à une passe, revenu ensuite → la passe suivante relit le quota au lieu de rester figée
+test('wcl : un quota dépassé périmé (plus vieux que pointsResetIn) ne bloque plus les passes suivantes', async () => {
+  let t = T0, spent = 1900;
+  const calls = [];
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    calls.push(opt.body);
+    const { query } = JSON.parse(opt.body);
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ZONES };
+    return { ok: true, status: 200, json: async () => ({ data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: spent, pointsResetIn: 2000 }, reportData: { reports: { has_more_pages: false, data: [] } } } }) };
+  };
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t });
+  assert.equal((await tr.run()).stopped, 'quota');
+  const n1 = calls.length;
+  t += 600e3; assert.equal((await tr.run()).stopped, 'quota', 'quota encore valable : pas de requête');
+  assert.equal(calls.length, n1);
+  t += 2000e3; spent = 1;
+  const r = await tr.run();
+  assert.equal(r.stopped, null); assert.ok(calls.length > n1, 'quota périmé : relu');
+});
+
+test('wcl : zones lues avant la sortie (sans boss) → relues, au plus toutes les 30 min', async () => {
+  let t = T0, zq = 0;
+  const empty = { data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [] }] } } };
+  const full = { data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'Bandalar' }] }] } } };
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query } = JSON.parse(opt.body);
+    if (query.includes('worldData')) { zq++; return { ok: true, status: 200, json: async () => (zq === 1 ? empty : full) }; }
+    return { ok: true, status: 200, json: async () => ({ data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: 1, pointsResetIn: 3000 }, reportData: { reports: { has_more_pages: false, data: [] } } } }) };
+  };
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t });
+  await tr.run(); assert.equal(zq, 1); assert.deepEqual(tr.bosses(), { hyjal: [] });
+  t += 600e3; await tr.run(); assert.equal(zq, 1, 'pas avant 30 min');
+  t += 1800e3; await tr.run(); assert.equal(zq, 2);
+  assert.deepEqual(tr.bosses(), { hyjal: [{ e: 3337, name: 'Bandalar' }] });
+  t += 3600e3; await tr.run(); assert.equal(zq, 2, 'zones complètes : plus relues');
+});

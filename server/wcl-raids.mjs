@@ -23,6 +23,7 @@ export const WCL_ID_OFFSET = 250000;
 export const WCL_GAME_IDS = {};   // ex. { 253999: 2999 } : prioritaire sur la règle WCL_ID_OFFSET
 export const wclGameId = (id, map = WCL_GAME_IDS) => (Number.isInteger(map?.[id]) ? map[id] : id > WCL_ID_OFFSET ? id - WCL_ID_OFFSET : id);
 
+const ZONES_RETRY_MS = 30 * 60e3;
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters { id name } } } }`;
 export const Q_REPORTS = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
@@ -99,7 +100,12 @@ export function mergeFirsts(map, kills) {
 
 // Suivi : une passe = découverte des zones (une fois), puis rapports de chaque zone depuis la dernière passe
 export function makeWclTracker({ client, now = Date.now, load = () => null, save = () => {}, log = () => {} }) {
-  const st = { zones: null, firsts: new Map(), lastRun: 0, at: null, rate: null, err: null, running: false };
+  // 10/12 02:40 : rateAt = heure du dernier quota lu. Avant, un quota dépassé restait en mémoire : la passe suivante s'arrêtait avant
+  // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
+  // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
+  const st = { zones: null, zonesAt: 0, firsts: new Map(), lastRun: 0, at: null, rate: null, rateAt: 0, err: null, running: false };
+  const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); } };
+  const freshRate = () => (st.rate && now() - st.rateAt <= (Number(st.rate.pointsResetIn) > 0 ? st.rate.pointsResetIn * 1000 : 3600e3) ? st.rate : null);
   try {
     const s = load();
     // état écrit avant le 09/12 : ID Warcraft Logs bruts, ramenés aux ID du jeu
@@ -114,10 +120,12 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     st.running = true;
     const t0 = now();
     try {
-      if (!st.zones?.length) {
+      if (!st.zones?.length || (st.zones.some(z => !z.encounters?.length) && now() - st.zonesAt > ZONES_RETRY_MS)) {
         const d = await client.gql(Q_ZONES);
-        st.rate = d.rateLimitData ?? st.rate;
-        st.zones = raidZones(d.worldData?.zones);
+        setRate(d.rateLimitData);
+        st.zonesAt = now();
+        const zs = raidZones(d.worldData?.zones);
+        if (zs.length || !st.zones?.length) st.zones = zs;
         if (!st.zones.length) { st.err = 'zones de raid introuvables'; log('Warcraft Logs : aucune zone de raid Forever reconnue', 'warn'); return { zones: 0 }; }
       }
       const start = Math.max(WCL.SINCE, (st.lastRun || 0) - WCL.OVERLAP_MS);
@@ -125,10 +133,10 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       for (const z of st.zones) {
         const encs = new Set(z.encounters.map(x => x.e));
         for (let page = 1; page <= WCL.PAGES; page++) {
-          if (!underBudget(st.rate)) { stopped = 'quota'; break; }
+          if (!underBudget(freshRate())) { stopped = 'quota'; break; }
           const d = await client.gql(Q_REPORTS, { zone: z.zone, start, page, limit: WCL.LIMIT });
           pages++;
-          st.rate = d.rateLimitData ?? st.rate;
+          setRate(d.rateLimitData);
           const r = d.reportData?.reports;
           reports += r?.data?.length ?? 0;
           added += mergeFirsts(st.firsts, killsOfReports(r?.data, encs.size ? encs : null));
