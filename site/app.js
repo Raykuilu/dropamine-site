@@ -5504,6 +5504,7 @@ const Bnet = (() => {
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
       document.documentElement.classList.toggle('lx', !!me?.admin);
+      document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
       document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
@@ -6168,7 +6169,7 @@ const Raids = (() => {
       : `<div class="rb-hd"><h2>${t('rbRace')}</h2><p class="rb-sub">${t('rbDownR', { n: nDown, t: tot })}</p></div><div class="rb-sum">${raids.map(r => `<section class="rd-c">${(() => { const n = r.bosses.filter(b => down.has(b.e)).length, last = chrono.find(f => bx.get(f.e)?.r.id === r.id);
           if (raidShut(r)) return `<div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${roHtml(r)}</div>`;
           return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>${last ? `<p class="rb-lt">${t('rbLatestOne', { b: `<b>${bName(last.e)}</b>`, g: `<b>${esc(last.guild || '')}</b>` })}${rbRegChip(last.reg)}</p>` : `<p class="rb-lt rb-ny">${t('rbNoneYet')}</p>`}`; })()}</section>`).join('')}</div>`;
-    const top = lp.top ? `<div class="rb-top"><div class="rb-lv">${lp.top}</div>${race}</div>` : `${lp.none}${race}`;
+    const top = lp.top ? `<div class="rb-top"><div class="rb-lv"><div class="rb-stk">${lp.top}</div></div>${race}</div>` : `${lp.none}${race}`;
     // la course en détail : une carte par raid, une ligne par boss
     const det = !nDown ? `<p class="rb-nokill">${t('rbNoKill')}</p>` : `<div class="rb-hd"><h2>${t('rbDetail')}</h2><p class="rb-sub">${t('rbPerBoss')}</p></div>
       <div class="rb-det">${raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length;

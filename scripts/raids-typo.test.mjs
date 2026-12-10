@@ -6,8 +6,10 @@ import { readFileSync } from 'node:fs';
 const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
 const src = css.slice(0, css.indexOf('/* ==== Charte typo D2')), d2 = css.slice(css.indexOf('/* ==== Charte typo D2'));
 
-test('carte du live : suit son contenu, plus de bloc étiré sous le titre', () => {
-  assert.match(src, /\n\.rb-top\{align-items:start\}\n\.rb-player,\.rb-pi\{flex:0 0 auto\}\n/);
+test('carte du live : suit son contenu ; lecteur collé sous l’en-tête à 1100 px et plus, colonne pleine hauteur (pas de vide dessous)', () => {
+  assert.match(src, /\n\.rb-stk\{display:flex;flex-direction:column;gap:14px\}\n@media \(min-width:1100px\)\{\.rb-stk\{position:sticky;top:calc\(var\(--navh,78px\) \+ 12px\)\}\}\n\.rb-player,\.rb-pi\{flex:0 0 auto\}\n/);
+  assert.ok(!src.includes('.rb-top{align-items:start}'), 'la rangée reste étirée');
+  assert.ok(readFileSync(new URL('../site/app.js', import.meta.url), 'utf8').includes('<div class="rb-lv"><div class="rb-stk">${lp.top}</div></div>'));
 });
 
 test('info secondaire = note (16 px, #a8946f) ; pastilles WCL / EU = étiquette 16 px sur la ligne, jamais relevées par le bloc D2', () => {
