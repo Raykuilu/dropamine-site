@@ -6159,7 +6159,7 @@ const Raids = (() => {
   // « roleplay », « roleplay-pvp ») → id de RULESETS ; la devinette par les membres connus ne sert plus qu'en secours
   const RB_REALM_RS = { normal: 2, pvp: 1, roleplay: 3, rp: 3, roleplaypvp: 15, rppvp: 15 };
   let rbRsMap = null;
-  const rbRsOf = g => { if (g.rs) return g.rs;
+  const rbRsOf = g => { if (+g.rs) return +g.rs;   // rg12 : rs numérique (1, 2, 3, 15) d'abord, realm peut être null
     const fromRealm = RB_REALM_RS[String(g.realm || '').toLowerCase().replace(/[^a-z]/g, '')]; if (fromRealm) return fromRealm;
     if (!rbRsMap) { rbRsMap = new Map(); for (const p of DATA.players || []) if (p.guild?.name && p.rulesetId) rbRsMap.set(`${p.region || 'eu'}|${p.guild.name.toLowerCase()}`, p.rulesetId); }
     return rbRsMap.get(`${g.reg}|${String(g.guild || '').toLowerCase()}`) || 0; };
@@ -6454,7 +6454,7 @@ Object.assign(I18N, {
   rgShare: ['Share', 'Partager'], rgCopied: ['Link copied', 'Lien copié'], rgNone: ['This guild has not killed a raid boss yet.', 'Cette guilde n’a pas encore tué de boss de raid.'],
   rgFoot: ['<span class="rg-src">WCL</span> Data: Warcraft Logs · <span class="rg-src">addon</span> declared via the Dropamine addon. Times in {z}. Boss list from the game files, may change.',
     '<span class="rg-src">WCL</span> Données : Warcraft Logs · <span class="rg-src">addon</span> déclaré par l’addon Dropamine. Heures {z}. Liste des boss tirée des fichiers du jeu, susceptible de changer.'],
-  rgUnk: ['Unknown boss', 'Boss inconnu'],
+  rgUnk: ['Unknown boss', 'Boss inconnu'], rgUnranked: ['Unranked', 'Non classée'],
 });
 const RGuild = (() => {
   const TZ = { eu: ['Europe/Paris', 'CET'], us: ['America/Los_Angeles', 'PT'] };
@@ -6474,7 +6474,9 @@ const RGuild = (() => {
   function page(j) {
     const reg = j.guild.region || state.region, R = reg.toUpperCase(), z = (TZ[reg] || TZ.eu)[1], rk = j.rank || {}, fi = j.firsts || {};
     const pills = [rk.world ? t('rgWorld', { n: rk.world, e: ord(rk.world) }) : '', rk.region ? t('rgReg', { n: rk.region, e: ord(rk.region), r: R }) : '',
-      rk.realm && j.guild.realmName ? t('rgReg', { n: rk.realm, e: ord(rk.realm), r: esc(j.guild.realmName) }) : ''].filter(Boolean);
+      rk.realm && j.guild.realmName ? t('rgReg', { n: rk.realm, e: ord(rk.realm), r: esc(j.guild.realmName) }) : '',
+      // 10/12 (CHEF) : guilde sans kill mais reliée à un streamer (rg12, unranked) : pastille « Non classée » à la place des rangs
+      j.unranked ? t('rgUnranked') : ''].filter(Boolean);
     const raids = (j.raids || []).slice().sort((a, b) => a.order - b.order);
     const P0 = j.progress || { down: 0, total: 22, raids: [] }, tz = (TZ[reg] || TZ.eu)[0];
     const P = { ...P0, total: P0.total - raids.filter(raidShut).reduce((n, r) => n + (((P0.raids || []).find(x => x.id === r.id) || r).total || 0), 0) };   // sans les raids pas encore ouverts

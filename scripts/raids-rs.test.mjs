@@ -32,3 +32,15 @@ test('g.rs prime ; sans realm connu : devinette par les membres, sinon 0', () =>
   assert.equal(f({ realm: 'inconnu', guild: 'dragonslayer', reg: 'eu' }), 2);
   assert.equal(f({ guild: 'Personne', reg: 'eu' }), 0);
 });
+
+test('rg12 : rs numérique lu en premier, realm null', () => {
+  const f = load();
+  assert.equal(f({ rs: 2, realm: null, guild: 'X', reg: 'eu' }), 2);
+  assert.equal(f({ rs: '15', realm: 'pvp', guild: 'X', reg: 'eu' }), 15);
+  assert.equal(f({ rs: null, realm: 'rp', guild: 'X', reg: 'eu' }), ids.get('RP'));
+});
+
+test('page guilde : pastille « Non classée » lue sur unranked', () => {
+  assert.match(src, /rgUnranked: \['Unranked', 'Non classée'\]/);
+  assert.match(src, /j\.unranked \? t\('rgUnranked'\) : ''\]\.filter\(Boolean\);/);
+});
