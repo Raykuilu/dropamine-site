@@ -267,3 +267,13 @@ export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
   codex[ALL] = { pop: { byRs: Object.fromEntries([...RULESETS, 0, ALL].map(t => [t, popView(d, ALL, t)]).filter(([, v]) => v)), factionsByRs: popFactionsByRs(d, ALL), surnames: popx?.surnames?.[ALL] ?? null, guilds: popGuilds(d, ALL) } };
   return { stats: { at: Date.now(), by, codex, pct }, sitemap, agg };
 }
+
+// 10/12 : l'export lit l'historique personnage par personnage (280 000 lectures dans hist, 95 Mo avec son index). Avec le cache
+// SQLite par défaut (2 Mo), ces pages étaient relues sans cesse : 2,6 Go lus par export sur la copie de prod. Avec un cache de 128 Mo
+// le temps de l'export, l'historique n'est lu qu'une fois : 1,4 Go, même fichier octet pour octet ; cache rendu ensuite.
+export const EXPORT_CACHE_KB = 128 * 1024;
+export function withCache(db, kb, fn) {
+  const was = db.prepare('PRAGMA cache_size').get().cache_size;
+  db.exec(`PRAGMA cache_size = -${kb}`);
+  try { return fn(); } finally { db.exec(`PRAGMA cache_size = ${was}`); }
+}

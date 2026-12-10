@@ -12,7 +12,7 @@ import { heapInfo } from './mem-watch.mjs';
 import { buildExportGz, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
-import { buildStats, writeJsonChunked } from './stats-build.mjs';
+import { buildStats, writeJsonChunked, withCache, EXPORT_CACHE_KB } from './stats-build.mjs';
 import { withUnz } from './zdata.mjs';
 import { syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
@@ -161,7 +161,7 @@ parentPort.on('message', m => {
   }
   if (m?.type !== 'export') return;
   try {
-    if (!exp || Date.now() - exp.at > EXPORT_KEEP) exp = { at: Date.now(), gz: timed('export', () => buildExportGz(base(), m.status ?? null)) };
+    if (!exp || Date.now() - exp.at > EXPORT_KEEP) exp = { at: Date.now(), gz: timed('export', () => withCache(base(), EXPORT_CACHE_KB, () => buildExportGz(base(), m.status ?? null))) };
     parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });
   } catch (err) { parentPort.postMessage({ type: 'export:res', id: m.id, err: err.message }); }
 });

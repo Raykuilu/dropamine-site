@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { openCrawlDb, knownCounts } from './crawl.mjs';
 import { openPop, popRows, surnameStats, popScan, ALL } from './pop-lib.mjs';
 import { loadRegions, PlayerStore, knownAcc, knownOf } from './stats-build.mjs';
@@ -70,4 +71,17 @@ test('calendrier du fil des statistiques : grands chiffres toutes les heures, po
   assert.match(sw, /const JOBS = \{ counts: 5 \* 60e3, pop: 6 \* 3600e3 \};/);
   assert.match(sw, /export const EXPORT_KEEP = 50 \* 60e3;/);
   assert.match(sw, /if \(!exp \|\| Date\.now\(\) - exp\.at > EXPORT_KEEP\) exp =/);
+});
+
+test('export : grand cache SQLite le temps de la construction, rendu ensuite (même après une erreur)', async () => {
+  const { withCache, EXPORT_CACHE_KB } = await import('./stats-build.mjs');
+  const db = new DatabaseSync(':memory:');
+  const size = () => db.prepare('PRAGMA cache_size').get().cache_size;
+  const was = size();
+  assert.equal(withCache(db, EXPORT_CACHE_KB, () => size()), -EXPORT_CACHE_KB);
+  assert.equal(size(), was);
+  assert.throws(() => withCache(db, 4096, () => { throw new Error('x'); }), /x/);
+  assert.equal(size(), was);
+  const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(sw, /withCache\(base\(\), EXPORT_CACHE_KB, \(\) => buildExportGz\(base\(\), m\.status \?\? null\)\)/);
 });
