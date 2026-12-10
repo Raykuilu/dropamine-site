@@ -3209,6 +3209,14 @@ body.hdr-tight2 .nav-brand{gap:6px}body.hdr-tight2 .nav-brand img{width:28px;hei
 @media (min-width:561px){ .rows .row .nm b,.rows .row .nm small,#home-top .row .nm b,#home-top .row .nm small{overflow-wrap:normal;word-break:normal;hyphens:manual} }
 /* podium : retour entre les mots, la taille baisse avec podFit (app.js) tant qu'un mot dépasse ; « … » si 12 px ne suffit pas */
 .rk-pod b{display:block;overflow-wrap:normal;word-break:normal;hyphens:manual;overflow:hidden;text-overflow:ellipsis}
+/* ---------- 10/12 (user) : podium du téléphone, colonne du rang à la largeur de « 1er » (--podw, nameFit dans app.js), alignée à droite,
+   10 px avant l'icône (l'écart commun est de 12 px) ; la place gagnée va au nom ---------- */
+@media (max-width:640px){
+  .rk-pod{grid-template-columns:var(--podw,34px) 40px minmax(0,1fr) auto}
+  .rk-pod.g{grid-template-columns:var(--podw,34px) minmax(0,1fr) auto}
+  .rk-pod .rk-ord{white-space:nowrap;text-align:right}
+  .rk-pod:not(.g) .rk-ord{margin-right:-2px}
+}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;

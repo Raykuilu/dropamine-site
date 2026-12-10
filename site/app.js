@@ -535,6 +535,9 @@ const fitWords = el => {
   for (let fs = parseFloat(getComputedStyle(el).fontSize) || 16; el.scrollWidth > el.clientWidth + .5 && fs > 12; ) { fs = Math.max(12, fs - .5); el.style.setProperty('font-size', fs + 'px', 'important'); }
 };
 const nameFit = () => {
+  // podium du téléphone (10/12, user) : colonne du rang (« 1er », « 2e ») à la largeur du plus large des trois, comme la liste (style.css)
+  const rg = document.createRange();
+  for (const pd of $$('.rk-podium')) pd.style.setProperty('--podw', Math.ceil(Math.max(0, ...$$('.rk-ord', pd).map(o => (rg.selectNodeContents(o), rg.getBoundingClientRect().width)))) + 'px');
   $$('.rk-pod b').forEach(fitWords);
   const wide = matchMedia('(min-width:561px)').matches;
   for (const el of $$('.rows .row .nm b,.rows .row .nm small,#home-top .row .nm b,#home-top .row .nm small'))

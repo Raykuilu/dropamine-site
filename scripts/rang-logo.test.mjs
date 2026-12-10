@@ -45,3 +45,11 @@ test('logo du téléphone : icône 32 px, texte 24 px, 11 px entre les deux ; pl
   assert.doesNotMatch(hand, /\.nav-brand\{font-size:17px/);
   assert.match(html, /<a class="nav-brand"[^>]*><img src="Dropamine-Logo\.png" width="32" height="32"/);
 });
+
+test('podium du téléphone : colonne du rang à la largeur du plus large ordinal (--podw), à droite, 10 px avant l\'icône', () => {
+  const m = hand.match(/@media \(max-width:640px\)\{\n  \.rk-pod\{grid-template-columns:var\(--podw,34px\) 40px minmax\(0,1fr\) auto\}\n  \.rk-pod\.g\{grid-template-columns:var\(--podw,34px\) minmax\(0,1fr\) auto\}\n  \.rk-pod \.rk-ord\{white-space:nowrap;text-align:right\}\n  \.rk-pod:not\(\.g\) \.rk-ord\{margin-right:-2px\}\n\}/);
+  assert.ok(m, 'bloc du podium téléphone');
+  assert.ok(hand.indexOf(m[0]) > hand.lastIndexOf('.rk-pod.g{grid-template-columns:34px'), 'écrit après les grilles d\'origine');
+  assert.match(hand, /:root\{--ic-gap:12px\}/);   // 12 − 2 = 10 px
+  assert.match(app, /pd\.style\.setProperty\('--podw', Math\.ceil\(Math\.max\(0, \.\.\.\$\$\('\.rk-ord', pd\)\.map\(o => \(rg\.selectNodeContents\(o\), rg\.getBoundingClientRect\(\)\.width\)\)\)\) \+ 'px'\);\n  \$\$\('\.rk-pod b'\)\.forEach\(fitWords\);/);
+});
