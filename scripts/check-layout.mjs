@@ -337,6 +337,23 @@ const CHECK = `(() => {
       const txt = R[i].e.matches('h1, p') || R[j].e.matches('h1, p'), lim = txt ? -8 : 2;
       if (ox > lim && oy > 2 && !R[i].e.contains(R[j].e) && !R[j].e.contains(R[i].e)) out.push({ kind: ox > 2 ? 'en-tête : chevauchement' : 'en-tête : titre collé à un contrôle', el: path(R[i].e) + ' / ' + path(R[j].e), detail: Math.round(ox) + '×' + Math.round(oy) + ' px', rect: [Math.min(a.left, b2.left), Math.min(a.top, b2.top) + scrollY, Math.max(a.right, b2.right) - Math.min(a.left, b2.left), Math.max(a.bottom, b2.bottom) - Math.min(a.top, b2.top)] }); }
   }
+  // mot coupé en plein milieu (10/12, CHEF : « DRAGONSLAYE / R ») : un mot de 4 lettres ou plus dont le texte tient sur deux lignes ; les noms
+  // vont à la ligne entre les mots, ou finissent par « … » sur une ligne
+  { const rg = document.createRange(), seenW = new Set();
+    for (const root of document.querySelectorAll('.view.on, #hraid')) {
+      const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n; (n = tw.nextNode());) {
+        const el = n.parentElement; if (!el || !el.getClientRects().length || el.closest('code,pre,script,style,[hidden],[aria-hidden="true"]')) continue;
+        const re = /[^\\s\\-‐–—\\/·,]{4,}/g; let m;
+        while ((m = re.exec(n.data))) {
+          rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+          const rs = [...rg.getClientRects()].filter(x => x.width > 0.5);
+          if (new Set(rs.map(x => Math.round(x.top))).size > 1) { const k = path(el) + '|' + m[0]; if (!seenW.has(k)) { seenW.add(k); const r = rs[0];
+            out.push({ kind: 'mot coupé en plein milieu', el: path(el), detail: JSON.stringify(m[0].slice(0, 30)), rect: [r.left, r.top + scrollY, r.width, r.height] }); } }
+        }
+      }
+    }
+  }
   // Forever Wrapped : un écran (390 × 844 mis à l'échelle) ne déborde jamais par le bas (le cadre masque ce qui dépasse)
   for (const s of document.querySelectorAll('dialog.wr[open] .wr-s')) if (s.scrollHeight > s.clientHeight + 1) { const r = s.getBoundingClientRect(); out.push({ kind: 'Wrapped : écran trop haut', el: path(s), detail: s.scrollHeight + ' > ' + s.clientHeight + ' px', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)
