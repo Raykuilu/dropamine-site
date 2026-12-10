@@ -6172,7 +6172,7 @@ const Raids = (() => {
         if (raidShut(r)) return `<section class="rd-c rb-rc"><div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}${roHtml(r)}</div></section>`;
         return `<section class="rd-c rb-rc"><div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}</div>
           <ol class="rb-bl">${r.bosses.slice().sort((a, b) => a.order - b.order).map(b => { const f = first.get(b.e);
-            return f ? `<li><div><b>${bName(b.e)}</b><small class="num">${rbWhen(f.t)}${rbSrc(f)}</small></div><div class="rb-gw"><b>${esc(f.guild || '')}</b>${rbRegChip(f.reg)}</div></li>`
+            return f ? `<li><div><b>${bName(b.e)}</b><small class="num">${rbWhen(f.t)}${rbSrc(f)}</small></div><div class="rb-gw"><b title="${esc(f.guild || '')}">${esc(f.guild || '')}</b>${rbRegChip(f.reg)}</div></li>`
               : `<li class="ny"><div><b>${bName(b.e)}</b><small>${t('rbNotYet')}</small></div><span aria-hidden="true">—</span></li>`; }).join('')}</ol></section>`; }).join('')}</div>`;
     // top guildes : les deux régions, filtres région et type de royaume ; podium (2, 1, 3) puis la suite
     const gl = [...(j.guilds || []).map(g => ({ ...g, reg })), ...(jo?.guilds || []).map(g => ({ ...g, reg: other }))]

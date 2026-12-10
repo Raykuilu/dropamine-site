@@ -3100,7 +3100,7 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rg-foot{margin:var(--sp-6) 0 0;font:500 16px/1.6 var(--serif);color:var(--cream)}
 .rb-pod b a[data-rg],.rb-tg b a[data-rg],.rd-gn b a[data-rg]{text-decoration:underline;text-decoration-color:rgba(232,200,138,.4);text-underline-offset:3px}
 .rb-pod b a[data-rg]:hover,.rb-tg b a[data-rg]:hover,.rd-gn b a[data-rg]:hover{color:var(--gold)}
-@media (max-width:1100px){.rg-grid{grid-template-columns:1fr}.rg-grid>.rg-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.rg-log{min-height:0}.rg-log>ol.rg-card{max-height:520px}}
+@media (max-width:1100px){.rg-grid{grid-template-columns:minmax(0,1fr)}.rg-grid>.rg-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.rg-log{min-height:0}.rg-log>ol.rg-card{max-height:520px}}
 @media (max-width:900px){.rg-cols{grid-template-columns:1fr}}
 @media (max-width:600px){
   .rg-top{gap:var(--sp-3)}
@@ -3159,6 +3159,13 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rg-bars li.rg-shut{grid-template-columns:minmax(110px,160px) 1fr}.rg-bars .ro-s{color:var(--muted);text-align:right}
 .hr-c.ro-s{font-size:16px;color:var(--muted)}
 @media (max-width:600px){.rg-bars li.rg-shut{grid-template-columns:minmax(0,1fr) auto}}
+/* noms longs (10/12, CHEF : « DRAGONSLAYE / R ») : jamais coupés en plein mot sur les raids, la page guilde et la carte Raids de l'accueil.
+   Retour à la ligne entre les mots seulement ; les noms tenus sur une ligne (guilde d'un premier kill, podium, top guildes, titre de la page guilde)
+   finissent par « … », nom complet en infobulle. Contrôle : mots coupés (scripts/check-layout.mjs, DEV OUTILS) */
+:is(#raids-panel,#rguild-panel,#hraid) *{overflow-wrap:normal!important;word-break:normal!important;hyphens:manual!important}
+.rb-gw{flex:0 1 auto;min-width:0;max-width:60%}
+.rg-top>div,.rg-log li>div,.rg-sn{min-width:0}
+.rb-gw b,.rb-pod b,.rb-gl b,.rg-top h1,.rb-pod b>a,.rb-gl b>a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;

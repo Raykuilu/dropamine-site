@@ -60,3 +60,10 @@ test('raids : ouverture par raid, le contrat serveur rg6 (raids[i].opensAt / ope
   assert.equal(raidShut({ id: 'zzz' }), false);                            // raid inconnu, sans champ : ouvert
   assert.equal(raidShut({ id: 'barrow' }), now < 1796857200e3);           // sans champ : horaire en dur (09/12 23:00 UTC, les 3 raids)
 });
+
+test('noms longs jamais coupés en plein mot sur les raids, la page guilde et la carte Raids de l’accueil (« … » sur une ligne)', () => {
+
+  assert.ok(css.includes(':is(#raids-panel,#rguild-panel,#hraid) *{overflow-wrap:normal!important;word-break:normal!important;hyphens:manual!important}'));
+  assert.ok(css.includes('.rb-gw b,.rb-pod b,.rb-gl b,.rg-top h1,.rb-pod b>a,.rb-gl b>a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}'));
+  assert.ok(app.includes('<div class="rb-gw"><b title="${esc(f.guild || \'\')}">'));
+});
