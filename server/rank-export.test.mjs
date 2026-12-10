@@ -56,6 +56,6 @@ test('export : celui du disque est servi tout de suite au démarrage, le nouveau
   assert.equal(String(await c.get()), 'neuf');
   assert.deepEqual(saved, ['neuf']);
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const EXPORT = makeStaleCache\(exportGz, \{ ttl: exportTtl\(EXPORT_PLAN\.HOURS\), wait: 2000, initial: loadExportFile\(EXPORT_FILE\), onLoad: gz => saveExportFile\(EXPORT_FILE, gz\) \}\);/);
+  assert.match(src, /const EXPORT = makeStaleCache\(exportGz, \{ ttl: exportTtl\(EXPORT_PLAN\.HOURS\), wait: 2000, initial: loadExportFile\(EXPORT_FILE\), initialAt: exportFileAt\(EXPORT_FILE\), onLoad: gz => saveExportFile\(EXPORT_FILE, gz\) \}\);/);
   assert.match(src, /const EXPORT_FILE = STATE_DIR \+ 'all\.gz';/);
 });

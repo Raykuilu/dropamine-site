@@ -80,7 +80,7 @@ test('export /hs/all.gz : même contenu { at, status, players }, construit par l
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
   assert.match(srv, /if \(fn === 'allGz'\) return await EXPORT\.get\(\);/, 'export : dernier export gardé (03/12)');
   assert.match(srv, /const w = statsW; if \(!w\) return rej\(new Error\('export indisponible/, 'export : fil des statistiques seulement, jamais de repli dans le relevé');
-  assert.match(srv, /const EXPORT = makeStaleCache\(exportGz, \{ ttl: exportTtl\(EXPORT_PLAN\.HOURS\), wait: 2000, initial: loadExportFile\(EXPORT_FILE\), onLoad: gz => saveExportFile\(EXPORT_FILE, gz\) \}\);/, 'export : gardé N h + 20 min (10/12, rg12 : reconstruit à hh:05), 2 s d’attente au plus ensuite ; 10/12 : dernier export gardé sur le disque');
+  assert.match(srv, /const EXPORT = makeStaleCache\(exportGz, \{ ttl: exportTtl\(EXPORT_PLAN\.HOURS\), wait: 2000, initial: loadExportFile\(EXPORT_FILE\), initialAt: exportFileAt\(EXPORT_FILE\), onLoad: gz => saveExportFile\(EXPORT_FILE, gz\) \}\);/, 'export : gardé N h + 20 min (10/12, rg12 : reconstruit à hh:05), 2 s d’attente au plus ensuite ; 10/12 : dernier export gardé sur le disque');
   assert.match(srv, /resourceLimits: \{ maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 \}/, 'tas du fil des statistiques plafonné');
   assert.match(sw, /Math\.max\(cache \? FIRST : 5e3, BOOT_DELAY\)/, 'premier calcul après le démarrage du relevé');
   assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null\)/);
