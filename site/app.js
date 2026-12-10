@@ -6155,8 +6155,12 @@ const Raids = (() => {
   const rbWhen = s => `${day(s)} · ${hm(s)}`;
   const rbSq = (r, have) => `<span class="rb-sq" aria-hidden="true">${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => `<i class="${have.has(b.e) ? 'g' : ''}"></i>`).join('')}</span>`;
   // type de royaume d'une guilde : donné par le serveur s'il l'ajoute (rs), sinon celui de ses membres connus du site
+  // 10/12 (CHEF : « Top guilds » vide avec le filtre Normal) : /hs/raids donne le type en texte dans g.realm (« normal », « pvp »,
+  // « roleplay », « roleplay-pvp ») → id de RULESETS ; la devinette par les membres connus ne sert plus qu'en secours
+  const RB_REALM_RS = { normal: 2, pvp: 1, roleplay: 3, rp: 3, roleplaypvp: 15, rppvp: 15 };
   let rbRsMap = null;
   const rbRsOf = g => { if (g.rs) return g.rs;
+    const fromRealm = RB_REALM_RS[String(g.realm || '').toLowerCase().replace(/[^a-z]/g, '')]; if (fromRealm) return fromRealm;
     if (!rbRsMap) { rbRsMap = new Map(); for (const p of DATA.players || []) if (p.guild?.name && p.rulesetId) rbRsMap.set(`${p.region || 'eu'}|${p.guild.name.toLowerCase()}`, p.rulesetId); }
     return rbRsMap.get(`${g.reg}|${String(g.guild || '').toLowerCase()}`) || 0; };
 
