@@ -47,3 +47,8 @@ test('admin : /config/env.js en compartiment fréquent ; mode d’adresse noté 
   assert.equal(bucketOf('/config/env.js').bucket, 'f');
   assert.match(src('./server.mjs'), /if \(prev !== m\.mode\) \{ ERRORS\.record\('warn', 'http', msg\)/);
 });
+test('statut : guard.perSec = plafond réel (palier borné à SCHED_MAX), limite Blizzard en référence', async () => {
+  const { BLIZZARD_LIMIT } = await import('./crawl-lib.mjs');
+  assert.deepEqual(BLIZZARD_LIMIT, { PER_SEC: 100, HOUR: 36000 });
+  assert.match(src('./crawl.mjs'), /guard: \{ perSec: SCHED_ON && !fallback\.active && Date\.now\(\) - last429 > SCHED_429_MS \? Math\.round\(Math\.min\(Math\.max\(GUARD\.PER_SEC, tier\.level\), SCHED_MAX\) \* 100\) \/ 100 : GUARD\.PER_SEC, perSecLegacy: GUARD\.PER_SEC, blizzardPerSec: BLIZZARD_LIMIT\.PER_SEC, blizzardHour: BLIZZARD_LIMIT\.HOUR,/);
+});

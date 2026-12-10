@@ -193,6 +193,7 @@ export function paceGap(rate, rnd = Math.random, max = GUARD.MAIN_MAX) {
 // avec un aléa de 0 à +40 % (moyenne +20 %) : 5,8 / s réels, palier 9 jamais atteint. Ici l'aléa est centré (±20 %) et la borne est
 // le palier courant (TIER, 7 à 9), sans dépasser SCHED_MAX (32 000 / h). Après un 429 récent, l'appelant revient à paceGap.
 export const SCHED_MAX = HOUR_MAX / 3600, SCHED_429_MS = 3600e3;   // 429 dans l’heure : retour à l’ancien rythme (7 / s, aléa +20 %)
+export const BLIZZARD_LIMIT = { PER_SEC: 100, HOUR: 36000 };   // limite publiée par Blizzard (référence de l'admin, jamais visée)
 export function schedGap(rate, tierLevel = TIER.MIN, rnd = Math.random) {
   const r = Math.min(rate, Math.max(GUARD.PER_SEC, Math.min(tierLevel || 0, TIER.MAX)), SCHED_MAX); if (!(r > 0)) return Infinity;
   return Math.round(1000 / r * (1 + GUARD.JITTER * (rnd() - 0.5)));
