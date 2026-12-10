@@ -152,7 +152,7 @@ export function parseScoutLine(line) {
 // Admin : réglages du remplissage (data/settings.json) et guildes suivies (data/guilds.json)
 export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9], relay: [0, 1], discoveryRate: [0, 3], dayCap: [0, 720000], directFallback: [0, 1], statsCompute: [0, 1], scoreDb: [0, 1],
   // 02/12 (file unique) : scheduler 0/1 ; parts de p1, p2, p3 en % ; tailles maximales ; « Rafraîchir » : par adresse et par jour, délai par personnage (h)
-  scheduler: [0, 1], queueP1: [1, 100], queueP2: [1, 100], queueP3: [1, 100], queueMaxP1: [10, 10000], queueMaxP2: [100, 50000], queueMaxP3: [50, 5000], refreshIpDay: [1, 500], refreshHours: [1, 168], raidWatchDay: [0, 200000], dataZ: [0, 1], walWorker: [0, 1], writeDiff: [0, 1] };   // 09/12 : walWorker = recopie du WAL par un fil à part (1) ou par le fil du relevé (0, défaut) ; writeDiff = écritures du relevé par différence (1, défaut) ou ancien chemin (0) ; les deux réglables à chaud   // dataZ (03/12) : fiches écrites compressées (zdata.mjs), 0 par défaut   // statsCompute (30/11) : calculs lourds dans le fil des statistiques (1, défaut) ou dans le relevé (0)   // directFallback (30/11) : secours en sortie directe si le relais est injoignable (1 par défaut, 0 = coupé)   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut) ; discoveryRate : voie découverte du relevé, appels / s (2 par défaut, 0 = coupée) ; dayCap : plafond d'appels par jour UTC (600 000 par défaut et au plus)
+  scheduler: [0, 1], queueP1: [1, 100], queueP2: [1, 100], queueP3: [1, 100], queueMaxP1: [10, 10000], queueMaxP2: [100, 50000], queueMaxP3: [50, 5000], refreshIpDay: [1, 500], refreshHours: [1, 168], raidWatchDay: [0, 200000], dataZ: [0, 1], walWorker: [0, 1], writeDiff: [0, 1], exportHours: [1, 6] };   // 10/12 : exportHours = reconstruction de /hs/all.gz toutes les N h (2 par défaut)   // 09/12 : walWorker = recopie du WAL par un fil à part (1) ou par le fil du relevé (0, défaut) ; writeDiff = écritures du relevé par différence (1, défaut) ou ancien chemin (0) ; les deux réglables à chaud   // dataZ (03/12) : fiches écrites compressées (zdata.mjs), 0 par défaut   // statsCompute (30/11) : calculs lourds dans le fil des statistiques (1, défaut) ou dans le relevé (0)   // directFallback (30/11) : secours en sortie directe si le relais est injoignable (1 par défaut, 0 = coupé)   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut) ; discoveryRate : voie découverte du relevé, appels / s (2 par défaut, 0 = coupée) ; dayCap : plafond d'appels par jour UTC (600 000 par défaut et au plus)
 export function applySettings(cur, body) {
   const out = { ...(cur ?? {}) };
   for (const [k, [lo, hi]] of Object.entries(SETTINGS_RANGE)) {
@@ -684,6 +684,12 @@ export function saveExportFile(file, gz) {
   const tmp = file + '.tmp';
   return fsp.writeFile(tmp, gz).then(() => fsp.rename(tmp, file)).then(() => true, err => { console.warn('export (disque) :', err.message); return false; });
 }
+// 10/12 (user : export toutes les 2 h) : /hs/all.gz reconstruit à heure fixe (hh:05 UTC, toutes les N h depuis minuit), plus à chaque
+// publication horaire ; entre deux, la publication reçoit le dernier export (gardé N h + 20 min). hh:05 : jamais sur le créneau des
+// classements et des guildes (hh:50) ni sur le calcul des statistiques (vers hh:30) ; export ≈ 7,5 min → fini vers hh:13.
+export const EXPORT_PLAN = { HOURS: 2, AT_MS: 5 * 60e3, MARGIN_MS: 20 * 60e3 };
+export const exportHoursOf = h => { const n = Number(h); return Number.isInteger(n) && n >= 1 && n <= 6 ? n : EXPORT_PLAN.HOURS; };
+export const exportTtl = h => exportHoursOf(h) * 3600e3 + EXPORT_PLAN.MARGIN_MS;
 export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now, initial = undefined, onLoad = null } = {}) {
   let good = initial !== undefined && initial !== null ? { v: initial, at: 0 } : null, pending = null;
   const start = () => (pending ??= Promise.resolve().then(load).then(v => { good = { v, at: now() }; try { onLoad?.(v); } catch { /* disque */ } return v; }).finally(() => { pending = null; }));
@@ -695,7 +701,9 @@ export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now,
       const old = good.v;
       return Promise.race([p.catch(() => old), new Promise(r => setTimeout(r, wait, old).unref?.())]);
     },
-    clear() { if (good) good.at = 0; },   // après une écriture : la prochaine lecture repart de GitHub (l'ancienne reste en secours)
+    clear() { if (good) good.at = 0; },
+    refresh: () => start(),   // 10/12 : reconstruction à heure fixe (l'ancien reste servi pendant ce temps)
+    setTtl(ms) { ttl = ms; },   // après une écriture : la prochaine lecture repart de GitHub (l'ancienne reste en secours)
     peek: () => good,
   };
 }

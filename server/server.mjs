@@ -40,7 +40,8 @@ import * as nodeFs from 'node:fs';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, loadExportFile, saveExportFile, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, loadExportFile, saveExportFile, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS, EXPORT_PLAN, exportHoursOf, exportTtl } from './lib.mjs';
+import { onSlots } from './crawl-lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
@@ -716,7 +717,7 @@ function startCrawlWorker() {
         // 03/12 : render (portrait déjà connu de la fiche, jamais lu chez Blizzard ici) pour le bloc « Derniers Wrapped »
         return { ...wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null, { guildRank: g, guildStats: gs }), render: c.render ?? null };
       }
-      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; return r; }   // 30/11 : mémoire du processus et de chaque fil
+      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null }; } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
@@ -761,7 +762,15 @@ async function exportGz() {
 // 10/12 (CHEF : /hs/all.gz vide ≈ 30 min après chaque redémarrage, le fil des statistiques recalculant tout) : le dernier export est
 // gardé sur le disque (.state/all.gz) et servi dès le démarrage, comme un export ancien (le nouveau se construit en fond) ; plus de 24 h : ignoré.
 const EXPORT_FILE = STATE_DIR + 'all.gz';
-const EXPORT = makeStaleCache(exportGz, { ttl: 10 * 60e3, wait: 2000, initial: loadExportFile(EXPORT_FILE), onLoad: gz => saveExportFile(EXPORT_FILE, gz) });
+const EXPORT = makeStaleCache(exportGz, { ttl: exportTtl(EXPORT_PLAN.HOURS), wait: 2000, initial: loadExportFile(EXPORT_FILE), onLoad: gz => saveExportFile(EXPORT_FILE, gz) });
+// 10/12 : reconstruction à heure fixe toutes les exportHours h (réglage de l'admin, 2 par défaut), réglable à chaud
+let EXPORT_HOURS = null, exportSlots = null;
+function setExportHours(h) {
+  h = exportHoursOf(h); if (h === EXPORT_HOURS) return;
+  EXPORT_HOURS = h; EXPORT.setTtl(exportTtl(h)); exportSlots?.stop();
+  exportSlots = onSlots(() => { EXPORT.refresh().catch(err => console.warn('export (créneau) :', err.message)); }, EXPORT_PLAN.AT_MS, { everyMs: h * 3600e3 });
+}
+SETTINGS.get().then(s => setExportHours(s?.exportHours), () => setExportHours(EXPORT_PLAN.HOURS));
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
 const STATS_HEAP_MB = 600;   // 30/11 (nuit) : 450 → 600 : à 450 le premier calcul débordait (arrêts 20:45 et 21:09, rss ≈ 1,13–1,2 Go au moment de l'arrêt) ; avec le calcul par région, pic attendu ≤ ≈ 1,35 Go   // 30/11 (soir) : 700 → 450   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
@@ -1212,7 +1221,8 @@ const server = createServer(async (req, res) => {
           if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite
           if (r.changed) crawlWorker?.postMessage({ type: 'call', id: 0, fn: 'reloadSettings', args: [] });   // relevé : tout de suite aussi
           if ('statsCompute' in body) setStatsCompute(out.registry.statsCompute !== 0);   // interrupteur des calculs du fil des statistiques
-          if ('scoreDb' in body) setScoreDb(out.registry.scoreDb !== 0);   // 03/12 : Score global dans un fichier à part (score-db.mjs)
+          if ('scoreDb' in body) setScoreDb(out.registry.scoreDb !== 0);
+          if ('exportHours' in body) setExportHours(out.registry.exportHours);   // 10/12 : intervalle de l'export, tout de suite   // 03/12 : Score global dans un fichier à part (score-db.mjs)
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
         }
         if (url.pathname === '/admin/guild') {
