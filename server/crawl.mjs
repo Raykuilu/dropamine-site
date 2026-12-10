@@ -9,6 +9,7 @@
 //
 // Le site publie ensuite ceux qui sont actifs (export /hs/active) et peut chercher dans tout le serveur (/hs/search, /hs/char).
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
 import { heapInfo } from './mem-watch.mjs';
@@ -214,6 +215,30 @@ function addCharsFull(db, items, src, today = dayOf()) {
   return n;
 }
 export const rosterSignal = { up: 0, idle: 0 };   // depuis le démarrage : relus le lendemain (niveau monté), repoussés à 28 jours
+// 10/12 (gels de 5,9 s à 17:12 et 8,2 s à 20:09 : la graine, au démarrage puis toutes les 6 h, d'un bloc et sans marque) : graines
+// par tranches de SEED_CHUNK lignes, une transaction par tranche, le fil rendu entre deux (pause) ; contenu identique à la dernière
+// graine (empreinte gardée dans meta seedHash) : rien d'écrit. mark : nom de l'étape pour le détecteur de gel.
+export const SEED_CHUNK = 500;
+export async function seedSliced(db, { regKeys = [], scouted = [], guilds = [], queue = [] }, { chunk = SEED_CHUNK, pause = () => new Promise(r => setImmediate(r)), mark = () => {}, force = false } = {}) {
+  const hash = createHash('sha256').update(JSON.stringify([regKeys, scouted, guilds, queue])).digest('hex').slice(0, 32);
+  const prev = db.prepare("SELECT v FROM meta WHERE k = 'seedHash'").get()?.v;
+  if (!force && prev === hash) return { skipped: true, hash };
+  let n = 0;
+  const run = async (label, list, fn, tx = false) => {   // addChars a sa propre transaction ; les guildes : une par tranche
+    for (let i = 0; i < list.length; i += chunk) {
+      mark('graine : ' + label);
+      const part = list.slice(i, i + chunk);
+      if (tx) { db.exec('BEGIN'); try { fn(part); db.exec('COMMIT'); } catch (err) { db.exec('ROLLBACK'); throw err; } } else fn(part);
+      n += part.length; mark('graine (pause)'); await pause();
+    }
+  };
+  await run('inscrits', regKeys, p => addChars(db, p.map(key => ({ key })), 'reg'));
+  await run('scout', scouted, p => addChars(db, p, 'scout'));
+  await run('guildes suivies', guilds, p => { for (const g of p) { const [r, sl] = String(g).toLowerCase().split('/'); addGuild(db, r, sl, null, 'follow'); } }, true);
+  await run('file du site', queue, p => addChars(db, p, 'site'));
+  db.prepare("INSERT INTO meta (k, v) VALUES ('seedHash', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(hash);
+  return { skipped: false, n, hash };
+}
 export function addGuild(db, region, slug, name, src) {
   if (!slug) return;
   if (writeDiffOn()) {   // 08/12 : déjà là avec ce nom (ou sans nom donné) : rien à écrire
@@ -1602,12 +1627,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     try {
       const [registry, scouted, follow, queue] = await Promise.all([readRaw('data/registry.json', {}), readRaw('data/scouted.json', {}), readRaw('data/guilds.json', {}), readRaw('data/queue.json', {})]);
       const regKeys = (registry.characters ?? []).map(k => String(k).includes('/') ? String(k).toLowerCase() : 'eu/' + String(k).toLowerCase());
-      addChars(db, regKeys.map(key => ({ key })), 'reg');
-      addChars(db, Object.entries(scouted.players ?? {}).filter(([, v]) => (v.l ?? 0) >= CRAWL.MIN_LEVEL).map(([key, v]) => ({ key, level: v.l })), 'scout');
-      db.exec('BEGIN');   // des dizaines de milliers de guildes : une seule transaction
-      try { for (const g of follow.guilds ?? []) { const [r, s] = String(g).toLowerCase().split('/'); addGuild(db, r, s, null, 'follow'); } db.exec('COMMIT'); }
-      catch (err) { db.exec('ROLLBACK'); throw err; }
-      addChars(db, Object.entries(queue.players ?? {}).map(([key, v]) => ({ key, level: v.l })), 'site');
+      const r = await seedSliced(db, { regKeys, scouted: Object.entries(scouted.players ?? {}).filter(([, v]) => (v.l ?? 0) >= CRAWL.MIN_LEVEL).map(([key, v]) => ({ key, level: v.l })),
+        guilds: follow.guilds ?? [], queue: Object.entries(queue.players ?? {}).map(([key, v]) => ({ key, level: v.l })) }, { mark });
+      mark(r.skipped ? 'graine (inchangée)' : 'graine (finie)');
       // 01/12 (demande de DEV SITE, site plus léger) : plus de data/hiscores.json (172,8 Mo, 145 785 fiches) téléchargé et lu en entier
       // à chaque graine (démarrage, puis toutes les 6 h) : ses joueurs viennent désormais de l'export du relevé lui-même, et
       // l'historique d'avant le relevé a déjà été importé une fois pour toutes (importHistory, meta siteImport du 28/11)
