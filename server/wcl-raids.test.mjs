@@ -264,3 +264,33 @@ test('wcl : requête des combats — codes nettoyés, alias r0…', () => {
   assert.match(q, /r0: reportData \{ report\(code: "abcDEF123"\)/);
   assert.match(q, /r1: reportData \{ report\(code: "xevil"\)/);
 });
+
+// 10/12 03:50 : un rapport privé bloquait toute la passe, à chaque passe
+test('wcl : rapport privé dans un lot → les autres lus, le privé sauté et non relu, la passe aboutit', async () => {
+  const t = T0;
+  const codes = ['a1', 'a2', 'priv', 'a3'];
+  const rep = c => ({ code: c, startTime: T0, guild: { name: 'G-' + c, server: { name: 'N', slug: 'n', region: { slug: 'eu' } } }, fights: [{ encounterID: 1084, endTime: 60e3, kill: true }] });
+  const asked = [];
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const rate = { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 };
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ZONES };
+    if (query.includes('r0:')) {
+      const cs = query.split('report(code: "').slice(1).map(s => s.split('"')[0]);
+      asked.push(cs.join(','));
+      if (cs.includes('priv')) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'You do not have permission to view this report.' }], data: null }) };
+      return { ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate, ...Object.fromEntries(cs.map((c, i) => [`r${i}`, { report: rep(c) }])) } }) };
+    }
+    const data = variables.zone === 2001 ? codes.map((c, i) => ({ code: c, endTime: T0 + i })) : [];
+    return { ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate, reportData: { reports: { has_more_pages: false, data } } } }) };
+  };
+  let saved = null;
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: s => { saved = s; } });
+  const r = await tr.run();
+  assert.equal(r.error, undefined); assert.equal(r.refused, 1); assert.equal(r.todo, 0); assert.equal(r.added, 3);
+  assert.deepEqual(asked, ['a1,a2,priv,a3', 'a1', 'a2', 'priv', 'a3']);
+  await tr.run();
+  assert.equal(asked.length, 5, 'rapport privé noté vu : pas relu');
+  assert.ok(saved.seen.some(x => x[0] === 'priv'));
+});

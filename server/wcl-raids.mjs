@@ -166,15 +166,28 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       if (!stopped) st.lastRun = t0;   // fenêtre avancée seulement si la liste est complète
       // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus anciens d'abord
       st.todo.sort((a, b) => a.end - b.end);   // 10/12 décision CHEF : les plus ANCIENS d'abord (course aux premiers kills juste au plus tôt)
-      let read = 0, added = 0;
+      let read = 0, added = 0, refused = 0;
       const encsOf = new Map(st.zones.map(z => [z.zone, new Set(z.encounters.map(x => x.e))]));
       while (st.todo.length && read < WCL.READ_MAX) {
         if (!underBudget(freshRate())) { stopped ??= 'quota'; break; }
         const batch = st.todo.slice(0, WCL.BATCH);
-        const d = await client.gql(qFights(batch.map(x => x.code)));
-        setRate(d.rateLimitData);
+        // 10/12 03:50 : un rapport privé (« You do not have permission to view this report ») faisait échouer tout le lot et toute la passe,
+        // à chaque passe → lot en échec relu rapport par rapport ; un rapport refusé est noté vu et sauté
+        let reps;
+        try {
+          const d = await client.gql(qFights(batch.map(x => x.code)));
+          setRate(d.rateLimitData);
+          reps = batch.map((x, i) => d[`r${i}`]?.report ?? null);
+        } catch (err) {
+          if (!/permission|not exist|no report/i.test(String(err?.message))) throw err;
+          reps = [];
+          for (const x of batch) {
+            try { const d1 = await client.gql(qFights([x.code])); setRate(d1.rateLimitData); reps.push(d1.r0?.report ?? null); }
+            catch (e1) { if (!/permission|not exist|no report/i.test(String(e1?.message))) throw e1; reps.push(null); refused++; }
+          }
+        }
         batch.forEach((x, i) => {
-          const rep = d[`r${i}`]?.report;
+          const rep = reps[i];
           const encs = encsOf.get(x.zone);
           if (rep) added += mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null));
           st.seen.set(x.code, x.end);
@@ -187,8 +200,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       st.at = new Date(now()).toISOString(); st.err = null;
       persist();
       const rl = st.rate;
-      log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s), ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
-      return { pages, reports: listed, read, todo: st.todo.length, added, stopped };
+      log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s), ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
+      return { pages, reports: listed, read, todo: st.todo.length, added, refused, stopped };
     } catch (err) {
       st.err = String(err?.message ?? err).slice(0, 200);
       log('Warcraft Logs : ' + st.err, 'warn');
