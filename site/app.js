@@ -6292,7 +6292,9 @@ const Raids = (() => {
       }, 1e3);
     } catch (e) {
       if (k !== n) return;
-      box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button></div>`;
+      // 10/12 : cause affichée en petit (diagnostic d'un échec vu seulement sur un téléphone)
+      const why = typeof e === 'number' ? 'HTTP ' + e : String(e?.name || '') + ': ' + String(e?.message || e).slice(0, 160);
+      box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button><p class="snote">${esc(why)}</p></div>`;
     }
   }
   // bandeau des lives : fondu et flèche à droite tant qu'il reste des lives à faire défiler
