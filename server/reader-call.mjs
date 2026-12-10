@@ -3,6 +3,11 @@
 export function handleCall(m, reads, post, now = Date.now) {
   if (m?.type !== 'call') return;
   if (m.until && now() > m.until) { post({ type: 'res', id: m.id, err: 'expiré' }); return; }
-  try { post({ type: 'res', id: m.id, r: reads[m.fn](...(m.args ?? [])) }); }
+  // 10/12 : une lecture peut rendre une promesse (travail par tranches qui rend la main aux autres lectures) : réponse à sa fin
+  try {
+    const r = reads[m.fn](...(m.args ?? []));
+    if (r && typeof r.then === 'function') r.then(v => post({ type: 'res', id: m.id, r: v }), err => post({ type: 'res', id: m.id, err: err?.message ?? String(err) }));
+    else post({ type: 'res', id: m.id, r });
+  }
   catch (err) { post({ type: 'res', id: m.id, err: err.message }); }
 }

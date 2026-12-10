@@ -5,7 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { charByKey, searchChars, guildMembers, rankPage, charsBriefDb, charsByNamesDb, guildRosterDb } from './crawl.mjs';
-import { syncRulesetsFile, rulesetCounts, ovKeys, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks } from './hs-index.mjs';
+import { syncRulesetsFile, rulesetCounts, ovKeys, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks, makeGuildSkillCache } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { withUnz } from './zdata.mjs';
 import { wall, weekSkill, quantiles, compare, scoreParts, pendingList } from './hs-stats.mjs';
@@ -25,6 +25,10 @@ function base() {
 }
 
 import { heapInfo } from './mem-watch.mjs';
+let gsc = null;
+const guildSkills = () => (gsc ??= makeGuildSkillCache(base()));
+// 10/12 : les classements de guildes les plus vus, préparés en fond 60 s après le démarrage (par tranches de 20 ms)
+setTimeout(() => { try { guildSkills().warm().catch(() => {}); } catch { /* base pas encore créée */ } }, 60e3).unref();
 import { handleCall } from './reader-call.mjs';
 export const READS = {
   mem: () => heapInfo(),   // 30/11 : tas de ce fil (statut)
@@ -32,7 +36,9 @@ export const READS = {
   rsinfo: r => ({ region: r, ...rulesetCounts(base(), r) }),
   rankList: o => rankList(base(), o),
   guilds: o => guildList(base(), o),
-  guildSkills: o => guildSkillList(base(), o),
+  // 10/12 : classements de guildes par compétence depuis une copie en mémoire, lue par tranches (makeGuildSkillCache, hs-index.mjs)
+  guildSkills: o => guildSkills().list(o),
+  guildSkillsInfo: () => ({ ...(gsc?.stats ?? {}), size: gsc?.size() ?? 0 }),
   wall: o => wall(base(), { ...o, today: dayOf() }),
   weekSkill: o => weekSkill(base(), { ...o, today: dayOf() }),
   quantiles: o => quantiles(base(), o),

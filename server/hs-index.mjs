@@ -555,6 +555,134 @@ export function guildSkillList(db, { region, rs, skill = 'total', cls = null, fa
       g1: g.g1 ?? 0, g7: g.g7 ?? 0, fetched: guildFetched(db, g.key, rs) })) };
 }
 
+// 10/12 (CHEF ; prod : /hs/guilds?skill=score 26 s au 1er appel, fil de lecture unique bloqué pendant tout ce temps) : guildSkillList
+// relit, pour chaque combinaison (classe, faction, tri, recherche, page), tous les classés de la compétence et la guilde de chacun
+// (une lecture au hasard dans chars_kguild par personnage : ≈ 92 000 pour le Score eu, 4 s sur le PC à froid, 0,6 s à chaud) puis
+// trie tout. Ici : les classés d'une compétence (région, type de royaume) sont lus UNE fois, par tranches de 20 ms qui rendent la
+// main aux autres lectures, et gardés en mémoire (12 compétences au plus, refaits en fond toutes les 10 min, l'ancienne copie servie
+// pendant ce temps ; lots ajustés pour qu'une requête dure ≈ 10 ms, le disque de la prod étant ≈ 6 fois plus lent que celui du PC) ; filtres, tris, recherche et pages sont calculés sur cette copie en quelques ms. Même résultat que guildSkillList.
+export const GSL_TTL = 10 * 60e3, GSL_MAX = 12, GSL_BATCH = 20, GSL_QUERY_MS = 10, GSL_SLICE_MS = 20, GF_TTL = 3600e3, GF_MAX = 5000;
+const nextTurn = () => new Promise(r => setImmediate(r));
+// somme de Kahan-Babuska-Neumaier, comme SUM et AVG de SQLite (mêmes arrondis que la requête d'avant)
+const kbn = () => ({ s: 0, c: 0, add(x) { const t = this.s + x; this.c += Math.abs(this.s) >= Math.abs(x) ? (this.s - t) + x : (x - t) + this.s; this.s = t; }, get v() { return this.s + this.c; } });
+export function makeGuildSkillCache(db, { now = Date.now, clock = () => performance.now(), yieldFn = nextTurn, sliceMs = GSL_SLICE_MS, batch = GSL_BATCH, ttl = GSL_TTL, max = GSL_MAX } = {}) {
+  const bases = new Map(), fetchedC = new Map();
+  const stats = { builds: 0, maxSlice: 0, lastBuildMs: null };
+  // taille du lot suivant : ≈ GSL_QUERY_MS par requête (5 à 400 lignes)
+  const adapt = (n, ms) => Math.max(5, Math.min(400, Math.round(n * GSL_QUERY_MS / Math.max(0.5, ms))));
+  const pacer = () => { let t = clock(); return { async tick() { const d = clock() - t; if (d > stats.maxSlice) stats.maxSlice = d; if (d >= sliceMs) { await yieldFn(); t = clock(); } }, reset() { t = clock(); } }; };
+  const COLS = 'SELECT s.v, s.key, s.cls, s.fac, s.g1, s.g7, c.guild AS g FROM sk s JOIN chars c ON c.key = s.key AND c.guild IS NOT NULL WHERE s.region = ? AND s.rs = ? AND s.skill = ?';
+  async function build(region, rs, skill) {
+    const t = clock(), p = pacer();
+    const first = st(db, `${COLS} ORDER BY s.v DESC, s.key LIMIT ?`), same = st(db, `${COLS} AND s.v = ? AND s.key > ? ORDER BY s.key LIMIT ?`),
+      below = st(db, `${COLS} AND s.v < ? ORDER BY s.v DESC, s.key LIMIT ?`);
+    const gi = new Map(), gkeys = [], G = [], V = [], G1 = [], G7 = [], C = [], F = [];
+    let n = batch, q0 = clock(), rows = first.all(region, rs, skill, n);
+    n = adapt(n, clock() - q0);
+    while (rows.length) {
+      for (const r of rows) {
+        let i = gi.get(r.g); if (i === undefined) { gi.set(r.g, i = gkeys.length); gkeys.push(r.g); }
+        G.push(i); V.push(r.v); G1.push(r.g1); G7.push(r.g7); C.push(r.cls); F.push(r.fac);
+      }
+      const l = rows[rows.length - 1];
+      await p.tick();
+      q0 = clock();
+      rows = same.all(region, rs, skill, l.v, l.key, n);
+      if (!rows.length) rows = below.all(region, rs, skill, l.v, n);
+      n = adapt(n, clock() - q0);
+    }
+    // nom, faction, nf, membres (gagg) des guildes qui peuvent figurer (au moins GUILD_MIN_CLS classés)
+    const cnt = new Int32Array(gkeys.length); for (const g of G) cnt[g]++;
+    const ga = st(db, 'SELECT slug, name, faction, nf, n FROM gagg WHERE key = ? AND rs = ?'), info = new Array(gkeys.length).fill(null);
+    for (let i = 0; i < gkeys.length; i++) { if (cnt[i] >= GUILD_MIN_CLS) { info[i] = ga.get(gkeys[i], rs) ?? null; await p.tick(); } }
+    // tableaux typés (≈ 30 octets par classé) : null → NaN (gains), 0 (classe), indice dans facs (faction)
+    const facs = [null], fi = new Map([[null, 0]]);
+    const T = { gkeys, info, facs, G: Int32Array.from(G), V: Float64Array.from(V), G1: Float64Array.from(G1, x => x ?? NaN), G7: Float64Array.from(G7, x => x ?? NaN),
+      C: Uint8Array.from(C, x => x ?? 0), F: Uint8Array.from(F, x => { let i = fi.get(x ?? null); if (i === undefined) { fi.set(x, i = facs.length); facs.push(x); } return i; }) };
+    stats.builds++; stats.lastBuildMs = Math.round(clock() - t);
+    await yieldFn();   // le calcul de la liste qui suit part d'une tranche neuve
+    return T;
+  }
+  // copie des classés : servie telle quelle si elle a moins de ttl ; plus vieille : servie, et refaite en fond ; absente : construite
+  function base(region, rs, skill) {
+    const id = region + '|' + rs + '|' + skill;
+    let e = bases.get(id);
+    if (e) { bases.delete(id); bases.set(id, e); }   // le plus récent en dernier (on retire le plus ancien)
+    const fresh = e?.v && now() - e.at < ttl;
+    if (!fresh && !e?.pending) {
+      e ??= { v: null, at: 0, pending: null }; bases.set(id, e);
+      e.pending = build(region, rs, skill).then(v => { e.v = v; e.at = now(); return v; }).finally(() => { e.pending = null; });
+      e.pending.catch(() => { if (!e.v) bases.delete(id); });
+      while (bases.size > max) bases.delete(bases.keys().next().value);
+    }
+    return e.v ?? e.pending;
+  }
+  async function fetchedOf(gkey, rs, p) {   // p : le rythme de l'appel (chaque requête compte dans sa tranche)
+    const id = gkey + '|' + rs, h = fetchedC.get(id);
+    if (h && now() - h.at < GF_TTL) return h.v;
+    // = guildFetched, lu par lots de membres (index chars_guild : ordre guilde puis rowid) qui rendent la main
+    const q = st(db, 'SELECT rowid AS id, fetched, rs, data IS NOT NULL AS d FROM chars INDEXED BY chars_guild WHERE guild = ? AND rowid > ? ORDER BY rowid LIMIT ?');
+    const fs = [];
+    for (let from = -Infinity, n = batch; ;) {
+      const q0 = clock(), rows = q.all(gkey, from, n);
+      for (const r of rows) if (r.rs === rs && r.d && r.fetched != null) fs.push(r.fetched);
+      if (rows.length < n) break;
+      from = rows[rows.length - 1].id; n = adapt(n, clock() - q0); await p.tick();
+    }
+    await p.tick();
+    fs.sort((a, b) => a - b);
+    const v = fs.length ? fs[Math.floor((fs.length - 1) / 2)] : null;
+    fetchedC.set(id, { v, at: now() }); if (fetchedC.size > GF_MAX) fetchedC.delete(fetchedC.keys().next().value);
+    return v;
+  }
+  async function list({ region, rs, skill = 'total', cls = null, fac = null, q = '', sort = null, page = 1, per = 50 }) {
+    rs = pickRs(db, region, rs);
+    const by = sort === 'g1' || sort === 'g7' ? sort : null, min = cls ? GUILD_MIN_CLS : GUILD_MIN;
+    const b = await base(region, rs, skill), p = pacer();
+    await p.tick();
+    const C1 = Number.isInteger(cls) && cls > 0 ? cls : null, F0 = fac === 'ALLIANCE' || fac === 'HORDE' ? fac : null, F1 = F0 ? b.facs.indexOf(F0) : 0;
+    if (F0 && F1 < 0) return listOut([]);
+    const k = b.gkeys.length, n = new Int32Array(k), top = [], best = new Array(k).fill(null), g1 = new Array(k).fill(null), g7 = new Array(k).fill(null);
+    for (let i = 0; i < b.G.length; i++) {
+      if ((i & 4095) === 4095) await p.tick();
+      if (C1 && b.C[i] !== C1) continue; if (F0 && b.F[i] !== F1) continue;
+      const g = b.G[i];
+      if (n[g]++ === 0) { best[g] = b.V[i]; top[g] = kbn(); }
+      if (n[g] <= GUILD_TOP) top[g].add(b.V[i]);
+      if (!Number.isNaN(b.G1[i])) (g1[g] ??= kbn()).add(b.G1[i]);
+      if (!Number.isNaN(b.G7[i])) (g7[g] ??= kbn()).add(b.G7[i]);
+    }
+    const rows = [];
+    for (let g = 0; g < k; g++) {
+      if (n[g] < min) continue;
+      const a = b.info[g], avg = top[g].v / Math.min(n[g], GUILD_TOP);
+      rows.push({ key: b.gkeys[g], n: n[g], v: Math.round(avg * 1e6) / 1e6, best: best[g], g1: g1[g]?.v ?? null, g7: g7[g]?.v ?? null,
+        slug: a?.slug ?? null, name: a?.name ?? null, faction: a?.faction ?? null, nf: a?.nf ?? null, members: a?.n ?? null });
+    }
+    return listOut(rows);
+    async function listOut(rows) {
+    const val = by ? (g => g[by]) : (g => g.v);
+    const lst = rows.filter(g => val(g) > 0).sort((a, b) => val(b) - val(a) || b.v - a.v || (a.key < b.key ? -1 : 1));
+    const qf = fold(q).trim();
+    let prevV = null, rk = 0;
+    const ranked = lst.map((g, i) => { if (by) rk = i + 1; else if (g.v !== prevV) { rk = i + 1; prevV = g.v; } return { ...g, r: rk }; }).filter(g => !qf || (g.nf ?? fold(g.key.split('/')[1])).includes(qf));
+    const total = ranked.length, pages = Math.ceil(total / per);
+    page = Math.max(1, Math.min(page, Math.max(1, pages)));
+    const out = [];
+    for (const { nf, ...g } of ranked.slice((page - 1) * per, page * per)) {
+      await p.tick();
+      out.push({ ...g, slug: g.slug ?? g.key.split('/')[1], name: g.name ?? g.key.split('/')[1], g1: g.g1 ?? 0, g7: g.g7 ?? 0, fetched: await fetchedOf(g.key, rs, p) });
+    }
+    return { region, rs, skill, cls, fac, sort: by, top: GUILD_TOP, min, total, page, per, pages, rows: out };
+    }
+  }
+  // au démarrage : les classements de guildes les plus vus, construits en fond (par tranches) avant la première visite
+  async function warm(list = [['eu', 'score'], ['us', 'score'], ['eu', 'total'], ['us', 'total']]) {
+    for (const [region, skill] of list) { try { await base(region, pickRs(db, region, null), skill); } catch { /* base pas prête */ } }
+  }
+  return { list, warm, stats, size: () => bases.size };
+}
+
 // page d'une guilde : fiches complètes des membres lus de son type (sans historique), rang de la guilde
 export function guildFull(db, gkey) {
   const g = st(db, 'SELECT key, slug, name, faction, rs, region, n, l60, total, hk, prof, g7 FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey);
