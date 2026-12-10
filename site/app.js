@@ -5338,8 +5338,11 @@ const Hs = (() => {
     // classements, guildes et page d'une guilde (03/12) : l'API a mis jusqu'à 30 s (mesuré le 03/12) ; 40 s d'attente et un second essai
     // avant de renoncer ; erreur du serveur (503 « relevé indisponible », 429) : 3 s de pause avant le second essai
     const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)));
-    const api = () => once().catch(err => (!long || (typeof err === 'number' && err < 500) ? Promise.reject(err)   // 429 : pas de second essai
-      : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : 0)).then(once)));
+    // 10/12 (CHEF : « Les raids n'ont pas pu être chargés » sur mobile vers 05:00 UTC, serveur sain) : coupure réseau ou délai
+    // dépassé (réseau mobile, onglet repris après veille) → second essai 2 s plus tard pour toutes les adresses (aussitôt pour les
+    // classements, qui ont déjà attendu 40 s) ; jamais sur 4xx/429 ; 5xx : second essai pour les classements seulement
+    const api = () => once().catch(err => (typeof err === 'number' && !long) || (typeof err === 'number' && err < 500) ? Promise.reject(err)   // 429 : pas de second essai
+      : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : long ? 0 : 2e3)).then(once));
     e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
       .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
       .then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
@@ -6267,6 +6270,9 @@ const Raids = (() => {
   document.addEventListener('click', e => { const b = e.target.closest('[data-hrplay]'); if (!b) return;
     e.preventDefault(); rbMain = b.dataset.hrplay; rbPlay = hc?.demo ? '' : rbMain; go({ view: 'raids' }); });
 
+  // 10/12 : page en erreur et onglet de nouveau visible (ou réseau revenu) → nouvel essai tout seul
+  const again = () => { if (!document.hidden && state.view === 'raids' && $('#raids-panel [data-rdretry]')) render(); };
+  document.addEventListener('visibilitychange', again); addEventListener('online', again);
   let n = 0;
   async function render() {
     const box = $('#raids-panel'); if (!box) return;
