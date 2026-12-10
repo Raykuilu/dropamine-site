@@ -183,7 +183,7 @@ export const HOUR_CAP = 31000, HOUR_MAX = 32000;   // 30/11 : paliers jusqu'à 9
 //   HARD / HARD_RESUME : garde dure, tout compris (30 000 / h, 6 000 de marge sous Blizzard) ; reprise sous 28 000
 //   PER_SEC     : total des deux voies du relevé (principale ≤ MAIN_MAX + découverte ≤ DISC_MAX), borné à 7 / s
 //   DAY         : plafond dur par jour UTC ; le réglage dayCap ne peut que le baisser
-export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, DISC_SHARE: 0.6, DISC_BOOST_MAX: 6, MAIN_TIER_MAX: 6.5, HOUR: HOUR_MAX, HARD: 34000, HARD_RESUME: 33000, DAY: 600000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
+export const GUARD = { PER_SEC: 7, MAIN_MAX: 5, DISC_MAX: 3, DISC_SHARE: 0.6, DISC_BOOST_MAX: 6, MAIN_TIER_MAX: 6.5, HOUR: HOUR_MAX, HARD: 34000, HARD_RESUME: 33000, DAY: 720000, INFLIGHT: 4, JITTER: 0.4, TOKEN_GAP: 3600e3, LOOKUP_MIN: 6, LOOKUP_HOUR: 60, LOOKUP_MISS_TTL: 24 * 3600e3 };
 // écart entre deux appels d'une voie pour un rythme donné (borné par le plafond de la voie) : jamais moins de 1/rate s, plus un aléa de 0 à +40 %
 export function paceGap(rate, rnd = Math.random, max = GUARD.MAIN_MAX) {
   const r = Math.min(max, GUARD.PER_SEC, rate); if (!(r > 0)) return Infinity;

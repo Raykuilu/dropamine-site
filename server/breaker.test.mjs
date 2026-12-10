@@ -128,7 +128,7 @@ test('garde-fous durs : plafonds sous les limites de Blizzard (100 / s, 36 000 /
   // 30/11 : paliers jusqu'à 9 / s (32 400 / h) ; plafond total ≈ 32 000 / h, garde dure 34 000 (2 000 de marge sous les 36 000 de Blizzard)
   assert.equal(GUARD.HOUR, 32000); assert.equal(HOUR_CAP, 31000); assert.ok(HOUR_CAP < GUARD.HOUR && GUARD.HOUR === HOUR_MAX, 'marge réservée au manuel');
   assert.ok(GUARD.HARD <= 34000 && GUARD.HARD <= 36000 - 2000, 'garde dure : 2 000 de marge sous Blizzard'); assert.ok(GUARD.HARD_RESUME < GUARD.HARD);
-  assert.ok(GUARD.DAY <= 600000 && GUARD.DAY <= GUARD.HOUR * 24);
+  assert.ok(GUARD.DAY <= 720000 && GUARD.DAY <= (GUARD.HOUR - 2000) * 24, "10/12 : jour ≤ budget du relevé × 24 (30 000 × 24)");
   assert.ok(GUARD.INFLIGHT <= 4); assert.ok(CRAWL.RATE_MAX <= GUARD.MAIN_MAX, 'aucun réglage au-dessus du plafond dur');
   assert.ok(GUARD.TOKEN_GAP >= 3600e3);
 });

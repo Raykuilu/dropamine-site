@@ -13,8 +13,8 @@ test('deux voies : 5 + 2 par défaut, jamais plus de 7 / s au total', () => {
   for (let m = 0; m <= 9; m += 0.5) for (let d = 0; d <= 4; d += 0.5) { const r = laneRates(m, d); assert.ok(r.main + r.disc <= GUARD.PER_SEC + 1e-9); }
 });
 
-test('plafond par jour : réglable, 600 000 au plus', () => {
-  assert.equal(dayCapOf(undefined), 600000); assert.equal(dayCapOf(200000), 200000); assert.equal(dayCapOf(10 ** 7), 600000); assert.equal(dayCapOf(-1), 600000);
+test('plafond par jour : réglable, 720 000 au plus (10/12 : 30 000 / h × 24)', () => {
+  assert.equal(dayCapOf(undefined), 720000); assert.equal(dayCapOf(200000), 200000); assert.equal(dayCapOf(10 ** 7), 720000); assert.equal(dayCapOf(-1), 720000);
 });
 
 // simulation : manual(minute) = appels manuels tentés dans la minute ; le relevé fait facteur × nominal × 60 appels par minute,

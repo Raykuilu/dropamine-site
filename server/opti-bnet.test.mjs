@@ -52,3 +52,9 @@ test('statut : guard.perSec = plafond réel (palier borné à SCHED_MAX), limite
   assert.deepEqual(BLIZZARD_LIMIT, { PER_SEC: 100, HOUR: 36000 });
   assert.match(src('./crawl.mjs'), /guard: \{ perSec: SCHED_ON && !fallback\.active && Date\.now\(\) - last429 > SCHED_429_MS \? Math\.round\(Math\.min\(Math\.max\(GUARD\.PER_SEC, tier\.level\), SCHED_MAX\) \* 100\) \/ 100 : GUARD\.PER_SEC, perSecLegacy: GUARD\.PER_SEC, blizzardPerSec: BLIZZARD_LIMIT\.PER_SEC, blizzardHour: BLIZZARD_LIMIT\.HOUR,/);
 });
+test('plafond du jour : 720 000 (30 000 / h × 24, 83 % des 864 000 / jour de Blizzard), réglage borné pareil', async () => {
+  const { GUARD, dayCapOf } = await import('./crawl-lib.mjs');
+  const { SETTINGS_RANGE } = await import('./lib.mjs');
+  assert.equal(GUARD.DAY, 720000); assert.equal(dayCapOf(10 ** 7), 720000); assert.deepEqual(SETTINGS_RANGE.dayCap, [0, 720000]);
+  assert.ok(GUARD.DAY <= 36000 * 24 * 0.85);
+});
