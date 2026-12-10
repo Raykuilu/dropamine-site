@@ -219,6 +219,8 @@ export const rosterSignal = { up: 0, idle: 0 };   // depuis le démarrage : relu
 // par tranches de SEED_CHUNK lignes, une transaction par tranche, le fil rendu entre deux (pause) ; contenu identique à la dernière
 // graine (empreinte gardée dans meta seedHash) : rien d'écrit. mark : nom de l'étape pour le détecteur de gel.
 export const SEED_CHUNK = 500;
+// 10/12 : échecs passagers d'une tâche de la file (verrou SQLite, délai d'un appel dépassé) : ni erreur ni échec compté
+export const transientErr = err => /database is locked|SQLITE_BUSY|aborted due to timeout|operation was aborted|TimeoutError/i.test(String(err?.name ?? '') + ' ' + String(err?.message ?? err ?? ''));
 export async function seedSliced(db, { regKeys = [], scouted = [], guilds = [], queue = [] }, { chunk = SEED_CHUNK, pause = () => new Promise(r => setImmediate(r)), mark = () => {}, force = false } = {}) {
   const hash = createHash('sha256').update(JSON.stringify([regKeys, scouted, guilds, queue])).digest('hex').slice(0, 32);
   const prev = db.prepare("SELECT v FROM meta WHERE k = 'seedHash'").get()?.v;
@@ -980,10 +982,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // busy_timeout : la troncature du WAL prend un instant le verrou d'écriture
   // 08/12 : ce secours se déclenchait toutes les 10 à 80 s à 5 appels/s (gels de 1 à 5 s). La recopie est faite toutes les 30 s par
   // un fil à part (wal-worker.mjs) ; le secours de ce fil passe à WAL_SAFETY pages (≈ 1 Go), au cas où ce fil s'arrêterait.
-  db.exec(`PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = ${WAL_OLD}; PRAGMA busy_timeout = 2000`);
+  db.exec(`PRAGMA cache_size = -65536; PRAGMA journal_size_limit = 67108864; PRAGMA wal_autocheckpoint = ${WAL_OLD}; PRAGMA busy_timeout = 5000`);   // 10/12 : 2 s → 5 s (8 « database is locked » en 24 h pendant la recopie du WAL)
   let wal = null;   // fil de recopie (réglage walWorker), null = recopie automatique de ce fil comme avant
   const walSetting = on => {
-    if (on && !wal) { wal = startWalWorker(join(stateDir, 'crawl.db'), { log }); setAutoCheckpoint(db, WAL_SAFETY); log.warn?.('WAL : recopie par un fil à part (walWorker = 1)'); }
+    if (on && !wal) { wal = startWalWorker(join(stateDir, 'crawl.db'), { log }); setAutoCheckpoint(db, WAL_SAFETY); (log.info ?? log.warn)?.('WAL : recopie par un fil à part (walWorker = 1)'); }   // 10/12 : info (à chaque démarrage, voulu)
     else if (!on && wal) { wal.stop(); wal = null; setAutoCheckpoint(db, WAL_OLD); log.warn?.('WAL : recopie par le fil du relevé (walWorker = 0)'); }
   };
   boot.ms.open = Date.now() - t0;
@@ -1605,6 +1607,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         if (j) sched.done(j.key, err.tokenPause ? { state: 'unavailable' } : { state: 'error' });
         if (stopped) return;
         if (err.tokenPause) { lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(Math.max(5e3, Math.min(15 * 60e3, pauseUntil() - Date.now()))); continue; }
+        // 10/12 (CHEF) : verrou de la base ou appel Blizzard au-delà du délai : passager, la fiche revient demain sans compter d'échec ni d'erreur
+        if (transientErr(err)) { lastErr = `${new Date().toISOString()} ${err.message}`; if (j?.kind === 'char') db.prepare('UPDATE chars SET next_at = ? WHERE key = ?').run(dayOf() + 1, j.key); continue; }
         errors++; lastErr = `${new Date().toISOString()} ${err.message}`; log.warn('relevé (file) : tâche en échec :', err.message);
         if (j?.kind === 'char') db.prepare('UPDATE chars SET fails = fails + 1, next_at = ? WHERE key = ?').run(dayOf() + 1, j.key);
       }
@@ -1648,8 +1652,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     const raw = relayRaw(v), first = relaySeen === undefined;
     if (first || raw !== relaySeen) {
       const on = v === 1, msg = `réglage relay = ${raw} → appels Blizzard ${on ? 'par le relais' : 'en direct'}${!on && bnet.configured ? ' (relais configuré mais non demandé)' : ''}`;
-      log.warn((first ? 'démarrage : ' : 'changement : ') + msg);
-      if (!on && bnet.configured) decide(first ? 'sortie directe au démarrage' : 'sortie directe', msg + " ; à remettre sur 1 dans l'admin si ce n'est pas voulu", { alert: true });
+      // 10/12 (CHEF : 6 redémarrages = 12 alertes) : relay = 0 enregistré au démarrage est voulu (consigne permanente) : info, sans alerte ;
+      // alerte gardée si le réglage change, ou s'il est absent / illisible
+      const quiet = first && raw === '0';
+      (quiet ? log.info ?? log.warn : log.warn)((first ? 'démarrage : ' : 'changement : ') + msg);
+      if (!on && bnet.configured && !quiet) decide(first ? 'sortie directe au démarrage' : 'sortie directe', msg + " ; à remettre sur 1 dans l'admin si ce n'est pas voulu", { alert: true });
       relaySeen = raw;
     }
     setRelay(v === 1);
