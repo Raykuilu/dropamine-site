@@ -779,16 +779,18 @@ async function main() {
   // inscrits, avec ce que l'armurerie n'a pas (ligne Dropamine, vraies armes, /played) : repris par l'API (server/hs-index.mjs, table ov)
   await writeFile(join(ROOT, 'site/data/reg.json'), JSON.stringify(regIndex(players, updated)));
   // fiches statiques (secours de /hs/char), pages d'aperçu et plan du site : pour les personnages qu'on partage et qu'on visite
-  // (inscrits, classés, actifs : previewKeep) ; les autres fiches viennent de l'API
-  const { writePreviews, previewKeep } = await import('./preview.mjs');
+  // 10/12 (CHEF, artefact Pages trop gros) : fiches data/c pour les inscrits et le top de chaque région (detailKeep) ; pages d'aperçu
+  // et plan du site plafonnés à PREVIEW_CAP (previewKeep : inscrits, top, plus gros gains) ; les autres fiches viennent de l'API
+  const { writePreviews, previewKeep, detailKeep, PREVIEW_CAP } = await import('./preview.mjs');
   const shown = previewKeep(players), shownPlayers = players.filter(p => shown.has(p.key));
+  const detailed = detailKeep(players), detailPlayers = players.filter(p => detailed.has(p.key));
   await rm(join(ROOT, 'site/data/c'), { recursive: true, force: true });
-  for (const p of shownPlayers) {
+  for (const p of detailPlayers) {
     const f = join(ROOT, 'site', detailPath(p));
     await mkdir(dirname(f), { recursive: true });
     await writeFile(f, JSON.stringify(detailPlayer(p)));
   }
-  console.log(`${players.length} personnage(s) : index ${(index.length / 1e6).toFixed(2)} Mo (site/data/hiscores.json), ${shownPlayers.length} fiches dans site/data/c/`);
+  console.log(`${players.length} personnage(s) : index ${(index.length / 1e6).toFixed(2)} Mo (site/data/hiscores.json), ${detailPlayers.length} fiches dans site/data/c/, ${shownPlayers.length} aperçus (plafond ${PREVIEW_CAP})`);
 
   // plan du site : index + fichiers de 45 000 adresses au plus (sitemaps.org : 50 000) ; les anciens fichiers découpés sont retirés
   for (const f of await readdir(join(ROOT, 'site'))) if (/^sitemap-\d+\.xml$/.test(f)) await rm(join(ROOT, 'site', f));
@@ -815,7 +817,7 @@ async function main() {
   catch (err) { console.warn(`· classements statiques : ${err.message}`); }
   for (const [name, x] of Object.entries(sitemapFiles([...sitemapPages(today), ...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
-  console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, actifs)`);
+  console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, plus gros gains)`);
   await stampAssets();
 
   // Nouveautés : le CHANGELOG public de l'addon (une erreur ici ne bloque pas le classement)

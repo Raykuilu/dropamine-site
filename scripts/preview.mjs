@@ -73,20 +73,40 @@ export function previewHtml(p) {
 }
 
 // Pages d'aperçu (01/12, « on veut un site rapide ») : plus une page par personnage connu (175 000 pages), seulement pour
-// ceux qu'on partage vraiment : inscrits, classés (les PREVIEW_TOP premiers au Score global de chaque région) et actifs
-// (un gain dans les 7 derniers jours) ; guildes : les PREVIEW_GUILDS premières de chaque région et celles des inscrits.
+// ceux qu'on partage vraiment ; guildes : les PREVIEW_GUILDS premières de chaque région et celles des inscrits.
 // Un lien vers une page absente mène à la fiche (404.html renvoie /c/<région>/<slug>/ vers ?p=char).
-export const PREVIEW_TOP = 2000, PREVIEW_GUILDS = 1000, PREVIEW_ACTIVE_DAYS = 7;
-export function previewKeep(players, { now = Date.now() } = {}) {
-  const keep = new Set(), cut = new Date(now - PREVIEW_ACTIVE_DAYS * 864e5).toISOString().slice(0, 10), byRegion = new Map();
+// 10/12 (CHEF : artefact Pages de 428 642 fichiers, déploiement expiré) : « actif = a bougé en 7 jours » gardait presque tout le
+// monde depuis le relevé serveur (211 000 pages, +10 000 par jour). Désormais un plafond ferme (PREVIEW_CAP) : inscrits, puis les
+// PREVIEW_TOP premiers au Score global de chaque région, puis les plus gros gains des 7 derniers jours (niveau total, puis victoires
+// honorables). Les fiches statiques data/c (secours de /hs/char) : inscrits et top de chaque région seulement (detailKeep).
+export const PREVIEW_TOP = 2000, PREVIEW_GUILDS = 1000, PREVIEW_ACTIVE_DAYS = 7, PREVIEW_CAP = 30000;
+const byRegionOf = players => { const m = new Map(); for (const p of players) (m.get(p.region || 'eu') ?? m.set(p.region || 'eu', []).get(p.region || 'eu')).push(p); return m; };
+const sc = p => (p.score && Number.isFinite(p.score.v) ? p.score.v : -1);
+// inscrits + top PREVIEW_TOP de chaque région au Score global
+export function detailKeep(players, { top = PREVIEW_TOP } = {}) {
+  const keep = new Set();
+  for (const p of players) if (!p.preview) keep.add(p.key);
+  for (const list of byRegionOf(players).values()) [...list].sort((a, b) => sc(b) - sc(a) || b.total - a.total).slice(0, top).forEach(p => keep.add(p.key));
+  return keep;
+}
+// gain depuis la date cut (AAAA-MM-JJ) : dernier point moins le dernier point d'avant cut (ou le premier connu) ; rien si pas de point récent
+export function recentGain(p, cut) {
+  const h = p.history || [], last = h[h.length - 1];
+  if (!last || last.d < cut) return { t: 0, hk: 0 };
+  let base = h[0];
+  for (let i = h.length - 1; i >= 0; i--) if (h[i].d < cut) { base = h[i]; break; }
+  return { t: (last.t ?? 0) - (base.t ?? 0), hk: (last.hk ?? 0) - (base.hk ?? 0) };
+}
+export function previewKeep(players, { now = Date.now(), cap = PREVIEW_CAP, top = PREVIEW_TOP } = {}) {
+  const keep = detailKeep(players, { top }), cut = new Date(now - PREVIEW_ACTIVE_DAYS * 864e5).toISOString().slice(0, 10);
+  const movers = [];
   for (const p of players) {
-    if (!p.preview) keep.add(p.key);
-    const h = p.history || [];
-    for (let i = h.length - 1; i > 0 && h[i].d >= cut; i--) if (h[i].t !== h[i - 1].t || h[i].hk !== h[i - 1].hk) { keep.add(p.key); break; }
-    (byRegion.get(p.region || 'eu') ?? byRegion.set(p.region || 'eu', []).get(p.region || 'eu')).push(p);
+    if (keep.has(p.key)) continue;
+    const g = recentGain(p, cut);
+    if (g.t > 0 || g.hk > 0) movers.push([p.key, g]);
   }
-  const sc = p => (p.score && Number.isFinite(p.score.v) ? p.score.v : -1);
-  for (const list of byRegion.values()) [...list].sort((a, b) => sc(b) - sc(a) || b.total - a.total).slice(0, PREVIEW_TOP).forEach(p => keep.add(p.key));
+  movers.sort((a, b) => b[1].t - a[1].t || b[1].hk - a[1].hk || (a[0] < b[0] ? -1 : 1));
+  for (const [k] of movers) { if (keep.size >= cap) break; keep.add(k); }
   return keep;
 }
 

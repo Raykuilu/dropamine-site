@@ -45,6 +45,28 @@ test('pages d\'aperçu : inscrits, classés au Score global et actifs de la sema
   assert.ok(k.has('eu/p-' + (PREVIEW_TOP + 49)) && k.has('eu/p-50'));
   assert.equal(k.size, PREVIEW_TOP + 2);
 });
+import { detailKeep, recentGain } from './preview.mjs';
+test('10/12 : plafond des aperçus (inscrits, top, plus gros gains) ; fiches data/c : inscrits et top seulement', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const mk = (i, o = {}) => ({ key: 'eu/q-' + i, region: 'eu', slug: 'q-' + i, total: 100, preview: true, score: { v: -5 }, history: [{ d: '2026-11-01', t: 100 }], ...o });
+  const ps = [mk(0, { preview: undefined }), mk(1, { score: { v: 50 } })];
+  for (let i = 2; i < 12; i++) ps.push(mk(i, { history: [{ d: '2026-11-20', t: 100 }, { d: '2026-12-08', t: 100 + i }] }));   // gain i
+  ps.push(mk(12, { history: [{ d: '2026-12-01', t: 100, hk: 0 }, { d: '2026-12-09', t: 100, hk: 9 }] }));                   // victoires seulement
+  const k = previewKeep(ps, { now, cap: 6, top: 1 });
+  assert.equal(k.size, 6);
+  for (const x of [0, 1, 11, 10, 9, 8]) assert.ok(k.has('eu/q-' + x), 'gardé : ' + x);
+  assert.ok(!k.has('eu/q-2') && !k.has('eu/q-12'));
+  assert.equal(previewKeep(ps, { now, cap: 1, top: 1 }).size, 2, 'inscrits et top jamais retirés par le plafond');
+  assert.ok(previewKeep(ps, { now, cap: 100, top: 1 }).has('eu/q-12'));
+  const d = detailKeep(ps, { top: 1 });
+  assert.deepEqual([...d].sort(), ['eu/q-0', 'eu/q-1']);
+  assert.deepEqual(recentGain(mk(1), '2026-12-03'), { t: 0, hk: 0 });
+  assert.deepEqual(recentGain(ps[5], '2026-12-03'), { t: 5, hk: 0 });
+});
+test('10/12 : build publie data/c pour detailKeep et les aperçus pour previewKeep', () => {
+  const src = readFileSync(new URL('./build.mjs', import.meta.url), 'utf8');
+  for (const x of ['for (const p of detailPlayers) {', 'sitemapUrls(shownPlayers)', 'writePreviews(ROOT, players, shown)']) assert.ok(src.includes(x), x);
+});
 
 test('404 : un lien d\'aperçu sans page mène à la fiche ou à la guilde', () => {
   const html = readFileSync(new URL('../site/404.html', import.meta.url), 'utf8');
