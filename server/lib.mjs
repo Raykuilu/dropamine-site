@@ -679,6 +679,9 @@ export function loadExportFile(file, now = Date.now()) {
   try { const st = statSync(file); if (!st.size || now - st.mtimeMs > EXPORT_FILE_MAX_MS) return undefined; return readFileSyncFs(file); } catch { return undefined; }
 }
 // écrit à côté puis renommé (jamais de fichier à moitié écrit) ; un export vide n'écrase jamais le précédent
+// 10/12 (export.builtAt null après chaque redémarrage, export refait en entier à la première demande) : date du fichier repris au
+// démarrage ; le cache le garde jusqu'à sa date + ttl, le créneau suivant le refait (0 si absent : refait à la première demande, comme avant)
+export function exportFileAt(file, now = Date.now()) { try { const st = statSync(file); return st.size && now - st.mtimeMs <= EXPORT_FILE_MAX_MS ? Math.min(st.mtimeMs, now) : 0; } catch { return 0; } }
 export function saveExportFile(file, gz) {
   if (!gz?.length) return Promise.resolve(false);
   const tmp = file + '.tmp';
@@ -690,8 +693,8 @@ export function saveExportFile(file, gz) {
 export const EXPORT_PLAN = { HOURS: 2, AT_MS: 5 * 60e3, MARGIN_MS: 20 * 60e3 };
 export const exportHoursOf = h => { const n = Number(h); return Number.isInteger(n) && n >= 1 && n <= 6 ? n : EXPORT_PLAN.HOURS; };
 export const exportTtl = h => exportHoursOf(h) * 3600e3 + EXPORT_PLAN.MARGIN_MS;
-export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now, initial = undefined, onLoad = null } = {}) {
-  let good = initial !== undefined && initial !== null ? { v: initial, at: 0 } : null, pending = null;
+export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now, initial = undefined, initialAt = 0, onLoad = null } = {}) {
+  let good = initial !== undefined && initial !== null ? { v: initial, at: initialAt } : null, pending = null;
   const start = () => (pending ??= Promise.resolve().then(load).then(v => { good = { v, at: now() }; try { onLoad?.(v); } catch { /* disque */ } return v; }).finally(() => { pending = null; }));
   return {
     async get() {

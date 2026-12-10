@@ -40,7 +40,7 @@ import * as nodeFs from 'node:fs';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, loadExportFile, saveExportFile, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS, EXPORT_PLAN, exportHoursOf, exportTtl } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, loadExportFile, exportFileAt, saveExportFile, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS, EXPORT_PLAN, exportHoursOf, exportTtl } from './lib.mjs';
 import { onSlots } from './crawl-lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -764,7 +764,7 @@ async function exportGz() {
 // 10/12 (CHEF : /hs/all.gz vide ≈ 30 min après chaque redémarrage, le fil des statistiques recalculant tout) : le dernier export est
 // gardé sur le disque (.state/all.gz) et servi dès le démarrage, comme un export ancien (le nouveau se construit en fond) ; plus de 24 h : ignoré.
 const EXPORT_FILE = STATE_DIR + 'all.gz';
-const EXPORT = makeStaleCache(exportGz, { ttl: exportTtl(EXPORT_PLAN.HOURS), wait: 2000, initial: loadExportFile(EXPORT_FILE), onLoad: gz => saveExportFile(EXPORT_FILE, gz) });
+const EXPORT = makeStaleCache(exportGz, { ttl: exportTtl(EXPORT_PLAN.HOURS), wait: 2000, initial: loadExportFile(EXPORT_FILE), initialAt: exportFileAt(EXPORT_FILE), onLoad: gz => saveExportFile(EXPORT_FILE, gz) });
 // 10/12 : reconstruction à heure fixe toutes les exportHours h (réglage de l'admin, 2 par défaut), réglable à chaud
 let EXPORT_HOURS = null, exportSlots = null;
 function setExportHours(h) {

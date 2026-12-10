@@ -60,3 +60,19 @@ test('server.mjs : export à heure fixe branché sur le réglage, état dans /hs
   assert.match(src, /SETTINGS\.get\(\)\.then\(s => setExportHours\(s\?\.exportHours\)/);
   assert.match(src, /r\.export = \{ hours: EXPORT_HOURS/);
 });
+
+// 10/12 : export repris du disque au démarrage avec sa date (builtAt renseigné, pas de reconstruction tant qu'il est frais)
+test('export repris du disque : date du fichier, servi sans reconstruction tant que date + ttl', async () => {
+  const { makeStaleCache, exportFileAt } = await import('./lib.mjs');
+  const { mkdtempSync, writeFileSync, utimesSync } = await import('node:fs');
+  const { join } = await import('node:path'); const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'exp-')), f = join(dir, 'all.gz');
+  assert.equal(exportFileAt(f), 0, 'absent : 0');
+  writeFileSync(f, 'x'); const t = Date.now() - 3600e3; utimesSync(f, t / 1000, t / 1000);
+  assert.ok(Math.abs(exportFileAt(f) - t) < 2000);
+  let loads = 0; let clock = Date.now();
+  const c = makeStaleCache(async () => { loads++; return 'new'; }, { ttl: 2 * 3600e3, initial: 'disk', initialAt: exportFileAt(f), now: () => clock });
+  assert.equal(await c.get(), 'disk'); assert.equal(loads, 0, 'frais : pas de reconstruction');
+  assert.ok(c.peek().at > 0);
+  clock += 2 * 3600e3; await c.get(); assert.equal(loads, 1, 'périmé : reconstruit');
+});
