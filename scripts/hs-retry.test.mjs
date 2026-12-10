@@ -55,5 +55,5 @@ test('503 sur une adresse courte : pas de second essai ; sur un classement : un,
 
 test('page Raids en erreur : nouvel essai quand l’onglet redevient visible ou que le réseau revient', () => {
   assert.match(src, /document\.addEventListener\('visibilitychange', again\); addEventListener\('online', again\)/);
-  assert.match(src, /const again = \(\) => \{ if \(!document\.hidden && state\.view === 'raids' && \$\('#raids-panel \[data-rdretry\]'\)\) render\(\); \}/);
+  assert.match(src, /const again = \(\) => \{ if \(!document\.hidden && state\.view === 'raids' && \$\('#raids-panel \[data-rdretry\], #raids-panel \.rd-stale'\)\) render\(\); \}/);
 });

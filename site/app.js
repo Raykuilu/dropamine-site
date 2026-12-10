@@ -5372,12 +5372,20 @@ const Hs = (() => {
     const e = { pending: true, at: 0, data: hit?.data };
     // classements, guildes et page d'une guilde (03/12) : l'API a mis jusqu'à 30 s (mesuré le 03/12) ; 40 s d'attente et un second essai
     // avant de renoncer ; erreur du serveur (503 « relevé indisponible », 429) : 3 s de pause avant le second essai
-    const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = () => fetch(API + path, tmo(long ? 40e3 : 12e3)).then(r => r.ok ? r.json() : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)));
+    // 10/12 (CHEF : « Failed to fetch » persistant sur un téléphone, sondes réussies juste après) : une erreur réseau porte .hs =
+    // { path, step (en-têtes ou corps), ms écoulées avant l'échec }, affiché par le diagnostic de la page
+    const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = (o = tmo(long ? 40e3 : 12e3), tag = '') => {
+      const t0 = Date.now(), mark = step => x => { if (x && typeof x === 'object') try { x.hs = { path, step: tag + step, ms: Date.now() - t0 }; } catch { /* rien */ } throw x; };
+      return fetch(API + path, o).then(r => r.ok ? r.json().catch(mark('corps')) : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)), mark('en-têtes')); };
     // 10/12 (CHEF : « Les raids n'ont pas pu être chargés » sur mobile vers 05:00 UTC, serveur sain) : coupure réseau ou délai
     // dépassé (réseau mobile, onglet repris après veille) → second essai 2 s plus tard pour toutes les adresses (aussitôt pour les
-    // classements, qui ont déjà attendu 40 s) ; jamais sur 4xx/429 ; 5xx : second essai pour les classements seulement
+    // classements, qui ont déjà attendu 40 s) ; jamais sur 4xx/429 ; 5xx : second essai pour les classements seulement.
+    // TypeError (« Failed to fetch ») : le second essai part comme les sondes qui réussissent, cache 'no-store' et sans signal
+    // (corps lu) ; s'il échoue aussi, l'erreur garde le premier essai dans .hs1
     const api = () => once().catch(err => (typeof err === 'number' && !long) || (typeof err === 'number' && err < 500) ? Promise.reject(err)   // 429 : pas de second essai
-      : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : long ? 0 : 2e3)).then(once));
+      : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : long ? 0 : 2e3))
+        .then(() => err?.name === 'TypeError' ? once({ cache: 'no-store' }, '2e essai no-store, ') : once())
+        .catch(e2 => { if (e2 && typeof e2 === 'object' && err?.hs) try { e2.hs1 = err.hs; } catch { /* rien */ } throw e2; }));
     e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
       .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
       .then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
@@ -5932,6 +5940,7 @@ Object.assign(I18N, {
   rdLoot: ['Raid loot', 'Butin de raid'], rdLootSub: ['Worn = seen on the Armory', 'Porté = vu dans l’armurerie'], rdNoLoot: ['No raid item seen yet.', 'Aucun objet de raid vu pour l’instant.'],
   rdOther: ['Other bosses', 'Autres boss'], rdNoBoss: ['The bosses of this raid will show here as soon as the addon reports them.', 'Les boss de ce raid s’afficheront ici dès que l’addon les signalera.'],
   rdErr: ['The raids could not be loaded. Try again in a moment.', 'Les raids n’ont pas pu être chargés. Réessaie dans un instant.'], rdRetry: ['Try again', 'Réessayer'],
+  rdStale: ['Data from {h}, trying again…', 'Données de {h}, nouvel essai en cours'],
   // page d'attente
   rdWaitK: ['{d} · raids open', '{d} · ouverture des raids'], rdNights: ['{n} more nights.', 'Plus que {n} nuits.'], rdNight1: ['One last night.', 'Plus qu’une nuit.'], rdToday: ['It’s tonight.', 'C’est ce soir.'],
   rdDays: ['days', 'jours'], rdHours: ['hours', 'heures'], rdMin: ['min', 'min'], rdSec: ['s', 's'],
@@ -5968,7 +5977,12 @@ Object.assign(I18N, {
 });
 const Raids = (() => {
   let qx = '', raid = 'all', more = false, lootMore = false, tick = 0;
-  const get = r => Hs.get(`/hs/raids?r=${r}${qx}`, 60e3);
+  // 10/12 (user, via CHEF : « garder une page cache au cas où ça se reproduit ») : dernière réponse /hs/raids gardée par région dans le
+  // localStorage (≈ 3 Ko) ; si les deux essais échouent, la page est dessinée avec cette copie ; jamais pour les données de démo (qx)
+  const rdSaved = {}, rdKey = r => 'dropRaids:' + r;
+  const rdSave = (r, j) => { if (qx || !j || rdSaved[r] === j) return j; rdSaved[r] = j; try { localStorage.setItem(rdKey(r), JSON.stringify({ at: Date.now(), j })); } catch { /* plein ou interdit */ } return j; };
+  const rdCopy = r => { if (qx) return null; try { const c = JSON.parse(localStorage.getItem(rdKey(r)) || 'null'); return c?.j && c.at ? c : null; } catch { return null; } };
+  const get = r => Hs.get(`/hs/raids?r=${r}${qx}`, 60e3).then(j => rdSave(r, j));
   const mine = () => Bnet.logged?.() ? Hs.get('/me/raids' + (qx ? '?' + qx.slice(1) : ''), 60e3).catch(() => null) : Promise.resolve(null);
   const paris = (s, o) => new Date(s * 1e3).toLocaleString(locale(), { timeZone: 'Europe/Paris', ...o });
   const day = s => paris(s, { day: 'numeric', month: 'short' }), hm = s => paris(s, { hour: '2-digit', minute: '2-digit' });
@@ -6307,7 +6321,8 @@ const Raids = (() => {
     e.preventDefault(); rbMain = b.dataset.hrplay; rbPlay = hc?.demo ? '' : rbMain; go({ view: 'raids' }); });
 
   // 10/12 : page en erreur et onglet de nouveau visible (ou réseau revenu) → nouvel essai tout seul
-  const again = () => { if (!document.hidden && state.view === 'raids' && $('#raids-panel [data-rdretry]')) render(); };
+  // copie affichée (.rd-stale) : pareil, et aussi toutes les 60 s (plus bas)
+  const again = () => { if (!document.hidden && state.view === 'raids' && $('#raids-panel [data-rdretry], #raids-panel .rd-stale')) render(); };
   document.addEventListener('visibilitychange', again); addEventListener('online', again);
   let n = 0;
   async function render() {
@@ -6318,13 +6333,18 @@ const Raids = (() => {
     const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
     if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
     try {
-      let [j, jo, me, lv] = await Promise.all([get(state.region), get(other).catch(() => null), mine(), lives(), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? loadMeDash() : null]);
+      let stale = null;
+      let [j, jo, me, lv] = await Promise.all([get(state.region).catch(e => { const c = rdCopy(state.region); if (!c) throw e; stale = { at: c.at, e }; return c.j; }), get(other).catch(() => rdCopy(other)?.j ?? null), mine(), lives(), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? loadMeDash() : null]);
       if (k !== n || state.view !== 'raids') return;
       j = norm(j); jo = norm(jo);
       const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
       // avant l'ouverture (RAID_OPEN) : open et opensAt de l'API sont ignorés ; la page garde sa structure (page B, lives) et le compte
       // à rebours passe tout en haut (09/12, user) ; ensuite, comportement normal
       box.innerHTML = !raidsOpen() ? raidBanner() + pageB(j, jo, me, p, lv) : apiOpen(j) ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
+      // copie gardée : note discrète en haut, diagnostic en petit dessous ; nouvel essai tout seul (visibilitychange, online, 60 s)
+      if (stale) { const h = new Date(stale.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+        box.insertAdjacentHTML('afterbegin', `<div class="rd-stale" role="status"><p class="snote">${esc(t('rdStale', { h }))}</p><p class="snote rd-why"></p></div>`);
+        diag(stale.e, box.querySelector('.rd-why'), k); }
       $('#raids-panel .rb-pills')?.addEventListener('scroll', rbPw, { passive: true }); rbPw();
       clearInterval(tick);
       tick = setInterval(() => {
@@ -6334,16 +6354,26 @@ const Raids = (() => {
       }, 1e3);
     } catch (e) {
       if (k !== n) return;
-      // 10/12 : cause affichée en petit (diagnostic d'un échec vu seulement sur un téléphone)
-      const why = typeof e === 'number' ? 'HTTP ' + e : String(e?.name || '') + ': ' + String(e?.message || e).slice(0, 160);
-      box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button><p class="snote">${esc(why)}</p></div>`;
-      // échec réseau (« Failed to fetch ») : sondes pour séparer refus CORS, blocage de l'adresse et coupure réseau
-      if (e instanceof TypeError) { const u = `${API}/hs/raids?r=${state.region}`, p = [];
-        await fetch(u, { mode: 'no-cors', cache: 'no-store' }).then(() => p.push('nocors ok'), x => p.push('nocors ' + x.name));
-        await fetch(u, { cache: 'no-store' }).then(r => p.push('cors ' + r.status), x => p.push('cors ' + x.name));
-        await fetch(`${API}/hs/status`, { cache: 'no-store' }).then(r => p.push('status ' + r.status), x => p.push('status ' + x.name));
-        const s = box.querySelector('.snote'); if (s && k === n) s.textContent += ' · ' + p.join(' · ') + ' · ' + (navigator.onLine ? 'online' : 'offline'); }
+      box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button><p class="snote"></p></div>`;
+      diag(e, box.querySelector('.lempty .snote'), k);
     }
+  }
+  // diagnostic d'un échec, en petit dans s (écran d'erreur ou sous la note de la copie gardée)
+  async function diag(e, s, k) {
+    if (!s) return;
+    // 10/12 : cause affichée en petit (diagnostic d'un échec vu seulement sur un téléphone)
+    // 10/12 (CHEF) : quelle requête (chemin), à quelle étape (en-têtes ou corps) et après combien de ms, pour chaque essai
+    const hsWhy = h => h ? `${h.step} ${h.ms} ms` : '';
+    s.textContent = (typeof e === 'number' ? 'HTTP ' + e : String(e?.name || '') + ': ' + String(e?.message || e).slice(0, 160))
+      + (e?.hs ? ` · ${e.hs.path}` + (e.hs1 ? ` · 1er essai : ${hsWhy(e.hs1)}` : '') + ` · ${hsWhy(e.hs)}` : e instanceof TypeError ? ' · hors Hs.get' : '');
+    // échec réseau (« Failed to fetch ») : sondes pour séparer refus CORS, blocage de l'adresse et coupure réseau ; la première
+    // rejoue exactement la requête de la page (même adresse avec qx, signal de 12 s, cache par défaut, corps lu en JSON)
+    if (e instanceof TypeError) { const u = `${API}/hs/raids?r=${state.region}`, p = [], t0 = performance.now(), ms = () => Math.round(performance.now() - t0) + ' ms';
+      await fetch(`${u}${qx}`, tmo(12e3)).then(r => r.json().then(() => p.push(`rejeu ${r.status} json ${ms()}`), x => p.push(`rejeu corps ${x.name} ${ms()}`)), x => p.push(`rejeu en-têtes ${x.name} ${ms()}`));
+      await fetch(u, { mode: 'no-cors', cache: 'no-store' }).then(() => p.push('nocors ok'), x => p.push('nocors ' + x.name));
+      await fetch(u, { cache: 'no-store' }).then(r => p.push('cors ' + r.status), x => p.push('cors ' + x.name));
+      await fetch(`${API}/hs/status`, { cache: 'no-store' }).then(r => p.push('status ' + r.status), x => p.push('status ' + x.name));
+      if (k === n) s.textContent += ' · ' + p.join(' · ') + ' · ' + (navigator.onLine ? 'online' : 'offline'); }
   }
   // bandeau des lives : fondu et flèche à droite tant qu'il reste des lives à faire défiler
   // 09/12 (user) : flèche ← dès qu'on a défilé, flèche → masquée en bout de liste, fondu de chaque côté ; une flèche qui disparaît
@@ -6355,7 +6385,7 @@ const Raids = (() => {
     else if (a?.matches?.('[data-rbnext]') && !right && left) w.querySelector('[data-rbprev]')?.focus(); };
   addEventListener('resize', rbPw, { passive: true });
   // en direct : relu toutes les 60 s tant que la page est ouverte et visible (raids ouverts)
-  setInterval(() => { if (state.view === 'raids' && !document.hidden && $('#raids-panel .rd-open, #raids-panel .rb') && !$('#raids-panel .rb-scr iframe')) render(); }, 61e3);
+  setInterval(() => { if (state.view === 'raids' && !document.hidden && ($('#raids-panel .rd-stale') || $('#raids-panel .rd-open, #raids-panel .rb') && !$('#raids-panel .rb-scr iframe'))) render(); }, 61e3);
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump],[data-rbreg],[data-rbrs],[data-rbplay],[data-rbpick],[data-rbnext],[data-rbprev]'); if (!b) return;
     if ('rbnext' in b.dataset || 'rbprev' in b.dataset) { const u = b.parentElement.querySelector('.rb-pills'); return u?.scrollBy({ left: u.clientWidth * .8 * ('rbprev' in b.dataset ? -1 : 1), behavior: reduce ? 'auto' : 'smooth' }); }
