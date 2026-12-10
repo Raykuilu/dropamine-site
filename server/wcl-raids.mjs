@@ -13,7 +13,7 @@ export const WCL = {
   FIRST_MS: 60e3,                              // première passe 1 min après le démarrage (jamais pendant le démarrage du relevé)
   MAX_SHARE: 0.8,                              // au plus 80 % du quota horaire (10/12 : 0.5 ; le serveur est le seul client)
   SINCE: Date.parse('2026-12-08T00:00:00Z'),   // rapports d'avant : sans intérêt (ouverture 9/12 US, 10/12 EU)
-  OVERLAP_MS: 12 * 3600e3,                     // un rapport en direct gagne des combats après son début : la fenêtre recouvre 12 h
+  OVERLAP_MS: 4 * 3600e3,                      // un rapport en direct gagne des combats après son début : la fenêtre recouvre 4 h (10/12 : 12 h → 4 h, la liste coûtait ~45 pages par passe)
   PAGES: 10, LIMIT: 100,                       // (ancienne passe) pages de 100 rapports
   // 10/12 03:20 : mesuré sur Forever, une page de 100 rapports AVEC combats = 103 points (quota 1 000 / h), une liste légère = 1 point,
   // les combats d'un rapport ≈ 1 point. La passe liste tout (léger) et ne lit les combats que des rapports nouveaux ou qui ont grandi.
