@@ -164,8 +164,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
         if (stopped) break;
       }
       if (!stopped) st.lastRun = t0;   // fenêtre avancée seulement si la liste est complète
-      // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus récents d'abord
-      st.todo.sort((a, b) => b.end - a.end);
+      // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus anciens d'abord
+      st.todo.sort((a, b) => a.end - b.end);   // 10/12 décision CHEF : les plus ANCIENS d'abord (course aux premiers kills juste au plus tôt)
       let read = 0, added = 0;
       const encsOf = new Map(st.zones.map(z => [z.zone, new Set(z.encounters.map(x => x.e))]));
       while (st.todo.length && read < WCL.READ_MAX) {

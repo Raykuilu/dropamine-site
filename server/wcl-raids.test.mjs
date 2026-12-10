@@ -212,7 +212,7 @@ test('wcl : zones lues avant la sortie (sans boss) → relues, au plus toutes le
 });
 
 // 10/12 03:20 : passe en deux temps (liste légère, combats des seuls rapports nouveaux ou qui ont grandi), file sur disque
-test('wcl : rattrapage — combats lus une fois, relus si le rapport grandit, file gardée au quota et au redémarrage, récents d abord', async () => {
+test('wcl : rattrapage — combats lus une fois, relus si le rapport grandit, file gardée au quota et au redémarrage, anciens d abord', async () => {
   let t = T0, spent = 1;
   const reps = new Map();   // code → { zone, start, fights }
   const add = (code, zone, startMin, guild, kills) => reps.set(code, { zone, r: { code, startTime: T0 + startMin * 60e3, guild: { name: guild, server: { name: 'Normal', slug: 'normal', region: { slug: 'eu' } } }, fights: kills.map(([e, endMin]) => ({ encounterID: e, endTime: endMin * 60e3, kill: true })) } });
@@ -239,7 +239,7 @@ test('wcl : rattrapage — combats lus une fois, relus si le rapport grandit, fi
   spent = 795;
   const r1 = await tr.run();
   assert.equal(r1.stopped, 'quota'); assert.equal(r1.read, 10); assert.equal(r1.todo, 25);
-  assert.deepEqual(fightsRead.slice(0, 3), ['h34', 'h33', 'h32'], 'les plus récents d abord');
+  assert.deepEqual(fightsRead.slice(0, 3), ['h0', 'h1', 'h2'], 'les plus anciens d abord');
   assert.equal(saved.todo.length, 25);
   assert.equal(saved.lastRun, T0, 'liste complète : fenêtre avancée, la file garde le reste');
   // redémarrage + quota revenu : la file reprend, rien n'est relu deux fois
