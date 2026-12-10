@@ -395,7 +395,7 @@ const I18N = {
   rfNotFound: ['Not found on the armory', 'Introuvable sur l’armurerie'], rfBusy: ['Too many requests: try again in {n} s.', 'Trop de demandes : réessaie dans {n} s.'],
   rfFull: ['The queue is full: try again in a few minutes.', 'La file est pleine : réessaie dans quelques minutes.'], rfOff: ['Refreshing is paused for now.', 'Le rafraîchissement est en pause pour l’instant.'],
   rfErr: ['The server did not answer: try again.', 'Le serveur n’a pas répondu : réessaie.'],
-  noCharT: ['No character', 'Aucun personnage'], noChar: ['Search for a character, pick one in the Hiscores, or <a href="?p=join" data-view-link="join">sign in</a> to see yours.', 'Cherche un personnage, choisis-en un dans le classement, ou <a href="?p=join" data-view-link="join">connecte-toi</a> pour voir le tien.'],
+  noCharT: ['No character', 'Aucun personnage'], slugPickT: ['Which character?', 'Quel personnage ?'], noChar: ['Search for a character, pick one in the Hiscores, or <a href="?p=join" data-view-link="join">sign in</a> to see yours.', 'Cherche un personnage, choisis-en un dans le classement, ou <a href="?p=join" data-view-link="join">connecte-toi</a> pour voir le tien.'],
   noSearch: ['No character matches.', 'Aucun personnage ne correspond.'],
   chartSoon: ['The chart will appear after a few days of tracking.', 'La courbe apparaîtra après quelques jours de suivi.'],
   levelN: ['level {n}', 'niveau {n}'], of60: ['out of 60', 'sur 60'], profCount: ['{n} profession{s}', '{n} métier{s}'], noProf: ['No profession learned.', 'Aucun métier appris.'],
@@ -2984,6 +2984,23 @@ function charWait(k) {
   if (head) { panel.querySelector('.pk-char .pk-band')?.remove(); slowNote(panel); }
 }
 let CHAR_ME_WAIT = null;   // une seule attente du compte à la fois
+// 10/12 (plafond des aperçus) : un lien /c/<r>/<slug sans accents> sans page passe par 404.html vers ?p=char&c=eu/discipline,
+// clé fausse pour « Disciplïne ». pvSlug : le même découpage que scripts/preview.mjs (previewSlug). slugFix : sur une clé
+// inconnue, les personnages de la même région dont le slug sans accents est celui demandé (index local, sinon /hs/search)
+const pvSlug = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+const SLUG_FIX = new Map(), SLUG_SEEN = new Map();   // SLUG_SEEN : réponses de /hs/search (nom, classe) pour la liste
+function slugFix(want) {
+  if (SLUG_FIX.has(want)) return SLUG_FIX.get(want);
+  const i = want.indexOf('/'), r = want.slice(0, i).toLowerCase(), part = pvSlug(want.slice(i + 1));
+  const same = x => (x.region || 'eu') === r && pvSlug(x.slug) === part && pkey(x) !== want;
+  const local = part ? DATA.players.filter(same).map(pkey) : [];
+  if (local.length || !part || !/[a-z]{2}/.test(part)) { SLUG_FIX.set(want, local); return local; }
+  const [a, ...b] = part.split('-').filter(Boolean);
+  const pr = Hs.get(`/hs/search?q=${encodeURIComponent([a, b.join(' ')].filter(Boolean).join(' '))}&r=${r}`, 60e3)
+    .then(j => { const hit = (j?.results || []).filter(same); hit.forEach(x => SLUG_SEEN.set(pkey(x), x)); return [...new Set(hit.map(pkey))]; }, () => [])
+    .then(ks => { SLUG_FIX.set(want, ks); return ks; });
+  SLUG_FIX.set(want, pr); return pr;
+}
 function renderChar() {
   if (DATA.loading) { $('#char-panel').innerHTML = pageSkel('char'); return; }
   if (DATA.failed) { $('#char-panel').innerHTML = failed(); return; }
@@ -3003,6 +3020,16 @@ function renderChar() {
     if (!p && isMyChar(want)) { $('#char-panel').innerHTML = notRead('char:' + want); return; }
   }
   if (!p && !want) { const bk = Bnet.best(); p = bk ? DATA.players.find(x => pkey(x) === bk) : undefined; }
+  if (!p && want && want.includes('/')) {
+    const fx = slugFix(want);
+    if (fx instanceof Promise) { charWait(want); fx.then(() => { if (state.view === 'char' && state.c === want) { renderChar(); animate($('#char')); } }); return; }
+    if (fx.length === 1) { state.c = fx[0]; writeUrl(false); renderChar(); return; }
+    if (fx.length > 1) {
+      $('#char-panel').innerHTML = `<div class="empty"><b>${t('slugPickT')}</b><ul class="dlist">${fx.map(k => { const x = anyPlayer(k) || SLUG_SEEN.get(k);
+        return `<li><a href="?p=char&c=${esc(encodeURIComponent(k))}" data-c="${esc(k)}">${x ? `${avatar(x)}<b>${nmC(x)}</b>` : `<b>${esc(k)}</b>`}</a></li>`; }).join('')}</ul></div>`;
+      return;
+    }
+  }
   // introuvable : les admins peuvent le chercher sur l'armurerie (même file que « Rafraîchir »)
   if (!p) { $('#char-panel').innerHTML = `<div class="empty"><b>${t('noCharT')}</b>${t('noChar')}${want && want.includes('/') ? `<p class="rf-find">${Refresh.button(want, 'find')}</p>` : ''}</div>`; return; }
   state.c = pkey(p);
@@ -3031,7 +3058,7 @@ function renderChar() {
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-share], [data-gshare]'); if (!b) return;
-  const slug = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const slug = pvSlug;
   let url, text;
   if (b.dataset.gshare) {
     // guilde : sa page d'aperçu (nom, membres, rang, carte « Guilde ») qui mène à la page de la guilde
@@ -3041,7 +3068,8 @@ document.addEventListener('click', async e => {
   } else {
     // personnage : sa page d'aperçu avec son résumé et son buste (WhatsApp, Discord…), qui mène à la fiche
     const p = anyPlayer(b.dataset.share); if (!p) return;
-    url = `https://dropamine.app/c/${p.region || 'eu'}/${slug(p.slug)}/`;
+    // slug avec accents ou lettres non latines : l'aperçu /c/ porte un autre nom (et n'existe plus que pour ~30 000 personnages) ; la vraie clé
+    url = slug(p.slug) === p.slug ? `https://dropamine.app/c/${p.region || 'eu'}/${slug(p.slug)}/` : `https://dropamine.app/?p=char&c=${encodeURIComponent(pkey(p))}`;
     text = `${p.name} ${p.surname} · ${fmt(p.total)} / ${fmt(p.max || 2460)} · Dropamine Hiscores`;
   }
   try {

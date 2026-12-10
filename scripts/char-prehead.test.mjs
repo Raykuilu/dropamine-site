@@ -26,7 +26,7 @@ test('fiche : en attendant /hs/char, en-tête + squelette sans sa tête grise, l
   assert.match(w, /panel\.innerHTML = \(head \? minePick\(k\) : ''\) \+ head \+ pageSkel\('char'\);/);   // un de mes persos : la barre « Mes personnages » dès l'attente (03/12)
   assert.match(w, /if \(head\) \{ panel\.querySelector\('\.pk-char \.pk-band'\)\?\.remove\(\); slowNote\(panel\); \}/);
   const r = body('renderChar');
-  assert.equal((r.match(/charWait\(/g) || []).length, 3);   // + un de mes persos qui attend /me (compte gardé, 03/12)
+  assert.equal((r.match(/charWait\(/g) || []).length, 4);   // + un de mes persos qui attend /me (compte gardé, 03/12) ; + recherche de la clé sans accents (10/12)
   assert.match(r, /charPreHead\(want\) \+ oops\('char:' \+ want, 'apiSlow'\)/);
 });
 
