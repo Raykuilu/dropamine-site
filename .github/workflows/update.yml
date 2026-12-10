@@ -89,10 +89,20 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url }}
     steps:
+      # 10/12 : 4 échecs « Timeout reached » en syncing_files (10 min par défaut, artefact ~113 Mo) → 30 min,
+      # puis un second essai si le premier échoue (deploy-pages annule son déploiement avant de rendre la main)
       - id: deployment
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+        with:
+          timeout: 1800000
+      - id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          timeout: 1800000
       # 03/12 (SEO Wrapped) : IndexNow une fois par jour, après la mise à jour du matin (pages /wrapped/ changées depuis la veille)
       - uses: actions/checkout@v4
         if: github.event.schedule == '17 5 * * *' || github.event_name == 'workflow_dispatch'
