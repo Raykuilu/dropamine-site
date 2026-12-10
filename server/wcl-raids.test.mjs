@@ -1,7 +1,7 @@
 // 08/12 : module Warcraft Logs testé avec des réponses enregistrées (aucun appel réseau, aucun secret réel)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL, wclGameId, WCL_GAME_IDS } from './wcl-raids.mjs';
+import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL, wclGameId, WCL_GAME_IDS, qFights } from './wcl-raids.mjs';
 import { raidsView, RAIDS_OPEN_AT } from './raids.mjs';
 
 const T0 = Date.parse('2026-12-09T20:00:00Z');
@@ -39,8 +39,14 @@ function fakeFetch({ spent = 10 } = {}) {
     assert.equal(opt.headers.Authorization, 'Bearer tok-test');
     const { query, variables } = JSON.parse(opt.body);
     if (query.includes('worldData')) return json(200, ZONES);
-    const page = PAGES[`${variables.zone}:${variables.page}`] ?? { has_more_pages: false, data: [] };
-    return json(200, { data: { rateLimitData: { limitPerHour: 3600, pointsSpentThisHour: spent, pointsResetIn: 2000 }, reportData: { reports: page } } });
+    const rate = { limitPerHour: 3600, pointsSpentThisHour: spent, pointsResetIn: 2000 };
+    if (query.includes('r0:')) {   // combats de plusieurs rapports (alias r0, r1…)
+      const all = Object.values(PAGES).flatMap(p => p.data);
+      const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]);
+      return json(200, { data: { rateLimitData: rate, ...Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: all.find(r => r.code === c) ?? null }])) } });
+    }
+    const page = PAGES[`${variables.zone}:${variables.page}`] ?? { has_more_pages: false, data: [] };   // liste légère : code et fin
+    return json(200, { data: { rateLimitData: rate, reportData: { reports: { has_more_pages: page.has_more_pages, data: page.data.map(r => ({ code: r.code, endTime: r.startTime + Math.max(0, ...r.fights.map(x => x.endTime)) })) } } } });
   };
   return { f, calls };
 }
@@ -60,9 +66,9 @@ test('wcl : kills d\'un rapport (sans guilde, hors région, wipe, boss hors zone
   assert.equal(m.get('eu|les braves|1084').t, Math.floor((T0 - 3600e3 + 60e3) / 1000));   // …mais l'heure la plus ancienne gagne
 });
 
-test('wcl : quota — au plus la moitié du quota horaire', () => {
-  assert.ok(underBudget({ limitPerHour: 3600, pointsSpentThisHour: 1799 }));
-  assert.ok(!underBudget({ limitPerHour: 3600, pointsSpentThisHour: 1800 }));
+test('wcl : quota — au plus 80 % du quota horaire', () => {
+  assert.ok(underBudget({ limitPerHour: 3600, pointsSpentThisHour: 2879 }));
+  assert.ok(!underBudget({ limitPerHour: 3600, pointsSpentThisHour: 2880 }));
   assert.ok(underBudget(null));
 });
 
@@ -87,13 +93,14 @@ test('wcl : une passe complète (jeton, zones, pages) puis état persistant sans
   assert.equal(tr2.killsFor('eu').length, 2);
   await tr2.run();
   assert.ok(!c2.some(c => c.opt.body?.includes?.('worldData')));
+  assert.ok(!c2.some(c => c.opt.body?.includes?.('r0:')), 'rapports inchangés : combats pas relus');
   // la fenêtre suivante recouvre 12 h
   const v = JSON.parse(c2.find(c => c.opt.body?.includes?.('reportData')).opt.body).variables;
   assert.equal(v.start, Math.max(WCL.SINCE, T0 - WCL.OVERLAP_MS));
 });
 
 test('wcl : arrêt au quota — fenêtre non avancée, rien perdu', async () => {
-  const { f } = fakeFetch({ spent: 1900 });
+  const { f } = fakeFetch({ spent: 3000 });
   let saved = null;
   const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => T0 }), now: () => T0, save: s => { saved = s; } });
   const r = await tr.run();
@@ -167,7 +174,7 @@ test('wcl : ID Warcraft Logs Forever ramenés aux ID du jeu (−250000, table ex
 
 // 10/12 02:40 : quota dépassé à une passe, revenu ensuite → la passe suivante relit le quota au lieu de rester figée
 test('wcl : un quota dépassé périmé (plus vieux que pointsResetIn) ne bloque plus les passes suivantes', async () => {
-  let t = T0, spent = 1900;
+  let t = T0, spent = 3000;
   const calls = [];
   const f = async (url, opt) => {
     if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
@@ -202,4 +209,58 @@ test('wcl : zones lues avant la sortie (sans boss) → relues, au plus toutes le
   t += 1800e3; await tr.run(); assert.equal(zq, 2);
   assert.deepEqual(tr.bosses(), { hyjal: [{ e: 3337, name: 'Bandalar' }] });
   t += 3600e3; await tr.run(); assert.equal(zq, 2, 'zones complètes : plus relues');
+});
+
+// 10/12 03:20 : passe en deux temps (liste légère, combats des seuls rapports nouveaux ou qui ont grandi), file sur disque
+test('wcl : rattrapage — combats lus une fois, relus si le rapport grandit, file gardée au quota et au redémarrage, récents d abord', async () => {
+  let t = T0, spent = 1;
+  const reps = new Map();   // code → { zone, start, fights }
+  const add = (code, zone, startMin, guild, kills) => reps.set(code, { zone, r: { code, startTime: T0 + startMin * 60e3, guild: { name: guild, server: { name: 'Normal', slug: 'normal', region: { slug: 'eu' } } }, fights: kills.map(([e, endMin]) => ({ encounterID: e, endTime: endMin * 60e3, kill: true })) } });
+  for (let i = 0; i < 35; i++) add(`h${i}`, 2003, i, `G${i}`, [[3201, 30]]);
+  const fightsRead = [];
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const rate = { limitPerHour: 1000, pointsSpentThisHour: spent, pointsResetIn: 3000 };
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ZONES };
+    if (query.includes('r0:')) {
+      const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]);
+      fightsRead.push(...codes); spent += codes.length; rate.pointsSpentThisHour = spent;
+      return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: reps.get(c)?.r ?? null }])));
+    }
+    const list = [...reps.values()].filter(x => x.zone === variables.zone).map(x => ({ code: x.r.code, endTime: x.r.startTime + Math.max(...x.r.fights.map(y => y.endTime)) }));
+    return ok({ reportData: { reports: { has_more_pages: false, data: list } } });
+  };
+  let saved = null;
+  const mk = load => makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: s => { saved = s; }, ...(load ? { load: () => load } : {}) });
+  const tr = mk();
+  // quota bas : 799 points avant la limite de 80 % → une lecture de 10, puis arrêt
+  spent = 795;
+  const r1 = await tr.run();
+  assert.equal(r1.stopped, 'quota'); assert.equal(r1.read, 10); assert.equal(r1.todo, 25);
+  assert.deepEqual(fightsRead.slice(0, 3), ['h34', 'h33', 'h32'], 'les plus récents d abord');
+  assert.equal(saved.todo.length, 25);
+  assert.equal(saved.lastRun, T0, 'liste complète : fenêtre avancée, la file garde le reste');
+  // redémarrage + quota revenu : la file reprend, rien n'est relu deux fois
+  t += 3600e3; spent = 1;
+  const tr2 = mk(saved);
+  const r2 = await tr2.run();
+  assert.equal(r2.todo, 0); assert.equal(fightsRead.length, 35); assert.equal(new Set(fightsRead).size, 35);
+  assert.equal(tr2.killsFor('eu').length, 35, 'un premier kill par guilde : aucun perdu');
+  // passe suivante : rien de neuf → aucun combat relu ; un rapport grandit (boss de plus) → relu seul
+  t += 720e3;
+  await tr2.run(); assert.equal(fightsRead.length, 35);
+  reps.get('h3').r.fights.push({ encounterID: 3201, endTime: 90 * 60e3, kill: true });
+  add('new', 2001, 200, 'Neuve', [[1084, 20]]);
+  t += 720e3;
+  const r4 = await tr2.run();
+  assert.deepEqual(fightsRead.slice(35).sort(), ['h3', 'new']); assert.equal(r4.added, 1);
+  assert.ok(!/startTime|fights|guild/.test(JSON.stringify(saved.todo)) && Array.isArray(saved.seen), 'état sans réponse brute');
+});
+
+test('wcl : requête des combats — codes nettoyés, alias r0…', () => {
+  const q = qFights(['abcDEF123', 'x"}evil']);
+  assert.match(q, /r0: reportData \{ report\(code: "abcDEF123"\)/);
+  assert.match(q, /r1: reportData \{ report\(code: "xevil"\)/);
 });
