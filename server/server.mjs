@@ -754,7 +754,7 @@ async function exportGz() {
   const status = await crawl.call('status');
   return new Promise((res, rej) => {
     const w = statsW; if (!w) return rej(new Error('export indisponible (fil des statistiques arrêté)'));
-    const id = ++exportN, t = setTimeout(() => { exportCalls.delete(id); rej(new Error('délai dépassé')); }, 280e3);
+    const id = ++exportN, t = setTimeout(() => { exportCalls.delete(id); rej(new Error('délai dépassé')); }, EXPORT_PLAN.WAIT_MS);
     exportCalls.set(id, { res, rej, t }); w.postMessage({ type: 'export', id, status });
   });
 }

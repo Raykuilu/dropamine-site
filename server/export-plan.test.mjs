@@ -76,3 +76,11 @@ test('export repris du disque : date du fichier, servi sans reconstruction tant 
   assert.ok(c.peek().at > 0);
   clock += 2 * 3600e3; await c.get(); assert.equal(loads, 1, 'périmé : reconstruit');
 });
+
+// 10/12 (export de 586 s jeté à 280 s : /hs/all.gz restait sur celui de 18:29) : attente du fil des statistiques au-delà de la durée réelle
+test('export : attente du fil des statistiques de 15 min (export de 7 à 10 min en prod)', () => {
+  assert.equal(EXPORT_PLAN.WAIT_MS, 15 * 60e3);
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /rej\(new Error\('délai dépassé'\)\); \}, EXPORT_PLAN\.WAIT_MS\);/);
+  assert.ok(!/280e3/.test(src));
+});
