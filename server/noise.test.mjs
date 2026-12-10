@@ -18,3 +18,7 @@ test('relay = 0 enregistré : info au démarrage, alerte gardée sur changement 
   assert.match(src, /PRAGMA busy_timeout = 5000/);
   assert.match(src, /if \(transientErr\(err\)\) \{/);
 });
+test('pause Blizzard : une alerte par épisode, les suivantes en info', () => {
+  const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const first = Date\.now\(\) > brkLogUntil; brkLogUntil = brk\.until \+ 60e3; \(first \? log\.warn : log\.info \?\? log\.warn\)\(`Blizzard : /);
+});

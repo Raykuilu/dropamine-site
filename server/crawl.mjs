@@ -1279,7 +1279,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // vient d'un échec local (le bouton « réessayer » de l'admin peut la lever ; jamais celle d'un refus)
   const localFails = { token: 0, calls: 0, confirmed: 0 }; let tokLocal = false;
   // contrôle indépendant (fil principal, voir crawl-worker) : { status, ms } ou null ; dernier résultat gardé pour le statut
-  let lastCheck = null, last5xx = null;   // last5xx (10/12) : personnage du dernier 5xx compté
+  let lastCheck = null, last5xx = null, brkLogUntil = 0;   // brkLogUntil (10/12, CHEF) : une alerte par épisode de pause Blizzard (avant : une par échec, 5 à 7 en 2 min)
+    // last5xx (10/12) : personnage du dernier 5xx compté
   async function indepCheck(via) {
     if (!netCheck) return null;
     const r = await netCheck(via).catch(() => null);
@@ -1426,7 +1427,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         const who = `${region}${path.split('?')[0].split('/').slice(0, 6).join('/')}`;
         if (!net && brk.fails > 0 && who === last5xx) { log.warn(`Blizzard : ${res.status} encore sur ${region}${path} (même personnage), disjoncteur non compté`); throw tokenPause(`${region}${path} → ${res.status}`); }
         last5xx = who; if (!net) refusal(region, res.status);
-        if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { log.warn(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
+        if (brk.fail(res.status, Date.now(), retryAfterMs(res.headers.get('retry-after')))) { const first = Date.now() > brkLogUntil; brkLogUntil = brk.until + 60e3; (first ? log.warn : log.info ?? log.warn)(`Blizzard : ${brk.fails} échecs d'affilée (${res.status}), pause jusqu'à ${new Date(brk.until).toISOString()}`); note({ type: 'blizzard', state: 'pause', status: res.status }); }
         throw tokenPause(`${region}${path} → ${res.status}`);
       }
       if (!res.ok) throw new Error(`${region}${path} → ${res.status}`);
