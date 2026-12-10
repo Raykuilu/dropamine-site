@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 775,
+    "weapons": 778,
     "weaponList": [
       {
         "id": "axes",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 217
+        "rank": 220
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 219,
-    "level": 44,
+    "defense": 221,
+    "level": 45,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 250
+        "rank": 255
       },
       {
         "id": "tailoring",
@@ -120,23 +120,23 @@
       },
       {
         "id": "firstaid",
-        "rank": 245
+        "rank": 246
       },
       {
         "id": "riding",
         "rank": 0
       }
     ],
-    "version": "3.20.0",
-    "at": "2026-12-08",
-    "played": 979041,
+    "version": "3.21.0",
+    "at": "2026-12-10",
+    "played": 1170524,
     "lc": "frFR",
     "equipped": [
       "maces2h"
     ],
     "collection": {
-      "x": 15,
-      "y": 1521,
+      "x": 16,
+      "y": 1591,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -173,6 +173,7 @@
         3230,
         7710,
         7711,
+        8766,
         9446,
         9449,
         9453,
@@ -221,9 +222,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 138,
+      "sessions": 150,
       "goalsHit": 5,
-      "playtime": 336717
+      "playtime": 348554
     },
     "hunt": [
       {
