@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, randomBytes as rnd } from 'node:crypt
 import { setDefaultResultOrder, getDefaultResultOrder } from 'node:dns';
 import { setDefaultAutoSelectFamily, getDefaultAutoSelectFamily } from 'node:net';
 import { checkTwitchSettings } from './twitch-live.mjs';
+import { statSync, readFileSync as readFileSyncFs, promises as fsp } from 'node:fs';
 
 // Chiffrement (AES-256-GCM) des données sensibles gardées dans le dépôt public : seul le serveur a la clé.
 // Un aléa neuf à chaque chiffrement : deux fois la même valeur ne donnent jamais le même texte (aucun lien visible).
@@ -672,6 +673,17 @@ export function mergeCollection(next, prev) {
 // get() : valeur fraîche (moins de ttl) tout de suite ; sinon une lecture (partagée) ; si une valeur plus ancienne existe, on
 // n'attend la lecture que `wait` ms au plus, puis on rend l'ancienne (la lecture continue et la remplace en fond) ; échec : l'ancienne.
 // initial : valeur gardée d'avant le démarrage (périmée, sert de secours) ; onLoad : appelé après chaque lecture réussie
+// 10/12 : dernier /hs/all.gz gardé sur le disque (server.mjs, EXPORT) : servi au démarrage s'il a moins de 24 h et n'est pas vide
+export const EXPORT_FILE_MAX_MS = 24 * 3600e3;
+export function loadExportFile(file, now = Date.now()) {
+  try { const st = statSync(file); if (!st.size || now - st.mtimeMs > EXPORT_FILE_MAX_MS) return undefined; return readFileSyncFs(file); } catch { return undefined; }
+}
+// écrit à côté puis renommé (jamais de fichier à moitié écrit) ; un export vide n'écrase jamais le précédent
+export function saveExportFile(file, gz) {
+  if (!gz?.length) return Promise.resolve(false);
+  const tmp = file + '.tmp';
+  return fsp.writeFile(tmp, gz).then(() => fsp.rename(tmp, file)).then(() => true, err => { console.warn('export (disque) :', err.message); return false; });
+}
 export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now, initial = undefined, onLoad = null } = {}) {
   let good = initial !== undefined && initial !== null ? { v: initial, at: 0 } : null, pending = null;
   const start = () => (pending ??= Promise.resolve().then(load).then(v => { good = { v, at: now() }; try { onLoad?.(v); } catch { /* disque */ } return v; }).finally(() => { pending = null; }));

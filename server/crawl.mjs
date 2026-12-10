@@ -859,7 +859,11 @@ export function guildMembers(db, gkey) {
     members: rows.map(r => ({ key: r.key, name: r.name, surname: r.surname, level: r.level, classId: r.cls, raceId: r.race, faction: r.faction, total: r.total, read: !!r.isread, fetched: r.isread ? r.fetched : null })) };   // fetched : jour de la dernière lecture
 }
 export function rankPage(db, region, page = 1, per = 50) {
-  const n = db.prepare('SELECT COUNT(*) AS n FROM chars WHERE region = ? AND data IS NOT NULL').get(region).n;
+  // 10/12 (CHEF : /hs/rank?r=eu en 503 après chaque redémarrage) : ce compte passait par chars_g7 (region) et lisait la ligne de chaque
+  // personnage de la région pour tester data (≈ 1,27 M lectures : 22 s sur le PC chaud, bien plus à froid en prod, fil de lecture bloqué).
+  // L'index partiel chars_read (fiches lues seulement) suffit, lu seul : 57 ms, même compte.
+  const R = hasIndex(db, 'chars_read') ? ' INDEXED BY chars_read' : '';
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM chars${R} WHERE data IS NOT NULL AND region = ?`).get(region).n;
   const rows = db.prepare('SELECT data, fetched FROM chars WHERE region = ? AND data IS NOT NULL ORDER BY total DESC, key LIMIT ? OFFSET ?').all(region, per, (page - 1) * per);
   return { total: n, page, per, rows: rows.map((r, i) => { const p = parseData(r.data); return { r: (page - 1) * per + i + 1, key: p.key, name: p.name, surname: p.surname, level: p.level, classId: p.classId, total: p.total, guild: p.guild?.name ?? null, fetched: r.fetched }; }) };
 }

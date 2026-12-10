@@ -40,7 +40,7 @@ import * as nodeFs from 'node:fs';
 import { b64u, makeChallenges, makePasskeyStore, verifyRegistration, verifyAuthentication, clientChallenge, canManagePasskeys, isAdminTag } from './webauthn.mjs';
 import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey, parseHiscoresLine, matchUpload,
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
-  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
+  sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, loadExportFile, saveExportFile, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
@@ -756,7 +756,10 @@ async function exportGz() {
 // 03/12 (CHEF) : pendant un long calcul du fil des statistiques (Score global, plusieurs minutes), /hs/all.gz attendait son tour et
 // la publication horaire abandonnait. Le dernier export est gardé ici : frais (10 min, = EXPORT_TTL du fil) servi tout de suite ;
 // plus ancien : 2 s d'attente au plus pour le nouveau, sinon l'ancien (le nouveau se construit en fond). Seul le premier export attend.
-const EXPORT = makeStaleCache(exportGz, { ttl: 10 * 60e3, wait: 2000 });
+// 10/12 (CHEF : /hs/all.gz vide ≈ 30 min après chaque redémarrage, le fil des statistiques recalculant tout) : le dernier export est
+// gardé sur le disque (.state/all.gz) et servi dès le démarrage, comme un export ancien (le nouveau se construit en fond) ; plus de 24 h : ignoré.
+const EXPORT_FILE = STATE_DIR + 'all.gz';
+const EXPORT = makeStaleCache(exportGz, { ttl: 10 * 60e3, wait: 2000, initial: loadExportFile(EXPORT_FILE), onLoad: gz => saveExportFile(EXPORT_FILE, gz) });
 // /hs/stats : réponse immédiate depuis la dernière version reçue du fil des statistiques (null : premier calcul en cours)
 const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : (STATS.by[r + '/' + rs] ?? { rs, n: 0, empty: true });
 const STATS_HEAP_MB = 600;   // 30/11 (nuit) : 450 → 600 : à 450 le premier calcul débordait (arrêts 20:45 et 21:09, rss ≈ 1,13–1,2 Go au moment de l'arrêt) ; avec le calcul par région, pic attendu ≤ ≈ 1,35 Go   // 30/11 (soir) : 700 → 450   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
