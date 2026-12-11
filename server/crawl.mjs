@@ -405,29 +405,46 @@ export function scoreRanks(db) {
   }
   return out;
 }
-export function buildExportGz(db, status, now = Date.now()) {
+// 11/12 (P1, demande du CHEF) : temps de chaque phase, pour choisir entre l'export allégé et un P2 avancé ; prof (objet) rempli en ms :
+// score (rangs du Score), rows (lecture des fiches), parse (parseData), hist (requête d'historique), assemble (historique mis en forme),
+// json (JSON.stringify), gzip (compression des blocs) ; plus n (fiches) et bytes (taille compressée). Sans prof : rien de mesuré.
+export function exportPhases() { return { score: 0, rows: 0, parse: 0, hist: 0, assemble: 0, json: 0, gzip: 0, n: 0, bytes: 0 }; }
+export function buildExportGz(db, status, now = Date.now(), prof = null) {
+  const clock = prof ? () => performance.now() : () => 0;
+  let t0 = clock();
   const sc = scoreRanks(db);   // 30/11 : rang officiel = Score global (aperçus de liens du site)
+  if (prof) prof.score += clock() - t0;
   // 01/12 (plantage de 13:22 UTC, vidage mémoire de tout le processus) : le texte entier (≈ 144 000 fiches et leur historique)
   // dépassait la taille maximale d'une chaîne V8, erreur fatale même dans un fil. Compressé par blocs de EXPORT_CHUNK octets :
   // membres gzip mis bout à bout (format gzip valide, lu tel quel par gunzipSync et par curl), jamais de chaîne géante.
   const out = [], header = '{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":[';
   let buf = [header], size = header.length;
-  const flush = () => { if (buf.length) { out.push(gzipSync(buf.join(''), { level: 6 })); buf = []; size = 0; } };
+  const flush = () => { if (buf.length) { const a = clock(); out.push(gzipSync(buf.join(''), { level: 6 })); if (prof) prof.gzip += clock() - a; buf = []; size = 0; } };
   const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
   // 08/12 : par tranches de rowid (read-slices.mjs) : une seule lecture de toutes les fiches bloquait la recopie du WAL (26 s sur la
   // copie de prod, minutes à froid) ; fiches dans l'ordre des rowid
+  t0 = clock();
   for (const r of rowsSliced(db, 'SELECT key, data, fetched FROM chars NOT INDEXED WHERE {R} AND data IS NOT NULL')) {
+    let t = clock(); if (prof) prof.rows += t - t0;   // temps passé dans l'itérateur depuis la fin de la fiche précédente
     const p = parseData(r.data);
-    p.history = sanitizeHk(hq.all(r.key).map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
+    let u = clock(); if (prof) prof.parse += u - t; t = u;
+    const rows = hq.all(r.key);
+    u = clock(); if (prof) prof.hist += u - t; t = u;
+    p.history = sanitizeHk(rows.map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), ...(h.hk != null ? { hk: h.hk } : {}), ...(h.r != null ? { r: h.r } : {}), ...(h.ll ? { ll: h.ll } : {}) })));
     p.fetched = r.fetched;
     if (sc.has(r.key)) p.score = sc.get(r.key);
+    u = clock(); if (prof) prof.assemble += u - t; t = u;
     const txt = (first ? '' : ',') + JSON.stringify(p); first = false;
+    u = clock(); if (prof) { prof.json += u - t; prof.n++; }
     buf.push(txt); size += txt.length;
     if (size >= EXPORT_CHUNK) flush();
+    t0 = clock();
   }
   buf.push(']}'); flush();
-  return Buffer.concat(out);
+  const gz = Buffer.concat(out);
+  if (prof) { prof.bytes = gz.length; for (const k of ['score', 'rows', 'parse', 'hist', 'assemble', 'json', 'gzip']) prof[k] = Math.round(prof[k]); }
+  return gz;
 }
 // histogramme perf_hooks (nanosecondes) → millisecondes arrondies au dixième
 export const loopSnapshot = h => { const ms = v => (Number.isFinite(v) ? Math.round(v / 1e5) / 10 : null); return { p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max), mean: ms(h.mean) }; };

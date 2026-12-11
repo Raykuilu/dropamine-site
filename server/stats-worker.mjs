@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { heapInfo } from './mem-watch.mjs';
-import { buildExportGz, crawlCounts, metaAge } from './crawl.mjs';
+import { buildExportGz, exportPhases, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
 import { buildStats, writeJsonChunked, withCache, EXPORT_CACHE_KB } from './stats-build.mjs';
@@ -161,7 +161,12 @@ parentPort.on('message', m => {
   }
   if (m?.type !== 'export') return;
   try {
-    if (!exp || Date.now() - exp.at > EXPORT_KEEP) exp = { at: Date.now(), gz: timed('export', () => withCache(base(), EXPORT_CACHE_KB, () => buildExportGz(base(), m.status ?? null))) };
+    if (!exp || Date.now() - exp.at > EXPORT_KEEP) {
+      // 11/12 (P1) : temps par phase de l'export, envoyé au fil principal (/hs/status : export.phases)
+      const prof = exportPhases(), a = Date.now();
+      exp = { at: Date.now(), gz: timed('export', () => withCache(base(), EXPORT_CACHE_KB, () => buildExportGz(base(), m.status ?? null, Date.now(), prof))) };
+      parentPort.postMessage({ type: 'export:prof', phases: { ...prof, ms: Date.now() - a, at: new Date(a).toISOString() } });
+    }
     parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });
   } catch (err) { parentPort.postMessage({ type: 'export:res', id: m.id, err: err.message }); }
 });
