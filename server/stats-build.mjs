@@ -272,6 +272,14 @@ export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
 // SQLite par défaut (2 Mo), ces pages étaient relues sans cesse : 2,6 Go lus par export sur la copie de prod. Avec un cache de 128 Mo
 // le temps de l'export, l'historique n'est lu qu'une fois : 1,4 Go, même fichier octet pour octet ; cache rendu ensuite.
 export const EXPORT_CACHE_KB = 128 * 1024;
+// 11/12 (rg17, CHEF : option c) : l'historique sur une 2e connexion avec son propre cache (hist + index ≈ 121 Mo, lus une seule fois) ;
+// chars, lu une seule fois dans l'ordre des rowid, n'a pas besoin de cache : 8 Mo. Mémoire : 8 + 160 Mo pendant l'export, contre 128.
+export const EXPORT_CHARS_CACHE_KB = 8 * 1024, EXPORT_HIST_CACHE_KB = 160 * 1024;
+// open() : nouvelle connexion en lecture seule ; toujours fermée à la fin, même en cas d'erreur
+export function withHistConn(open, kb, fn) {
+  const h = open();
+  try { h.exec(`PRAGMA cache_size = -${kb}`); return fn(h); } finally { try { h.close(); } catch {} }
+}
 export function withCache(db, kb, fn) {
   const was = db.prepare('PRAGMA cache_size').get().cache_size;
   db.exec(`PRAGMA cache_size = -${kb}`);

@@ -408,8 +408,11 @@ export function scoreRanks(db) {
 // 11/12 (P1, demande du CHEF) : temps de chaque phase, pour choisir entre l'export allégé et un P2 avancé ; prof (objet) rempli en ms :
 // score (rangs du Score), rows (lecture des fiches), parse (parseData), hist (requête d'historique), assemble (historique mis en forme),
 // json (JSON.stringify), gzip (compression des blocs) ; plus n (fiches) et bytes (taille compressée). Sans prof : rien de mesuré.
-export function exportPhases() { return { score: 0, rows: 0, parse: 0, hist: 0, assemble: 0, json: 0, gzip: 0, n: 0, bytes: 0 }; }
-export function buildExportGz(db, status, now = Date.now(), prof = null) {
+export function exportPhases() { return { score: 0, rows: 0, parse: 0, hist: 0, assemble: 0, json: 0, gzip: 0, n: 0, bytes: 0, raw: 0 }; }
+// 11/12 (rg17) : histDb, connexion à part pour l'historique (son propre cache) : sur la même connexion que chars, la lecture des fiches
+// (≈ 1,4 Go en rowid) chassait les pages de hist du cache, relues sur le disque à chaque fiche (export.phases : hist 555 s sur 660 s).
+// prof.raw : taille du texte avant compression (alerte de croissance : plafond V8 d'une chaîne)
+export function buildExportGz(db, status, now = Date.now(), prof = null, histDb = db) {
   const clock = prof ? () => performance.now() : () => 0;
   let t0 = clock();
   const sc = scoreRanks(db);   // 30/11 : rang officiel = Score global (aperçus de liens du site)
@@ -420,7 +423,7 @@ export function buildExportGz(db, status, now = Date.now(), prof = null) {
   const out = [], header = '{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":[';
   let buf = [header], size = header.length;
   const flush = () => { if (buf.length) { const a = clock(); out.push(gzipSync(buf.join(''), { level: 6 })); if (prof) prof.gzip += clock() - a; buf = []; size = 0; } };
-  const hq = db.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
+  const hq = histDb.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
   // 08/12 : par tranches de rowid (read-slices.mjs) : une seule lecture de toutes les fiches bloquait la recopie du WAL (26 s sur la
   // copie de prod, minutes à froid) ; fiches dans l'ordre des rowid
@@ -438,9 +441,11 @@ export function buildExportGz(db, status, now = Date.now(), prof = null) {
     const txt = (first ? '' : ',') + JSON.stringify(p); first = false;
     u = clock(); if (prof) { prof.json += u - t; prof.n++; }
     buf.push(txt); size += txt.length;
+    if (prof) prof.raw += txt.length;
     if (size >= EXPORT_CHUNK) flush();
     t0 = clock();
   }
+  if (prof) prof.raw += header.length + 2;
   buf.push(']}'); flush();
   const gz = Buffer.concat(out);
   if (prof) { prof.bytes = gz.length; for (const k of ['score', 'rows', 'parse', 'hist', 'assemble', 'json', 'gzip']) prof[k] = Math.round(prof[k]); }

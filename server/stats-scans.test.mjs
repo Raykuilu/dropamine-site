@@ -83,5 +83,5 @@ test('export : grand cache SQLite le temps de la construction, rendu ensuite (mÃ
   assert.throws(() => withCache(db, 4096, () => { throw new Error('x'); }), /x/);
   assert.equal(size(), was);
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /withCache\(base\(\), EXPORT_CACHE_KB, \(\) => buildExportGz\(base\(\), m\.status \?\? null, Date\.now\(\), prof\)\)/);   // 11/12 (P1) : temps par phase
+  assert.match(sw, /withCache\(base\(\), EXPORT_CHARS_CACHE_KB, \(\) => buildExportGz\(base\(\), m\.status \?\? null, Date\.now\(\), prof, h\)\)/);   // 11/12 (rg17) : chars avec un petit cache, hist sur sa connexion
 });
