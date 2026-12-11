@@ -77,6 +77,10 @@ jobs:
           # le serveur peut écrire entre-temps (ligne collée, objets recherchés) : on se remet à jour et on réessaie
           for i in 1 2 3 4 5; do git push && break; sleep $((i * 3)); git pull --rebase --autostash -X theirs --quiet; done
 
+      # 11/12 : budget de publication (60 000 fichiers, 300 Mo) : au-delà, le job échoue et rien n'est publié (scripts/site-budget.mjs)
+      - name: Site budget
+        run: node scripts/site-budget.mjs
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
