@@ -55,7 +55,7 @@ test('export : la vraie cause est journalisée avant le null (HTTP, gunzip, JSON
   assert.deepEqual(await readExport(gz('{"at":"x","players":[{"a":1}]}')), { at: 'x', players: [{ a: 1 }] });
   const logs = [], seq = [() => Promise.resolve({ ok: false, status: 502 }), () => Promise.reject(new Error('délai dépassé')), () => Promise.resolve({ ok: true, arrayBuffer: async () => Buffer.from('zz') })];
   let n = 0;
-  assert.equal(await fetchExport({ fetchImpl: () => seq[n++](), sleep: async () => {}, log: m => logs.push(m) }), null);
+  assert.equal(await fetchExport({ ndjsonUrl: null, fetchImpl: () => seq[n++](), sleep: async () => {}, log: m => logs.push(m) }), null);
   const fails = logs.filter(m => m.includes('échoué'));
   assert.equal(fails.length, 3);
   assert.match(fails[0], /essai 1\/3 échoué : HTTP 502/); assert.match(fails[1], /essai 2\/3 échoué : délai dépassé/); assert.match(fails[2], /essai 3\/3 échoué : gunzip échoué/);

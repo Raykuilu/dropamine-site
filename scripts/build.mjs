@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { homeAgg } from './home-agg.mjs';
+import { parseNdjsonBuf } from '../server/export-format.mjs';   // P1 (11/12) : module sans import, partagé avec le serveur
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const REGIONS = ['eu', 'us', 'tw'];
@@ -399,9 +400,31 @@ export async function readExport(r) {
   try { b = gunzipSync(raw); } catch (err) { throw new Error(`gunzip échoué (${raw.length} octets reçus) : ${err.message}`); }
   try { return parseExportBuf(b); } catch (err) { throw new Error(`export illisible (${Math.round(b.length / 1e6)} Mo de texte) : ${err.message}`); }
 }
-export async function fetchExport({ fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, url = 'https://api.dropamine.app/hs/all.gz' } = {}) {
+// P1 (11/12) : export allégé /hs/all.ndjson.gz (server/export-format.mjs : 1re ligne { v: 2, at, status }, une fiche par ligne,
+// dernière ligne { end: n }). Essayé d'abord ; absent (404 : serveur pas encore à jour), illisible ou incomplet (pas de ligne de fin,
+// nombre de fiches différent) → /hs/all.gz, comme avant. Même résultat pour la suite : { at, status, players } (+ format).
+export async function readNdjsonExport(r) {
+  if (!r.ok) { const e = new Error(`HTTP ${r.status ?? '?'}`); e.status = r.status; throw e; }
+  let raw, b;
+  try { raw = Buffer.from(await r.arrayBuffer()); } catch (err) { throw new Error(`lecture de la réponse échouée : ${err.message}`); }
+  try { b = gunzipSync(raw); } catch (err) { throw new Error(`gunzip échoué (${raw.length} octets reçus) : ${err.message}`); }
+  const j = parseNdjsonBuf(b);
+  return { at: j.at, status: j.status, players: j.players, format: 'ndjson' };
+}
+export async function fetchExport({ fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, url = 'https://api.dropamine.app/hs/all.gz',
+  ndjsonUrl = 'https://api.dropamine.app/hs/all.ndjson.gz' } = {}) {
+  let tryNd = !!ndjsonUrl;
   for (let i = 0; i <= EXPORT_TRY.retries; i++) {
     if (i) { log(`export du serveur pas encore prêt : nouvel essai dans ${EXPORT_TRY.wait / 1e3} s (${i}/${EXPORT_TRY.retries})`); await sleep(EXPORT_TRY.wait); }
+    if (tryNd) {
+      const j = await fetchImpl(ndjsonUrl, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) }).then(readNdjsonExport)
+        .catch(err => {
+          if (err?.status === 404) { tryNd = false; log('export allégé (ndjson) absent du serveur : lecture de /hs/all.gz'); }
+          else log(`export allégé (ndjson) : essai ${i + 1}/${EXPORT_TRY.retries + 1} refusé : ${err?.message ?? err} ; lecture de /hs/all.gz`);
+          return null;
+        });
+      if (j) { log(`export du serveur : format ndjson, ${j.players.length} fiches`); return j; }
+    }
     const j = await fetchImpl(url, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) }).then(readExport)
       .catch(err => { log(`export du serveur : essai ${i + 1}/${EXPORT_TRY.retries + 1} échoué : ${err?.message ?? err}`); return null; });
     if (j) return j;
