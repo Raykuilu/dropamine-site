@@ -690,7 +690,7 @@ export function saveExportFile(file, gz) {
 // 10/12 (user : export toutes les 2 h) : /hs/all.gz reconstruit à heure fixe (hh:05 UTC, toutes les N h depuis minuit), plus à chaque
 // publication horaire ; entre deux, la publication reçoit le dernier export (gardé N h + 20 min). hh:05 : jamais sur le créneau des
 // classements et des guildes (hh:50) ni sur le calcul des statistiques (vers hh:30) ; export ≈ 7,5 min → fini vers hh:13.
-export const EXPORT_PLAN = { HOURS: 2, AT_MS: 5 * 60e3, MARGIN_MS: 20 * 60e3, WAIT_MS: 15 * 60e3 };   // 10/12 : attente du fil des statistiques (export 460 à 590 s en prod ; 280 s avant : résultat jeté, export jamais renouvelé)
+export const EXPORT_PLAN = { HOURS: 2, AT_MS: 5 * 60e3, MARGIN_MS: 20 * 60e3, WAIT_MS: 30 * 60e3 };   // 12/12 : 15 → 30 min (exports de 906 à 1 227 s jetés)   // 10/12 : attente du fil des statistiques (export 460 à 590 s en prod ; 280 s avant : résultat jeté, export jamais renouvelé)
 export const exportHoursOf = h => { const n = Number(h); return Number.isInteger(n) && n >= 1 && n <= 6 ? n : EXPORT_PLAN.HOURS; };
 export const exportTtl = h => exportHoursOf(h) * 3600e3 + EXPORT_PLAN.MARGIN_MS;
 export function makeStaleCache(load, { ttl = 180e3, wait = 2500, now = Date.now, initial = undefined, initialAt = 0, onLoad = null } = {}) {

@@ -12,7 +12,7 @@ import { heapInfo } from './mem-watch.mjs';
 import { buildExportGz, exportPhases, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
 import { guildsCompute } from './hs-index.mjs';
-import { buildStats, writeJsonChunked, withCache, withHistConn, EXPORT_CHARS_CACHE_KB, EXPORT_HIST_CACHE_KB } from './stats-build.mjs';
+import { buildStats, writeJsonChunked, withCache, withHistConn, copyHist, EXPORT_CHARS_CACHE_KB, EXPORT_HIST_CACHE_KB } from './stats-build.mjs';
 import { withUnz } from './zdata.mjs';
 import { syncRulesetsFile } from './hs-index.mjs';
 import { buildExtras } from './hs-stats.mjs';
@@ -164,7 +164,7 @@ parentPort.on('message', m => {
     if (!exp || Date.now() - exp.at > EXPORT_KEEP) {
       // 11/12 (P1) : temps par phase de l'export, envoyé au fil principal (/hs/status : export.phases)
       const prof = exportPhases(), a = Date.now();
-      exp = { at: Date.now(), gz: timed('export', () => withHistConn(() => new DatabaseSync(FILE, { readOnly: true }), EXPORT_HIST_CACHE_KB, h => withCache(base(), EXPORT_CHARS_CACHE_KB, () => buildExportGz(base(), m.status ?? null, Date.now(), prof, h)))) };   // 11/12 (rg17) : historique sur sa propre connexion
+      exp = { at: Date.now(), gz: timed('export', () => withHistConn(() => new DatabaseSync(FILE, { readOnly: true }), EXPORT_HIST_CACHE_KB, h => { const c = performance.now(); prof.copied = copyHist(h, EXPORT_HIST_CACHE_KB); prof.copy = Math.round(performance.now() - c); return withCache(base(), EXPORT_CHARS_CACHE_KB, () => buildExportGz(base(), m.status ?? null, Date.now(), prof, h)); })) };   // 11/12 (rg17) : historique sur sa propre connexion ; 12/12 (rg18) : copie privée
       parentPort.postMessage({ type: 'export:prof', phases: { ...prof, ms: Date.now() - a, at: new Date(a).toISOString() } });
     }
     parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });

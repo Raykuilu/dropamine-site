@@ -65,3 +65,25 @@ test('croissance : alerte sur la taille décompressée de l\'export (450 Mo) et 
   assert.equal(a[0].max, GROWTH.V8_MAX);
   assert.deepEqual(growthAlerts([{ raw: 0, ms: 16 * 60e3 }]).map(x => x.k), ['export.ms']);
 });
+
+test('export (rg18) : copie privée de l\'historique, mêmes octets même si la base est écrite ensuite ; vraie table intacte', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const { DatabaseSync } = await import('node:sqlite'); const { copyHist } = await import('./stats-build.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'rg18-')), file = join(dir, 'c.db');
+  let db, h;
+  try {
+    db = openCrawlDb(file);
+    const P = (i, t) => ({ key: `eu/m-${i}`, region: 'eu', slug: `m-${i}`, name: 'x', surname: 'y', level: 40, total: t, rulesetId: 1, classId: 1, defense: 200, weaponList: [], professions: [], stats: { hk: i } });
+    for (const d of [20799, 20800]) for (let i = 4; i >= 0; i--) saveChar(db, P(i, 900 + d - 20799 + i), d);
+    const plain = gunzipSync(buildExportGz(db, null, 0)).toString(), n = db.prepare('SELECT COUNT(*) AS n FROM hist').get().n;
+    h = new DatabaseSync(file, { readOnly: true });
+    assert.equal(copyHist(h, 1024), true);
+    db.prepare('DELETE FROM hist WHERE key = ?').run('eu/m-1');
+    assert.equal(gunzipSync(buildExportGz(db, null, 0, null, h)).toString(), plain);
+    assert.equal(h.prepare('SELECT COUNT(*) AS n FROM main.hist').get().n, n - 2);
+    h.close(); h = new DatabaseSync(':memory:');   // pas de table hist : échec signalé, pas d'exception
+    const logs = []; assert.equal(copyHist(h, 1024, (...a) => logs.push(a)), false); assert.equal(logs.length, 1);
+    assert.equal(h.prepare("SELECT COUNT(*) AS n FROM sqlite_temp_master WHERE name = 'hist'").get().n, 0);
+  } finally { try { h?.close(); } catch {} try { db?.close(); } catch {} rmSync(dir, { recursive: true, force: true }); }
+  assert.match(readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), /prof\.copied = copyHist\(h, EXPORT_HIST_CACHE_KB\)/);
+});

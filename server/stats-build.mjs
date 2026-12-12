@@ -8,7 +8,7 @@
 // même forme que worldSlim (stats-lib.mjs). Les fonctions de calcul ne changent pas ; ordre des fiches identique (ordre de la
 // table, une région après l'autre), donc mêmes égalités et mêmes tops.
 import { parseData } from './zdata.mjs';
-import { rowsSliced, cmpSql } from './read-slices.mjs';
+import { rowsSliced, rowidRanges, cmpSql } from './read-slices.mjs';
 import { computeStats } from './stats-lib.mjs';
 import { RULESETS } from './hs-index.mjs';
 import { skFor } from './score-db.mjs';
@@ -279,6 +279,23 @@ export const EXPORT_CHARS_CACHE_KB = 8 * 1024, EXPORT_HIST_CACHE_KB = 160 * 1024
 export function withHistConn(open, kb, fn) {
   const h = open();
   try { h.exec(`PRAGMA cache_size = -${kb}`); return fn(h); } finally { try { h.close(); } catch {} }
+}
+// 12/12 (rg18) : copie privée de l'historique. En mode WAL, SQLite vide tout le cache d'une connexion dès qu'une autre a écrit : le relevé
+// écrivant sans arrêt, les 160 Mo ci-dessus étaient perdus à chaque requête (prod : hist encore 778 s en rg17). La table temporaire
+// « hist » masque la vraie pour cette connexion (mêmes requêtes), rangée par joueur ; personne d'autre n'y écrit, son cache reste.
+// Copie par tranches de rowid : aucune vue longue de la base, la recopie du WAL passe entre deux tranches. Un relevé arrivé après la
+// copie est dans l'export suivant. En cas d'échec, l'ancienne lecture directe sert. Rend true si la copie est en place.
+export function copyHist(h, kb, log = console.warn) {
+  try {
+    h.exec(`PRAGMA busy_timeout = 5000; CREATE TEMP TABLE hist (key TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER, s TEXT, hk INTEGER, r INTEGER, ll INTEGER, PRIMARY KEY (key, d)) WITHOUT ROWID; PRAGMA temp.cache_size = -${kb}; PRAGMA main.cache_size = -8192`);
+    const ins = h.prepare('INSERT OR IGNORE INTO temp.hist SELECT key, d, t, s, hk, r, ll FROM main.hist WHERE rowid >= ? AND rowid < ?');
+    for (const [lo, hi] of rowidRanges(h, 'main.hist')) ins.run(lo, hi);
+    return true;
+  } catch (err) {
+    log('export : copie de l\'historique impossible, lecture directe :', err.message);
+    try { h.exec(`DROP TABLE IF EXISTS temp.hist; PRAGMA main.cache_size = -${kb}`); } catch {}
+    return false;
+  }
 }
 export function withCache(db, kb, fn) {
   const was = db.prepare('PRAGMA cache_size').get().cache_size;
