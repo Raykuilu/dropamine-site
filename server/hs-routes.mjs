@@ -1,7 +1,7 @@
 // Routes publiques /hs/* (lectures du relevé : classements, guildes, gains, fiches, stats, recherche).
 // Partagées par le service (server.mjs) et l'API locale de développement (dev-api.mjs).
 import { gzipSync } from 'node:zlib';
-import { statSync, createReadStream, readFileSync } from 'node:fs';
+import { statSync, createReadStream, readFileSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { writeFile, rename } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { within } from './session-store.mjs';
@@ -83,7 +83,7 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, now = Date.now
 export const PENDING_MAX_PAGE = 200;
 export const HS_PARAMS = new Set(['r', 'rs', 'skill', 'k', 'cls', 'fac', 'pg', 'per', 'sort', 'est', 'low', 'm', 'q', 'full', 'n', 'ranks']);
 export const hsKey = url => url.pathname + '?' + [...url.searchParams].filter(([k]) => HS_PARAMS.has(k)).sort().map(([k, v]) => k + '=' + String(v).slice(0, 80)).join('&');
-export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null }) {
+export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, ndjsonFile = null, ndjsonMaxAge = () => 0, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null }) {
   let lastStatus = null;
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
@@ -202,6 +202,17 @@ return async function crawlRoute(req, res, url) {
       // le fichier compressé tel quel (le proxy d'Infomaniak retire la compression HTTP « Content-Encoding »)
       const gz = Buffer.from(await crawl.call('allGz'));
       res.writeHead(200, { ...cors, 'Content-Type': 'application/gzip', 'Content-Length': gz.length, 'Cache-Control': 'public, max-age=300' }); res.end(gz);
+    }
+    else if (p === '/hs/all.ndjson.gz') {
+      // 12/12 (rg19) : export allégé, une fiche par ligne (export-format.mjs), écrit par le fil des statistiques avec all.gz ; absent ou
+      // trop vieux (plus vieux que la durée de garde d'all.gz) : 404, le build lit alors /hs/all.gz. Ouvert avant d'être mesuré : même fichier
+      let fd = null, s = null;
+      try { if (ndjsonFile) { fd = openSync(ndjsonFile, 'r'); s = fstatSync(fd); } } catch { s = null; }
+      if (!s || !s.size || Date.now() - s.mtimeMs > ndjsonMaxAge()) { if (fd != null) closeSync(fd); send(res, 404, { error: 'pas encore de fichier' }, { ...cors, 'Cache-Control': 'no-store' }); }
+      else {
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/gzip', 'Content-Length': s.size, 'Cache-Control': 'public, max-age=300' });
+        const f = createReadStream(null, { fd }); res.on('close', () => f.destroy()); f.on('error', () => res.destroy()).pipe(res);
+      }
     }
     else if (p === '/hs/ranks.gz') {
       // 03/12 (GO du user) : les 1 000 premiers de chaque classement, fichier écrit par le fil des statistiques après chaque recalcul

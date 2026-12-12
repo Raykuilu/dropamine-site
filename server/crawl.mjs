@@ -412,7 +412,7 @@ export function exportPhases() { return { score: 0, rows: 0, parse: 0, hist: 0, 
 // 11/12 (rg17) : histDb, connexion à part pour l'historique (son propre cache) : sur la même connexion que chars, la lecture des fiches
 // (≈ 1,4 Go en rowid) chassait les pages de hist du cache, relues sur le disque à chaque fiche (export.phases : hist 555 s sur 660 s).
 // prof.raw : taille du texte avant compression (alerte de croissance : plafond V8 d'une chaîne)
-export function buildExportGz(db, status, now = Date.now(), prof = null, histDb = db) {
+export function buildExportGz(db, status, now = Date.now(), prof = null, histDb = db, nd = null) {   // nd (12/12, rg19) : écriture de l'export allégé en même temps (export-ndjson.mjs)
   const clock = prof ? () => performance.now() : () => 0;
   let t0 = clock();
   const sc = scoreRanks(db);   // 30/11 : rang officiel = Score global (aperçus de liens du site)
@@ -428,7 +428,7 @@ export function buildExportGz(db, status, now = Date.now(), prof = null, histDb 
   // 08/12 : par tranches de rowid (read-slices.mjs) : une seule lecture de toutes les fiches bloquait la recopie du WAL (26 s sur la
   // copie de prod, minutes à froid) ; fiches dans l'ordre des rowid
   t0 = clock();
-  for (const r of rowsSliced(db, 'SELECT key, data, fetched FROM chars NOT INDEXED WHERE {R} AND data IS NOT NULL')) {
+  for (const r of rowsSliced(db, 'SELECT key, data, fetched, prio FROM chars NOT INDEXED WHERE {R} AND data IS NOT NULL')) {
     let t = clock(); if (prof) prof.rows += t - t0;   // temps passé dans l'itérateur depuis la fin de la fiche précédente
     const p = parseData(r.data);
     let u = clock(); if (prof) prof.parse += u - t; t = u;
@@ -443,6 +443,7 @@ export function buildExportGz(db, status, now = Date.now(), prof = null, histDb 
     buf.push(txt); size += txt.length;
     if (prof) prof.raw += txt.length;
     if (size >= EXPORT_CHUNK) flush();
+    nd?.add(p, r.prio);
     t0 = clock();
   }
   if (prof) prof.raw += header.length + 2;

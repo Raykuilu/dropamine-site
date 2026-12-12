@@ -21,6 +21,7 @@ import { enrichCompare } from './codex-lib.mjs';
 import { popScan, ALL } from './pop-lib.mjs';
 import { sitemapFiles, writeSitemap } from './wrapped-seo.mjs';
 import * as nodeFs from 'node:fs';
+import { makeNdjsonWriter } from './export-ndjson.mjs';
 import { writeRanksGz } from './ranks-export.mjs';
 import { buildScoreDb, dropScorePointer, syncScoreDb } from './score-db.mjs';
 
@@ -74,6 +75,7 @@ setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, Math.max
 // il reçoit toujours un export neuf, mais une autre lecture (essais, relances du build) ne relance plus une construction complète.
 export const EXPORT_KEEP = 50 * 60e3;
 let exp = null;
+const ND_FILE = join(workerData.stateDir, 'all.ndjson.gz');   // 12/12 (rg19) : export allégé, servi depuis le disque (hs-routes.mjs)
 // 30/11 : calculs lourds sortis du fil du relevé (status.tasks : Score global 59 s, comptes 4 à 14 s, en attente 9 s, guildes 3 s).
 // Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
 // 10/12 : population toutes les 6 h (avant : 3 h ; ≈ 500 s en prod), en une seule lecture de la table (popScan)
@@ -163,8 +165,11 @@ parentPort.on('message', m => {
   try {
     if (!exp || Date.now() - exp.at > EXPORT_KEEP) {
       // 11/12 (P1) : temps par phase de l'export, envoyé au fil principal (/hs/status : export.phases)
-      const prof = exportPhases(), a = Date.now();
-      exp = { at: Date.now(), gz: timed('export', () => withHistConn(() => new DatabaseSync(FILE, { readOnly: true }), EXPORT_HIST_CACHE_KB, h => { const c = performance.now(); prof.copied = copyHist(h, EXPORT_HIST_CACHE_KB); prof.copy = Math.round(performance.now() - c); return withCache(base(), EXPORT_CHARS_CACHE_KB, () => buildExportGz(base(), m.status ?? null, Date.now(), prof, h)); })) };   // 11/12 (rg17) : historique sur sa propre connexion ; 12/12 (rg18) : copie privée
+      const prof = exportPhases(), a = Date.now(), nd = makeNdjsonWriter(ND_FILE, { at: a, now: a, status: m.status ?? null });
+      try {
+      exp = { at: Date.now(), gz: timed('export', () => withHistConn(() => new DatabaseSync(FILE, { readOnly: true }), EXPORT_HIST_CACHE_KB, h => { const c = performance.now(); prof.copied = copyHist(h, EXPORT_HIST_CACHE_KB); prof.copy = Math.round(performance.now() - c); return withCache(base(), EXPORT_CHARS_CACHE_KB, () => buildExportGz(base(), m.status ?? null, Date.now(), prof, h, nd)); })) };   // 11/12 (rg17) : historique sur sa propre connexion ; 12/12 (rg18) : copie privée
+      } catch (err) { nd.abort(); throw err; }
+      prof.nd = nd.finish();
       parentPort.postMessage({ type: 'export:prof', phases: { ...prof, ms: Date.now() - a, at: new Date(a).toISOString() } });
     }
     parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });

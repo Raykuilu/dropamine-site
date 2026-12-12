@@ -19,7 +19,7 @@ test('export : mêmes octets avec ou sans mesure ; phases en ms entières, fiche
 
 test('export : phases envoyées par le fil des statistiques et montrées dans /hs/status (export.phases, 6 derniers exports)', () => {
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null, Date\.now\(\), prof, h\)/);
+  assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null, Date\.now\(\), prof, h, nd\)/);
   assert.match(sw, /type: 'export:prof', phases:/);
   assert.match(srv, /m\.type === 'export:prof'\) \{ EXPORT_PHASES\.push\(m\.phases\); if \(EXPORT_PHASES\.length > 6\)/);
   assert.match(srv, /phases: EXPORT_PHASES \}; r\.growth = growthAlerts\(EXPORT_PHASES\);/);
