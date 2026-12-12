@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 778,
+    "weapons": 790,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 165
+        "rank": 168
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 220
+        "rank": 229
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 221,
-    "level": 45,
+    "defense": 228,
+    "level": 47,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 255
+        "rank": 262
       },
       {
         "id": "tailoring",
@@ -120,7 +120,7 @@
       },
       {
         "id": "firstaid",
-        "rank": 246
+        "rank": 253
       },
       {
         "id": "riding",
@@ -128,15 +128,15 @@
       }
     ],
     "version": "3.21.0",
-    "at": "2026-12-10",
-    "played": 1170524,
+    "at": "2026-12-12",
+    "played": 1328826,
     "lc": "frFR",
     "equipped": [
       "maces2h"
     ],
     "collection": {
       "x": 16,
-      "y": 1591,
+      "y": 1751,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -189,7 +189,7 @@
       ]
     },
     "achievements": {
-      "n": 23,
+      "n": 24,
       "total": 38,
       "ids": [
         "goal1",
@@ -200,6 +200,7 @@
         "combo10",
         "streak5",
         "active10",
+        "active20",
         "total100",
         "total500",
         "total1000",
@@ -222,9 +223,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 150,
+      "sessions": 170,
       "goalsHit": 5,
-      "playtime": 348554
+      "playtime": 376697
     },
     "hunt": [
       {
@@ -315,10 +316,10 @@
     "pvp": {
       "hkWeek": 0,
       "honorWeek": 0,
-      "honor": 77,
+      "honor": 111,
       "dkLife": 0,
       "highest": 0,
-      "hkToday": 0,
+      "hkToday": 2,
       "honorToday": 0
     }
   },
