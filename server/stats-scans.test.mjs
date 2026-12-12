@@ -70,7 +70,7 @@ test('calendrier du fil des statistiques : grands chiffres toutes les heures, po
   assert.match(sw, /const EVERY = 60 \* 60e3, FIRST/);
   assert.match(sw, /const JOBS = \{ counts: 5 \* 60e3, pop: 6 \* 3600e3 \};/);
   assert.match(sw, /export const EXPORT_KEEP = 50 \* 60e3;/);
-  assert.match(sw, /if \(!exp \|\| Date\.now\(\) - exp\.at > EXPORT_KEEP\) \{[^}]*?exp = \{ at: Date\.now\(\), gz:/s);   // 11/12 (P1) : bloc avec la mesure des phases
+  assert.match(sw, /if \(!exp \|\| Date\.now\(\) - exp\.at > EXPORT_KEEP\) \{.{0,400}?exp = \{ at: Date\.now\(\), gz:/s);   // 11/12 (P1) : bloc avec la mesure des phases
 });
 
 test('export : grand cache SQLite le temps de la construction, rendu ensuite (même après une erreur)', async () => {
