@@ -1623,5 +1623,252 @@
       "hkToday": 0,
       "honorToday": 0
     }
+  },
+  "eu/peter-lighthammer": {
+    "weapons": 1302,
+    "weaponList": [
+      {
+        "id": "axes",
+        "rank": 144
+      },
+      {
+        "id": "axes2h",
+        "rank": 207
+      },
+      {
+        "id": "maces",
+        "rank": 121
+      },
+      {
+        "id": "maces2h",
+        "rank": 300
+      },
+      {
+        "id": "swords",
+        "rank": 157
+      },
+      {
+        "id": "swords2h",
+        "rank": 218
+      },
+      {
+        "id": "polearms",
+        "rank": 1
+      },
+      {
+        "id": "staves",
+        "rank": 0
+      },
+      {
+        "id": "fist",
+        "rank": 0
+      },
+      {
+        "id": "daggers",
+        "rank": 0
+      },
+      {
+        "id": "unarmed",
+        "rank": 154
+      },
+      {
+        "id": "feral",
+        "rank": 0
+      },
+      {
+        "id": "bows",
+        "rank": 0
+      },
+      {
+        "id": "guns",
+        "rank": 0
+      },
+      {
+        "id": "crossbows",
+        "rank": 0
+      },
+      {
+        "id": "thrown",
+        "rank": 0
+      },
+      {
+        "id": "wands",
+        "rank": 0
+      }
+    ],
+    "defense": 299,
+    "level": 60,
+    "professions": [
+      {
+        "id": "alchemy",
+        "rank": 0
+      },
+      {
+        "id": "blacksmithing",
+        "rank": 0
+      },
+      {
+        "id": "enchanting",
+        "rank": 0
+      },
+      {
+        "id": "engineering",
+        "rank": 300
+      },
+      {
+        "id": "herbalism",
+        "rank": 0
+      },
+      {
+        "id": "leatherworking",
+        "rank": 0
+      },
+      {
+        "id": "mining",
+        "rank": 300
+      },
+      {
+        "id": "skinning",
+        "rank": 0
+      },
+      {
+        "id": "tailoring",
+        "rank": 0
+      },
+      {
+        "id": "cooking",
+        "rank": 292
+      },
+      {
+        "id": "fishing",
+        "rank": 152
+      },
+      {
+        "id": "firstaid",
+        "rank": 300
+      },
+      {
+        "id": "riding",
+        "rank": 75
+      }
+    ],
+    "version": "3.21.0",
+    "at": "2026-12-13",
+    "lc": "enUS",
+    "equipped": [
+      "maces2h"
+    ],
+    "collection": {
+      "x": 14,
+      "y": 1751,
+      "dungeons": [
+        {
+          "name": "Lower Blackrock Spire",
+          "x": 1,
+          "y": 75
+        },
+        {
+          "name": "Scholomance",
+          "x": 5,
+          "y": 113
+        },
+        {
+          "name": "Stratholme Living",
+          "x": 5,
+          "y": 79
+        },
+        {
+          "name": "Stratholme Undead",
+          "x": 2,
+          "y": 84
+        },
+        {
+          "name": "Sunken Temple",
+          "x": 1,
+          "y": 50
+        }
+      ],
+      "items": [
+        8766,
+        12103,
+        12465,
+        12735,
+        13166,
+        13446,
+        14525,
+        14528,
+        14623,
+        16678,
+        16692,
+        16723,
+        16724,
+        16725,
+        22433,
+        23201
+      ]
+    },
+    "achievements": {
+      "n": 13,
+      "total": 38,
+      "ids": [
+        "total100",
+        "total500",
+        "total1000",
+        "total1500",
+        "total2000",
+        "prof150",
+        "prof225",
+        "firstmax",
+        "gather2",
+        "craft2",
+        "run30",
+        "run60",
+        "level60"
+      ]
+    },
+    "records": {
+      "bestSession": 2,
+      "bestHour": 2,
+      "bestDay": 2,
+      "longestCombo": 1,
+      "sessions": 4,
+      "goalsHit": 0,
+      "playtime": 12923
+    },
+    "hunt": [
+      {
+        "id": 16727,
+        "name": "",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 16726,
+        "name": "",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 16728,
+        "name": "",
+        "tries": 0,
+        "drops": 0
+      },
+      {
+        "id": 16729,
+        "name": "",
+        "tries": 0,
+        "drops": 0
+      }
+    ],
+    "pvp": {
+      "hkWeek": 0,
+      "honorWeek": 0,
+      "honor": 322,
+      "dkLife": 0,
+      "highest": 0,
+      "hkToday": 0,
+      "honorToday": 0
+    }
   }
 }
