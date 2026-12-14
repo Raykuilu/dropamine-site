@@ -190,7 +190,7 @@ return async function crawlRoute(req, res, url) {
       let r, t = null;
       if (req.method === 'GET') r = await crawl.call('guildPhotoStatus', k);
       else { t = await top(); if (!t) return done(200, { state: 'notfound' }); r = await crawl.call('guildPhoto', k, clientIp(req), t.filter(x => x.missing).map(x => x.key)); }
-      if (r.state === 'done') { t ??= await top(); r = { ...r, renders: (t ?? []).map(x => x.render).filter(Boolean) }; }
+      if (r.state === 'done') { t ??= await top(); const has = (t ?? []).filter(x => x.render); r = { ...r, renders: has.map(x => x.render), bodies: has.map(x => x.body) }; }   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
       return done(r.state === 'busy' || r.state === 'full' ? 429 : r.state === 'unavailable' ? 503 : 200, r);
     } catch { return done(503, { state: 'unavailable' }); }
   }

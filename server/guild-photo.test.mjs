@@ -94,7 +94,7 @@ test('de bout en bout : vrai relevé, faux Blizzard, route publique', { timeout:
     const a = await go('POST'), b = await go('POST', '5.6.7.8'); assert.equal(a.h['Cache-Control'], 'no-store'); for (const r of [a, b]) { assert.equal(r.code, 200); assert.ok(['queued', 'running'].includes(r.body.state), JSON.stringify(r.body)); }
     const fin = await until(async () => { const r = await go('GET'); return r.body.state === 'done' ? r.body : null; }); assert.ok(fin, 'fini');
     assert.deepEqual(appels.filter(x => x.startsWith('p-')).sort(), ['p-0', 'p-1', 'p-2', 'p-3', 'p-4', 'p-6'], 'un appel par portrait manquant : ni le connu, ni le retiré');
-    assert.equal(fin.renders.length, 5); assert.ok(fin.renders.includes('https://render.worldofwarcraft.com/connu.png')); assert.equal(api.db.prepare('SELECT count(*) n FROM seen').get().n, 0, '`seen` pas touché');
+    assert.equal(fin.renders.length, 5); assert.equal(fin.bodies.length, 5); assert.ok(fin.bodies.every(b => /^\d+[MF]$/.test(b)), fin.bodies.join()); assert.ok(fin.renders.includes('https://render.worldofwarcraft.com/connu.png')); assert.equal(api.db.prepare('SELECT count(*) n FROM seen').get().n, 0, '`seen` pas touché');
     retires = new Set(['eu/p-5', 'eu/p-7']); assert.equal((await go('GET')).body.renders.length, 4, 'retiré depuis : plus rendu');
     settings.guildPhoto = 0; await api.reloadSettings(); assert.equal((await go('POST')).code, 503); assert.deepEqual((await go('GET')).body, { state: 'unavailable' });
   } finally { api.stop(); globalThis.fetch = vrai; }

@@ -708,7 +708,7 @@ export function guildTop(db, gkey, hidden = [], n = 25, today = Math.floor(Date.
     if (out.length >= n) break;
     if (hid.has(key)) continue;
     const p = parseData(st(db, 'SELECT data FROM chars WHERE key = ?').get(key)?.data); if (!p) continue;
-    out.push({ key, render: p.render ?? null, missing: !p.mediaAt || today - p.mediaAt >= 7 });   // même règle que crawl.needsMedia
+    out.push({ key, render: p.render ?? null, body: `${p.raceId ?? 0}${p.gender === 'FEMALE' ? 'F' : 'M'}`, missing: !p.mediaAt || today - p.mediaAt >= 7 });   // même règle que crawl.needsMedia
   }
   return out;
 }
