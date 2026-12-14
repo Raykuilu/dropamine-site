@@ -4679,6 +4679,8 @@ const WEEK = (() => {
 let WB = null;   // tranche de niveau affichée (null = celle du joueur connecté, sinon la plus disputée)
 let WD = null;   // jour choisi dans la frise (null = aujourd'hui)
 let WO = 0;      // semaine montrée par la frise : 0 = en cours, 1 à 3 = semaines d'avant (défis et titres restent sur la semaine en cours)
+const WKP_OPEN = false;   // flèches vers les semaines passées : false = admins seulement, le temps que l'user valide
+const wkpOn = () => WKP_OPEN || !!Bnet.admin?.();
 // semaines passées : le top 3 de chaque jour vient de la mise à jour (DATA.week[…].days, scripts/home-agg.mjs), calculé sur tous les joueurs ;
 // home.json n'a que les joueurs affichables, leurs jours passés seraient faux. Même forme que WEEK.board().days : même rendu
 const WK_BACK = 3;
@@ -4704,7 +4706,7 @@ const wkList = (rows, empty, hk = false) => rows.length ? `<ol class="wk-list">$
 // la semaine ne change qu'avec les données, la langue, la région, l'onglet choisi ou le compte : sinon on garde l'affichage (≈ 150 ms de calcul)
 function renderWeek() {
   const box = $('#week'); if (!box) return;
-  const key = () => [DATA.updated, DATA.players.length, DATA.loading, DATA.failed, state.region, state.rs, LANG, WB, WD, WO, Home2.mode(), Bnet.mine().map(pkey).join(',')].join('|');
+  const key = () => [DATA.updated, DATA.players.length, DATA.loading, DATA.failed, state.region, state.rs, LANG, WB, WD, WO, wkpOn(), Home2.mode(), Bnet.mine().map(pkey).join(',')].join('|');
   if (box.dataset.k === key()) return;
   renderWeekNow(box);
   box.dataset.k = key();   // après le dessin : il choisit la tranche (WB) la première fois
@@ -4725,7 +4727,7 @@ function renderWeekNow(box) {
     : [0, 1, 2].sort((x, y) => brN(y) - brN(x) || y - x)[0];
   const dayName = d => new Date(d + 'T12:00:00Z').toLocaleDateString(locale(), { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
   // 1) la frise : meilleur gain de chaque jour ; un jour choisi montre son top 3
-  const back = wkBack(A, m); WO = Math.min(WO, back);
+  const back = wkpOn() ? wkBack(A, m) : 0; WO = Math.min(WO, back);
   let wm = m; for (let i = 0; i < WO; i++) wm = WEEK.prev(wm);
   const fr = WO ? wkPast(A, wm) : b.days;
   const sel = fr.find(x => x.d === WD) || fr.find(x => x.d === b.today) || fr.filter(x => !x.future && (!WO || x.top.length)).pop() || fr[0];
@@ -4773,7 +4775,7 @@ function renderWeekNow(box) {
     <div class="wk-head"><div><p class="kicker">${t('wkKicker', { n: b.num })}</p><h2>${t('wkTitle')}</h2></div><p class="wk-cd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${weekLeft(m)}</p></div>
     <div class="wk-cols">
       <div class="wk-main">
-        <div class="wk-card wk-frise"><div class="wk-cl"><div class="wk-nav"><button type="button" class="wk-ar" data-wo="1" aria-label="${t('wkPrevW')}" title="${t('wkPrevW')}"${WO >= back ? ' disabled' : ''}>‹</button><p class="wk-lbl" aria-live="polite">${t('wkDaysT')}<b>${esc(wkRange(wm))}</b></p><button type="button" class="wk-ar" data-wo="-1" aria-label="${t('wkNextW')}" title="${t('wkNextW')}"${WO ? '' : ' disabled'}>›</button></div>${WO ? '' : `<a class="wk-all" href="?p=rank&dw=1" data-wall>${t('wkAll')}</a>`}</div>
+        <div class="wk-card wk-frise"><div class="wk-cl"><div class="wk-nav${back ? '' : ' solo'}">${back ? `<button type="button" class="wk-ar" data-wo="1" aria-label="${t('wkPrevW')}" title="${t('wkPrevW')}"${WO >= back ? ' disabled' : ''}>‹</button>` : ''}<p class="wk-lbl" aria-live="polite">${t('wkDaysT')}<b>${esc(wkRange(wm))}</b></p>${back ? `<button type="button" class="wk-ar" data-wo="-1" aria-label="${t('wkNextW')}" title="${t('wkNextW')}"${WO ? '' : ' disabled'}>›</button>` : ''}</div>${WO ? '' : `<a class="wk-all" href="?p=rank&dw=1" data-wall>${t('wkAll')}</a>`}</div>
           <div class="wk-days">${cols}</div>
           <div class="wk-sel"><p class="wk-lbl sm">${esc(new Date(sel.d + 'T12:00:00Z').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))}</p>${selTop}</div>${lastBest ? `<div class="wk-sel wk-last"><p class="wk-lbl sm">${t('wkLastW')}</p>${wkWho(lastBest)}<button type="button" class="wk-all" data-wo="1">${t('wkSeeW')}</button></div>` : ''}</div>
         <div class="wk-card wk-common"><div class="wk-cl"><p class="wk-lbl">${t('wkCommonT')}</p><p class="wk-goal">${commonGoalTxt}</p></div>
