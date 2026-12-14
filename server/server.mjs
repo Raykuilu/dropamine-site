@@ -46,6 +46,8 @@ import { onSlots } from './crawl-lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
+import { makeUploadLine } from './upload.mjs';
+import { makeClientRoute, makeClientStore, throttleRefresh } from './clients.mjs';
 import { SessionMap, makeAccountChars, within, SESSION_DAYS, adminLoginSession } from './session-store.mjs';
 import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, RSS_GUARD_EVERY } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -838,6 +840,18 @@ const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regio
   charLive: k => STREAMERS.charLive(k, LIVE.watchOf),   // 09/12 : encadré « En live » de la fiche personnage
   latestFile: STATE_DIR + 'wrapped-latest.json', hiddenKeys: async () => { const got = await readRegistry(); return got?.registry ? new Set((got.registry.optout ?? []).map(k => String(k).toLowerCase())) : null; } });   // 03/12 : /hs/ranks.gz ; dernières réponses gardées au redémarrage
 
+// 14/12 : Dropamine Client (clients.mjs) : routes /client/* ; réglage clientOn, 0 par défaut (404 partout)
+let CLIENT_ON = false;
+SETTINGS.get().then(s => { CLIENT_ON = s?.clientOn === 1; }).catch(() => {});
+const CLIENTS = makeClientStore(STATE_DIR + 'clients.json');
+const clientForget = keys => { try { CLIENTS.forget(keys); } catch (err) { console.warn('clés de l’appli :', err.message); } };
+const auditLog = (...a) => AUDIT.log(...a);
+const uploadLine = makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite });
+const clientRoute = makeClientRoute({ store: CLIENTS, isOn: () => CLIENT_ON, session, ownerOf, clientIp, send, cors, log: auditLog, origins: [CFG.siteUrl, CFG.publicUrl],
+  onApprove: (s, owner) => { if (!ACCOUNT_CHARS.get(owner) && s.characters.size) ACCOUNT_CHARS.put(owner, [...s.characters.values()]); },
+  charactersOf: owner => new Map((ACCOUNT_CHARS.get(owner)?.chars ?? []).map(c => [c.key, c])),   // liste relevée à la dernière connexion Battle.net
+  uploadLine: makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite: throttleRefresh(refreshSite) }) });
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
   for (const [k, v] of SECURITY_HEADERS) res.setHeader(k, v);   // 03/12 (revue de sécurité) : sur toutes les réponses ; une route peut les remplacer
@@ -867,6 +881,7 @@ const server = createServer(async (req, res) => {
     // 02/12 : /admin → /admin/ (scope de l'app admin : « /admin/ » ; avant « / », l'app installée captait /auth/callback du site)
     if (url.pathname === '/admin' && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 301, '', { Location: '/admin/' + url.search, 'Cache-Control': 'no-store' });
     if (internal && await internal(req, res, url)) return;
+    if (await clientRoute(req, res, url)) return;
     // 02/12 (page Raids, contrat avec DEV SITE) : premiers kills, guildes, flux et butin d'une région ; aucun appel Blizzard
     if (url.pathname === '/hs/raids' && req.method === 'GET') {
       const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu';
@@ -1147,26 +1162,16 @@ const server = createServer(async (req, res) => {
             return { registry: n, changed };
           }, `Hiscores: remove Dropamine line of ${r.done.join(', ')}`).catch(() => {});
         }
+        if (r.done?.length) clientForget(r.done);
         if (r.done?.length) AUDIT.log(url.pathname === '/claim' ? 'register' : 'unregister', s.battletag, r.done.join(', '));
         if (r.changed) refreshSite();
         return send(res, 200, { done: r.done, refused: r.refused }, cors);
       }
       if (url.pathname === '/upload' && req.method === 'POST') {
-        const p = parseHiscoresLine((await readBody(req, 128e3)).line);   // 01/12 : 16 → 128 Ko (collection jusqu'à 10 000 objets)
-        if (p.error) return send(res, 400, { error: p.error }, cors);
-        const c = matchUpload(p, s.characters);
-        if (!c) return send(res, 400, { error: 'not-yours' }, cors);
-        if (c.level < 10) return send(res, 400, { error: 'level' }, cors);
-        await updateRegistry(reg => applyClaim(reg, [c.key], ownerOf(s), s.characters), `Hiscores: register ${c.key} (Battle.net)`);
-        const entry = { weapons: p.weapons, weaponList: p.weaponList, defense: p.defense, level: p.level,
-          professions: p.professions, version: p.version, at: new Date().toISOString().slice(0, 10),
-          ...(p.played ? { played: p.played } : {}), ...(p.lc ? { lc: p.lc } : {}), ...(p.equipped ? { equipped: p.equipped } : {}),
-          ...Object.fromEntries(['collection', 'achievements', 'records', 'hunt', 'pvp', 'raid'].filter(k => p[k]).map(k => [k, p[k]])) };   // raid (02/12) : kills et butin déclarés (3.16.1)
-        // 01/12 (deux PC) : la collection s'additionne à celle du site, jamais de retrait ; la chasse reste remplacée
-        await updateUploads(u => { const e = keepSiteHunt(entry, u[c.key]), col = mergeCollection(e.collection, u[c.key]?.collection), raid = mergeRaid(e.raid, u[c.key]?.raid); return { registry: { ...u, [c.key]: { ...e, ...(col ? { collection: col } : {}), ...(raid ? { raid } : {}) } }, changed: true }; }, `Hiscores: Dropamine line for ${c.key}`);
-        AUDIT.log('upload', s.battletag, c.key);
-        refreshSite();
-        return send(res, 200, { key: c.key, weapons: p.weapons, count: p.weaponList.length }, cors);
+        const r = await uploadLine((await readBody(req, 128e3)).line, { characters: s.characters, get owner() { return ownerOf(s); }, battletag: s.battletag });   // upload.mjs (commun avec l'appli)
+        if (r.error) return send(res, 400, { error: r.error }, cors);
+        clientForget([r.key]);   // ligne collée à la main : la prochaine de l'appli sera écrite, même déjà reçue
+        return send(res, 200, r, cors);
       }
       // objets recherchés choisis sur le site, pour un personnage du compte connecté
       if (url.pathname === '/hunt/save' && req.method === 'POST') {
@@ -1228,6 +1233,7 @@ const server = createServer(async (req, res) => {
           if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite
           if (r.changed) crawlWorker?.postMessage({ type: 'call', id: 0, fn: 'reloadSettings', args: [] });   // relevé : tout de suite aussi
           if ('statsCompute' in body) setStatsCompute(out.registry.statsCompute !== 0);   // interrupteur des calculs du fil des statistiques
+          if ('clientOn' in body) CLIENT_ON = out.registry.clientOn === 1;   // Dropamine Client : routes /client/*
           if ('scoreDb' in body) setScoreDb(out.registry.scoreDb !== 0);
           if ('exportHours' in body) setExportHours(out.registry.exportHours);   // 10/12 : intervalle de l'export, tout de suite   // 03/12 : Score global dans un fichier à part (score-db.mjs)
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
@@ -1244,6 +1250,7 @@ const server = createServer(async (req, res) => {
           if (!validKey(key)) return send(res, 400, { error: 'key' }, cors);
           const r = await updateRegistry(reg => applyRelease(reg, [key], new Set([key])), `Hiscores: remove ${key} (admin)`);
           for (const k of r.done ?? []) await deleteHistory(k).catch(() => {});
+          clientForget(r.done ?? []);
           if (r.changed) refreshSite();
           return send(res, 200, { ok: true, done: r.done ?? [] }, cors);
         }

@@ -275,8 +275,8 @@ test('collection (01/12, deux PC) : union des objets à chaque envoi, jamais de 
   const many = Array.from({ length: 5000 }, (_, i) => (i + 1).toString(36)).join('.');
   assert.equal(extras({ ct: '5000~6000', ci: many }).collection.items.length, 5000, 'plus de 3 000 objets gardés');
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /parseHiscoresLine\(\(await readBody\(req, 128e3\)\)\.line\)/);
-  assert.match(src, /col = mergeCollection\(e\.collection, u\[c\.key\]\?\.collection\)/);
+  assert.match(src, /uploadLine\(\(await readBody\(req, 128e3\)\)\.line, /);
+  assert.match(readFileSync(new URL('./upload.mjs', import.meta.url), 'utf8'), /col = mergeCollection\(e\.collection, old\?\.collection\)/);   // 14/12 : sorti de server.mjs
 });
 
 test('registre (01/12, /me bloqué par une lecture GitHub lente) : lecture partagée, 2,5 s au plus avec la dernière valeur connue', async () => {
@@ -326,8 +326,9 @@ test('raids (02/12, addon 3.16.1) : rk / rl lus dans la ligne HS2 (≈ 5 Ko), va
   assert.equal(m.kills.length, RAID_MAX); assert.ok(m.kills.some(k => k.e === 7) && m.kills.some(k => k.e === 900 && k.t === 1000), 'premiers kills gardés');
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /'collection', 'achievements', 'records', 'hunt', 'pvp', 'raid'/);
-  assert.match(src, /raid = mergeRaid\(e\.raid, u\[c\.key\]\?\.raid\)/);
+  const upl = readFileSync(new URL('./upload.mjs', import.meta.url), 'utf8');   // 14/12 : sorti de server.mjs
+  assert.match(upl, /'collection', 'achievements', 'records', 'hunt', 'pvp', 'raid'/);
+  assert.match(upl, /raid = mergeRaid\(e\.raid, old\?\.raid\)/);
 });
 
 // 04/12 (Dropamine 3.16.5) : eq= = mêlée comptée par l'addon (canne à pêche en main : dernière mêlée portée avant la canne)

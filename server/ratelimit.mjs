@@ -15,7 +15,8 @@ const ADMIN = new Set(['/me', '/hs/status', '/hs/stats', '/hs/codex']);
 // 03/12 (revue de sécurité) : « coûteux » (60 / min) : lectures lentes du fil de lecture ou rendu d'image, une par adresse et par
 // paramètres différents (le cache ne protège pas d'une boucle sur des clés variées) : page guilde complète, Wrapped, fiche avec
 // rangs, en attente d'armurerie, recherche chez Blizzard, image d'aperçu
-export const LIMITS = { f: 120, a: 120, n: 40, h: 60 };   // h : 60 (CHEF : amis derrière une même box ou un NAT mobile)
+export const LIMITS = { f: 120, a: 120, n: 40, h: 60, c: 60 };   // h : 60 (CHEF : amis derrière une même box ou un NAT mobile)
+// c (14/12) : /client/* à part : l'appli interroge /client/token toutes les 3 s pendant la liaison (20 / min sur les 40 de toute la box)
 const heavy = (path, search) => path === '/hs/wrapped' || path === '/hs/pending' || path === '/hs/lookup' || /^\/wrapped\/(eu|us|tw)\/[^/]+\.png$/.test(path)
   || (path === '/hs/guild' && search?.get?.('full') === '1') || (path === '/hs/char' && search?.get?.('ranks') === '1');
 
@@ -60,6 +61,7 @@ export function bucketOf(path, method = 'GET', search = null) {
   if (method === 'OPTIONS' || path === '/health' || /^\/admin\/(bundle\.js|sw\.js|app\.webmanifest)$/.test(path)) return null;
   if (path === '/admin' || path === '/admin/' || path === '/admin/admin.js' || /^\/admin\/m\/[a-z0-9-]{1,40}\.js$/.test(path)) return null;
   if (heavy(path, search)) return { bucket: 'h', max: LIMITS.h };
+  if (path.startsWith('/client/')) return { bucket: 'c', max: LIMITS.c };
   if (FREQUENT.has(path)) return { bucket: 'f', max: LIMITS.f };
   if (ADMIN.has(path) || path.startsWith('/admin/')) return { bucket: 'a', max: LIMITS.a };
   return { bucket: 'n', max: LIMITS.n };
