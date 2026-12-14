@@ -19,7 +19,7 @@ test('ouverte à tous jusqu’au 2 janvier compris, lien depuis l’accueil (vis
   assert.match(mod, /if \(!noelLive\(\)\) return home\(\);\s+if \(!NOEL_OPEN\) \{[\s\S]*?if \(!Bnet\.admin\?\.\(\)\) return home\(\);/);
   const live = new Function('now', app.match(/const noelLive = \(now = new Date\(\)\) => ([^;]+);/)[1].replace(/^/, 'return '));
   assert.equal(live(new Date(2026, 11, 14, 23, 59)), true); assert.equal(live(new Date(2027, 0, 2, 23, 59)), true); assert.equal(live(new Date(2027, 0, 3)), false);
-  assert.match(app, /noelOk\(\) && fact\(\)\.view !== 'noel' && \['noel', t\('xnTitle'\)/); assert.match(app, /mode\(\) === 'me' && noelOk\(\) \? `<a href="\$\{noelPath\(\)\}"/);
+  assert.match(app, /noelOk\(\) && fact\(\)\.view !== 'noel' && \['noel', t\('xnTitle'\)/); assert.match(app, /mode\(\) === 'me' && noelOk\(\) && !ban\(\) \? `<a href="\$\{noelPath\(\)\}"/);
   assert.match(app, /if \(d === today\) return; today = d; if \(state\.view === 'home'\) news\(\);/);
 });
 

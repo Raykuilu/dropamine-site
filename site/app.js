@@ -1464,7 +1464,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
   // Forever Wrapped 2026 : plus de tuile ici (03/12) : le toast #wrban (toutes les pages) et le menu du compte
-  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}<div class="h2-nw" data-h2news></div>${Home2.wrap()}<div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
+  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}<div class="h2-ban" data-h2ban="B" hidden></div><div class="h2-nw" data-h2news></div>${Home2.wrap()}<div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
       ${goals.length > 1 ? `<div class="a2-dots" role="group">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div></section>` : ''}${Home2.tile('raid', raid, t('a2RaidMine'), p.level < 60 ? `${t('level')} ${p.level}` : '')}${hunt}${Home2.tile('col', coll, t('dbLog'), col?.y ? t('h2Of', { a: fmt(col.x), b: fmt(col.y) }) : '')}${groups}${Home2.feed(feed)}${Home2.tile('guild', guild, p.guild ? esc(p.guild.name) : t('d2Guild'), p.guild && md?.guild?.scoreRank ? ord(md.guild.scoreRank) : '')}<div class="a2-sync" id="a2-sync">${Home2.sync(sync)}</div></div>`;
   return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
@@ -1600,12 +1600,15 @@ document.addEventListener('click', e => {
 // Rien n'est supprimé : présentation, vidéo, blocs de l'addon, étapes et FAQ passent sur la page Télécharger ; la semaine, le direct et
 // « Où en es-tu ? » s'ouvrent dans « Tout le reste ». Les éléments d'origine sont déplacés, jamais copiés (ancres et liens gardés).
 const HOME2_OPEN = true;
+// bannières Secret Stranger et Forever Wrapped de l'accueil (user, 14/12 au soir) : admins d'abord ; A = en haut, sous le menu ; B = sous la photo (?ban=b pour comparer)
+const BAN_OPEN = false, BAN_AT = /[?&]ban=b\b/i.test(location.search) ? 'B' : 'A';
 Object.assign(I18N, {
   h2Gph: ['Name of your guild', 'Nom de ta guilde'],
   h2Gbtn: ['See the photo', 'Voir la photo'],
   h2Gnone: ['No guild with this name in {r}.', 'Aucune guilde de ce nom en {r}.'],
   h2Gerr: ['The search is not answering. Try again in a moment.', 'La recherche ne répond pas. Réessaie dans un instant.'],
   h2Char: ['Search for my character', 'Chercher mon personnage'],
+  h2bN: ['Winter Veil event, Dec 15 to Jan 2', 'Voile d’hiver, du 15 décembre au 2 janvier'], h2bW: ['Your year on WoW Forever', 'Ton année sur WoW Forever'],
   h2nVeil: ['Winter Veil', 'Voile d’hiver'],
   h2nTom: ['<b>Tomorrow: {n}.</b> The event lasts in the game until {d}.', '<b>Demain, le {n}.</b> L’événement dure dans le jeu jusqu’au {d}.'],
   h2nFirst: ['<b>Today: {n}.</b> The event lasts in the game until {d}.', '<b>Aujourd’hui, le {n}.</b> L’événement dure dans le jeu jusqu’au {d}.'],
@@ -1689,14 +1692,22 @@ const Home2 = (() => {
   const EXPIC = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v4-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v4.webp" srcset="/img/gph/everybody-knows-v4.webp 1440w, /img/gph/everybody-knows-v4-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" decoding="async"></picture>';
   const noelOk = () => noelLive() && (NOEL_OPEN || !!Bnet.admin?.());
 
+  // les bannières remplacent les lignes « Voile d'hiver » et « Forever Wrapped » ; chacune se retire à la fin de sa période, l'autre prend toute la largeur
+  const ban = () => BAN_OPEN || !!Bnet.admin?.();
+  const banHtml = () => [noelOk() && ['secret-stranger', noelPath(), ' data-view-link="noel"', t('xnTitle'), t('h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', t('h2bW')]].filter(Boolean)
+    .map(([k, u, v, a, b]) => `<a class="h2-b-${k[0]}" href="${u}"${v}><img src="/img/ban/${k}-v1.webp" alt="" width="660" height="228" decoding="async"><b>${esc(a)}</b><span>${esc(b)}</span></a>`).join('');
+  function bans() {
+    if (ban() && !$('[data-h2ban="A"]')) $('#wrban').insertAdjacentHTML('beforebegin', '<div class="h2-ban" data-h2ban="A" hidden></div>');
+    $$('[data-h2ban]').forEach(el => { const h = mode() && ban() && el.dataset.h2ban === BAN_AT ? banHtml() : ''; if (el._h !== h) { el._h = h; el.innerHTML = h; } el.hidden = !h; });
+  }
   const fact = () => homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);
   function news() {
-    const els = $$('[data-h2news]'); if (!els.length || !mode()) return;
+    bans(); const els = $$('[data-h2news]'); if (!els.length || !mode()) return;
     const x = fact(); if (mode() === 'guest') rows();   // Noël dans la ligne d'actu : pas une deuxième fois dans la liste
     const o = x.o.d ? { n: t(x.o.n), d: new Date(x.o.d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }
       : Object.fromEntries(Object.entries(x.o).map(([k, v]) => [k, typeof v === 'number' ? fmt(v) : esc(v)]));
-    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="${x.view === 'noel' ? noelPath() : '?p=' + x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}${x.view !== 'noel' && mode() === 'me' && noelOk() ? `<a href="${noelPath()}" data-view-link="noel">${t('xnTitle')}</a>` : ''}`;   // connecté : pas de liste « Tout le reste », le lien reste ici
-    els.forEach(el => { if (el._h !== html) { el._h = html; el.innerHTML = html; } });
+    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="${x.view === 'noel' ? noelPath() : '?p=' + x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}${x.view !== 'noel' && mode() === 'me' && noelOk() && !ban() ? `<a href="${noelPath()}" data-view-link="noel">${t('xnTitle')}</a>` : ''}`;   // connecté : pas de liste « Tout le reste », le lien reste ici
+    els.forEach(el => { el.hidden = x.view === 'noel' && noelOk() && ban(); if (el._h !== html) { el._h = html; el.innerHTML = html; } });
   }
 
   // minuit passé, page restée ouverte : « demain » devient « aujourd'hui » tout seul (et la page Noël se retire après le 2 janvier)
@@ -1708,7 +1719,7 @@ const Home2 = (() => {
     const box = $('#h2-rows'); if (!box) return;
     if (!GSTAT) loadGStat().then(j => { if (j && state.view === 'home' && mode() === 'guest') news(); });
     const L = [['+where', t('h2xWhere'), t('h2xWhereP'), ''], ['+week', t('wkTitle'), t('h2xWeek'), ''], ['+live', t('lvTitle'), t('h2xLive'), ''],
-      wrSeason() && ['/wrapped/', 'Forever Wrapped', t('a2WrS'), t('h2xWr')], noelOk() && fact().view !== 'noel' && ['noel', t('xnTitle'), t('h2xNoel'), ''],
+      !ban() && wrSeason() && ['/wrapped/', 'Forever Wrapped', t('a2WrS'), t('h2xWr')], !ban() && noelOk() && fact().view !== 'noel' && ['noel', t('xnTitle'), t('h2xNoel'), ''],
       ['app', t('h2xApp'), t('h2xAppP'), CLIENT_OPEN ? '' : t('h2xSoon')], [LANG === 'fr' ? '/fr/guides/' : '/guides/', 'Guides', t('h2xGuides'), '']].filter(Boolean);
     const key = JSON.stringify(L); if (box._k === key) return; box._k = key;
     ['#week', '#live', '.bridge'].forEach(s => back($(s)));
@@ -1761,7 +1772,7 @@ const Home2 = (() => {
     const L = [b.common > 0 && [t('wkCommonT'), t('h2Of', { a: fmt(b.common), b: fmt(b.goal) })], v > 0 ? [t('wkYou'), '+' + fmt(v)] : top && [t('wkSkillerT'), who(top)], sk && b.skillTop[0] && [esc(sk.label()), who(b.skillTop[0])], lastBest && [t('wkLastW'), who(lastBest)]].filter(Boolean);
     return `<div class="h2-wk"><h2>${t('wkTitle')}</h2><ul>${L.map(([a, c]) => `<li><span>${a}</span><b>${c}</b></li>`).join('')}</ul>${more('week')}</div>`;
   }
-  const wrap = () => !wrSeason() ? '' : `<div class="h2-nw"><p><b>Forever Wrapped 2026.</b> ${t('wbT')}.</p><a href="${LANG === 'fr' ? '/fr' : ''}/wrapped/">${t('wbGoMe')}</a></div>`;
+  const wrap = () => !wrSeason() || ban() ? '' : `<div class="h2-nw"><p><b>Forever Wrapped 2026.</b> ${t('wbT')}.</p><a href="${LANG === 'fr' ? '/fr' : ''}/wrapped/">${t('wbGoMe')}</a></div>`;
 
   // ---------- connecté : le personnage en grand ----------
   const sup = n => ord(n).replace(/([a-z]+)$/, '<sup>$1</sup>');

@@ -3433,6 +3433,15 @@ body:has(#pe){overflow-x:clip;isolation:isolate}#pe+#char-panel{padding-top:20px
 .xn-el li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}.xn-el li:before{content:none}.xn-el li i{font-family:var(--num);font-style:normal;color:var(--muted);font-variant-numeric:lining-nums}
 .xn-el li b{font-weight:500;line-height:1.25;overflow-wrap:anywhere}.xn-el li>span{font-family:var(--num);font-weight:600;font-size:var(--fs-28);line-height:1.2;color:var(--gold);font-variant-numeric:lining-nums tabular-nums}.xn-el .xn-note{margin-top:14px}
 @media(max-width:1180px){.xn-el ol{display:block}}@media(max-width:700px){.xn-el li{padding:9px 0}.xn-el h3{margin-top:14px}}
+/* bannières de l'accueil (14/12) : Secret Stranger et Forever Wrapped ; une seule en cours = toute la largeur ; !important : les deux règles qui rangent les anciens blocs de l'accueil la cacheraient */
+.h2-ban:not([hidden]){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin:0 0 4px;padding:26px 0 24px}.h2-ban[data-h2ban="B"]:not([hidden]){padding:24px 0}.h2-nw[hidden]{display:none}
+.h2-ban a{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:0;min-height:96px;box-sizing:border-box;padding:12px 150px 12px 22px;overflow:hidden;border:1px solid rgba(255,255,255,.2);border-radius:var(--r-card);color:var(--cream);text-decoration:none;text-shadow:0 1px 4px #000}
+.h2-b-s{background:#0b1018}.h2-b-f{background:#120b18}.h2-ban img{position:absolute;right:0;top:0;width:auto;height:100%;max-width:none}.h2-ban :is(b,span){position:relative;text-wrap:balance}
+.h2-ban b{font-family:var(--display);font-weight:600;font-size:var(--fs-28);line-height:1.1;color:var(--gold)}.h2-ban span{font-family:var(--num);font-style:italic;font-weight:600;font-size:var(--fs-20);line-height:1.2}
+/* A, visiteur sur ordinateur : la photo dépasse de 58 px (--cp) vers le haut ; on lui laisse cette place, avec un léger fondu à son bord */
+@media(min-width:1181px){#home:not(.logged)>.h2-ban{position:relative;margin-bottom:58px}#home:not(.logged)>.h2-ban:after{content:"";position:absolute;z-index:1;pointer-events:none;top:100%;left:calc(50% - 50vw);width:100vw;height:56px;background:linear-gradient(var(--bg),transparent)}}
+.h2-ban a:hover{border-color:var(--gold)}.h2-ban a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+@media(max-width:700px){.h2-ban:not([hidden]){gap:10px;padding:26px 0 12px}.h2-ban a{min-height:76px;padding:10px 112px 10px 16px}.h2-b-f img{right:-44px}.h2-ban b{font-size:var(--fs-20)}.h2-ban span{font-size:var(--fs-16)}}
 /* ==== Échelle typo (html.ts) : générée par classify.mjs depuis le relevé des tailles calculées, admins d'abord ==== */
 /* rôles : titre de page (h1), titre de section (h2), titre de carte ou d'élément (h3), texte courant (body), étiquettes, boutons et pastilles
    (label), note secondaire (note, comme .snote). Rapport 1,25 entre niveaux : 16 · 20 · 25 · 32 · 40 ; mobile : 16 · 20 · 24 · 28 · 34.
@@ -4486,6 +4495,7 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media(max-width:900px){.pe-n li>span{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}}
 .gd .xn .gd-t td{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .xn-el li i{font-family:var(--serif);font-weight:500;font-style:normal}
+@media(max-width:700px){.h2-ban span{font-family:var(--serif);font-weight:500;font-style:normal;font-size:max(var(--fs-16),var(--lx-min))}}
 .appl-w{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .appl-s li:before{font-family:var(--serif);font-weight:500;font-style:normal}
 .appl-f{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
