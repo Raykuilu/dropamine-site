@@ -129,7 +129,7 @@
     ],
     "version": "3.22.0",
     "at": "2026-12-14",
-    "played": 1512766,
+    "played": 1514640,
     "lc": "frFR",
     "equipped": [
       "maces2h"
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 182,
+      "sessions": 184,
       "goalsHit": 5,
-      "playtime": 399622
+      "playtime": 400487
     },
     "hunt": [
       {
@@ -460,7 +460,7 @@
     ],
     "version": "3.22.0",
     "at": "2026-12-14",
-    "played": 43809,
+    "played": 44811,
     "lc": "frFR",
     "equipped": [
       "unarmed"
@@ -484,9 +484,9 @@
       "bestHour": 7,
       "bestDay": 7,
       "longestCombo": 5,
-      "sessions": 30,
+      "sessions": 32,
       "goalsHit": 0,
-      "playtime": 28919
+      "playtime": 29887
     },
     "hunt": [
       {
