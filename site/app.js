@@ -3308,7 +3308,7 @@ const GuildPhoto = (() => {
   const val = p => [typeof p.score === 'number' ? p.score : -1, p.total || 0];
   const best = L => [...L].filter(p => !p.optout).sort((a, b) => val(b)[0] - val(a)[0] || val(b)[1] - val(a)[1]);
   const set = g => { G = g; };
-  const btn = () => on() && G?.players.length ? `<button class="share" type="button" data-gph>${t('gphBtn')}</button>` : '';
+  const btn = () => on() && G?.players.length > 1 ? `<button class="share" type="button" data-gph>${t('gphBtn')}</button>` : '';
   const png = () => new Promise(r => $('canvas', dlg).toBlob(r, 'image/png'));
   const file = () => `dropamine-${G.slug}.png`;
   function build() {

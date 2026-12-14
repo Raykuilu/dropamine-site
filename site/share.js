@@ -291,13 +291,19 @@
   // Photo de guilde (14/12) : les rendus 3D de Blizzard en photo de groupe, les grands derrière, devant un décor officiel de la faction.
   // 1920×1080. Un rendu à la fois (1600×1200 chacun), réduit tout de suite : un téléphone ne garde jamais les 20 en mémoire.
   // Pas de g.filter : Safari ne le connaît pas. Renvoie le nombre de personnages dessinés.
-  const GPH_ROWS = n => n <= 5 ? [[n, .9, 985]] : n <= 12 ? [[Math.ceil(n / 2), .68, 850], [Math.floor(n / 2), .78, 988]]
-    : [[Math.ceil(n * .4), .59, 775], [Math.ceil((n - Math.ceil(n * .4)) * .56), .64, 880], [0, .71, 990]];
+  const GPH_ROWS = n => n <= 5 ? [[n, .9, 985]] : n <= 12 ? [[Math.ceil(n / 2), .7, 890], [Math.floor(n / 2), .78, 988]]
+    : [[Math.ceil(n * .4), .61, 838], [Math.ceil((n - Math.ceil(n * .4)) * .56), .66, 912], [0, .71, 990]];
   // rendus cassés chez Blizzard (tête seule, corps coupé en deux) : trop petits, ou une bande vide au milieu du corps
   function wholeBody(o) {
     const d = o.getContext('2d').getImageData(0, 0, o.width, o.height).data; let gap = 0, worst = 0;
     for (let y = 0; y < o.height; y += 2) { let n = 0; for (let x = 0; x < o.width && n < 3; x += 2) if (d[(y * o.width + x) * 4 + 3] > 60) n++; gap = n < 3 ? gap + 2 : 0; worst = Math.max(worst, gap); }
     return worst < o.height * .03;
+  }
+  // la ligne des pieds : le point opaque le plus bas sous le corps (une arme qui pend ou un halo descend souvent plus bas)
+  function feetOf(o, cx) {
+    const d = o.getContext('2d').getImageData(0, 0, o.width, o.height).data, half = Math.min(o.width, o.height * .5) * .3, a = Math.max(0, Math.floor(cx - half)), b = Math.min(o.width, Math.ceil(cx + half));
+    for (let y = o.height - 1; y > o.height * .8; y--) { let n = 0; for (let x = a; x < b; x++) if (d[(y * o.width + x) * 4 + 3] > 190) n++; if (n >= 5) return y + 1; }
+    return o.height;
   }
   async function guildPhoto(cv, { name, sub, faction, renders, max = 20 }) {
     const PW = 1920, PH = 1080, al = faction === 'ALLIANCE'; let figs = [];
@@ -308,29 +314,32 @@
       if (!b || b.sh < 260) continue;
       const z = .8, o = document.createElement('canvas'); o.width = Math.max(1, b.sw * z); o.height = Math.max(1, b.sh * z);
       o.getContext('2d').drawImage(img, b.sx, b.sy, b.sw, b.sh, 0, 0, o.width, o.height);
-      if (wholeBody(o)) figs.push({ o, w: b.sw, h: b.sh, cx: b.cx - b.sx, i: q[1] });
+      if (wholeBody(o)) figs.push({ o, w: b.sw, h: b.sh, cx: b.cx - b.sx, i: q[1], foot: feetOf(o, (b.cx - b.sx) * z) / z });
     } };
     const [bg] = await Promise.all([one(`https://render.worldofwarcraft.com/profile-backgrounds/v2/armory_bg_race_${al ? 'human' : 'orc'}.jpg`), work(), work(), work()]);
     cv.width = PW; cv.height = PH; g = cv.getContext('2d');
     g.fillStyle = al ? '#14100f' : '#250a02'; g.fillRect(0, 0, PW, PH);
     if (bg) {
-      const h = bg.width * PH / PW; g.drawImage(bg, 0, al ? 90 : 130, bg.width, h, 0, 0, PW, PH);
+      const h = bg.width * PH / PW; g.drawImage(bg, 0, al ? 215 : 400, bg.width, h, 0, 0, PW, PH);   // horizon du décor vers y 700 : tout le groupe a les pieds sur le sol
       g.globalCompositeOperation = 'color-dodge'; g.fillStyle = al ? '#44444c' : '#281c16'; g.fillRect(0, 0, PW, PH); g.globalCompositeOperation = 'source-over';   // les décors d'armurerie sont sombres
     }
-    // sol éclairé devant, pour poser le groupe
-    g.save(); g.translate(PW / 2, 900); g.scale(1, .24); radial(0, 0, 1050, al ? '#8f8676' : '#b4572a', .55); g.restore();
+    // sol : plein et éclairé, fondu dans le décor à l'horizon
+    g.fillStyle = al ? grad(0, 690, 0, PH, [[0, '#4a443c00'], [.22, '#4a443c88'], [1, '#2a2622cc']]) : grad(0, 690, 0, PH, [[0, '#4c1c0c00'], [.16, '#5a2412f2'], [1, '#35140aff']]); g.fillRect(0, 690, PW, PH - 690);
+    g.save(); g.beginPath(); g.rect(0, 735, PW, PH); g.clip(); g.translate(PW / 2, 890); g.scale(1, .2); radial(0, 0, 1000, al ? '#8f8676' : '#a2512c', .6); g.restore();
+    seed = 11; for (let i = 0; i < 900; i++) { const y = 745 + rnd() ** 1.4 * 330, w = (y - 700) / 5 * (.3 + rnd()); g.fillStyle = rnd() < .6 ? '#00000016' : '#ffd9a80c'; g.fillRect(rnd() * PW, y, w, 1 + (y - 720) / 130); }
     figs = figs.sort((p, q) => p.i - q.i).slice(0, max).sort((p, q) => q.h - p.h || p.i - q.i);   // les mieux classés, puis par taille
-    sub = figs.length ? sub(figs.length) : '';
+    sub = figs.length > 1 ? sub(figs.length) : '';
     const rows = GPH_ROWS(figs.length); let at = 0;
     rows.forEach(([n, s0, base], r) => {
       let L = figs.slice(at, n ? at + n : undefined); at += L.length; if (!L.length) return;
       L = L.reduce((m, x, i) => (i % 2 ? [...m, x] : [x, ...m]), []);   // le plus grand au milieu du rang
-      const gap = Math.min(300, (r === rows.length - 1 ? 1500 : 1640) / L.length), dark = (rows.length - 1 - r) * .13;
+      const gap = Math.min(300, (r === rows.length - 1 ? 1500 : 1640) / L.length), dark = (rows.length - 1 - r) * .13, off = figs.length > 5 && figs.length <= 12 && L.length % 2 === rows[1][0] % 2 ? (r ? -gap / 4 : gap / 4) : 0;   // deux rangs alignés : décalés, pour voir ceux de derrière
       L.forEach((x, i) => {
-        const X = PW / 2 + (i - (L.length - 1) / 2) * gap, w = x.w * s0, h = x.h * s0, q = x.o.getContext('2d');
+        const X = PW / 2 + (i - (L.length - 1) / 2) * gap + off, w = x.w * s0, h = x.h * s0, q = x.o.getContext('2d');
         if (dark) { q.globalCompositeOperation = 'source-atop'; q.fillStyle = (al ? 'rgba(22,24,36,' : 'rgba(44,14,4,') + dark + ')'; q.fillRect(0, 0, x.o.width, x.o.height); }
-        g.save(); g.translate(X, base - 6); g.scale(1, .17); radial(0, 0, 190 * s0 * 1.5, '#000000', .75); g.restore();
-        g.drawImage(x.o, X - x.cx * s0, base - h, w, h); x.o.width = 0;
+        // ombre portée large, puis ombre de contact serrée sous les pieds
+        g.save(); g.translate(X, base - 5); g.scale(1, .16); radial(0, 0, 330 * s0, '#000000', .8); radial(0, 0, 170 * s0, '#000000', .95); g.restore();
+        g.drawImage(x.o, X - x.cx * s0, base - x.foot * s0, w, h); x.o.width = 0;
       });
     });
     g.fillStyle = grad(0, 900, 0, PH, [[0, '#00000000'], [1, '#000000d9']]); g.fillRect(0, 900, PW, PH - 900);
