@@ -22,6 +22,7 @@ const MAX_USERS = 30;
 
 // ---------- groupes de pages (clés de PAGES dans check-layout.mjs) ----------
 export function groupOf(pg) {
+  if (pg.startsWith('noel-')) return 'noel';   // pages Noël statiques (scripts/noel-pages.mjs)
   if (pg.startsWith('wr-')) return 'wrapped-land';   // pages /wrapped/ statiques (scripts/wrapped-pages.mjs)
   if (pg.startsWith('wrapped')) return 'wrapped';
   if (pg.startsWith('guilds')) return 'guilds';
@@ -215,6 +216,7 @@ export function changedGroups(root, baseRef = 'origin/main', head = null, known 
     }
     else if (/^scripts\/check-layout-/.test(path)) why.push('outillage du contrôle : aucune page');
     else if (path === 'scripts/wrapped-pages.mjs' || path.startsWith('site/wrapped/')) put(['wrapped-land'], 'pages /wrapped/ statiques → wrapped-land');
+    else if (path === 'scripts/noel-pages.mjs') put(['noel'], 'pages Noël statiques → noel');
     else if (!path.startsWith('site/')) { /* hors du site : aucune page */ }
     else if (path.startsWith('site/data/i18n/') && !/\/(en|fr)\.json$/.test(path)) why.push('langue jamais affichée par le contrôle (FR et EN seulement)');
     else if (path === 'site/app.js') {

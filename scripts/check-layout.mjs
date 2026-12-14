@@ -106,6 +106,15 @@ function fakeWrappedAgg() {
   return { updated: '2026-12-03T06:00:00Z', groups };
 }
 if (WRAPPED_PAGES) { await WRAPPED_PAGES.writeWrapped(WRDIR, fakeWrappedAgg(), '2026-12-03'); process.on('exit', () => { try { rmSync(WRDIR, { recursive: true, force: true }); } catch { /* déjà supprimé */ } }); }
+// Pages Noël pour les moteurs (statiques, scripts/noel-pages.mjs, ignorées par git) : écrites ici aussi, jamais dans site/
+const NOEL_PAGES = existsSync(join(dirname(fileURLToPath(import.meta.url)), 'noel-pages.mjs')) ? await import('./noel-pages.mjs') : null, NOELHTML = new Map();
+if (NOEL_PAGES) {
+  Object.assign(PAGES, { 'noel-en': NOEL_PAGES.NOEL_PATH.en, 'noel-fr': NOEL_PAGES.NOEL_PATH.fr });
+  const app = readFileSync(join(ROOT, 'app.js'), 'utf8'), gifts = JSON.parse(readFileSync(join(ROOT, 'data/noel.json'), 'utf8'));
+  for (const l of ['en', 'fr']) NOELHTML.set(NOEL_PAGES.NOEL_PATH[l] + 'index.html', NOEL_PAGES.noelPage(l, app, gifts));
+}
+const isStatic = pg => /^(wr|noel)-/.test(pg);   // page écrite d'avance : un seul mode, sans aperçu admin
+const BARS = /^noel/;   // pages aussi essayées avec une vraie barre de défilement (PC Windows), une fois par page
 const fakeNoel = { open: true, gifts: 1284, givers: 212, at: '2026-12-20T13:01:00.000Z', top: [['Miravel Sombreval', 8, 31], ['Phrimoxanthellus Shatterpulsevanguardian', 1, 27], ['Титхи Джиббериш', 11, 24], ['Orsko Longue-Barbe', 3, 19], ['Nymeria Feuillargent', 5, 17], ['Naprolom Bullheadedly', 4, 14], ['Sarielle Aubeclaire', 2, 12], ['Druvok Tonnerre', 7, 11], ['Ismène Lanterne', 9, 9], ['Kolbur Grand-Sac', null, 1]].map(([name, cls, d]) => ({ name, cls, d })) };
 const ALL_PAGES = Object.keys(PAGES), has = k => process.argv.includes('--' + k);
 const MODES = (arg('modes') || 'visitor-fr,visitor-en,member-fr,member-en,admin-fr,admin-en').split(',');   // member : connecté sans être admin
@@ -116,6 +125,7 @@ const listen = srv => new Promise(r => srv.listen(0, () => r(srv.address().port)
 const PRODDATA = new Map();   // --data=prod
 const site = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html';
+  if (NOELHTML.has(p)) { res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' }); return res.end(NOELHTML.get(p)); }
   const base = WRAPPED_PAGES && /^\/(fr\/)?wrapped\//.test(p) ? join(WRDIR, 'site') : ROOT;   // pages /wrapped/ écrites pour le contrôle
   const f = normalize(join(base, p));
   if (!f.startsWith(normalize(base))) { res.writeHead(403); return res.end(); }
@@ -482,9 +492,9 @@ if (USE_REFS && !has('live')) { try { for (const [k, v] of Object.entries(JSON.p
 // ---------- un navigateur par travailleur (port et profil à lui) ----------
 const browserPath = findBrowser();
 const browsers = new Set();
-async function launch(i) {
+async function launch(i, bars = arg('scrollbars') != null || has('scrollbars')) {
   const prof = join(PROFS, `${process.pid}-${i}`); await rm(prof, { recursive: true, force: true }); await mkdir(prof, { recursive: true });
-  const br = spawn(browserPath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(arg('scrollbars') != null || has('scrollbars') ? [] : ['--hide-scrollbars']), 'about:blank'], { stdio: 'ignore' });
+  const br = spawn(browserPath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', ...(bars ? ['--disable-features=OverlayScrollbar,FluentOverlayScrollbar'] : ['--hide-scrollbars']), 'about:blank'], { stdio: 'ignore' });
   const b = { br, prof }; browsers.add(b);
   let port = null; for (let k = 0; k < 120 && !port; k++) { await sleep(250); try { port = +readFileSync(join(prof, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* pas encore */ } }
   if (!port) throw new Error('Le navigateur ne répond pas');
@@ -555,7 +565,7 @@ async function runJob(c, mode, pg) {
       const { result } = await c.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       // contrôle en erreur (syntaxe, exception) : jamais un « OK » silencieux
       if (!Array.isArray(result?.value)) { console.error('\nCONTRÔLE EN ERREUR :', JSON.stringify(result).slice(0, 300)); process.exitCode = 2; }
-      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound' && !pg.startsWith('wr-')) { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) { res.faults++; faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); } }
+      if (w === WIDTHS[0] && who === 'admin' && pg !== 'notfound' && !isStatic(pg)) { const pv = await c.send('Runtime.evaluate', { expression: "document.body.classList.contains('pv')", returnByValue: true }); if (!pv.result.value) { res.faults++; faults.push({ pg, mode, w, kind: 'aperçu admin absent', el: 'body', detail: 'la page ne s’est pas ouverte en admin', shot: '' }); } }
       checks++;
       if (arg('shots')) { await mkdir(arg('shots'), { recursive: true }); // --fullpage (ou --full avec --shots) : toute la hauteur de la page (comptes rendus de pages longues)
         const H = has('fullpage') || has('full') ? (await c.send('Runtime.evaluate', { expression: 'document.documentElement.scrollHeight', returnByValue: true })).result.value : 0;
@@ -595,11 +605,33 @@ async function runJob(c, mode, pg) {
   return res;
 }
 
+// ---------- barre de défilement visible : elle rétrécit la page, mais 100vw la compte encore ----------
+// La page ne doit pas glisser de côté sous une vraie molette (scrollWidth ne suffit pas : il compte aussi ce qui est coupé).
+async function runBars(i, mode, pg) {
+  const b = await launch(i + '-barre', true), [who, lang] = mode.split('-'); let n = 0;
+  try {
+    const c = await connect(b), apiPort = who === 'admin' ? adminPort : who === 'member' ? memberPort : visitorPort;
+    await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('lang', '${lang}'); localStorage.setItem('dropApi', 'http://localhost:${apiPort}'); } catch (e) {}` });
+    const loaded = c.once('Page.loadEventFired'); await c.send('Page.navigate', { url: `http://localhost:${sitePort}${PAGES[pg]}` });
+    await Promise.race([loaded, sleep(15e3)]); await sleep(+(arg('wait') || 3500)); await netIdle(c, 500, 6000);
+    for (const w of WIDTHS) {
+      await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+      await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round(w / 2), y: 450, deltaX: 300, deltaY: 0 }); await sleep(500);
+      const { result } = await c.send('Runtime.evaluate', { returnByValue: true, expression: "(() => { const x = scrollX, W = document.documentElement.clientWidth, bar = innerWidth - W; scrollTo({ left: 0, behavior: 'instant' }); return { x, bar, el: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > W + 1).slice(0, 3).map(e => '.' + String(e.className || e.tagName).trim().split(/\\s+/)[0]).join(' ') }; })()" });
+      const v = result?.value; checks++;
+      if (!v || !v.bar) { console.error('\nCONTRÔLE EN ERREUR : barre de défilement absente', pg, w); process.exitCode = 2; }
+      else if (v.x > 0) { n++; faults.push({ pg, mode, w, kind: 'défilement horizontal (barre visible)', el: 'page', detail: v.x + ' px · ' + v.el, shot: '' }); }
+    }
+    c.close();
+  } finally { try { b.br.kill(); } catch { /* déjà fermé */ } }
+  return n;
+}
+
 // ---------- travailleurs en parallèle, progression au fil de l'eau ----------
 const JOBS = Math.max(1, Math.min(+(arg('jobs') || 2), pages.length * MODES.length));   // 2 par défaut (demande du user, 03/12) ; --jobs=N
 // priorité basse (le PC reste utilisable ; les navigateurs lancés ensuite en héritent) ; --priority=normal pour aller plus vite
 if (arg('priority') !== 'normal') try { setPriority(constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas permis : tant pis */ }
-const queue = []; for (const pg of pages) for (const mode of MODES) if (!pg.startsWith('wr-') || mode === MODES[0]) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
+const queue = []; for (const pg of pages) for (const mode of MODES) if (!isStatic(pg) || mode === MODES[0]) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
 const total = queue.length, t0 = Date.now(); let done = 0;
 const mmss = s => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
 console.log(`${pages.length} page(s) × ${MODES.length} mode(s) × ${WIDTHS.length} largeurs = ${total * WIDTHS.length} contrôles, ${JOBS} navigateur(s) en parallèle${USE_REFS ? `, références ${existsSync(REFS) ? '' : '(aucune encore) '}${REFS}${replayed ? ` (${replayed} réponses d'API rejouées)` : ''}` : ''}`);
@@ -613,6 +645,7 @@ async function worker(i) {
       r = { faults: 1, diffs: 0 }; faults.push({ pg: job.pg, mode: job.mode, w: 0, kind: 'contrôle bloqué', el: 'page', detail: e.message, shot: '' });
       try { c.close(); await fetch(`http://127.0.0.1:${b.port}/json/close/${c.id}`); } catch { /* déjà fermé */ } c = await connect(b);
     } finally { clearTimeout(to); }
+    if (BARS.test(job.pg) && job.mode === MODES[0]) r.faults += await runBars(i, job.mode, job.pg);
     done++;
     const el = (Date.now() - t0) / 1000, left = el / done * (total - done);
     console.log(`[${String(done).padStart(String(total).length)}/${total}] ${mmss(el)}  ${job.mode.padEnd(10)} ${job.pg.padEnd(16)} ${Math.round((Date.now() - tj) / 1000)} s${r.faults ? `  ${r.faults} FAUTE(S)` : ''}${r.diffs ? `  ${r.diffs} capture(s) différente(s)` : ''}${done < total ? `  · reste ≈ ${mmss(left)}` : ''}`);
