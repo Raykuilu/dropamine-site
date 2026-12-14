@@ -129,7 +129,7 @@
     ],
     "version": "3.22.0",
     "at": "2026-12-14",
-    "played": 1509599,
+    "played": 1511131,
     "lc": "frFR",
     "equipped": [
       "maces2h"
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 178,
+      "sessions": 180,
       "goalsHit": 5,
-      "playtime": 396951
+      "playtime": 398123
     },
     "hunt": [
       {
@@ -458,16 +458,16 @@
         "rank": 0
       }
     ],
-    "version": "3.18.0",
+    "version": "3.22.0",
     "at": "2026-12-14",
-    "played": 43441,
+    "played": 43809,
     "lc": "frFR",
     "equipped": [
       "unarmed"
     ],
     "collection": {
       "x": 0,
-      "y": 1513,
+      "y": 1769,
       "dungeons": []
     },
     "achievements": {
@@ -484,9 +484,9 @@
       "bestHour": 7,
       "bestDay": 7,
       "longestCombo": 5,
-      "sessions": 28,
+      "sessions": 30,
       "goalsHit": 0,
-      "playtime": 28522
+      "playtime": 28919
     },
     "hunt": [
       {
