@@ -3279,6 +3279,11 @@ a.h2-row,.h2-row>summary{display:grid;grid-template-columns:minmax(0,280px) minm
 @media(min-width:1181px){.h2-mine{--ph:min(51.5625vw,max(660px,62vh),80vh)}
   .h2-pic img{--pw:min(100vw,var(--ph)*2.2);left:calc(50% - var(--pw)/2);right:auto;width:var(--pw);--e:min(10%,(100vw - var(--pw))*.5);-webkit-mask:linear-gradient(90deg,transparent,#000 var(--e),#000 calc(100% - var(--e)),transparent);mask:linear-gradient(90deg,transparent,#000 var(--e),#000 calc(100% - var(--e)),transparent)}}
 @media(min-width:1441px){.h2-pic:before{content:"";position:absolute;inset:-40px;background:url(/img/gph/decor-alliance.webp) 50% 88%/cover;filter:blur(14px) brightness(.8) saturate(.9)}.h2-pic.hd:before{background-image:url(/img/gph/decor-horde.webp)}}
+/* au-delà de 1920 (14/12, user : « toujours le même rendu » qu'en 16/9) : photo figée à sa taille de 1920, bords fondus dans la page */
+@media(min-width:1921px){.h2-ph{--ph:min(950px,max(88vh,841px))}.h2-mine{--ph:min(670px,80vh)}
+  .h2-pic,.h2-ph:after,.h2-cap a:before{left:calc(50% - 960px);width:1920px}.h2-pic{background:none}
+  .h2-pic,.h2-ph:after{-webkit-mask:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);mask:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent)}
+  .h2-pic img{--pw:min(1920px,var(--ph)*2.2);--e:min(10%,(1920px - var(--pw))*.5)}}
 /* connecté sans personnage : la photo remonte de --cp, « Bien démarrer » garde sa place au-dessus */
 @media(min-width:1181px){html.h2 #dash:not([hidden])~#h2v{padding-top:58px}}
 /* photo déjà faite : le bouton en bas à droite, jamais sur les visages du fond */
