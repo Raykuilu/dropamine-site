@@ -773,12 +773,10 @@ $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 const Xmas = (() => {
   const END = Date.UTC(2027, 0, 7), COLS = ['#e0644f', '#739fe6', '#7cc45f'], KEY = 'dropXmas', STEP_MS = 1800, GAP = 44;
   const HAT = '<svg class="xm-hat" viewBox="0 0 120 92" aria-hidden="true"><path d="M14 70C18 34 44 8 74 8c22 0 34 14 37 34-9-9-17-11-24-9 10 10 14 24 15 37Z" fill="#b3332b"/><path d="M87 33c10 10 14 24 15 37H84c2-13 2-25 3-37Z" fill="#8c241e"/><rect x="6" y="64" width="104" height="22" rx="11" fill="#f4efe6"/><path d="M10 78c20 6 76 6 96 0-2 5-6 8-11 8H17c-4 0-6-4-7-8Z" fill="#cfc8ba"/><circle cx="110" cy="46" r="10" fill="#f4efe6"/></svg>';
-  // interrupteur dessiné : plaque de laiton, la goutte glisse dans la rainure (éteinte à gauche, allumée à droite) ; le fil s'y branche
-  const SW = '<svg class="xm-sw" viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><defs><linearGradient id="xmBr" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f0d79b"/><stop offset=".45" stop-color="#b98d4c"/><stop offset="1" stop-color="#6f4f25"/></linearGradient></defs>'
-    + '<rect x="1" y="10" width="7" height="8" rx="2" fill="#6f4f25"/><rect x="6" y="1" width="57" height="26" rx="7" fill="url(#xmBr)"/><rect x="7.5" y="2.5" width="54" height="23" rx="5.5" fill="none" stroke="#fff3cf" stroke-opacity=".35"/>'
-    + '<rect x="14" y="6" width="41" height="16" rx="8" fill="#14100b" stroke="#5a3f1c"/><rect class="xm-glow" x="14.5" y="6.5" width="40" height="15" rx="7.5" fill="#7cc45f"/>'
-    + '<path d="M10.5 12.5v3M9 14h3M57.5 12.5v3M56 14h3" stroke="#5a3f1c" stroke-width="1" stroke-linecap="round"/>'
-    + '<g class="xm-knob"><path class="xm-halo" d="M22 3c6 7 8 10 8 14a8 8 0 0 1-16 0c0-4 2-7 8-14Z"/><path class="xm-bulb" d="M22 4.5c5 6 6.5 9 6.5 12a6.5 6.5 0 0 1-13 0c0-3 1.5-6 6.5-12Z" stroke="#e9cf95" stroke-width="1.4"/><path d="M18.5 17a3.5 3.5 0 0 0 2 3" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.3" stroke-linecap="round"/></g></svg>';
+  // interrupteur au style du menu du bas (.tabbar) : deux cases, la case active porte le halo doré ; goutte barrée = éteinte, goutte qui rayonne = allumée
+  const IC = p => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+  const SW = '<i class="xm-sel"></i>' + IC('<path d="M12 5c3.7 4.4 5 6.8 5 9a5 5 0 0 1-10 0c0-2.2 1.3-4.6 5-9Z"/><path d="M5 4.5 19 20"/>')
+    + IC('<path d="M12 6.5c3.2 3.9 4.3 5.9 4.3 7.8a4.3 4.3 0 0 1-8.6 0c0-1.9 1.1-3.9 4.3-7.8Z" fill="currentColor" fill-opacity=".28"/><path d="M12 1.5v1.7M5.2 4.8l1.2 1.2M18.8 4.8l-1.2 1.2M2.5 12h1.7M19.8 12h1.7"/>');
   let host = null, btn = null, drops = [], timer = 0, width = 0, on = !reduce;
   try { const v = localStorage.getItem(KEY); if (v) on = v === '1'; } catch { /* réglage de la session seulement */ }
   const other = c => { const l = COLS.filter(x => x !== c); return l[Math.floor(Math.random() * l.length)]; };
@@ -796,7 +794,7 @@ const Xmas = (() => {
         s += '<g data-c="' + prev + '" style="color:' + prev + '" transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"><circle cy="9" r="12"/><path d="M0 0c5 6 6 9 6 12a6 6 0 0 1-12 0c0-3 1-6 6-12Z"/></g>';
       }
     }
-    wire += 'Q' + (free + 5).toFixed(1) + ' 12 ' + (btn.offsetLeft + 2) + ' 12';   // dernier bout de fil, jusqu'à la borne de l'interrupteur
+    wire += 'Q' + (free + 5).toFixed(1) + ' 12 ' + (btn.offsetLeft) + ' 12';   // dernier bout de fil, jusqu'à la borne de l'interrupteur
     $('svg.xm-line', host)?.remove();
     host.insertAdjacentHTML('afterbegin', '<svg class="xm-line" aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + s + '</svg>');
     drops = [...host.querySelectorAll('.xm-line g')];

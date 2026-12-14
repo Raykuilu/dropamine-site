@@ -3224,20 +3224,19 @@ body.hdr-tight2 .nav-brand{gap:6px}body.hdr-tight2 .nav-brand img{width:28px;hei
 .xm-line g{transition:color 3s ease-in-out}
 .xm-line g path{fill:currentColor}.xm-line g circle{fill:currentColor;opacity:.16}
 .xmas.off .xm-line g{color:#5a4c36!important;transition-duration:.6s}.xmas.off .xm-line g circle{opacity:0}
-.xm-btn{position:absolute;right:max(10px,env(safe-area-inset-right));top:18px;pointer-events:auto;padding:0;border:0;background:none;line-height:0;cursor:pointer;border-radius:8px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
-.xm-btn::after{content:"";position:absolute;inset:-8px}
-.xm-btn:hover{filter:drop-shadow(0 2px 3px rgba(0,0,0,.6)) brightness(1.1)}
-.xm-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
-.xm-knob{transition:transform .35s ease}.xm-bulb{fill:#4d4231;transition:fill .6s ease}
-.xm-halo{fill:#7cc45f;opacity:0;transition:opacity .6s ease}.xm-glow{opacity:0;transition:opacity .6s ease}
-.xm-btn[aria-checked=true] .xm-knob{transform:translateX(25px)}.xm-btn[aria-checked=true] .xm-bulb{fill:#7cc45f}
-.xm-btn[aria-checked=true] .xm-halo{opacity:.35}.xm-btn[aria-checked=true] .xm-glow{opacity:.28}
+.xm-btn{position:absolute;right:max(10px,env(safe-area-inset-right));top:16px;pointer-events:auto;display:grid;grid-template-columns:34px 34px;align-items:center;justify-items:center;height:34px;padding:3px;box-sizing:border-box;cursor:pointer;border-radius:12px;background:rgba(18,13,8,.94);border:1px solid #3a2c1a;box-shadow:0 6px 18px rgba(0,0,0,.5);color:#8d7a58}
+.xm-btn::after{content:"";position:absolute;inset:-6px}
+.xm-btn:hover{border-color:rgba(230,196,124,.4)}.xm-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.xm-btn svg{position:relative;display:block;transition:color .3s ease}
+.xm-sel{position:absolute;left:3px;top:3px;bottom:3px;width:34px;border-radius:9px;background:radial-gradient(120% 140% at 50% 120%,rgba(230,196,124,.22),transparent 70%);box-shadow:inset 0 0 0 1px rgba(230,196,124,.35);transition:transform .3s ease}
+.xm-btn[aria-checked=true] .xm-sel{transform:translateX(34px)}
+.xm-btn[aria-checked=false] svg:first-of-type,.xm-btn[aria-checked=true] svg:last-of-type{color:var(--gold)}
 .brand-logo,.nav-brand{position:relative}
 .xm-hat{position:absolute;z-index:2;transform:rotate(9deg);pointer-events:none}
 .brand-logo .xm-hat{left:24%;top:-13%;width:74%}
 .nav-brand .xm-hat{left:9px;top:-5px;width:24px}
-@media (max-width:760px){.xmas{height:34px}.xm-line{top:8px}.xm-btn{top:6px}}
-@media (prefers-reduced-motion:reduce){.xm-line g,.xm-knob,.xm-bulb,.xm-halo,.xm-glow{transition:none}}
+@media (max-width:760px){.xmas{height:38px}.xm-line{top:8px}.xm-btn{top:4px}}
+@media (prefers-reduced-motion:reduce){.xm-line g,.xm-sel,.xm-btn svg{transition:none}}
 
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
