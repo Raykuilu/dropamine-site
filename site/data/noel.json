@@ -39,9 +39,9 @@
 ]],
 [333,[
   [10940,1,205,"inv_enchant_duststrange",["Strange Dust","Poussière étrange","Seltsamer Staub","Polvo extraño","Polvere Strana","Pó Estranho","Странная пыль"]],
-  [11083,130,230,"inv_enchant_dustsoul",["Soul Dust","Poussière d’âme","Seelenstaub","Polvo de alma","Polvere dell’Anima","Pó d’Alma","Пыль духа"]],
-  [11137,175,285,"inv_enchant_dustvision",["Vision Dust","Poussière de vision","Visionenstaub","Polvo de visión","Polvere della Visione","Pó Visionário","Пыль провидения"]],
-  [11176,185,300,"inv_enchant_dustdream",["Dream Dust","Poussière de rêve","Traumstaub","Polvo onírico","Polvere del Sogno","Pó Onírico","Сонная пыль"]],
+  [11083,130,230,"inv_enchant_dustsoul",["Soul Dust","Poussière d’âme","Seelenstaub","Polvo de alma","Soul Dust","Pó d’Alma","Пыль духа"]],
+  [11137,175,285,"inv_enchant_dustvision",["Vision Dust","Poussière de vision","Visionenstaub","Polvo de visión","Vision Dust","Pó Visionário","Пыль провидения"]],
+  [11176,185,300,"inv_enchant_dustdream",["Dream Dust","Poussière de rêve","Traumstaub","Polvo onírico","Dream Dust","Pó Onírico","Сонная пыль"]],
   [16204,270,300,"inv_enchant_dustillusion",["Illusion Dust","Poudre d’illusion","Illusionsstaub","Polvo de ilusión","Polvere Illusoria","Pó da Ilusão","Пыль иллюзий"]]
 ]],
 [202,[
