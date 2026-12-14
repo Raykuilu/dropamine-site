@@ -23,7 +23,7 @@ test('mur du maximum : compte, arrivés vus par le relevé (pas les « déjà l�
   saveChar(db, P('eu/old-a', { total: 2460 }), today - 3);                  // déjà au max au premier relevé
   saveChar(db, P('eu/new-b', { total: 2450 }), today - 8);
   saveChar(db, P('eu/new-b', { total: 2460 }), today - 1);                  // arrivé hier
-  saveChar(db, P('eu/near-c', { total: 2440 }), today - 7);
+  saveChar(db, P('eu/near-c', { total: 2440, defense: 286 }), today - 7);
   saveChar(db, P('eu/near-c', { total: 2454 }), today);                     // +14 en 7 j → 6 restants ≈ 3 jours
   saveChar(db, P('eu/rp-d', { total: 2460, rulesetId: 3 }), today);
   const w = wall(db, { region: 'eu', rs: 1, today });
@@ -153,6 +153,6 @@ test('page Stats précalculée : mêmes réponses que les fonctions, ta place sa
 test('mur : les prochains qui progressent passent devant ceux qui sont arrêtés', () => {
   const db = openCrawlDb(':memory:'), today = MON;
   saveChar(db, P('eu/stuck-a', { total: 2459 }), today - 7); saveChar(db, P('eu/stuck-a', { total: 2459 }), today);
-  saveChar(db, P('eu/run-b', { total: 2430 }), today - 7); saveChar(db, P('eu/run-b', { total: 2450 }), today);
+  saveChar(db, P('eu/run-b', { total: 2430, defense: 280 }), today - 7); saveChar(db, P('eu/run-b', { total: 2450 }), today);
   assert.deepEqual(wall(db, { region: 'eu', rs: 1, today }).next.map(x => [x.p.key, x.eta]), [['eu/run-b', 4], ['eu/stuck-a', null]]);
 });
