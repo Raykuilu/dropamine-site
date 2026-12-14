@@ -792,12 +792,15 @@ const Xmas = (() => {
   }
   let cut = -1, asked = false;   // bas du menu : change seulement tant que l'en-tête défile
   function clip() {
-    asked = false; if (!snow) return;
-    const y = Math.max(0, Math.round($('nav.nav').getBoundingClientRect().bottom + 10)), b = innerWidth <= 760 ? 92 : 0;
+    asked = false; if (!host) return;
+    const nb = $('nav.nav').getBoundingClientRect().bottom;
+    host.classList.toggle('down', gap.getBoundingClientRect().top < nb - 6);   // le texte passe sous le menu : la guirlande se range, jamais sur le texte
+    if (!snow) return;
+    const y = Math.max(0, Math.round(nb + 10)), b = innerWidth <= 760 ? 92 : 0;
     if (y !== cut) { cut = y; snow.style.clipPath = 'inset(' + y + 'px 0 ' + b + 'px 0)'; }
   }
-  addEventListener('scroll', () => { if (snow && !asked) { asked = true; requestAnimationFrame(clip); } }, { passive: true });
-  let host = null, btn = null, snow = null, drops = [], timer = 0, width = 0, on = !reduce;
+  addEventListener('scroll', () => { if (host && !asked) { asked = true; requestAnimationFrame(clip); } }, { passive: true });
+  let host = null, btn = null, gap = null, snow = null, drops = [], timer = 0, width = 0, on = !reduce;
   try { const v = localStorage.getItem(KEY); if (v) on = v === '1'; } catch { /* réglage de la session seulement */ }
   const other = c => { const l = COLS.filter(x => x !== c); return l[Math.floor(Math.random() * l.length)]; };
   // fil en festons et gouttes tous les GAP px environ ; la place du bouton reste libre à droite
@@ -805,38 +808,41 @@ const Xmas = (() => {
     const w = host.clientWidth; if (!w || w === width) return;
     if (width) flakes();
     width = w;
+    let pins = '';
     const free = btn.offsetLeft - 10, n = Math.max(3, Math.round(free / (2 * GAP))), span = free / n;
     let wire = 'M0 2', s = '', prev = '';
+    const end = btn.offsetTop + 17 - parseFloat(getComputedStyle(host).getPropertyValue('--xt'));   // hauteur de l'interrupteur
     for (let i = 0; i < n; i++) {
-      const x = i * span; wire += 'Q' + (x + span / 2).toFixed(1) + ' 22 ' + (x + span).toFixed(1) + ' 2';
+      const x = i * span; wire += 'Q' + (x + span / 2).toFixed(1) + ' 22 ' + (x + span).toFixed(1) + ' 2'; pins += '<circle class="xm-pin" cx="' + (x + span).toFixed(1) + '" cy="2.5" r="2.2"/>';
       for (const k of [.27, .73]) {
         const cx = x + span * k, cy = 2 * (1 - k) * (1 - k) + 44 * k * (1 - k) + 2 * k * k;
         prev = other(prev);
         s += '<g data-c="' + prev + '" style="color:' + prev + '" transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"><circle cy="9" r="12"/><path d="M0 0c5 6 6 9 6 12a6 6 0 0 1-12 0c0-3 1-6 6-12Z"/></g>';
       }
     }
-    wire += 'Q' + (free + 5).toFixed(1) + ' 12 ' + (btn.offsetLeft) + ' 12';   // dernier bout de fil, jusqu'à la borne de l'interrupteur
+    wire += 'Q' + (free + 3).toFixed(1) + ' ' + end + ' ' + btn.offsetLeft + ' ' + end;   // dernier bout de fil, jusqu'à la borne de l'interrupteur
     $('svg.xm-line', host)?.remove();
-    host.insertAdjacentHTML('afterbegin', '<svg class="xm-line" aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + s + '</svg>');
+    host.insertAdjacentHTML('afterbegin', '<svg class="xm-line" aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + pins + s + '</svg>');
     drops = [...host.querySelectorAll('.xm-line g')];
   }
   function tick() {
-    if (document.hidden || scrollY > innerHeight) return;   // hors de vue : rien à redessiner
+    if (document.hidden || host.classList.contains('down')) return;   // hors de vue : rien à redessiner
     for (let i = Math.max(1, Math.round(drops.length / 6)); i > 0; i--) { const g = drops[Math.floor(Math.random() * drops.length)]; g.dataset.c = g.style.color = other(g.dataset.c); }
   }
   function apply() {
-    host.classList.toggle('off', !on); flakes();
+    host.classList.toggle('off', !on); gap.classList.toggle('off', !on); flakes();
     btn.setAttribute('aria-checked', String(on));
     clearInterval(timer); timer = on && !reduce ? setInterval(tick, STEP_MS) : 0;
   }
   function label() { if (btn) { btn.setAttribute('aria-label', t('xmLights')); btn.title = t('xmTitle'); } }
   function show(yes) {
     yes = yes && Date.now() < END;
-    if (!yes) { clearInterval(timer); host?.remove(); snow?.remove(); host = btn = snow = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
+    if (!yes) { clearInterval(timer); host?.remove(); gap?.remove(); snow?.remove(); host = btn = gap = snow = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
     if (host) return;
     host = document.createElement('div'); host.className = 'xmas';
     host.innerHTML = '<button type="button" role="switch" class="xm-btn">' + SW + '</button>';
-    $('nav.nav').after(host); btn = $('.xm-btn', host);
+    // accrochée au bas du menu, rangée dès qu'on descend (voir clip) ; gap garde sa place dans la page
+    $('.ribbon').before(host); gap = document.createElement('div'); gap.className = 'xm-gap'; $('nav.nav').after(gap); btn = $('.xm-btn', host);
     btn.addEventListener('click', () => { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* rien */ } apply(); });
     label(); apply(); build();
     if (window.ResizeObserver) new ResizeObserver(() => host && build()).observe(host);
