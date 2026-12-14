@@ -7487,9 +7487,9 @@ Object.assign(I18N, {
   xnTrial: ["The Christmas tab comes with version 3.22 of the addon, currently in testing. Without it, a mailbox is all you need.", "L’onglet Noël arrive avec la version 3.22 de l’addon, en essai en ce moment. Sans lui, une boîte aux lettres suffit."],
   xnElT: ["The elves", "Les lutins"],
   xnElG: ["gift given|gifts given", "cadeau offert|cadeaux offerts"],
-  xnElB: ["by {n} player, since 15 December.|by {n} players, since 15 December.", "par {n} joueur, depuis le 15 décembre.|par {n} joueurs, depuis le 15 décembre."],
-  xnElU: ["player|players", "joueur|joueurs"],
-  xnElN: ["The number of different players each one gave to. Figures reported by the addon, for those who chose to show themselves.", "Nombre de joueurs différents à qui chacun a offert. Chiffres déclarés par l’addon, pour ceux qui ont choisi de se montrer."],
+  xnElB: ["by {n} character, since 15 December.|by {n} characters, since 15 December.", "par {n} personnage, depuis le 15 décembre.|par {n} personnages, depuis le 15 décembre."],
+  xnElU: ["character|characters", "personnage|personnages"],
+  xnElN: ["The number of different characters each one gave to. Figures reported by the addon, for those who chose to show themselves.", "Nombre de personnages différents à qui chacun a offert. Chiffres déclarés par l’addon, pour ceux qui ont choisi de se montrer."],
   xnElO: ["The figures follow when your line is sent, after /reload or logging out. Untick the box and you leave the site the next time your line is sent.", "Les chiffres suivent à l’envoi de ta ligne, après un /reload ou une déconnexion. Si tu décoches la case, tu disparais du site au prochain envoi de ta ligne."],
 });
 // la lettre de l'addon (Noel.lua) : en anglais pour tout le monde, mot pour mot, sur le site aussi
@@ -7497,8 +7497,8 @@ const NOEL_MAIL = ["Merry Christmas!", "Merry Christmas from a player of your fa
 // la même page lisible sans JavaScript (scripts/noel-pages.mjs) : adresse de référence pour les moteurs ; elle reste en ligne après le 2 janvier
 const noelPath = () => LANG === 'fr' ? '/fr/illustre-inconnu/' : '/secret-stranger/';
 // bloc « Les lutins » (14/12, maquette A « le registre », choix du user) : total et dix premiers, GET /hs/noel ; nombres et noms de ceux qui ont coché
-// « Me montrer ». Total dès NOEL_MIN cadeaux ; rien à montrer, adresse fermée ou en erreur : pas de bloc, jamais de 0 ni de message
-const NOEL_ELVES_OPEN = false;   // true : visible par tous ; false : admins seulement
+// « Me montrer ». Total dès NOEL_MIN cadeaux ; rien à montrer, adresse fermée ou en erreur : pas de bloc, jamais de 0 ni de message. Le serveur compte des personnages, pas des joueurs
+const NOEL_ELVES_OPEN = true;   // true : visible par tous ; false : admins seulement
 const NOEL_MIN = 100;
 const Noel = (() => {
   let gifts = null, load = null, bad = false, cur = 129;
