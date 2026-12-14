@@ -37,9 +37,17 @@ test('accueil connecté : premier dessin quand la fiche (API) et /hs/me-dash son
   assert.match(d, /if \(p && \(!p\._full \|\| dashWait\)\) \{/);
   assert.match(d, /DASH_WAIT \?\?= Promise\.all\(\[loadDetail\(p\), dashWait \? loadMeDash\(\) : null\]\)\.then\(\(\) => \{ DASH_WAIT = null;/);   // une seule attente (sinon « renderDash en boucle »)
   assert.ok(d.indexOf('dashWait)) {') < d.indexOf('dash2('), 'aucun dessin de la carte avant');
-  assert.match(app, /dash: \(\) => dashChipsSk\(\) \+ skWrap\('pk-dash'/);
+  assert.match(app, /dash: \(\) => Home2\.on\(\) \? dashChipsSk\(\) \+ skWrap\('pk-dash', .*Home2\.skel\(\)\) : dashChipsSk\(\) \+ skWrap\('pk-dash'/);
   assert.match(app, /const dashChipsSk = \(\) => \{ const acc = Bnet\.acct\?\.\(\) \|\| \[\]; return acc\.length > 1 \?/);
   assert.match(css, /\.pk-dash \.a2-hero\{min-height:566px\}@media \(max-width:760px\)\{\.pk-dash \.a2-hero\{min-height:740px\}\}/);
+});
+
+test('DATA remplacé après /hs/me-dash : les personnages du compte sont remis (sinon « Bien démarrer » à la place du personnage)', () => {
+  assert.match(app, /DATA = d; keepMe\(\);/);
+  assert.match(app, /DATA = JSON\.parse\(txt\); keepMe\(\);/);
+  const rem = app.slice(app.indexOf('function remember(list) {'), app.indexOf('\n}\n', app.indexOf('function remember(list) {')) + 2), keep = app.match(/function keepMe\(\) \{.*\}/)[0];
+  const r = new Function(`let MEDASH = { 'eu/a': { p: { key: 'eu/a', slug: 'a', _full: true, total: 5 }, g1: 1, g7: 2 }, 'eu/b': null }, DATA = { players: [{ key: 'eu/z' }] }; const pkey = p => p.key; ${rem} ${keep} keepMe(); keepMe(); return DATA.players;`)();
+  assert.deepEqual(r.map(p => p.key), ['eu/z', 'eu/a']); assert.equal(r[1].g7, 2); assert.equal(r[1]._full, true);
 });
 
 test('en-tête : bouton du compte gardé tout de suite, outils replacés quand le bouton change de largeur', () => {

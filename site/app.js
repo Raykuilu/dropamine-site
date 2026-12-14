@@ -466,7 +466,7 @@ function loadFull() {
   return fullLoad ??= fetch('data/hiscores.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => {
     const done = new Map(DATA.players.filter(p => p._full).map(p => [pkey(p), p]));   // fiches déjà chargées : gardées
     d.players = d.players.map(p => done.get(pkey(p)) || p);
-    DATA = d;
+    DATA = d; keepMe();
   }).catch(() => { fullLoad = null; if (!DATA.partial) DATA = { players: [], failed: true }; });
 }
 // chargement : lignes fantômes (avatar, deux lignes de texte, score) avec une lueur, au lieu d'une page vide ; le texte reste lu par les lecteurs d'écran
@@ -484,7 +484,7 @@ const dashChipsSk = () => { const acc = Bnet.acct?.() || []; return acc.length >
 const SKEL = {
   // accueil connecté : la mosaïque de l'accueil 2.0, tuiles aux mêmes places
   // la rangée des personnages du compte (puces, mêmes noms) et la place de la courbe : le tableau arrive sans pousser ni grandir (03/12, user)
-  dash: () => dashChipsSk() + skWrap('pk-dash', `<div class="a2">
+  dash: () => Home2.on() ? dashChipsSk() + skWrap('pk-dash', '<div class="a2" hidden></div>' + Home2.skel()) : dashChipsSk() + skWrap('pk-dash', `<div class="a2">
     <section class="a2-t a2-hero"><div class="pk-in"><i class="sk pk-ring"></i><div class="pk-col">${skB(10, '40%')}${skB(40, '62%')}${skB(14, '70%')}<div class="pk-figs">${skB(48, '30%')}${skB(32, '22%')}${skB(32, '14%')}</div>${skB(80)}${skB(44, '22%', 999)}</div></div>${skB(110, '100%', 8)}</section>
     <section class="a2-t a2-raid">${skB(10, '45%')}${skB(56, '90%')}<div class="pk-cd">${skB(64)}${skB(64)}${skB(64)}${skB(64)}</div>${skLines(4)}</section>
     <section class="a2-t a2-hunt">${skB(10, '22%')}<div class="a2-hg">${skB(96, '100%', 8)}${skB(96, '100%', 8)}${skB(96, '100%', 8)}</div></section>
@@ -1283,13 +1283,16 @@ function loadMeDash(force) {
   return medashLoad = Hs.get('/hs/me-dash?k=' + keys.map(encodeURIComponent).join(',')).then(j => {
     MEDASH = j.chars || {};
     const got = Object.values(MEDASH).filter(Boolean);
-    remember(got.map(c => Object.assign(c.p, { g1: c.g1, g7: c.g7 })));
+    keepMe();
     // sans choix du joueur : le type de royaume de son meilleur personnage
     if (!rsStored() && !new URLSearchParams(location.search).get('rs')) { const b = got.sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0]; if (b?.rs && b.rs !== state.rs) { state.rs = b.rs; rsSelect(); } }
     MEDASH_ERR = false;
     return MEDASH;
   }).catch(() => { MEDASH_ERR = true; medashLoad = null; return (MEDASH = MEDASH || {}); });   // serveur muet : message, et un nouvel essai possible
 }
+// DATA remplacé (home.json ou l'index complet arrivé après /hs/me-dash, connexion lente) : les personnages du compte y sont remis,
+// sinon le membre voyait « Bien démarrer » à la place de son personnage (14/12)
+function keepMe() { remember(Object.values(MEDASH || {}).filter(Boolean).map(c => Object.assign(c.p, { g1: c.g1, g7: c.g7 }))); }
 let MEDASH_ERR = false, dashN = 0, dashT = 0, DASH_WAIT = null;
 // Tableau de bord protégé : une erreur de dessin ne doit jamais laisser l'accueil vide (la classe « logged » masque
 // l'accueil public) ; on montre un message et l'accueil public reste visible. Garde-fou contre un redessin en boucle.
@@ -1732,14 +1735,22 @@ const Home2 = (() => {
 
   // ---------- connecté : le personnage en grand ----------
   const sup = n => ord(n).replace(/([a-z]+)$/, '<sup>$1</sup>');
+  // l'image du personnage : son adresse est gardée sur l'appareil, demandée dès l'en-tête de la page (index.html) et montrée pendant l'attente
+  const HERO = 'dropHero';
+  const kept = () => { try { return JSON.parse(localStorage.getItem(HERO) || 'null'); } catch { return null; } };
+  const fig3 = (src, err = '') => `<span class="h2-rw"><img class="h2-rd" src="${esc(src)}" alt="" width="1600" height="1200" fetchpriority="high" decoding="async" referrerpolicy="no-referrer"${err}></span>`;
+  // squelette : mêmes places que le vrai bloc (nom et image déjà connus), puis la photo de guilde
+  const skel = () => { const k = kept(), c = k && (Bnet.acct?.() || []).find(x => x.key === k.k), L = (h, w) => skB(h, w);
+    return `<section class="h2-me"><div class="h2-mi"><h1>${c ? full(c) : L(44, '280px')}<span>${L(36, '210px')}</span></h1>${L(22, '62%')}${L(44, '128px')}<div class="h2-fg">${L(84, '96px')}${L(84, '96px')}${L(84, '96px')}</div>${L(70)}</div><div class="h2-mp">${c && /^https:/.test(k.u || '') ? fig3(k.u, ' onerror="this.remove()"') : ''}</div></section><section class="h2-ph h2-mine" aria-hidden="true"><div class="h2-pic"></div></section>`; };
   function hero(p, { T, sc, d7, g30, h30, R, md, col }) {
+    try { if (p.render) localStorage.setItem(HERO, JSON.stringify({ k: pkey(p), u: p.render })); else localStorage.removeItem(HERO); } catch { /* stockage refusé */ }
     const c = esc(pkey(p)), href = `?p=char&c=${esc(encodeURIComponent(pkey(p)))}`, tr = R.total, fig = (v, l, of) => `<div><b>${v}</b><span>${l}${of ? `<small>${t('chOf', { n: fmt(of) })}</small>` : ''}</span></div>`;
     return `<section class="h2-me"><div class="h2-mi"><h1><a href="${href}" data-c="${c}">${full(p)}</a> <span class="num${T.cls}"${T.tip}>${t('h2Of', { a: fmt(T.shown), b: fmt(p.max || 2460) })}</span></h1>
       <p>${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${myLevel(pkey(p)) || p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''} · ${esc((p.region || 'eu').toUpperCase())} ${esc(rsLabel(md?.rs || p.rulesetId || 1))}</p>
       <a class="btn gold" href="${href}" data-c="${c}">${t('a2Sheet')}</a>
       <div class="h2-fg">${sc?.r ? fig(sup(sc.r), t('scoreT'), sc.of) : ''}${tr?.r ? fig(sup(tr.r), t('total'), tr.of) : ''}${d7 > 0 ? fig('+' + fmt(d7), t('d2Week7')) : ''}${col?.y ? fig(fmt(col.x), t('dbLog'), col.y) : ''}</div>
       ${h30.length > 1 && g30 > 0 ? `<div class="h2-sp" title="${esc(`+${fmt(g30)} ${t('dash30Gain')}`)}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
-      <div class="h2-mp${p.render ? '' : ' no'}">${p.render ? `<span class="h2-rw"><img class="h2-rd" src="${esc(p.render)}" alt="" width="1600" height="1200" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.h2-mp').classList.add('no');this.remove()"></span>` : ''}<img class="h2-av" src="${esc(p.avatar || clsIcon(p))}" alt="" width="160" height="160" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(clsIcon(p))}'"></div></section>`;
+      <div class="h2-mp${p.render ? '' : ' no'}">${p.render ? fig3(p.render, ` onerror="this.closest('.h2-mp').classList.add('no');this.remove()"`) : ''}<img class="h2-av" src="${esc(p.avatar || clsIcon(p))}" alt="" width="160" height="160" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(clsIcon(p))}'"></div></section>`;
   }
 
   // ---------- la photo de SA guilde : jamais refaite toute seule. Faite au clic (GuildPhoto), gardée sur l'appareil, revue telle quelle ----------
@@ -1818,7 +1829,7 @@ const Home2 = (() => {
     e.preventDefault(); const s = $('#search-btn'), q = $('#q');
     if (s?.offsetParent) s.click(); else { q.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); q.focus({ preventScroll: true }); }
   });
-  return { on, guest, mode, isOpen, place, draw, news, hero, photo, keep, tile, feed, toggle, sync, week, wrap };
+  return { on, guest, mode, isOpen, place, draw, news, hero, skel, photo, keep, tile, feed, toggle, sync, week, wrap };
 })();
 
 function renderHome() {
@@ -6281,7 +6292,7 @@ const Bnet = (() => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
     if (act === 'retry') { el.disabled = true; el.setAttribute('aria-busy', 'true'); await load(); render(false); if (me) Ribbon.swell(.8); return; }
-    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
+    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv', 'dropHero']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
@@ -6375,7 +6386,7 @@ const Bnet = (() => {
   }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
-    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
+    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv', 'dropHero']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
@@ -7890,7 +7901,7 @@ Xmas.show(true);   // avant le premier dessin : la place de la guirlande est pri
 render(false);
 Ribbon.load(true);
 const homeLoad = LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG
-  ? fetch('data/home.json', { cache: 'no-cache' }).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(txt => { DATA = JSON.parse(txt);
+  ? fetch('data/home.json', { cache: 'no-cache' }).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(txt => { DATA = JSON.parse(txt); keepMe();
       if (SK_ON) try { localStorage.setItem(HOME_C, txt); } catch { /* place insuffisante : sans cache */ } }).catch(() => loadFull())
   : loadFull();
 // admins : on dessine dès que l'accueil et la langue sont là, sans attendre le compte ni les polices ; le compte redessine ensuite

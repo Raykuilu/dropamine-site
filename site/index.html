@@ -43,6 +43,10 @@
     try { document.documentElement.classList.add('cc'); if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'); } catch (e) { /* rien */ }
     // accueil 2 (14/12) : ouvert à tous le 14/12 au soir : la classe dès le premier rendu (HOME2_OPEN dans app.js)
     document.documentElement.classList.add('h2');
+    // joueur connecté sur l'accueil : l'image de son personnage part tout de suite, sans attendre app.js ni l'API (adresse gardée par Home2.hero)
+    try { var hp = new URLSearchParams(location.search), hv = hp.get('p'), hk = JSON.parse(localStorage.getItem('dropHero') || 'null');
+      if (hk && /^https:\/\//.test(hk.u) && localStorage.getItem('dropMe') && (!hv || hv === 'home') && !/^visit/.test(hp.get('home') || '') && /^\/([a-z]{2}\/)?$/.test(location.pathname)) {
+        var hl = document.createElement('link'); hl.rel = 'preload'; hl.as = 'image'; hl.href = hk.u; hl.referrerPolicy = 'no-referrer'; hl.setAttribute('fetchpriority', 'high'); document.head.appendChild(hl); } } catch (e) { /* rien */ }
     // échelle typo à 6 niveaux (10/12) : admins d'abord ; ?ts=0 la coupe, ?ts=1 la remet (retenu dans le navigateur)
     try { var tq = /[?&]ts=([01])/.exec(location.search); if (tq) localStorage.setItem('dropTs', tq[1]); if (localStorage.getItem('dropAdm') === '1' && localStorage.getItem('dropTs') !== '0') document.documentElement.classList.add('ts'); } catch (e) { /* rien */ }
     // admins (02/12) : lien direct vers une autre page que l'accueil → l'accueil statique n'apparaît pas, la structure de chargement le remplace
@@ -195,7 +199,7 @@
     <!-- la vidéo : seulement son aperçu au chargement ; le lecteur YouTube (sans cookie) ne vient qu'au clic -->
     <div class="shot yt" data-yt="TOmBhrwmvlc">
       <button type="button" class="yt-btn" data-t-title="ytPlay" aria-label="Play the video">
-        <img src="https://i.ytimg.com/vi/TOmBhrwmvlc/maxresdefault.jpg" alt="Share your hunt list, find your group — dropamine.app" width="1280" height="720" fetchpriority="high" decoding="async">
+        <img src="https://i.ytimg.com/vi/TOmBhrwmvlc/maxresdefault.jpg" alt="Share your hunt list, find your group — dropamine.app" width="1280" height="720" loading="lazy" decoding="async">
         <span class="yt-play" aria-hidden="true"></span><span class="yt-cap" data-t="ytCap">Share your hunt list, find your group</span>
       </button>
     </div>
