@@ -583,9 +583,9 @@ html.static .pulse .live{animation:none}
 @media (max-width:720px){.db-grid,.db-list{grid-template-columns:1fr}}
 
 /* guilde : « Classer par » ; barres dorées du carnet */
-.gsort{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:clamp(18px,2.6vw,28px)}
+.gsort{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:100%;min-width:0;margin-top:clamp(18px,2.6vw,28px)}
 .gsort label{font-family:var(--display);font-variant:small-caps;letter-spacing:.08em;color:var(--muted)}
-.gsort select{background:#120d08;color:var(--cream);border:1px solid var(--rim-lo);border-radius:8px;padding:7px 10px;font:inherit;min-width:220px}
+.gsort select{background:#120d08;color:var(--cream);border:1px solid var(--rim-lo);border-radius:8px;padding:7px 10px;font:inherit;min-width:min(220px,100%);max-width:100%}
 .gsort .note{font-style:italic;color:var(--faint);font-size:14px}
 .mbar.b i{background:linear-gradient(90deg,#a07a3c,#e6c47c)}
 .tot small{font-size:.7em;color:var(--muted);font-weight:400}
@@ -3277,6 +3277,8 @@ a.h2-row,.h2-row>summary{display:grid;grid-template-columns:minmax(0,280px) minm
 @media(min-width:1181px){.h2-mine{--ph:min(51.5625vw,max(660px,62vh),80vh)}
   .h2-pic img{--pw:min(100vw,var(--ph)*2.2);left:calc(50% - var(--pw)/2);right:auto;width:var(--pw);--e:min(10%,(100vw - var(--pw))*.5);-webkit-mask:linear-gradient(90deg,transparent,#000 var(--e),#000 calc(100% - var(--e)),transparent);mask:linear-gradient(90deg,transparent,#000 var(--e),#000 calc(100% - var(--e)),transparent)}}
 @media(min-width:1441px){.h2-pic:before{content:"";position:absolute;inset:-40px;background:url(/img/gph/decor-alliance.webp) 50% 88%/cover;filter:blur(14px) brightness(.8) saturate(.9)}.h2-pic.hd:before{background-image:url(/img/gph/decor-horde.webp)}}
+/* connecté sans personnage : la photo remonte de --cp, « Bien démarrer » garde sa place au-dessus */
+@media(min-width:1181px){html.h2 #dash:not([hidden])~#h2v{padding-top:58px}}
 /* photo déjà faite : le bouton en bas à droite, jamais sur les visages du fond */
 @media(min-width:1181px){.h2-mine .h2-in:has([data-h2g].ghost){bottom:30px;grid-template-rows:auto auto 1fr}.h2-mine .h2-in>[data-h2g].ghost{align-self:end;justify-self:end;background:rgba(14,10,7,.82)}}.h2-nw+.a2-h2{margin-top:22px}html.h2 #home.logged>#wrban{display:none}
 /* titres des blocs d'avant, au style du nouvel accueil */
