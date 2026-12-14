@@ -539,6 +539,7 @@ html.static .pulse .live{animation:none}
 /* ============ Image Hiscores : fenêtre d'aperçu ============ */
 .share.hsb{color:var(--gold);border-color:var(--rim-lo)}
 .hsd{position:fixed;border:1px solid var(--rim-lo);border-radius:10px;background:radial-gradient(120% 80% at 30% 0%,#2a1e12,var(--bg) 60%,var(--ink));color:var(--cream);padding:clamp(14px,2.4vw,24px);width:min(1000px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+.gph{width:min(1240px,calc(100vw - 24px))}.gph-w{min-height:min(40vh,300px);margin:0}.gph .cact[hidden],.gph canvas[hidden]{display:none}
 .hsd::backdrop{background:rgba(5,3,2,.78);backdrop-filter:blur(3px)}
 /* portrait 3D en cours de relecture (03/12) : petit cercle qui tourne, l'image actuelle reste */
 @keyframes pt-spin{to{transform:rotate(1turn)}}

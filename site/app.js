@@ -45,6 +45,7 @@ const I18N = {
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
   viewT: ['Display', 'Affichage'], viewList: ['List', 'Liste'], viewGrid: ['Grid, as in the addon', "Grille, comme dans l'addon"],
   share: ['Share', 'Partager'], close: ['Close', 'Fermer'],
+  gphBtn: ['Guild photo', 'Photo de guilde'], gphWait: ['Gathering the guild… {a} / {b}', 'La guilde se rassemble… {a} / {b}'], gphNone: ['No 3D portrait is available for this guild yet. Try again in a few minutes.', 'Aucun portrait 3D n’est encore disponible pour cette guilde. Réessaie dans quelques minutes.'], gphSub: ['Top {n} members · Overall score', 'Les {n} meilleurs membres · Score global'],
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
   gainsT: ['Today’s +1', 'Les +1 du jour'], gainsNone: ['', ''],
@@ -3297,6 +3298,57 @@ const HsImage = (() => {
   return { open };
 })();
 
+// Photo de guilde (14/12, user : « les 20 meilleurs », vrais décors) : faite toute seule avec les meilleurs scores de la guilde, au clic seulement.
+// Portrait 3D inconnu : ouvrir la fiche (/hs/char) le fait lire par le serveur ; on attend 40 s au plus, puis le membre suivant prend la place.
+const GPH_OPEN = false;   // visible par tous ; sinon admins seulement
+const GuildPhoto = (() => {
+  const TOP = 20, SPARE = 5, WAIT = 40e3, POLL = 5e3;
+  let dlg, G = null, run = 0;
+  const on = () => GPH_OPEN || !!Bnet.admin?.();
+  const val = p => [typeof p.score === 'number' ? p.score : -1, p.total || 0];
+  const best = L => [...L].filter(p => !p.optout).sort((a, b) => val(b)[0] - val(a)[0] || val(b)[1] - val(a)[1]);
+  const set = g => { G = g; };
+  const btn = () => on() && G?.players.length ? `<button class="share" type="button" data-gph>${t('gphBtn')}</button>` : '';
+  const png = () => new Promise(r => $('canvas', dlg).toBlob(r, 'image/png'));
+  const file = () => `dropamine-${G.slug}.png`;
+  function build() {
+    dlg = document.createElement('dialog'); dlg.className = 'hsd gph';
+    document.body.append(dlg);
+    dlg.addEventListener('close', () => { run++; });
+    dlg.addEventListener('click', async e => {
+      if (e.target === dlg || e.target.closest('.cx')) return dlg.close();
+      if (e.target.closest('.dl')) { const u = URL.createObjectURL(await png()), a = document.createElement('a'); a.download = file(); a.href = u; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1e4); return; }
+      if (e.target.closest('.sh')) { try { await navigator.share({ files: [new File([await png()], file(), { type: 'image/png' })], title: `${G.name} · Dropamine` }); } catch { /* partage annulé */ } return; }
+      const cp = e.target.closest('.cp');
+      if (cp) navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })]).then(() => { cp.textContent = t('hsCopied'); setTimeout(() => { cp.textContent = t('hsCopy'); }, 1800); }).catch(() => { cp.textContent = t('hsNoCopy'); });
+    });
+  }
+  const sheet = (k, nc) => fetch(`${API}/hs/char?k=${encodeURIComponent(k)}${nc ? '&nc=' + Date.now() : ''}`, { ...(nc ? { cache: 'no-store' } : {}), ...tmo(10e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  async function ask(L, nc) { const q = [...L], one = async () => { for (let p; (p = q.shift());) { const f = await sheet(pkey(p), nc); if (f?.render) p.render = f.render; } }; await Promise.all([one(), one(), one(), one()]); }
+  async function open() {
+    if (!G || !on() || !window.DropShare?.guildPhoto) return;
+    if (!dlg) build();
+    const me = ++run, live = () => me === run && dlg.open, gd = G;
+    dlg.innerHTML = `<button class="cx" type="button" aria-label="${t('close')}">×</button><canvas width="1920" height="1080" role="img" aria-label="${esc(t('gphBtn'))} · ${esc(gd.name)}" hidden></canvas><p class="gph-w ld-slow" role="status"><i></i><span></span></p>
+      <div class="cact" hidden><button type="button" class="dl">${t('hsDl')}</button><button type="button" class="sh" hidden>${t('share')}</button><button type="button" class="cp">${t('hsCopy')}</button></div>`;
+    dlg.showModal();
+    const L = best(gd.players), top = L.slice(0, TOP + SPARE), say = (a, b) => { if (live()) $('.gph-w span', dlg).textContent = t('gphWait', { a, b }); };
+    const miss = () => top.filter(p => !p.render), got = () => say(top.length - miss().length, top.length);
+    got(); await ask(miss(), false); got();
+    for (const t0 = Date.now(); live() && miss().length && Date.now() - t0 < WAIT;) { await new Promise(r => setTimeout(r, POLL)); if (!live()) return; await ask(miss(), true); got(); }
+    if (!live()) return;
+    const pick = [...top.filter(p => p.render), ...L.slice(TOP + SPARE).filter(p => p.render)].slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
+    await document.fonts.ready;
+    const cv = document.createElement('canvas'), n = pick.length ? await DropShare.guildPhoto(cv, { name: gd.name, max: TOP, sub: n => t('gphSub', { n }), faction: gd.faction, renders: pick.map(p => p.render) }) : 0;
+    if (!live()) return;
+    if (!n) { $('.gph-w', dlg).innerHTML = `<span>${t('gphNone')}</span>`; return; }
+    const out = $('canvas', dlg); out.getContext('2d').drawImage(cv, 0, 0); out.hidden = false; $('.gph-w', dlg).remove(); $('.cact', dlg).hidden = false;
+    try { $('.sh', dlg).hidden = !(navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] }) && matchMedia('(pointer:coarse)').matches); } catch { /* pas de partage de fichier */ }
+  }
+  document.addEventListener('click', e => { if (e.target.closest('[data-gph]')) open(); });
+  return { set, btn };
+})();
+
 // Portrait 3D à la demande (03/12, user) : à l'ouverture du Wrapped ou de l'image Hiscores (une action de l'utilisateur, jamais en masse
 // ni pendant le build), si le rendu 3D manque ou date de plus de 30 jours (mediaAt : jour), la même relecture que « Rafraîchir »
 // (POST /hs/refresh : 1 fois par personnage et par 24 h côté serveur), au plus une fois par personnage et par jour dans ce navigateur
@@ -4580,7 +4632,7 @@ function renderGuild() {
     $('#guild-panel').innerHTML = `
       <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''}</p>
         <h2>${esc(g.name)}</h2>
-        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { const l = armLink('guild', state.region, g.slug); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
+        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
