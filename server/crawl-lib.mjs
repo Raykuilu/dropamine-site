@@ -287,10 +287,24 @@ export function lookupAllowed(times, now = Date.now()) {
   return m >= GUARD.LOOKUP_MIN ? 'minute' : h >= GUARD.LOOKUP_HOUR ? 'heure' : null;
 }
 // jeton : réutilisé tant qu'il est valable ; nouvelle demande seulement s'il a expiré et que la dernière date d'au moins TOKEN_GAP
-export function tokenDecision({ tok, exp, lastReq }, now = Date.now()) {
+// 14/12 (relevé arrêté 1 h) : renew = jeton bien reçu puis mort avant l'heure (TOKEN_BAD réponses 401 de suite, ou durée très courte) :
+// UNE demande de plus est permise sans attendre l'heure, une seule par heure (extraAt) ; jamais après un refus de Blizzard (tokWait)
+export const TOKEN_BAD = 3;
+export function tokenDecision({ tok, exp, lastReq, renew = false, extraAt = null }, now = Date.now()) {
   if (tok && now < exp) return 'reuse';
-  if (Number.isFinite(lastReq) && now - lastReq < GUARD.TOKEN_GAP) return 'wait';
-  return 'request';
+  if (!Number.isFinite(lastReq) || now - lastReq >= GUARD.TOKEN_GAP) return 'request';
+  return renew && !(Number.isFinite(extraAt) && now - extraAt < GUARD.TOKEN_GAP) ? 'extra' : 'wait';
+}
+// durée d'usage d'un jeton reçu (ms) : 5 min de marge, sauf s'il est presque fini (10 s, utilisé jusqu'au bout)
+export const tokenLife = expiresIn => { const s = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 86400; return (s > 900 ? s - 300 : Math.max(1, s - 10)) * 1000; };
+// aucune lecture depuis STALL_MS alors que le relevé devrait tourner : texte de l'alerte, sinon null
+export const STALL_MS = 10 * 60e3;
+export function stallVerdict(st, now = Date.now()) {
+  if (!st || !((st.target ?? 0) > 0) || ['paused', 'cap'].includes(st.autopilot?.mode) || !(((st.waiting ?? 0) + (st.due ?? 0)) > 0)) return null;
+  const ready = Date.parse(st.boot?.readyAt ?? ''), last = Math.max(Date.parse(st.lastReadAt ?? '') || 0, ready || 0);
+  if (!ready || now - last < STALL_MS) return null;
+  const why = st.block?.why ?? (/jeton|garde-fou|relais|Blizzard en pause/i.exec(st.lastErr ?? '') ? String(st.lastErr).replace(/^\S+ /, '') : 'cause inconnue');
+  return `aucune lecture depuis ${Math.floor((now - last) / 60e3)} min : ${why}`;
 }
 export const slowDown = rate => Math.max(1, rate / 2);
 export const speedUp = (rate, target, since429) => (since429 > 60e3 && rate < target ? Math.min(target, rate + 0.5) : Math.min(rate, target));

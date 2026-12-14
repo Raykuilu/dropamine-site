@@ -26,7 +26,7 @@ import { skFor, dropScorePointer } from './score-db.mjs';
 import { makeScheduler } from './scheduler.mjs';
 import { RULESETS, setRulesets, openIndex, indexChar, setWriteDiff, writeDiffOn, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, guildTop, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
 import { AUTO, makeGuildPhotos } from './guild-photo.mjs';
-import { schedGap, SCHED_429_MS, SCHED_MAX, BLIZZARD_LIMIT, SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
+import { schedGap, SCHED_429_MS, SCHED_MAX, BLIZZARD_LIMIT, SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, tokenLife, TOKEN_BAD, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
 
@@ -221,7 +221,7 @@ export const rosterSignal = { up: 0, idle: 0 };   // depuis le démarrage : relu
 // graine (empreinte gardée dans meta seedHash) : rien d'écrit. mark : nom de l'étape pour le détecteur de gel.
 export const SEED_CHUNK = 500;
 // 10/12 : échecs passagers d'une tâche de la file (verrou SQLite, délai d'un appel dépassé) : ni erreur ni échec compté
-export const transientErr = err => /database is locked|SQLITE_BUSY|aborted due to timeout|operation was aborted|TimeoutError/i.test(String(err?.name ?? '') + ' ' + String(err?.message ?? err ?? ''));
+export const transientErr = err => !!err?.transient || /database is locked|SQLITE_BUSY|aborted due to timeout|operation was aborted|TimeoutError/i.test(String(err?.name ?? '') + ' ' + String(err?.message ?? err ?? ''));
 export async function seedSliced(db, { regKeys = [], scouted = [], guilds = [], queue = [] }, { chunk = SEED_CHUNK, pause = () => new Promise(r => setImmediate(r)), mark = () => {}, force = false } = {}) {
   const hash = createHash('sha256').update(JSON.stringify([regKeys, scouted, guilds, queue])).digest('hex').slice(0, 32);
   const prev = db.prepare("SELECT v FROM meta WHERE k = 'seedHash'").get()?.v;
@@ -1373,30 +1373,40 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // à la fois, au plus une par heure (GUARD.TOKEN_GAP) ; le jeton (24 h) est gardé sur disque et resservi après un redémarrage.
   // 28/11 : sans jeton gardé ni demande partagée, chaque appel en redemandait un → ~10 000 demandes refusées en une heure.
   const TOKEN_FILE = join(stateDir, 'token.json');
-  let tokReq = null, tokLastReq = null;
-  try { const t = JSON.parse(readFileSync(TOKEN_FILE, 'utf8')); if (t?.tok && t.exp > Date.now()) { tok = t.tok; tokExp = t.exp; } if (Number.isFinite(t?.lastReq)) tokLastReq = t.lastReq; } catch { /* pas de jeton gardé */ }
-  const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq }), { mode: 0o600 }); } catch { /* disque */ } };
+  let tokReq = null, tokLastReq = null, tokRenew = false, tokExtraAt = null, tokBad = new Set(), tok401 = 0, tok401Log = 0, tokDead = null;   // 14/12 : voir tokenDecision (crawl-lib)
+  try { const t = JSON.parse(readFileSync(TOKEN_FILE, 'utf8')); if (t?.tok && t.exp > Date.now()) { tok = t.tok; tokExp = t.exp; } if (Number.isFinite(t?.lastReq)) tokLastReq = t.lastReq; tokRenew = t?.renew === true; if (Number.isFinite(t?.extraAt)) tokExtraAt = t.extraAt; } catch { /* pas de jeton gardé */ }
+  const saveToken = () => { try { writeFileSync(TOKEN_FILE, JSON.stringify({ tok, exp: tokExp, lastReq: tokLastReq, renew: tokRenew, extraAt: tokExtraAt }), { mode: 0o600 }); } catch { /* disque */ } };
   async function tokenFetch() {
     tokLastReq = Date.now(); saveToken(); tally('tokens'); count(1, true); calls24.add('token');
     try { const { res, verdict } = await relayRetry(() => fetch(bnet.url('oauth', '/token'), { method: 'POST', signal: AbortSignal.timeout(20e3), headers: bnet.headers({ 'User-Agent': UA, Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64') }),
       body: new URLSearchParams({ grant_type: 'client_credentials' }) }), bnet, { onBusy: () => tally('relayBusy') }); res.relayVerdict = verdict; return res; }
     catch { return { ok: false, status: 0 }; }
   }
+  // 401 sur un appel (14/12). Avant : un seul 401 effaçait un jeton valable 24 h et arrêtait tout jusqu'à une heure. Le jeton est gardé ;
+  // TOKEN_BAD personnages différents en 401 sans aucune réponse acceptée entre eux : il est mort. Une réponse tardive à un ancien jeton ne compte pas.
+  function onUnauthorized(used, where, manual) {
+    tok401++;
+    if (tok && used === tok && tokBad.add(where.split('?')[0].split('/').slice(0, 6).join('/')).size >= TOKEN_BAD) { tokDead = { tok, exp: tokExp, at: Date.now() + 120e3 }; tok = null; tokBad.clear(); tokRenew = true; saveToken(); log.warn(`jeton Blizzard : 401 sur ${TOKEN_BAD} personnages de suite, jeton abandonné`); return tokenPause(`${where} → 401 (jeton refusé)`); }
+    if (Date.now() - tok401Log > 60e3) { tok401Log = Date.now(); log.warn(`Blizzard : 401 sur ${where}, jeton gardé`); }
+    return manual || !tok ? tokenPause(`${where} → 401`) : Object.assign(new Error(`${where} → 401`), { transient: true, unauthorized: true });   // fond : fiche remise à demain, sans échec compté
+  }
   async function token() {
-    const d = tokenDecision({ tok, exp: tokExp, lastReq: tokLastReq });
+    const d = tokenDecision({ tok, exp: tokExp, lastReq: tokLastReq, renew: tokRenew, extraAt: tokExtraAt });
     if (d === 'reuse') return tok;
     if (tokReq) return tokReq;   // une seule demande à la fois, partagée par tous les appels
     if (Date.now() < tokWait) throw tokenPause(`jeton Blizzard : nouvel essai à ${new Date(tokWait).toISOString()}`);
+    // en attendant l'heure : l'ancien jeton est réessayé, un appel toutes les 2 min (401 passagers chez Blizzard) ; accepté, il est repris
+    if (d === 'wait' && tokDead && Date.now() < tokDead.exp && Date.now() >= tokDead.at) { tokDead.at = Date.now() + 120e3; return tokDead.tok; }
     if (d === 'wait') throw tokenPause('jeton Blizzard : une demande par heure au plus');
     if (bnet.via === 'relay' && !egress.ok) throw tokenPause('sortie du relais non vérifiée');
     tokReq = (async () => {
-      const prevReq = tokLastReq;
+      const prevReq = tokLastReq, prevRenew = tokRenew, prevExtra = tokExtraAt; if (d === 'extra') { tokExtraAt = Date.now(); log.warn('jeton Blizzard : mort avant l’heure, une demande de plus (une seule par heure)'); } tokRenew = false;
       const res = await tokenFetch();
-      if (res.relayVerdict?.kind === 'busy') { tokLastReq = prevReq; saveToken(); tokWait = Date.now() + 30e3; throw tokenPause('jeton Blizzard : relais plein, nouvel essai dans 30 s'); }   // pas parti chez Blizzard : ne compte pas comme la demande de l'heure
+      if (res.relayVerdict?.kind === 'busy') { tokLastReq = prevReq; tokRenew = prevRenew; tokExtraAt = prevExtra; saveToken(); tokWait = Date.now() + 30e3; throw tokenPause('jeton Blizzard : relais plein, nouvel essai dans 30 s'); }   // pas parti chez Blizzard : ne compte pas comme la demande de l'heure
       if (!res.ok && !isRefusal(res.status) && !res.relayVerdict) {
         // 02/12 (soir) : délai dépassé ou réseau (statut 0, 5xx) : pas un refus de Blizzard, la demande de l'heure n'est pas consommée ;
         // nouvel essai dans 30 s, 1 min, 2 min, puis 5 min au plus (avant : 1 h au moins après un seul échec)
-        tokFails++; tally('fails'); tokLastReq = prevReq; saveToken(); localFails.token++; tokLocal = true;
+        tokFails++; tally('fails'); tokLastReq = prevReq; tokRenew = prevRenew; tokExtraAt = prevExtra; saveToken(); localFails.token++; tokLocal = true;
         tokWait = Date.now() + localRetryDelay(tokFails); brk.fail(0);
         log.warn(`jeton Blizzard : échec local (${res.status || 'délai dépassé'}), nouvel essai à ${new Date(tokWait).toISOString()}`);
         throw tokenPause(`jeton Blizzard : échec local (${res.status || 'délai dépassé'})`);
@@ -1410,7 +1420,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         throw tokenPause(`jeton Blizzard refusé (${res.status})`);
       }
       tokFails = 0;
-      const j = await res.json(); tok = j.access_token; tokExp = Date.now() + Math.max(60, (j.expires_in ?? 86400) - 300) * 1000; saveToken();
+      const j = await res.json(); tok = j.access_token; tokExp = Date.now() + tokenLife(j.expires_in); tokBad.clear(); tokDead = null; tokRenew = tokExp - Date.now() < GUARD.TOKEN_GAP; saveToken();   // presque fini : une demande permise à sa vraie fin
       return tok;
     })();
     try { return await tokReq; } finally { tokReq = null; }
@@ -1431,16 +1441,20 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     const rpath = `${path}${sep}namespace=profile-forever-${region}&locale=${LOCALE[region] || 'en_US'}`;
     return gate(async () => {
       if (Date.now() < brk.until || !regionOpen(region)) throw tokenPause("Blizzard en pause (refus arrivé pendant l’attente)");   // refus arrivé entre-temps : rien n’est envoyé
-      let res, verdict;
+      let res, verdict, used = null;
       // relais plein (503 « plafond du relais ») : rien n'est parti chez Blizzard, nouvel essai après 1 à 3 s (2 fois au plus), sans disjoncteur
       const cond = opts?.since && bnet.via === 'direct' ? { 'If-Modified-Since': opts.since } : {};
-      try { const url = bnet.url(region, rpath); ({ res, verdict } = await relayRetry(async () => fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${await token()}`, 'User-Agent': UA, ...cond }), signal: AbortSignal.timeout(20e3) }), bnet, { onBusy: () => tally('relayBusy') })); }
+      try { const url = bnet.url(region, rpath); ({ res, verdict } = await relayRetry(async () => fetch(url, { headers: bnet.headers({ Authorization: `Bearer ${used = await token()}`, 'User-Agent': UA, ...cond }), signal: AbortSignal.timeout(20e3) }), bnet, { onBusy: () => tally('relayBusy') })); }
       catch (err) { if (!err.tokenPause) { brk.fail(err.relayMissing ? 429 : 0); tally('fails'); if (bnet.via === 'direct' || err.relayMissing) refusal(region, err.relayMissing ? 'relais absent' : 'réseau'); } throw err; }   // réseau : attente progressive ; relais absent : arrêt net, sans repli
       if (verdict?.kind === 'busy') { tally('relayBusy'); log.warn(`relais plein sur ${region}${path} après 3 essais : appel remis à plus tard, relevé non arrêté`); throw tokenPause(`relais plein (${region}${path})`); }
       const rr = verdict ? verdict.why || `réponse du relais (${res.status})` : null, net = bnet.relayNetError(res);   // refus du relais : arrêt net (pause après 429 : jusqu'à until) ; 502 / 504 du relais : panne réseau
+      if (!rr && (res.ok || res.status === 404 || res.status === 304)) {   // jeton accepté
+        if (used === tok) tokBad.clear();
+        else if (!tok && used && used === tokDead?.tok) { tok = tokDead.tok; tokExp = tokDead.exp; tokDead = null; tokBad.clear(); saveToken(); log.warn('jeton Blizzard : accepté de nouveau, relevé reparti'); }
+      }
       if (res.status === 404 && !rr) { brk.ok(); onBreakerClosed(); return null; }
       if (res.status === 304 && cond['If-Modified-Since']) { brk.ok(); onBreakerClosed(); calls24.add('notModified'); if (opts) opts.lastModified = res.headers.get('last-modified') || opts.since; return NOT_MODIFIED; }
-      if (res.status === 401) { tok = null; saveToken(); throw tokenPause(`${region}${path} → 401 (jeton refusé)`); }
+      if (res.status === 401) throw onUnauthorized(used, `${region}${path}`, manual);
       if (res.status === 403 || res.status === 429 || rr) {   // relais : son plafond, sa pause, clé refusée ou Blizzard injoignable → arrêt net aussi
         if (res.status === 429) { refused++; tally('refused'); last429 = Date.now(); rate = slowDown(rate); }
         if (res.status === 403 && fallback.active) endFallback('403 en sortie directe : secours coupé 24 h', true);
@@ -1585,7 +1599,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const sched = makeScheduler();
   const SCHED_WORKERS = 6, doneTimes = [];
   const schedRate = () => { const now = Date.now(); while (doneTimes.length && now - doneTimes[0] > 300e3) doneTimes.shift(); return doneTimes.length / 300; };   // tâches / s (5 min)
-  const schedSkip = { has: k => inflight.has(k) || sched.has(k) || sched.running(k), get size() { return Math.min(500, inflight.size + sched.sizes().p2 + sched.sizes().p3); } };
+  // fiches en 401 alors que le jeton marche : plus proposées à la file avant demain (les jamais lues ignorent next_at et reviendraient en boucle)
+  const held = { day: 0, keys: new Set(), has(k) { if (this.day !== dayOf()) { this.day = dayOf(); this.keys.clear(); } return this.keys.has(k); }, add(k) { this.has(k); if (this.keys.size < 200) this.keys.add(k); } };
+  const schedSkip = { has: k => inflight.has(k) || sched.has(k) || sched.running(k) || held.has(k), get size() { return Math.min(500, held.keys.size + inflight.size + sched.sizes().p2 + sched.sizes().p3); } };
   let fillTurn = 0; const FILL_MS = 60;
   const raidWatch = { day: 0, n: 0 }; let raidWatchDay = RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (réglage raidWatchDay)
   function schedFill() {
@@ -1649,6 +1665,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         if (stopped) return;
         if (err.tokenPause) { lastErr = `${new Date().toISOString()} ${err.message}`; await sleep(Math.max(5e3, Math.min(15 * 60e3, pauseUntil() - Date.now()))); continue; }
         // 10/12 (CHEF) : verrou de la base ou appel Blizzard au-delà du délai : passager, la fiche revient demain sans compter d'échec ni d'erreur
+        if (err.unauthorized && j) held.add(j.key);
         if (transientErr(err)) { lastErr = `${new Date().toISOString()} ${err.message}`; if (j?.kind === 'char') db.prepare('UPDATE chars SET next_at = ? WHERE key = ?').run(dayOf() + 1, j.key); continue; }
         errors++; lastErr = `${new Date().toISOString()} ${err.message}`; log.warn('relevé (file) : tâche en échec :', err.message);
         if (j?.kind === 'char') db.prepare('UPDATE chars SET fails = fails + 1, next_at = ? WHERE key = ?').run(dayOf() + 1, j.key);
@@ -1766,6 +1783,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   }
   let keenN = null; const mediaBusy = new Set();
   // 14/12 : photo de guilde (guild-photo.mjs) : portraits manquants, 1 appel chacun, comptés comme un visiteur
+  const seenFail = new Map();   // fiche → { day, n, at } : voir seen()
   async function readPortrait(key, manual = true) {
     const row = db.prepare('SELECT region, slug, data FROM chars WHERE key = ? AND data IS NOT NULL').get(key), p = row && parseData(row.data);
     if (!p || !needsMedia(p) || mediaBusy.has(key)) return;   // lu entre-temps
@@ -2010,13 +2028,17 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     async applyGuilds(list) { list = jobData(list); const info = {}; const n = await sliced('guildes (écriture)', slicer => guildsApplySliced(db, list ?? [], { slicer, info })); log.info?.(`guildes (écriture) : ${writeInfo(info)}`); jobsAt.guilds = Date.now(); metaStamp(db, 'guildsAt'); return n; },   // 03/12 : par tranches (avant : une transaction)
     // fiche ouverte sur le site (30/11) : relue chaque jour pendant SEEN_DAYS ; image lue si absente ou de plus de 7 jours
     // (une fois par jour et par fiche au plus, SEEN_DAY_MAX fiches par jour : voir markSeen)
+    // 14/12 : image en échec → nouvel essai le jour même, à la visite suivante, 10 min plus tard au plus tôt, 3 fois au plus
     async seen(k) {
-      if (!markSeen(db, k)) return false;
+      const day = dayOf(), old = seenFail.get(k), again = old?.day === day && old.n < 3 && Date.now() >= old.at;
+      if (!markSeen(db, k) && !again) return false;
+      const failed = n => { if (seenFail.size >= 5000) for (const [x, v] of seenFail) if (v.day !== day || seenFail.size >= 5000) seenFail.delete(x); seenFail.set(k, { day, n, at: Date.now() + 10 * 60e3 }); };
       const row = db.prepare('SELECT region, slug, data FROM chars WHERE key = ? AND data IS NOT NULL').get(k);
-      if (!row || !needsMedia(parseData(row.data)) || mediaBusy.has(k) || rate <= 0 || !regionOpen(row.region)) return true;
+      if (!row || !needsMedia(parseData(row.data)) || mediaBusy.has(k)) { if (!mediaBusy.has(k)) seenFail.delete(k); return true; }
+      if (rate <= 0 || !regionOpen(row.region)) { failed(old?.day === day ? old.n : 0); return true; }
       mediaBusy.add(k);
-      try { setMedia(db, k, await get(row.region, `/profile/wow/character/${encodeURIComponent(row.slug)}/character-media`, true)); }
-      catch { /* pas d'image : le site affiche l'icône de classe */ } finally { mediaBusy.delete(k); }
+      try { setMedia(db, k, await get(row.region, `/profile/wow/character/${encodeURIComponent(row.slug)}/character-media`, true)); seenFail.delete(k); }
+      catch { failed((old?.day === day ? old.n : 0) + 1); /* pas d'image : le site affiche l'icône de classe */ } finally { mediaBusy.delete(k); }
       return true;
     },   // 30/11 : enregistrés sur le serveur, appliqués tout de suite
     status() {
@@ -2052,7 +2074,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         guard: { perSec: SCHED_ON && !fallback.active && Date.now() - last429 > SCHED_429_MS ? Math.round(Math.min(Math.max(GUARD.PER_SEC, tier.level), SCHED_MAX) * 100) / 100 : GUARD.PER_SEC, perSecLegacy: GUARD.PER_SEC, blizzardPerSec: BLIZZARD_LIMIT.PER_SEC, blizzardHour: BLIZZARD_LIMIT.HOUR, perSecMain: GUARD.MAIN_MAX, perSecDiscovery: GUARD.DISC_MAX, hour: GUARD.HOUR, hourBackground: HOUR_CAP, hard: GUARD.HARD, hardResume: GUARD.HARD_RESUME,
           day: GUARD.DAY, dayCap: dayCapOf(dayCap), dayLeft: Math.max(0, dayCapOf(dayCap) - daily.calls), inflight: GUARD.INFLIGHT, running,
           lookupPerMin: GUARD.LOOKUP_MIN, lookupPerHour: GUARD.LOOKUP_HOUR, lookupsLastHour: lookTimes.filter(t => Date.now() - t < 3600e3).length, lookupRefused, refreshLastHour: refreshTimes.filter(t => Date.now() - t < 3600e3).length, refreshDone: refreshCount,
-          tokenRequests: daily.tokens, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
+          tokenRequests: daily.tokens, unauthorized: tok401, tokenExtraAt: tokExtraAt ? new Date(tokExtraAt).toISOString() : null, tokenLastRequestAt: tokLastReq ? new Date(tokLastReq).toISOString() : null, tokenValidUntil: tok && tokExp > Date.now() ? new Date(tokExp).toISOString() : null, regionsOpen: openRegions() },
         // Hardcore (préparation) : admin seulement, retiré de /hs/status (publicStatus)
         hardcore: { rulesets: [...RULESETS], hcRulesets: HC_CONF.rulesets, watch: hcWatch.state(), ...hcSums, deaths: db.prepare('SELECT COUNT(*) AS n FROM hc_deaths').get().n },
         autopilot: { mode: apMode(), relaySetting: relaySeen ?? null, relayWanted, recovery: recovery ? { factor: recovery.factor, nextStepAt: new Date(recovery.nextStepAt).toISOString() } : null, log: autolog.list(),

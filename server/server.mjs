@@ -17,6 +17,7 @@
 // par l'API GitHub, puis relance la mise à jour quotidienne du site.
 
 import { createServer } from 'node:http';
+import { stallVerdict } from './crawl-lib.mjs';
 import { growthAlerts } from './growth.mjs';   // 11/12 (CHEF) : alertes de croissance
 import { gzipSync } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
@@ -562,6 +563,10 @@ setInterval(async () => {
   const why = watchdogVerdict(st, { misses: WATCHDOG.misses, startedAt: crawlStartedAt });   // silence répété, ou inactif alors que rien n'est en pause
   if (why) watchdogRestart(why);
   if (!st) return;
+  // 14/12 : aucune fiche lue depuis 10 min (le chien de garde compte aussi les essais sans jeton, il n'avait rien vu)
+  const stall = stallVerdict(st);
+  if (stall) alertOut(ALERTS.open('stalled', 'stalled', 'Relevé arrêté', stall));
+  else if (st.lastReadAt && Date.now() - Date.parse(st.lastReadAt) < 5 * 60e3) alertOut(ALERTS.close('stalled', 'Relevé reparti', 'les lectures ont repris'));
   // chien de garde : relevé reparti (réponse et activité) 5 min après la dernière relance → clôture de l'incident
   if (!why && WATCHDOG.lastRestartAt && Date.now() - Date.parse(WATCHDOG.lastRestartAt) > 5 * 60e3) {
     alertOut(ALERTS.close('watchdog', 'Relevé reparti', 'le chien de garde ne voit plus de blocage'));

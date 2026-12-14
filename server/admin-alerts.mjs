@@ -13,6 +13,7 @@ export const ALERT_TYPES = {
   egress: { level: 'critical', page: 'releve', label: 'Sortie du relais incorrecte' },
   refusal: { level: 'critical', page: 'releve', label: 'Refus ou blocage de Blizzard' },
   watchdog: { level: 'critical', page: 'releve', label: 'Relance du relevé (chien de garde)' },
+  stalled: { level: 'critical', page: 'releve', label: 'Aucune lecture depuis 10 min' },
   netpause: { level: 'info', page: 'releve', label: 'Pause réseau' },
   resume: { level: 'info', page: 'releve', label: 'Reprise du relevé' },
   step: { level: 'info', page: 'releve', label: 'Palier de reprise' },

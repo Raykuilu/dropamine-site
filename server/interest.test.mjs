@@ -148,6 +148,6 @@ test('images : jamais en relevé de fond ; à la demande (visiteur, fiche ouvert
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(manual && needsMedia\(player\)\) setMedia/);
   assert.doesNotMatch(src, /if \(active && needsMedia/, 'plus en relevé de fond');
-  assert.match(src, /async seen\(k\) \{\n\s+if \(!markSeen\(db, k\)\) return false;/, 'seulement si la fiche est notée « vue » aujourd’hui (plafond du jour)');
-  assert.match(src, /character-media`, true\)\); \}/, 'compté comme appel visiteur');
+  assert.match(src, /async seen\(k\) \{\n[^\n]+\n\s+if \(!markSeen\(db, k\) && !again\) return false;/, 'seulement si la fiche est notée « vue » aujourd’hui (plafond du jour)');
+  assert.match(src, /character-media`, true\)\); seenFail\.delete\(k\); \}/, 'compté comme appel visiteur');
 });

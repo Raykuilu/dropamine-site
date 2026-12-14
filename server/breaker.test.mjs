@@ -122,7 +122,7 @@ test('reprise automatique : refus pendant la montée → pause, sonde 6 h plus t
   assert.equal(pauseRate({ phase: 'resuming', full: 3, step: 1 }), 0.75);
 });
 
-import { GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, HOUR_MAX } from './crawl-lib.mjs';
+import { GUARD, paceGap, budgetAllows, lookupAllowed, stallVerdict, tokenDecision, tokenLife, HOUR_MAX } from './crawl-lib.mjs';
 test('garde-fous durs : plafonds sous les limites de Blizzard (100 / s, 36 000 / h) avec marge (30/11)', () => {
   assert.ok(GUARD.PER_SEC <= 7 && GUARD.MAIN_MAX + GUARD.DISC_MAX >= GUARD.PER_SEC && GUARD.MAIN_MAX <= 5 && GUARD.DISC_MAX <= 3);
   // 30/11 : paliers jusqu'à 9 / s (32 400 / h) ; plafond total ≈ 32 000 / h, garde dure 34 000 (2 000 de marge sous les 36 000 de Blizzard)
@@ -164,6 +164,20 @@ test('jeton : réutilisé tant qu’il vaut, une demande par heure au plus, mêm
   assert.equal(tokenDecision({ tok: null, exp: 0, lastReq: now - 10 * 60e3 }, now), 'wait', 'refusé il y a 10 min : on attend');
   assert.equal(tokenDecision({ tok: 'x', exp: now - 1, lastReq: now - 24 * 3600e3 }, now), 'request', 'expiré : une nouvelle demande');
   assert.equal(tokenDecision({}, now), 'request', 'premier démarrage');
+});
+
+test('jeton mort avant l’heure : une seule demande de plus par heure', () => {
+  const M = 60e3, now = 50 * 3600e3, d = (o, t = now) => tokenDecision({ tok: null, exp: 0, ...o }, t);
+  assert.equal(d({ lastReq: now - 3 * M, renew: true }), 'extra'); assert.equal(d({ lastReq: now - M, renew: true, extraAt: now - M }), 'wait'); assert.equal(d({ lastReq: now - M }), 'wait');
+  assert.equal(d({ lastReq: now - 60 * M, renew: true, extraAt: now - 60 * M }), 'request');
+  assert.equal(tokenLife(86400), 86100e3); assert.equal(tokenLife(undefined), 86100e3); assert.equal(tokenLife(200), 190e3, 'presque fini : jusqu’à sa vraie fin'); assert.equal(tokenLife(5), 1e3);
+});
+test('alerte : aucune lecture depuis 10 min', () => {
+  const now = Date.parse('2026-12-14T20:00:00Z'), il = m => new Date(now - m * 60e3).toISOString(), st = { target: 5, due: 9, boot: { readyAt: il(200) }, lastReadAt: il(21), autopilot: { mode: 'running' }, lastErr: il(0) + ' jeton Blizzard : une demande par heure au plus', perMin: [72, 72] };
+  assert.equal(stallVerdict(st, now), 'aucune lecture depuis 21 min : jeton Blizzard : une demande par heure au plus');
+  assert.equal(stallVerdict({ ...st, lastReadAt: il(9) }, now), null); assert.equal(stallVerdict({ ...st, lastReadAt: null, boot: { readyAt: il(9) } }, now), null, 'vient de démarrer'); assert.ok(stallVerdict({ ...st, lastReadAt: null }, now));
+  assert.equal(stallVerdict({ ...st, target: 0 }, now), null, 'coupé exprès'); assert.equal(stallVerdict({ ...st, autopilot: { mode: 'cap' } }, now), null); assert.equal(stallVerdict(null, now), null);
+  assert.ok(!stallVerdict({ ...st, lastErr: il(0) + ' eu/profile/wow/character/x → 418' }, now).includes('character'));
 });
 
 import { dueGuild, regionSql } from './crawl.mjs';
