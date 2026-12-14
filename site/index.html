@@ -41,8 +41,8 @@
     } catch (e) { document.documentElement.classList.add('nosplash'); }
     // lisibilité B (09/12) : d'abord pour les admins, dès le premier rendu (classe lx, voir scripts/typo-d2.mjs)
     try { document.documentElement.classList.add('cc'); if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'); } catch (e) { /* rien */ }
-    // accueil 2 (14/12) : admins d'abord, connu dès le premier rendu (HOME2_OPEN dans app.js ; à l'ouverture : toujours la classe h2)
-    try { if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('h2'); } catch (e) { /* rien */ }
+    // accueil 2 (14/12) : ouvert à tous le 14/12 au soir : la classe dès le premier rendu (HOME2_OPEN dans app.js)
+    document.documentElement.classList.add('h2');
     // échelle typo à 6 niveaux (10/12) : admins d'abord ; ?ts=0 la coupe, ?ts=1 la remet (retenu dans le navigateur)
     try { var tq = /[?&]ts=([01])/.exec(location.search); if (tq) localStorage.setItem('dropTs', tq[1]); if (localStorage.getItem('dropAdm') === '1' && localStorage.getItem('dropTs') !== '0') document.documentElement.classList.add('ts'); } catch (e) { /* rien */ }
     // admins (02/12) : lien direct vers une autre page que l'accueil → l'accueil statique n'apparaît pas, la structure de chargement le remplace

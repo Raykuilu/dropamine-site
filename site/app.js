@@ -1566,10 +1566,10 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Accueil 2 (14/12, choisi par le user) : mélange des maquettes « la photo » (visiteur) et « où en es-tu » (connecté) ---------- */
-// Admins seulement tant que HOME2_OPEN est faux ; ?home=visiteur : un admin voit la version visiteur (jusqu'au prochain chargement).
+// Ouvert à tous le 14/12 au soir (user) ; ?home=visiteur : un joueur connecté voit la version visiteur (jusqu'au prochain chargement).
 // Rien n'est supprimé : présentation, vidéo, blocs de l'addon, étapes et FAQ passent sur la page Télécharger ; la semaine, le direct et
 // « Où en es-tu ? » s'ouvrent dans « Tout le reste ». Les éléments d'origine sont déplacés, jamais copiés (ancres et liens gardés).
-const HOME2_OPEN = false;
+const HOME2_OPEN = true;
 Object.assign(I18N, {
   h2Gph: ['Name of your guild', 'Nom de ta guilde'],
   h2Gbtn: ['See the photo', 'Voir la photo'],
@@ -1717,7 +1717,7 @@ const Home2 = (() => {
     return `<section class="h2-me"><div class="h2-mi"><h1><a href="${href}" data-c="${c}">${full(p)}</a> <span class="num${T.cls}"${T.tip}>${t('h2Of', { a: fmt(T.shown), b: fmt(p.max || 2460) })}</span></h1>
       <p>${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${myLevel(pkey(p)) || p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''} · ${esc((p.region || 'eu').toUpperCase())} ${esc(rsLabel(md?.rs || p.rulesetId || 1))}</p>
       <a class="btn gold" href="${href}" data-c="${c}">${t('a2Sheet')}</a>
-      <div class="h2-fg">${sc?.r ? fig(sup(sc.r), t('scoreT'), sc.of) : ''}${tr?.r ? fig(sup(tr.r), t('total'), tr.of) : ''}${fig(d7 > 0 ? '+' + fmt(d7) : '0', t('d2Week7'))}${col?.y ? fig(fmt(col.x), t('dbLog'), col.y) : ''}</div>
+      <div class="h2-fg">${sc?.r ? fig(sup(sc.r), t('scoreT'), sc.of) : ''}${tr?.r ? fig(sup(tr.r), t('total'), tr.of) : ''}${d7 > 0 ? fig('+' + fmt(d7), t('d2Week7')) : ''}${col?.y ? fig(fmt(col.x), t('dbLog'), col.y) : ''}</div>
       ${h30.length > 1 ? `<div class="h2-sp" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
       <div class="h2-mp${p.render ? '' : ' no'}">${p.render ? `<span class="h2-rw"><img class="h2-rd" src="${esc(p.render)}" alt="" width="1600" height="1200" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.h2-mp').classList.add('no');this.remove()"></span>` : ''}<img class="h2-av" src="${esc(p.avatar || clsIcon(p))}" alt="" width="160" height="160" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(clsIcon(p))}'"></div></section>`;
   }
@@ -6793,7 +6793,7 @@ const Raids = (() => {
   // accueil 2, visiteur : le live le plus suivi en grand, les boss tombés et encore debout, les lives suivants
   const guestHtml = (f, L, main, demo, th) => `<section class="h2-r${main ? '' : ' nolive'}">${main ? `<div class="h2-lv"><button type="button" class="hr-v" data-hrplay="${esc(main.login)}" aria-label="${esc(t('rbPlay', { n: main.name || main.login }))}"${th ? ` style="background-image:url('${esc(th)}')"` : ''}><span class="rb-tag">${t(demo ? 'rbDemo' : 'rbLiveTag')}</span><span class="rb-pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></button>
       <p><b>${esc(main.name || main.login)}</b>${main.viewers != null ? `<span>${t('h2rW', { n: fmt(main.viewers) })}</span>` : ''}</p></div>` : ''}
-    <div><h2>${t('h2rT')}</h2>${f ? `<p>${t('h2rD', { n: f.n, t: f.tot })} ${f.up.length ? t('h2rUp', { b: f.up.slice(0, 4).map(esc).join(', ') + (f.up.length > 4 ? '…' : '') }) : f.n ? t('h2rAll') : ''}</p>` : ''}<p>${t('h2rS')}</p>
+    <div><h2>${t('h2rT')}</h2>${f ? `<p>${t('h2rD', { n: f.n, t: f.tot })} ${f.up.length ? t('h2rUp', { b: f.up.slice(0, 4).map(esc).join(', ') + (f.up.length > 4 ? '…' : '') }) : f.n && f.n >= f.tot ? t('h2rAll') : ''}</p>` : ''}<p>${t('h2rS')}</p>
       ${L.length > 1 ? `<ul>${L.filter(x => x !== main).slice(0, 3).map(x => `<li><button type="button" data-hrplay="${esc(x.login)}" aria-label="${esc(t('rbPlay', { n: x.name || x.login }))}">${esc(x.name || x.login)}</button><span>${x.viewers != null ? fmt(x.viewers) : ''}</span></li>`).join('')}</ul>` : ''}<a class="btn ghost" href="?p=raids" data-view-link="raids">${t('h2lRaids')}</a></div></section>`;
   function homeHtml(factsOnly) {
     if (!hc || hc.err || !apiOpen(hc.j)) return '';

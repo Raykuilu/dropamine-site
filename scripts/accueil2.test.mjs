@@ -31,8 +31,8 @@ test('actu : boss debout, dernier boss, défi, fiches lues, secours ; jamais de 
   assert.equal(homeNews(d, null, { common: 0, goal: 10 }, { read: 9 }).k, 'h2nStat');
   assert.equal(homeNews(d, null, null, null).k, 'h2nBase');
 });
-test("admins d'abord : constante fermée, aucun lien Noël hors de la règle commune", () => {
-  assert.match(app, /^const HOME2_OPEN = false;/m);
+test("ouvert à tous : aucun lien Noël hors de la règle commune", () => {
+  assert.match(app, /^const HOME2_OPEN = true;/m);
   assert.match(app, /const noelOk = \(\) => Xmas\.live\(\) && \(NOEL_OPEN \|\| !!Bnet\.admin\?\.\(\)\);/);
   assert.match(css, /html:not\(\.h2\) #h2v\{display:none\}/);
 });
