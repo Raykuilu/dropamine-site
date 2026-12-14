@@ -291,8 +291,12 @@
   // Photo de guilde (14/12) : les rendus 3D de Blizzard en photo de groupe, les grands derrière, devant un décor officiel de la faction.
   // 1920×1080. Un rendu à la fois (1600×1200 chacun), réduit tout de suite : un téléphone ne garde jamais les 20 en mémoire.
   // Pas de g.filter : Safari ne le connaît pas. Renvoie le nombre de personnages dessinés.
-  const GPH_ROWS = n => n <= 5 ? [[n, .9, 985]] : n <= 12 ? [[Math.ceil(n / 2), .7, 890], [Math.floor(n / 2), .78, 988]]
-    : [[Math.ceil(n * .4), .61, 838], [Math.ceil((n - Math.ceil(n * .4)) * .56), .66, 912], [0, .71, 990]];
+  const GPH_ROWS = n => n <= 5 ? [[n, .92, 985]] : n <= 12 ? [[Math.ceil(n / 2), .75, 890], [Math.floor(n / 2), .81, 988]]
+    : [[Math.ceil(n * .4), .64, 838], [Math.ceil((n - Math.ceil(n * .4)) * .56), .68, 912], [0, .72, 990]];
+  // taille de chaque race (« 3M » : raceId et sexe) : [hauteur du corps dans l'image de Blizzard, correction]. Mesuré le 14/12 sur 300 rendus :
+  // Blizzard agrandit les petits (nain à 90 % d'un humain, gnome à 73 %) ; corrigé vers les proportions du jeu
+  const GPH_BODY = { '1M': [602, 1], '1F': [550, 1.04], '2M': [556, 1.07], '2F': [566, 1.02], '3M': [538, .84], '3F': [520, .82], '4M': [668, 1], '4F': [624, 1], '5M': [548, 1], '5F': [546, .99],
+    '6M': [712, 1.02], '6F': [660, 1.02], '7M': [440, .78], '7F': [424, .78], '8M': [590, 1.06], '8F': [668, .97], '95M': [646, 1], '95F': [548, 1.04], '96M': [616, 1], '96F': [546, 1.04] };
   // le relief des décors (14/12, user : « décaler les rangs en fonction de la pente ») : la rue de Hurlevent monte vers la droite,
   // le décor orc est une butte. Hauteur des pieds en X pour un rang de base donnée (1080 de haut), plus marquée au fond.
   const gphGround = (al, X, base) => { const d = Math.max(0, Math.min(1, (1000 - base) / 160)), u = (X - 960) / 960; return al ? base - u * (12 + 24 * d) : base - 10 * d + u * u * (14 + 24 * d); };
@@ -308,16 +312,26 @@
     for (let y = o.height - 1; y > o.height * .8; y--) { let n = 0; for (let x = a; x < b; x++) if (d[(y * o.width + x) * 4 + 3] > 190) n++; if (n >= 5) return y + 1; }
     return o.height;
   }
+  // haut du corps (tête), dans la même bande étroite que les pieds
+  function headOf(o, cx) {
+    const d = o.getContext('2d').getImageData(0, 0, o.width, o.height).data, a = Math.max(0, Math.floor(cx - 24)), b = Math.min(o.width, Math.ceil(cx + 24));
+    for (let y = 0; y < o.height; y++) { let n = 0; for (let x = a; x < b; x++) if (d[(y * o.width + x) * 4 + 3] > 190) n++; if (n >= 5) return y; }
+    return o.height;
+  }
+  // renders : [{ src, body }]
   async function guildPhoto(cv, { name, sub, faction, renders, max = 20 }) {
     const PW = 1920, PH = 1080, al = faction === 'ALLIANCE'; let figs = [];
     const one = src => new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
     const todo = renders.map((u, i) => [u, i]);
     const work = async () => { for (let q; (q = todo.shift());) {
-      const img = await one(q[0]), b = img && cropOf(img);
+      const img = await one(q[0].src), b = img && cropOf(img), [tall, fix] = GPH_BODY[q[0].body] || [560, 1];
       if (!b || b.sh < 260) continue;
       const z = .8, o = document.createElement('canvas'); o.width = Math.max(1, b.sw * z); o.height = Math.max(1, b.sh * z);
       o.getContext('2d').drawImage(img, b.sx, b.sy, b.sw, b.sh, 0, 0, o.width, o.height);
-      if (wholeBody(o)) figs.push({ o, w: b.sw, h: b.sh, cx: b.cx - b.sx, i: q[1], foot: feetOf(o, (b.cx - b.sx) * z) / z });
+      const foot = feetOf(o, (b.cx - b.sx) * z) / z, k = 1200 / img.height;
+      // les pieds sont toujours vers y 970 sur 1200 chez Blizzard, et le corps a la hauteur de sa race : sinon c'est un buste ou une tête seule
+      if (!wholeBody(o) || (b.sy + foot) * k < 910 || (foot - headOf(o, (img.width / 2 - b.sx) * z) / z) * k < tall * .86) continue;
+      figs.push({ o, w: b.sw * k * fix, h: b.sh * k * fix, cx: (b.cx - b.sx) * k * fix, i: q[1], foot: foot * k * fix, tall: tall * fix });
     } };
     const [bg] = await Promise.all([one(`https://render.worldofwarcraft.com/profile-backgrounds/v2/armory_bg_race_${al ? 'human' : 'orc'}.jpg`), work(), work(), work()]);
     cv.width = PW; cv.height = PH; g = cv.getContext('2d');
@@ -335,7 +349,7 @@
     g.save(); g.beginPath(); g.rect(0, 800, PW, PH); g.clip(); g.translate(PW / 2, 900); g.rotate(al ? -.03 : 0); g.scale(1, .16); radial(0, 0, 1000, al ? '#8f8676' : '#a2512c', al ? .62 : .6); g.restore();
     if (al) { seed = 5; for (let y = 850, k = 0; y < PH + 30; k++) { const h = 9 + (y - 840) * .1; for (let x = -rnd() * 90; x < PW; ) { const w = h * (2.6 + rnd() * 1.8); g.globalAlpha = Math.min(1, (y - 845) / 60); g.fillStyle = ['#0000001f', '#ffe9c40f', '#00000012', '#ffe9c407'][Math.floor(rnd() * 4)]; g.beginPath(); g.ellipse(x + w / 2, gphGround(true, x, y), w * .47, h * .42, -.03, 0, 7); g.fill(); x += w; } y += h * .86; } g.globalAlpha = 1; }
     seed = 11; for (let i = 0; i < (al ? 0 : 900); i++) { const y = 815 + rnd() ** 1.4 * 260, w = (y - 760) / 4 * (.3 + rnd()), x = rnd() * PW; g.fillStyle = rnd() < .6 ? '#00000016' : '#ffd9a80c'; g.fillRect(x, gphGround(al, x, y), w, 1 + (y - 780) / 110); }
-    figs = figs.sort((p, q) => p.i - q.i).slice(0, max).sort((p, q) => q.h - p.h || p.i - q.i);   // les mieux classés, puis par taille
+    figs = figs.sort((p, q) => p.i - q.i).slice(0, max).sort((p, q) => q.tall - p.tall || p.i - q.i);   // les mieux classés, puis par taille de race (un casque à cornes ne compte pas)
     sub = figs.length > 1 ? sub(figs.length) : '';
     const rows = GPH_ROWS(figs.length); let at = 0;
     rows.forEach(([n, s0, base], r) => {

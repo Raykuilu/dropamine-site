@@ -3330,7 +3330,7 @@ const GuildPhoto = (() => {
   async function queue(k, live, say) {
     let j = await call(k, 'POST'), miss = 0, again = false;
     for (const t0 = Date.now(); live() && Date.now() - t0 < MAX;) {
-      if (j?.state === 'done') return j.renders || [];
+      if (j?.state === 'done') return (j.renders || []).map((src, i) => ({ src, body: j.bodies?.[i] }));
       if (j?.state === 'queued') say(t('rfQueued', { p: j.pos ? ord(j.pos) : '…', e: Refresh.eta(j.eta) }));
       else if (j?.state === 'running') say(t('gphWait', { a: j.done ?? 0, b: j.total ?? TOP }));
       else if (j?.state === 'idle' && !again) { again = true; j = await call(k, 'POST'); continue; }   // serveur redémarré pendant l'attente : remise en file, une fois
@@ -3351,7 +3351,7 @@ const GuildPhoto = (() => {
     say(t('rfSend'));
     const got = await queue(gd.key, live, say);
     if (!live()) return;
-    const full = got?.length > 1, pick = (full ? got : best(gd.players).map(p => p.render).filter(Boolean)).slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
+    const full = got?.length > 1, pick = (full ? got : best(gd.players).filter(p => p.render).map(p => ({ src: p.render, body: (p.raceId || 0) + (p.gender === 'FEMALE' ? 'F' : 'M') }))).slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
     await document.fonts.ready;
     const cv = document.createElement('canvas'), n = pick.length ? await DropShare.guildPhoto(cv, { name: gd.name, max: TOP, sub: n => t(full ? 'gphSub' : 'membersN', { n }), faction: gd.faction, renders: pick }) : 0;
     if (!live()) return;
