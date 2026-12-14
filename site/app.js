@@ -127,14 +127,14 @@ const I18N = {
   pvKeepT: ['What we keep', 'Ce qu’on garde'], pvNeverT: ['What we never keep', 'Ce qu’on ne garde jamais'],
   pvKeep: ['The public armory pages, read once a day|One history point per day, 30 days at most|Your outing (character, role, date, note) until it ends', 'Les pages publiques de l’armurerie, lues une fois par jour|Un point par jour d’historique, 30 jours au plus|Ta sortie (personnage, rôle, date, note) jusqu’à sa fin'],
   pvNever: ['Your password, your Battle.net token|Your IP address, advertising cookies|No tracker, no Google', 'Ton mot de passe, ton jeton Battle.net|Ton adresse IP, des cookies publicitaires|Aucun traceur, pas de Google'],
-  dashBack: ['Welcome back', 'Bon retour'], dashToMax: ['points to the maximum', 'points avant le maximum'], dashInGuild: ['in your guild ({n} read)', 'dans ta guilde ({n} lus)'],
+  dashBack: ['Welcome back', 'Bon retour'], dashToMax: ['points to the maximum', 'points avant le maximum'], dashToMax1: ['point to the maximum', 'point avant le maximum'], dashToMaxF: ['points to the maximum', 'points avant le maximum'], dashInGuild: ['in your guild ({n} read)', 'dans ta guilde ({n} lus)'],
   dashProg: ['Your progress', 'Ta progression'], dash30: ['30 days', '30 jours'], dash30Gain: ['in 30 days', 'en 30 jours'], dash30None: ['No gain in 30 days.', 'Aucun gain en 30 jours.'], dashLastVer: ['Latest version of the addon', 'Dernière version de l’addon'],
   gLv60: ['Level 60', 'Niveau 60'], gLvRange: ['Level {r}', 'Niveau {r}'], gLevels: ['Levels', 'Niveaux'], gTotalOf: ['guild total', 'total de la guilde'],
   gProfNote: ['{n} professions at the maximum in the guild. Total of professions: {t}.', '{n} métiers au maximum dans la guilde. Total des métiers : {t}.'],
   gWeekNoneT: ['No gain yet this week', 'Aucun gain cette semaine'], gWeekNone: ['The week runs from {a} to {b}; nobody in the guild has gained a point yet.', 'La semaine va du {a} au {b} ; personne dans la guilde n’a encore gagné de point.'], gWeekPaused: ['The reading has been paused since {d}.', 'Le relevé est en pause depuis le {d}.'],
   chEye: ['Character', 'Fiche personnage'], chOf: ['of {n}', 'sur {n}'], chMaxLvl: ['max level', 'niveau maximum'], chCombat: ['Combat', 'Combat'],
   chTotQ: ['Level, weapons and Defense, and professions, added up the way the addon does.', 'Niveau, armes et Défense, et métiers, additionnés comme dans l’addon.'],
-  chLeft: ['{n} points to the maximum', '{n} points avant le maximum'], chNoProf: ['No profession read yet.', 'Aucun métier lu pour l’instant.'],
+  chLeft: ['{n} points to the maximum', '{n} points avant le maximum'], chLeft1: ['{n} point to the maximum', '{n} point avant le maximum'], chLeftF: ['{n} points to the maximum', '{n} points avant le maximum'], chNoProf: ['No profession read yet.', 'Aucun métier lu pour l’instant.'],
   chWpnNote: ['Weapons and Defense: item icons by convention, as in the addon (Wowhead Forever has no icon for these skills).', 'Armes et Défense : icônes d’objet par convention, comme dans l’addon (Wowhead Forever n’a pas d’icône pour ces compétences).'],
   chScoreSub: ['mark out of 100 in each stat, against {m} players', 'note sur 100 dans chaque stat, face aux joueurs {m}'],
   chFigures: ['In numbers', 'En chiffres'], chFiguresSub: ['armory, since creation', 'armurerie, depuis la création'],
@@ -514,6 +514,8 @@ const SKEL = {
 const pageSkel = (view = state.view, n) => SK_ON && SKEL[view] ? SKEL[view]() : loadingBox(n);
 const LOCALES = { en: 'en-GB', fr: 'fr-FR', de: 'de-DE', es: 'es-ES', it: 'it-IT', pt: 'pt-BR', ru: 'ru-RU' };
 const locale = () => LOCALES[LANG] || 'en-GB';
+// accord avec le nombre : clé + « 1 » au singulier, clé + « F » pour 2 à 4 en russe (очко, очка, очков), sinon la clé
+const tPl = (k, n, o) => { const c = new Intl.PluralRules(LANG).select(n); return t(k + (c === 'one' ? '1' : c === 'few' ? 'F' : ''), o); };
 const fmt = n => Math.round(n).toLocaleString(locale());
 // rangs longs (« 12 052 ») : une taille plus petite pour tenir dans la colonne des rangs, jusqu'à 6 chiffres
 const rkC = r => r >= 100000 ? ' rk6' : r >= 10000 ? ' rk5' : r >= 1000 ? ' rk4' : '';
@@ -1552,7 +1554,7 @@ function renderDashNow(box) {
     const kpi = (v, l, small = '') => `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}</span></div>`;
     const band = `<section class="rk-band dpv-band"><p class="rk-eye">${t('dashBack')}</p><h2>${t('dashHi', { n: esc(p.name) })}</h2>
       <p class="rk-sub">${full(p)} · ${esc(className(p))} ${p.level}${p.guild ? ' · ' + esc(p.guild.name) : ''}</p>
-      <div class="rk-kpis">${kpi(fmt(p.total), t('total'), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) + (sc.of ? ' ' + t('chOf', { n: fmt(sc.of) }) : '') : ''), '/ 100') : ''}${kpi(fmt(left), t('dashToMax'))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
+      <div class="rk-kpis">${kpi(fmt(p.total), t('total'), '/ ' + fmt(p.max || 2460))}${sc ? kpi(SCORE_SK.show(sc.v), t('scoreT') + (sc.r ? ' · ' + ord(sc.r) + (sc.of ? ' ' + t('chOf', { n: fmt(sc.of) }) : '') : ''), '/ 100') : ''}${kpi(fmt(left), tPl('dashToMax', left))}${gRank ? kpi(ord(gRank), t('dashInGuild', { n: fmt(gN) })) : ''}</div>
       <div class="dh-a">${`<a class="btn gold" href="?p=char&c=${esc(pkey(p))}" data-c="${esc(pkey(p))}">${t('dashSheet')}</a><button class="btn ghost" data-hsimg="${esc(pkey(p))}">${t('hsBtn')}</button>`}</div>${oldLine}</section>`;
     // progression : les 30 derniers jours de l'historique (courbe or, dernier point mis en valeur, comme dans le Codex)
     const h = p.history || [], cut = h.length ? new Date(new Date(h[h.length - 1].d) - 30 * 864e5).toISOString().slice(0, 10) : '';
@@ -3316,7 +3318,7 @@ function charPv(p, peers, { picker, desc, hist }) {
   // Niveau total : barre 3 couleurs et sa légende
   const left = Math.max(0, (p.max || 2460) - shown);
   const total = `<section class="cx-card chv-total" id="sec-skills"><h3>${t('total')}${qtip(t('chTotQ'))}<small>${fmt(p.parts.level)} ${t('level').toLowerCase()} · ${fmt(p.parts.combat)} ${t('chCombat').toLowerCase()} · ${fmt(p.parts.professions)} ${t('professions').toLowerCase()}</small><span class="chv-tn">${fmt(shown)} / ${fmt(p.max || 2460)}</span></h3>
-    ${tri(p)}<div class="legend"><span><i style="background:var(--lvl)"></i>${t('level')}</span><span><i style="background:var(--wpn)"></i>${t('weaponsDef')}</span><span><i style="background:var(--prf)"></i>${t('professions')}</span>${left ? `<span>${t('chLeft', { n: fmt(left) })}</span>` : ''}</div>
+    ${tri(p)}<div class="legend"><span><i style="background:var(--lvl)"></i>${t('level')}</span><span><i style="background:var(--wpn)"></i>${t('weaponsDef')}</span><span><i style="background:var(--prf)"></i>${t('professions')}</span>${left ? `<span>${tPl('chLeft', left, { n: fmt(left) })}</span>` : ''}</div>
     ${p.complete ? '' : `<p class="estnote snote">${t('tilesEst')}</p>`}</section>`;
   const items = skillItems(p, peers).filter(i => !i.spare);
   for (const it of items) { const k = R[it.key]; if (k) { it.at = k.at; it.pre = k.pre; } }   // date d'arrivée (classement du serveur)

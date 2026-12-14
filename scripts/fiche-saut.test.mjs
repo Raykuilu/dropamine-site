@@ -70,3 +70,12 @@ test('accueil connecté : total avec la ligne en attente, comme la fiche (même 
   assert.match(fiche, /const \{ d, shown, cls: pcls, tip: ptip \} = pendTot\(p\)/);
   assert.match(fiche, /<b class="n\$\{pcls\}"\$\{ptip\} data-n="\$\{shown\}">/);
 });
+
+test('« 1 point avant le maximum » : singulier dans les 7 langues, trois formes en russe', () => {
+  const src = app.match(/const tPl = .*;/)[0], ui = l => JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui;
+  const str = (l, k) => ['en', 'fr'].includes(l) ? new Function('return ' + app.match(new RegExp(`\\b${k}: (\\[[^\\]]*\\])`))[1])()[l === 'fr' ? 1 : 0] : ui(l)[k];
+  const say = (l, n) => new Function('LANG', 't', src + ' return tPl;')(l, (k, o) => str(l, k).replace('{n}', o.n))('chLeft', n, { n });
+  assert.deepEqual(['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'].map(l => say(l, 1)), ['1 point to the maximum', '1 point avant le maximum', '1 Punkt bis zum Maximum', '1 punto para el máximo', '1 punto al massimo', '1 ponto até o máximo', '1 очко до максимума']);
+  assert.deepEqual(['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'].map(l => say(l, 7)), ['7 points to the maximum', '7 points avant le maximum', '7 Punkte bis zum Maximum', '7 puntos para el máximo', '7 punti al massimo', '7 pontos até o máximo', '7 очков до максимума']);
+  assert.equal(say('ru', 3), '3 очка до максимума');
+});
