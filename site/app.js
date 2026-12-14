@@ -767,7 +767,7 @@ const Ribbon = (() => {
 $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 
 /* ======================================================================
-   Noël (14/12) : bonnet sur la goutte et guirlande sous la navigation, jusqu'au 6 janvier. Admins d'abord (Xmas.show dans Bnet).
+   Noël (14/12) : bonnet sur la goutte et guirlande sous la navigation, jusqu'au 6 janvier. Ouvert à tous le 14/12 (« oui ouvre ») : Xmas.show(true) au démarrage.
    Épilepsie : fondus lents (1,5 s au moins), chaque goutte à son rythme, jamais de clignotement ; bouton ON/OFF gardé par le navigateur ;
    « animations réduites » dans le système : éteinte au départ, et sans fondu si on l'allume.
    ====================================================================== */
@@ -5810,7 +5810,6 @@ const Bnet = (() => {
       document.documentElement.classList.toggle('lx', !!me?.admin);
       document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
       appPage(CLIENT_OPEN || !!me?.admin);
-      Xmas.show(!!me?.admin);   // Noël : admins d'abord ; pour tous : Xmas.show(true) au chargement
       document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
@@ -7388,6 +7387,7 @@ readUrl();
 // admins (02/12) : dernières données de l'accueil gardées sur l'appareil, affichées tout de suite, remplacées à l'arrivée des fraîches
 const HOME_C = 'dropHomeC';
 if (SK_ON && LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG) try { const c = JSON.parse(localStorage.getItem(HOME_C) || 'null'); if (c?.players?.length) DATA = c; } catch { /* rien */ }
+Xmas.show(true);   // avant le premier dessin : la place de la guirlande est prise tout de suite, rien ne saute
 render(false);
 Ribbon.load(true);
 const homeLoad = LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG
