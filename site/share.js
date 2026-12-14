@@ -303,22 +303,20 @@
   // [décalage du visage en x, haut du visage sous le sommet, bas, demi-largeur, demi-largeur du buste en part de la taille]
   const GPH_FACE = { '2M': [-35, 0, 130, 50, .22], '3M': [0, 5, 130, 50, .2], '3F': [0, 5, 105, 42, .15], '5M': [-60, 10, 120, 45, .15], '6M': [-30, 100, 280, 70, .22], '6F': [0, 35, 150, 48, .14], '7M': [0, 10, 140, 62, .17], '7F': [0, 15, 125, 58, .15],
     '8M': [-25, 10, 125, 48, .17], '8F': [0, 30, 110, 35, .12], '95M': [-32, 45, 135, 38, .13], '96M': [-25, 10, 100, 38, .13] };
-  // rangs possibles, du fond vers l'avant : [taille, pieds], dans le repère du sol, remonté ensuite de GPH_LIFT (place pour le nom).
-  // La taille vient des races : le dernier rang monte vers le quart haut de l'image, qu'on soit entre nains ou entre taurens
-  const GPH_LIFT = 84, gphRows = (s0, s1, ...y) => y.map((b, i) => [s0 + (s1 - s0) * (b - y[0]) / (y.at(-1) - y[0] || 1), b]);
-  const GPH_SETS = (figs, tel) => {
-    const n = figs.length, H = figs.map(x => x.tall).sort((a, b) => b - a)[Math.floor(n * .15)] * 1.1, z = Math.max(.56, Math.min(.74, 450 / H));
-    if (tel) return n <= 5 ? [gphRows(.62, .7, 900, 1010)] : n <= 12 ? [gphRows(z * .82, z * 1.05, 850, 930, 1014)] : [gphRows(z * .82, z * 1.08, 802, 868, 940, 1018), gphRows(z * .74, z, 800, 850, 902, 958, 1020)];
-    return n <= 5 ? [[[.9, 1016]], gphRows(.8, .88, 930, 1018)] : n <= 12 ? [gphRows(.72, .82, 890, 1018), gphRows(.68, .8, 840, 930, 1018)]
-      : n <= 16 ? [gphRows(z, z * 1.2, 804, 915, 1018), gphRows(z * .96, z * 1.22, 802, 868, 940, 1018)] : [gphRows(z, z * 1.22, 802, 868, 940, 1018), gphRows(z * .94, z * 1.16, 802, 868, 940, 1018)];
-  };
-  const GPH_TIGHT = (figs, tel) => { const z = GPH_SETS(figs, tel).at(-1)[0][0]; return gphRows(z * .95, z * 1.22, 800, 850, 902, 958, 1020); };
+  // Le placement de départ, validé par le user : [nombre, taille, pieds] par rang, le plus grand au milieu, écart régulier. Pieds dans le repère
+  // du sol, remonté ensuite de GPH_LIFT (place pour le nom)
+  const GPH_LIFT = 58;
+  const GPH_ROWS = n => n <= 5 ? [[n, .92, 985]] : n <= 12 ? [[Math.ceil(n / 2), .75, 890], [Math.floor(n / 2), .81, 988]]
+    : [[Math.ceil(n * .4), .64, 838], [Math.ceil((n - Math.ceil(n * .4)) * .56), .68, 912], [0, .72, 990]];
+  // trop encombrant même en déplaçant les gênants : un rang de plus, un peu plus petit
+  const gphRows = (s0, s1, ...y) => y.map((b, i) => [s0 + (s1 - s0) * (b - y[0]) / (y.at(-1) - y[0] || 1), b]);
+  const gphMore = (n, m) => n <= 12 ? [gphRows(.68 * m, .78 * m, 840, 915, 990)] : [gphRows(.6 * m, .72 * m, 802, 860, 925, 992), gphRows(.55 * m, .7 * m, 800, 845, 892, 942, 994)];
   // téléphone : le cadre ne montre que le milieu de l'image (entete.css), le groupe s'y resserre
   const GPH_TEL = { x0: 530, x1: 1450, e0: 446, e1: 1530 };
   // un peu de désordre : chacun un pas devant ou derrière son rang
-  const gphStep = i => ((i * 7919 + 13) % 31 - 15) * 1.1;
+  const gphStep = i => ((i * 7919 + 13) % 31 - 15) * .8;
   const CELL = 20;
-  // profil d'un personnage : sur une grille de 20 unités, ce qui est opaque et ce que ça coûte de le cacher (visage 50, buste 14, le reste 3)
+  // profil d'un personnage : sur une grille de 20 unités, ce qui est opaque et ce que ça coûte de le cacher (visage 60, buste 6, le reste presque rien)
   function gphShape(x) {
     const W = Math.ceil(x.w / CELL), H = Math.ceil(x.h / CELL), c = document.createElement('canvas'); c.width = W; c.height = H;
     const q = c.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(x.o, 0, 0, x.w / CELL, x.h / CELL);
@@ -326,9 +324,9 @@
     const zone = (X, Y) => Math.abs(X - mx - fx * k) < fw * k + 10 && Y > top + f0 * k - 10 && Y < top + f1 * k + 10 ? 2 : Math.abs(X - mx) < bw * x.tall && Y >= top + f1 * k * .9 && Y < top + x.tall * .47 ? 1 : 0;
     const n = [0, 0, 0], on = (a, b) => d[(b * W + a) * 4 + 3] > 96;
     for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) if (on(a, b)) n[zone((a + .5) * CELL, (b + .5) * CELL)]++;
-    const cost = [3 / (n[0] || 1), 14 / (n[1] || 1), 50 / (n[2] || 1)];
+    const cost = [.6 / (n[0] || 1), 6 / (n[1] || 1), 60 / (n[2] || 1)];
     for (let b = 0; b < H; b++) { const r = []; let s = 0, from = -1; for (let a = 0; a < W; a++) { const t = on(a, b); sum[b * (W + 1) + a] = s; if (t) { s += cost[zone((a + .5) * CELL, (b + .5) * CELL)]; if (from < 0) from = a; } else if (from >= 0) { r.push(from, a); from = -1; } } sum[b * (W + 1) + W] = s; if (from >= 0) r.push(from, W); if (r.length) { let g = 0, at = 1; for (let i = 1; i < r.length - 1; i += 2) if (r[i + 1] - r[i] > g) { g = r[i + 1] - r[i]; at = i; } runs.set(g > 1 ? [r[0], r[at], r[at + 1], r.at(-1)] : [r[0], r.at(-1), 0, 0], b * 4); } }
-    return { area: n[0] + n[1] + n[2], W, H, sum, runs, cx: x.cx, foot: x.foot, mid: x.mid, l: x.cx / CELL, r: W - x.cx / CELL };
+    return { n, zone, area: n[0] + n[1] + n[2], W, H, sum, runs, cx: x.cx, foot: x.foot, mid: x.mid, l: x.cx / CELL, r: W - x.cx / CELL };
   }
   // ce que b, devant, cache de a
   function gphHide(a, b, A, B) {
@@ -338,13 +336,34 @@
     for (; r < end; r++, y += dy) { const k = (y | 0) * 4; if (y < 0 || y >= bH) continue; for (let i = k; i < k + 4; i += 2) { let u = R[i], v = R[i + 1]; if (v <= u) continue; u = (o5 + u * q) | 0; v = (o5 + v * q) | 0; if (u < 0) u = 0; if (v > aW) v = aW; if (v > u) c += sum[r * w1 + v] - sum[r * w1 + u]; } }
     return c;
   }
+  // part visible des visages (le pire) et des bustes (la moyenne)
+  function gphSeen(figs, P) {
+    let face = 1, whole = 0, bust = 0;
+    figs.forEach((x, a) => {
+      const A = x.shape, p = P[a], sa = p.s * CELL, la = p.X - A.cx * p.s, ta = p.Y - A.foot * p.s, hid = new Uint8Array(A.W * A.H), v = [0, 0, 0], w1 = A.W + 1;
+      figs.forEach((y, b) => { const B = y.shape, q = P[b], sb = q.s * CELL, off = (q.X - B.cx * q.s - la) / sa, tb = q.Y - B.foot * q.s; if (q.b <= p.b) return; for (let r = 0; r < A.H; r++) { const k = Math.floor((ta + (r + .5) * sa - tb) / sb) * 4; if (k < 0 || k >= B.H * 4) continue; for (let i = k; i < k + 4; i += 2) if (B.runs[i + 1] > B.runs[i]) hid.fill(1, r * A.W + Math.max(0, Math.min(A.W, (off + .5 + B.runs[i] * sb / sa) | 0)), r * A.W + Math.max(0, Math.min(A.W, (off + .5 + B.runs[i + 1] * sb / sa) | 0))); } });
+      for (let r = 0; r < A.H; r++) for (let c = 0; c < A.W; c++) if (!hid[r * A.W + c] && A.sum[r * w1 + c + 1] > A.sum[r * w1 + c]) v[A.zone((c + .5) * CELL, (r + .5) * CELL)]++;
+      const f = v[2] / (A.n[2] || 1); face = Math.min(face, f); whole += f > .985; bust += v[1] / (A.n[1] || 1) / figs.length;
+    });
+    return { face, whole, bust };
+  }
+  const gphPut = (al, rows, r, X, a) => { const b = rows[r][1] + gphStep(a); return { r, X, b, s: rows[r][0] + gphStep(a) * .0006, Y: gphGround(al, X, b) }; };
+  // le placement de départ, agrandi jusqu'à ce que le plus haut du fond (ailes comprises) arrive vers le quart haut de l'image
+  function gphHome(figs, al, tel, z = 1) {
+    const n = figs.length, ord = figs.map((x, i) => i).sort((a, b) => figs[b].tall - figs[a].tall || a - b), R = GPH_ROWS(n), mid = tel ? (GPH_TEL.x0 + GPH_TEL.x1) / 2 : 960, P = []; let at = 0;
+    const Ls = R.map(([c]) => { const L = ord.slice(at, c ? at + c : undefined); at += L.length; return L.reduce((m, x, i) => (i % 2 ? [...m, x] : [x, ...m]), []); });
+    const m = z * Math.max(.8, Math.min(1.2, ...Ls.map((L, r) => Math.min(...L.map(i => (R[r][2] - GPH_LIFT - (tel ? 340 : 240)) / (R[r][1] * figs[i].foot))))));
+    const rows = R.map(([, s, y]) => [s * m, y]);
+    Ls.forEach((L, r) => { const gap = Math.min(300, (r === R.length - 1 ? 1500 : 1640) / L.length) * (tel ? .61 : 1), off = n > 5 && n <= 12 && L.length % 2 === Ls[1].length % 2 ? (r ? -gap / 4 : gap / 4) : 0; L.forEach((x, i) => { P[x] = gphPut(al, rows, r, mid + (i - (L.length - 1) / 2) * gap + off, x); }); });
+    return { P, rows, m };
+  }
   // recuit court, graine fixe : les mêmes personnages donnent toujours la même photo. figs : triés par rang dans la guilde
   async function gphTry(figs, al, { x0 = 215, x1 = 1705, e0 = 24, e1 = 1896, sets, moves, from }) {
     const N = figs.length, S = figs.map(x => x.shape || (x.shape = gphShape(x))), big = S.map(s => s.area / S.reduce((a, t) => a + t.area, 0) * S.length - 1), mid = (x0 + x1) / 2; let win = null;
     for (const [si, rows] of sets.entries()) {
       if (rows.length > N) continue;
       let sd = 7 + si; const rd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, R = rows.length, P = [], cnt = Array(R).fill(0), most = Math.ceil(N / R * 1.45), least = Math.max(1, Math.floor(N / R * .6));
-      const put = (r, X, a) => { const b = rows[r][1] + gphStep(a); return { r, X, b, s: rows[r][0] + gphStep(a) * .0006, Y: gphGround(al, X, b) }; };
+      const put = (r, X, a) => gphPut(al, rows, r, X, a);
       const ord = figs.map((x, i) => i).sort((a, b) => figs[b].tall - figs[a].tall || a - b);
       for (let r = 0, at = 0; r < R; r++) { const m = Math.round((N - at) / (R - r)), L = ord.slice(at, at + m).reduce((l, x, i) => (i % 2 ? [...l, x] : [x, ...l]), []); at += m; cnt[r] = m; L.forEach((x, i) => { P[x] = put(r, mid + (i - (m - 1) / 2) * Math.min(300, (x1 - x0) / Math.max(1, m - (r % 2 ? .4 : .9))), x); }); }
       if (from) { cnt.fill(0); from.forEach((p, i) => { P[i] = p; cnt[p.r]++; }); }
@@ -352,14 +371,14 @@
       const far = S.map(s => Math.max(s.l, s.r) * CELL * rows.at(-1)[0]);
       const pair = (a, b) => Math.abs(P[a].X - P[b].X) > far[a] + far[b] ? 0 : (front(a, b) ? gphHide(S[a], S[b], P[a], P[b]) : gphHide(S[b], S[a], P[b], P[a])) + (P[a].r === P[b].r ? Math.max(0, 1 - Math.abs(P[a].X - P[b].X) / 110) * 8 : 0);
       // seul : rester dans le cadre (arme comprise), ne pas s'éparpiller
-      const own = a => { const p = P[a], s = S[a], l = p.X - s.l * CELL * p.s, r = p.X + s.r * CELL * p.s; return (Math.max(0, e0 - l) + Math.max(0, r - e1)) / 40 + (Math.max(0, x0 - p.X) + Math.max(0, p.X - x1)) / 8 + ((p.X - mid) / 800) ** 2 * .35 + (R > 1 ? big[a] * p.r / (R - 1) * 2.2 : 0) + (from ? Math.abs(p.X - from[a].X) / 260 + (p.r === from[a].r ? 0 : .5) : 0); };
+      const own = a => { const p = P[a], s = S[a], l = p.X - s.l * CELL * p.s, r = p.X + s.r * CELL * p.s; return (Math.max(0, e0 - l) + Math.max(0, r - e1)) / 40 + (Math.max(0, x0 - p.X) + Math.max(0, p.X - x1)) / 8 + ((p.X - mid) / 800) ** 2 * .35 + (from ? Math.abs(p.X - from[a].X) / 110 + (p.r === from[a].r ? 0 : 1.2) : R > 1 ? big[a] * p.r / (R - 1) : 0); };
       const M = new Float32Array(N * N), O = new Float32Array(N); let tot = 0, sumX = 0; for (let a = 0; a < N; a++) { tot += O[a] = own(a); sumX += P[a].X * (big[a] + 1); for (let b = 0; b < a; b++) tot += M[a * N + b] = M[b * N + a] = pair(a, b); }
       const bal = v => Math.abs(v / N - mid) / 30; tot += bal(sumX);
       let best = tot, keep = P.slice(); const tmp = new Float32Array(N), tmp2 = new Float32Array(N), go = Math.round(moves / sets.length);
       for (let m = 0, t0 = performance.now(); m < go; m++) {
         if (m % 100 === 99 && performance.now() - t0 > 12) { await gphRest(); t0 = performance.now(); }   // jamais un long blocage ; le résultat n'en dépend pas
-        const T = (from ? .3 : 1) * (1 - m / go) ** 2 + .01, a = Math.floor(rd() * N), t = rd(); let b = -1, pb0 = null; const pa = P[a];
-        if (t < .4) P[a] = put(pa.r, pa.X + (rd() - .5) * (25 + 360 * (1 - m / go)), a);
+        const T = (from ? .6 : 1) * (1 - m / go) ** 2 + .01, a = Math.floor(rd() * N), t = rd(); let b = -1, pb0 = null; const pa = P[a];
+        if (t < .4) P[a] = put(pa.r, pa.X + (rd() - .5) * (25 + (from ? 200 : 360) * (1 - m / go)), a);
         else if (t < .82) { b = Math.floor(rd() * N); if (b === a) continue; const pb = P[b]; P[a] = put(pb.r, pb.X, a); P[b] = put(pa.r, pa.X, b); pb0 = pb; }
         else { const r = Math.floor(rd() * R); if (r === pa.r || cnt[r] >= most || cnt[pa.r] <= least) continue; P[a] = put(r, x0 + rd() * (x1 - x0), a); }
         let d = own(a) - O[a] + (b < 0 ? 0 : own(b) - O[b]);
@@ -372,31 +391,25 @@
           if (tot < best - 1e-4) { best = tot; keep = P.slice(); }
         } else if (b >= 0) { P[b] = pb0; P[a] = pa; } else P[a] = pa;
       }
-      const note = best + si * (N > 12 ? 2.5 : 3); if (!win || note < win.note) win = { note, cost: best, P: keep, set: si, rows: R };
+      const note = best; if (!win || note < win.note) win = { note, cost: best, P: keep, set: si, rows: R };
     }
     return win;
   }
-  // la carrure probable d'un personnage dont on ne connaît que la race : c'est elle qui donne les places pendant l'attente
-  function gphGuess(body) {
-    const [t0, fix] = GPH_BODY[body] || [590, 1], tall = t0 * fix, [fx, , , fw, bw] = GPH_FACE[body] || [0, 5, 95, 38, .13], hw = bw * tall * 1.75, o = document.createElement('canvas'); o.width = Math.ceil(hw * 2); o.height = Math.ceil(tall);
-    const q = o.getContext('2d'); q.fillRect(hw + fx * fix - fw * fix * 1.2, 0, fw * fix * 2.4, tall * .25); q.fillRect(0, tall * .14, hw * 2, tall * .42); q.fillRect(hw * .4, tall * .5, hw * 1.2, tall * .5);
-    const x = { o, body, fix, mid: hw, w: hw * 2, h: tall, cx: hw, foot: tall, tall }; x.shape = gphShape(x); return x;
-  }
-  // Les places, en deux temps pour que la photo se remplisse en direct sans sauter : 1) sur la seule race (bodies), avant tout portrait ;
-  // 2) ajustées à l'équipement une fois tout le monde là, en partant de 1). Toujours les deux : mêmes personnages, même photo.
   const gphRest = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });   // setTimeout traîne dans un onglet caché
-  async function gphSpots(bodies, al, tel) {
-    const figs = bodies.map(gphGuess), sets = GPH_SETS(figs, tel), o = tel ? GPH_TEL : {}; let w = null, k = 0; if (!figs.length) return { P: [], sets: [], rows: 0 };
-    if (sets.length > 1) { k = (await gphTry(figs, al, { ...o, sets, moves: 2000 })).set; await gphRest(); }
-    w = await gphTry(figs, al, { ...o, sets: [sets[k]], moves: 6000 }); w.sets = [sets[k]];
-    return w;
-  }
+  // pendant l'attente, seule la race est connue : le placement de départ
+  const gphSpots = (bodies, al, tel) => { const { P, rows } = bodies.length ? gphHome(bodies.map(b => { const [t, k] = GPH_BODY[b] || [590, 1]; return { tall: t * k, foot: t * k * 1.06 }; }), al, tel) : { P: [], rows: [] }; return { P, rows: rows.length }; };
+  // La photo finale. Dans l'ordre : tous les visages entiers, puis le groupe le plus grand, bustes vus à 85 % en moyenne. On part du placement de
+  // départ et on ne déplace que les gênants ; un peu plus petit, puis un rang de plus, seulement s'il le faut. Gardée en mémoire.
+  const gphMem = new Map();
   async function gphPlace(figs, al, tel) {
-    if (!figs.length) return { P: [], rows: 0 };
-    const A = await gphSpots(figs.map(x => x.body), al, tel); await gphRest();
-    let w = await gphTry(figs, al, { ...(tel ? GPH_TEL : {}), sets: A.sets, moves: 8000, from: A.P });
-    if (figs.length > 12 && w.cost > 16) for (const tight of [GPH_SETS(figs, tel).at(-1), GPH_TIGHT(figs, tel)]) { await gphRest(); const t = await gphTry(figs, al, { ...(tel ? GPH_TEL : { x0: 170, x1: 1750 }), sets: [tight], moves: 11000 }); if (t.cost < w.cost - 3) w = t; if (w.cost < 20) break; }
-    w.from = A.P; return w;
+    const key = [al, !!tel, ...figs.map(x => x.src)].join('|'); if (gphMem.has(key)) return gphMem.get(key);
+    const o = tel ? GPH_TEL : { x0: 190, x1: 1730 }, H = gphHome(figs, al, tel), n = figs.length; let win = null;
+    const test = async (sets, from, step) => { const w = await gphTry(figs, al, { ...o, sets, from, moves: from ? 6000 : 12000 }), v = gphSeen(figs, w.P); w.step = step; w.ok = v.whole === n && v.bust >= .85; w.val = v.whole + v.bust; if (!win || w.ok || w.val > win.val) win = w; await gphRest(); return w.ok; };
+    find: {
+      for (const z of [1, .94, .88]) { const h = gphHome(figs, al, tel, z); if (await test([h.rows], h.P, z)) break find; }
+      if (n > 5) for (const [i, rows] of gphMore(n, Math.min(1.05, H.m) * (tel ? .86 : 1)).entries()) if (await test([rows], null, 'rang ' + i)) break find;
+    }
+    win.from = gphSpots(figs.map(x => x.body), al, tel).P; if (gphMem.size > 20) gphMem.clear(); gphMem.set(key, win); return win;
   }
   // rendus cassés chez Blizzard (tête seule, corps coupé en deux) : trop petits, ou une bande vide au milieu du corps
   function wholeBody(o) {
@@ -432,7 +445,7 @@
       const foot = feetOf(o, (b.cx - b.sx) * z) / z, k = 1200 / img.height;
       // les pieds sont toujours vers y 970 sur 1200 chez Blizzard, et le corps a la hauteur de sa race : sinon c'est un buste ou une tête seule
       if (!wholeBody(o) || (b.sy + foot) * k < 910 || (foot - headOf(o, (img.width / 2 - b.sx) * z) / z) * k < tall * .86) continue;
-      figs.push({ o, body: q[0].body, fix, mid: (img.width / 2 - b.sx) * k * fix, w: b.sw * k * fix, h: b.sh * k * fix, cx: (b.cx - b.sx) * k * fix, i: q[1], foot: foot * k * fix, tall: tall * fix }); figs.at(-1).shape = gphShape(figs.at(-1));
+      figs.push({ o, src: q[0].src, body: q[0].body, fix, mid: (img.width / 2 - b.sx) * k * fix, w: b.sw * k * fix, h: b.sh * k * fix, cx: (b.cx - b.sx) * k * fix, i: q[1], foot: foot * k * fix, tall: tall * fix }); figs.at(-1).shape = gphShape(figs.at(-1));
     } };
     const [bg] = await Promise.all([one(`https://render.worldofwarcraft.com/profile-backgrounds/v2/armory_bg_race_${al ? 'human' : 'orc'}.jpg`), work(), work(), work()]);
     cv.width = PW; cv.height = PH; g = cv.getContext('2d');
