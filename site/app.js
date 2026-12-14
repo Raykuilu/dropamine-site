@@ -314,11 +314,12 @@ const I18N = {
   wkBeat: ["Beat week {n}: {x} profession levels", "Battre la semaine {n} : {x} niveaux de métier"],
   wkBeatG: ["Beat last week: {x}", "Battre la semaine dernière : {x}"],
   wkGuildT: ["Guild · {g}", "Guilde · {g}"],
-  wkDaysT: ["Day by day", "Jour par jour"],
+  wkDaysT: ["Progress recorded", "Progrès relevés"],
+  wkIn: ["in {n} days", "en {n} jours"],
   wkAll: ["See all", "Tout voir"],
-  wkDayNone: ["Nobody gained that day.", "Personne n’a progressé ce jour-là."],
+  wkDayNone: ["No progress recorded that day.", "Aucun progrès relevé ce jour-là."],
   wkDayFuture: ["Still to come.", "À venir."],
-  wkToday: ["today", "aujourd’hui"],
+  wkToday: ["recorded today", "relevés aujourd’hui"],
   dwSort: ["This week's best gains", "Meilleurs gains de la semaine"],
   dwTip: ["Who gained the most this week (armory-verified), in this ranking", "Qui a le plus progressé cette semaine (vérifié par l’armurerie), dans ce classement"],
   dwNone: ["Nobody has gained here yet this week.", "Personne n’a encore progressé ici cette semaine."],
@@ -4460,11 +4461,14 @@ const WEEK = (() => {
     return r;
   }
   const gain = (hist, m) => gainSpan(hist, m, next(m));
-  // gain d'un jour : relevé du jour face au relevé précédent (pas de relevé ce jour-là : rien)
+  // gain d'un jour : relevé du jour face au relevé précédent (pas de relevé ce jour-là : rien). Le relevé précédent peut dater de
+  // plusieurs jours : span dit combien, et l'affichage le dit aussi (« +1 053 en 3 jours »), au lieu de tout attribuer à ce jour-là
   function gainDay(hist, d) {
     const h = (hist || []).filter(x => x && x.d), i = h.findIndex(x => x.d === d);
     const r = i > 0 ? diff(h[i - 1], h[i]) : diff(null, null);
     r.hunt = i >= 0 && Array.isArray(h[i].hf) ? h[i].hf.length : 0;
+    // seulement s'il y a un gain : l'historique allégé (compactHistory) garde toujours le relevé juste avant un changement, pas les autres
+    r.span = r.total || r.hk ? Math.round((at(h[i].d) - at(h[i - 1].d)) / DAY) : 0;
     return r;
   }
   const BRACKETS = [[10, 29], [30, 49], [50, 60]];
@@ -4540,7 +4544,8 @@ function weekLeft(m) {
   return d ? t('wkLeftD', { d, h }) : t('wkLeftH', { h: Math.max(1, h) });
 }
 // hk : gain de victoires honorables (Combattant), en couleur JcJ avec son unité, pour ne pas le confondre avec un gain de niveaux
-const wkWho = (r, cls = '', hk = false) => `<a class="wk-who${cls}${hk ? ' hk' : ''}" href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${avatar(r.p)}<span><b>${nmC(r.p)}</b><small>${ccw(r.p)}${r.p.level}</small></span><i>+${fmt(r.v)}${hk ? ' ' + t('hkUnit') : ''}</i></a>`;
+// r.g.span (gain d'un jour seulement) : relevé précédent vieux de 2 jours ou plus, on dit sur combien de jours le gain porte
+const wkWho = (r, cls = '', hk = false) => `<a class="wk-who${cls}${hk ? ' hk' : ''}" href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${avatar(r.p)}<span><b>${nmC(r.p)}</b><small>${ccw(r.p)}${r.p.level}</small></span><i>+${fmt(r.v)}${hk ? ' ' + t('hkUnit') : ''}${r.g?.span > 1 ? ` <em>${t('wkIn', { n: r.g.span })}</em>` : ''}</i></a>`;
 const wkList = (rows, empty, hk = false) => rows.length ? `<ol class="wk-list">${rows.slice(0, 3).map(r => `<li>${wkWho(r, '', hk)}</li>`).join('')}</ol>` : `<p class="wk-empty">${empty}</p>`;
 // la semaine ne change qu'avec les données, la langue, la région, l'onglet choisi ou le compte : sinon on garde l'affichage (≈ 150 ms de calcul)
 function renderWeek() {

@@ -127,3 +127,21 @@ test('historique compact (index du site) : mêmes gains de jour et de semaine qu
     assert.equal(JSON.stringify(WEEK.gainDay(small, day(i))), JSON.stringify(WEEK.gainDay(full, day(i))), 'jour ' + day(i));
   assert.equal(small[small.length - 1].d, full[full.length - 1].d, 'le dernier point reste');
 });
+
+test('gain d’un jour : le relevé précédent date de 1, 2 ou 3 jours ; le gain reste, sa durée est dite', () => {
+  const g = (...days) => WEEK.gainDay(H(...days.map((d, i) => [d, { l: 60, p185: 100 + 50 * i }])), days.at(-1));
+  assert.deepEqual([g('2026-12-13', '2026-12-14').total, g('2026-12-13', '2026-12-14').span], [50, 1]);
+  assert.deepEqual([g('2026-12-12', '2026-12-14').total, g('2026-12-12', '2026-12-14').span], [50, 2]);
+  assert.deepEqual([g('2026-12-11', '2026-12-14').total, g('2026-12-11', '2026-12-14').span], [50, 3]);
+  assert.equal(g('2026-12-14').span, 0);   // un seul relevé : ni gain ni durée
+  assert.equal(g('2026-12-10', '2026-12-13', '2026-12-14').span, 1);   // seul le relevé juste avant compte
+  // semaine, podium et défi commun : inchangés, sans durée affichée
+  const p = { name: 'A', level: 60, total: 1, history: H(['2026-12-11', { l: 60, p185: 100 }], ['2026-12-14', { l: 60, p185: 150 }]) };
+  const b = WEEK.board([p], '2026-12-14', '2026-12-14');
+  assert.equal(b.days[0].top[0].g.span, 3); assert.equal(b.skiller[2][0].v, 50); assert.equal(b.skiller[2][0].g.span, undefined);
+  assert.equal(b.common, 50); assert.equal(b.commonToday, 50);
+});
+test('le site dit la durée à partir de 2 jours, jamais pour un relevé de la veille', () => {
+  assert.match(src, /r\.g\?\.span > 1 \? ` <em>\$\{t\('wkIn', \{ n: r\.g\.span \}\)\}<\/em>`/);
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) assert.match(JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui.wkIn, /\{n\}/, l);
+});
