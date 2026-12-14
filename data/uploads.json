@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 790,
+    "weapons": 798,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 168
+        "rank": 170
       },
       {
         "id": "swords",
@@ -48,7 +48,7 @@
       },
       {
         "id": "feral",
-        "rank": 229
+        "rank": 235
       },
       {
         "id": "bows",
@@ -71,8 +71,8 @@
         "rank": 0
       }
     ],
-    "defense": 228,
-    "level": 47,
+    "defense": 234,
+    "level": 48,
     "professions": [
       {
         "id": "alchemy",
@@ -104,7 +104,7 @@
       },
       {
         "id": "skinning",
-        "rank": 262
+        "rank": 265
       },
       {
         "id": "tailoring",
@@ -128,14 +128,14 @@
       }
     ],
     "version": "3.21.0",
-    "at": "2026-12-12",
-    "played": 1328826,
+    "at": "2026-12-14",
+    "played": 1431043,
     "lc": "frFR",
     "equipped": [
-      "maces2h"
+      "unarmed"
     ],
     "collection": {
-      "x": 16,
+      "x": 18,
       "y": 1751,
       "dungeons": [
         {
@@ -167,6 +167,11 @@
           "name": "Shadowfang Keep",
           "x": 1,
           "y": 39
+        },
+        {
+          "name": "Uldaman",
+          "x": 2,
+          "y": 55
         }
       ],
       "items": [
@@ -174,6 +179,8 @@
         7710,
         7711,
         8766,
+        9413,
+        9414,
         9446,
         9449,
         9453,
@@ -223,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 170,
+      "sessions": 176,
       "goalsHit": 5,
-      "playtime": 376697
+      "playtime": 396004
     },
     "hunt": [
       {
@@ -267,13 +274,13 @@
       {
         "id": 9408,
         "name": "",
-        "tries": 0,
+        "tries": 1,
         "drops": 0
       },
       {
         "id": 9420,
         "name": "",
-        "tries": 0,
+        "tries": 2,
         "drops": 0
       },
       {
@@ -316,10 +323,10 @@
     "pvp": {
       "hkWeek": 0,
       "honorWeek": 0,
-      "honor": 111,
+      "honor": 137,
       "dkLife": 0,
       "highest": 0,
-      "hkToday": 2,
+      "hkToday": 0,
       "honorToday": 0
     }
   },
@@ -452,7 +459,7 @@
       }
     ],
     "version": "3.18.0",
-    "at": "2026-12-07",
+    "at": "2026-12-14",
     "played": 43441,
     "lc": "frFR",
     "equipped": [
