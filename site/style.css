@@ -3218,20 +3218,26 @@ body.hdr-tight2 .nav-brand{gap:6px}body.hdr-tight2 .nav-brand img{width:28px;hei
   .rk-pod:not(.g) .rk-ord{margin-right:-2px}
 }
 /* ============ Noël (14/12) : bonnet et guirlande, voir Xmas dans app.js ============ */
-.xmas{position:relative;height:34px;z-index:5;pointer-events:none}
-.xmas svg{position:absolute;left:0;top:8px;display:block;overflow:visible}
+.xmas{position:relative;height:46px;z-index:5;pointer-events:none}   /* 12 px libres en haut : place du ruban coloré au repos */
+.xm-line{position:absolute;left:0;top:20px;display:block;overflow:visible}
 .xmas .xm-wire{fill:none;stroke:#6b5a3c;stroke-width:1.5}
-.xmas g{transition:color 3s ease-in-out}
-.xmas g path{fill:currentColor}.xmas g circle{fill:currentColor;opacity:.16}
-.xmas.off g{color:#5a4c36!important;transition-duration:.6s}.xmas.off g circle{opacity:0}
-.xm-btn{position:absolute;right:max(12px,env(safe-area-inset-right));top:10px;pointer-events:auto;font-family:var(--serif);font-size:max(16px,var(--t-sc-min));line-height:1;color:var(--cream);background:var(--panel);border:1px solid var(--line-2);border-radius:99px;padding:6px 12px;cursor:pointer;white-space:nowrap}
-.xm-btn b{color:var(--muted);font-weight:600}.xm-btn[aria-pressed=true] b{color:#8cc472}
-.xm-btn::after{content:"";position:absolute;inset:-6px}
+.xm-line g{transition:color 3s ease-in-out}
+.xm-line g path{fill:currentColor}.xm-line g circle{fill:currentColor;opacity:.16}
+.xmas.off .xm-line g{color:#5a4c36!important;transition-duration:.6s}.xmas.off .xm-line g circle{opacity:0}
+.xm-btn{position:absolute;right:max(10px,env(safe-area-inset-right));top:18px;pointer-events:auto;padding:0;border:0;background:none;line-height:0;cursor:pointer;border-radius:8px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+.xm-btn::after{content:"";position:absolute;inset:-8px}
+.xm-btn:hover{filter:drop-shadow(0 2px 3px rgba(0,0,0,.6)) brightness(1.1)}
+.xm-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.xm-knob{transition:transform .35s ease}.xm-bulb{fill:#4d4231;transition:fill .6s ease}
+.xm-halo{fill:#7cc45f;opacity:0;transition:opacity .6s ease}.xm-glow{opacity:0;transition:opacity .6s ease}
+.xm-btn[aria-checked=true] .xm-knob{transform:translateX(25px)}.xm-btn[aria-checked=true] .xm-bulb{fill:#7cc45f}
+.xm-btn[aria-checked=true] .xm-halo{opacity:.35}.xm-btn[aria-checked=true] .xm-glow{opacity:.28}
 .brand-logo,.nav-brand{position:relative}
 .xm-hat{position:absolute;z-index:2;transform:rotate(9deg);pointer-events:none}
 .brand-logo .xm-hat{left:24%;top:-13%;width:74%}
 .nav-brand .xm-hat{left:9px;top:-5px;width:24px}
-@media (prefers-reduced-motion:reduce){.xmas g{transition:none}}
+@media (max-width:760px){.xmas{height:34px}.xm-line{top:8px}.xm-btn{top:6px}}
+@media (prefers-reduced-motion:reduce){.xm-line g,.xm-knob,.xm-bulb,.xm-halo,.xm-glow{transition:none}}
 
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;

@@ -773,6 +773,12 @@ $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 const Xmas = (() => {
   const END = Date.UTC(2027, 0, 7), COLS = ['#e0644f', '#739fe6', '#7cc45f'], KEY = 'dropXmas', STEP_MS = 1800, GAP = 44;
   const HAT = '<svg class="xm-hat" viewBox="0 0 120 92" aria-hidden="true"><path d="M14 70C18 34 44 8 74 8c22 0 34 14 37 34-9-9-17-11-24-9 10 10 14 24 15 37Z" fill="#b3332b"/><path d="M87 33c10 10 14 24 15 37H84c2-13 2-25 3-37Z" fill="#8c241e"/><rect x="6" y="64" width="104" height="22" rx="11" fill="#f4efe6"/><path d="M10 78c20 6 76 6 96 0-2 5-6 8-11 8H17c-4 0-6-4-7-8Z" fill="#cfc8ba"/><circle cx="110" cy="46" r="10" fill="#f4efe6"/></svg>';
+  // interrupteur dessiné : plaque de laiton, la goutte glisse dans la rainure (éteinte à gauche, allumée à droite) ; le fil s'y branche
+  const SW = '<svg class="xm-sw" viewBox="0 0 64 28" width="64" height="28" aria-hidden="true"><defs><linearGradient id="xmBr" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f0d79b"/><stop offset=".45" stop-color="#b98d4c"/><stop offset="1" stop-color="#6f4f25"/></linearGradient></defs>'
+    + '<rect x="1" y="10" width="7" height="8" rx="2" fill="#6f4f25"/><rect x="6" y="1" width="57" height="26" rx="7" fill="url(#xmBr)"/><rect x="7.5" y="2.5" width="54" height="23" rx="5.5" fill="none" stroke="#fff3cf" stroke-opacity=".35"/>'
+    + '<rect x="14" y="6" width="41" height="16" rx="8" fill="#14100b" stroke="#5a3f1c"/><rect class="xm-glow" x="14.5" y="6.5" width="40" height="15" rx="7.5" fill="#7cc45f"/>'
+    + '<path d="M10.5 12.5v3M9 14h3M57.5 12.5v3M56 14h3" stroke="#5a3f1c" stroke-width="1" stroke-linecap="round"/>'
+    + '<g class="xm-knob"><path class="xm-halo" d="M22 3c6 7 8 10 8 14a8 8 0 0 1-16 0c0-4 2-7 8-14Z"/><path class="xm-bulb" d="M22 4.5c5 6 6.5 9 6.5 12a6.5 6.5 0 0 1-13 0c0-3 1.5-6 6.5-12Z" stroke="#e9cf95" stroke-width="1.4"/><path d="M18.5 17a3.5 3.5 0 0 0 2 3" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.3" stroke-linecap="round"/></g></svg>';
   let host = null, btn = null, drops = [], timer = 0, width = 0, on = !reduce;
   try { const v = localStorage.getItem(KEY); if (v) on = v === '1'; } catch { /* réglage de la session seulement */ }
   const other = c => { const l = COLS.filter(x => x !== c); return l[Math.floor(Math.random() * l.length)]; };
@@ -790,9 +796,10 @@ const Xmas = (() => {
         s += '<g data-c="' + prev + '" style="color:' + prev + '" transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"><circle cy="9" r="12"/><path d="M0 0c5 6 6 9 6 12a6 6 0 0 1-12 0c0-3 1-6 6-12Z"/></g>';
       }
     }
-    $('svg', host)?.remove();
-    host.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + s + '</svg>');
-    drops = [...host.querySelectorAll('svg g')];
+    wire += 'Q' + (free + 5).toFixed(1) + ' 12 ' + (btn.offsetLeft + 2) + ' 12';   // dernier bout de fil, jusqu'à la borne de l'interrupteur
+    $('svg.xm-line', host)?.remove();
+    host.insertAdjacentHTML('afterbegin', '<svg class="xm-line" aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + s + '</svg>');
+    drops = [...host.querySelectorAll('.xm-line g')];
   }
   function tick() {
     if (document.hidden || scrollY > innerHeight) return;   // hors de vue : rien à redessiner
@@ -800,16 +807,16 @@ const Xmas = (() => {
   }
   function apply() {
     host.classList.toggle('off', !on);
-    btn.setAttribute('aria-pressed', String(on)); btn.querySelector('b').textContent = on ? 'ON' : 'OFF';
+    btn.setAttribute('aria-checked', String(on));
     clearInterval(timer); timer = on && !reduce ? setInterval(tick, STEP_MS) : 0;
   }
-  function label() { if (btn) { btn.querySelector('span').textContent = t('xmLights'); btn.title = t('xmTitle'); } }
+  function label() { if (btn) { btn.setAttribute('aria-label', t('xmLights')); btn.title = t('xmTitle'); } }
   function show(yes) {
     yes = yes && Date.now() < END;
     if (!yes) { clearInterval(timer); host?.remove(); host = btn = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
     if (host) return;
     host = document.createElement('div'); host.className = 'xmas';
-    host.innerHTML = '<button type="button" class="xm-btn"><span></span> <b></b></button>';
+    host.innerHTML = '<button type="button" role="switch" class="xm-btn">' + SW + '</button>';
     $('nav.nav').after(host); btn = $('.xm-btn', host);
     btn.addEventListener('click', () => { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* rien */ } apply(); });
     label(); apply(); build();
