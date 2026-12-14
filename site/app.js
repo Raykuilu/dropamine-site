@@ -50,7 +50,7 @@ const I18N = {
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
   gainsT: ['Today’s +1', 'Les +1 du jour'], gainsNone: ['', ''],
-  splitT: ['Split', 'Répartition'], bestByProf: ['Best by profession', 'Meilleurs par métier'], sinceY: ['since yesterday', 'depuis hier'],
+  splitT: ['Split', 'Répartition'], bestByProf: ['Best by profession', 'Meilleurs par métier'], sinceY: ['since yesterday', 'depuis hier'], gainPer: ['between {a} and {b}', 'entre le {a} et le {b}'],
   estSep: ['Estimated · not ranked until the Dropamine line is sent', 'Estimés · sans rang jusqu’à l’envoi de la ligne Dropamine'],
   skillsT: ['Skills', 'Compétences'], statsT: ['Armory statistics', "Statistiques de l'armurerie"],
   tilesEst: ['hatched tiles: weapons estimated, waiting for the Dropamine export', "tuiles hachurées : armes estimées, en attente de la ligne Dropamine"],
@@ -947,8 +947,21 @@ function histDiff(p, a, b) {
 }
 const dayGain = p => { const h = p.history || []; if (h.length < 2) return p.g1 || 0; const a = h[h.length - 2], b = h[h.length - 1];
   return new Date(b.d) - new Date(a.d) <= 1.5 * 864e5 ? histDiff(p, a, b) : 0; };
+// Dernier gain connu et sa vraie période : beaucoup de fiches ne sont lues que tous les 2 à 5 jours (14/12). { n, a, b } ou null ; a et b = jours des deux
+// lectures. Un point sans lecture complète (r = 0) n'est qu'une recopie de la fiche : il ne compte pas. Anciens points sans r : la règle du jour d'écart.
+const lastGain = p => { const h = p.history || [], v = h.filter(x => x.r === 1), [a, b] = (v.length > 1 ? v : h).slice(-2);
+  return !b || (v.length < 2 && new Date(b.d) - new Date(a.d) > 1.5 * 864e5) ? null : { n: histDiff(p, a, b), a: a.d, b: b.d }; };
+// « depuis hier » seulement si les lectures sont d'hier et d'aujourd'hui, sinon « entre le 10 et le 13 déc. » (jours UTC, comme l'historique)
+function gainPeriod(a, b, now = Date.now()) {
+  const day = n => new Date(now - n * 864e5).toISOString().slice(0, 10); if (a === day(1) && b === day(0)) return t('sinceY');
+  const A = new Date(a + 'T12:00:00Z'), B = new Date(b + 'T12:00:00Z'), o = { day: 'numeric', month: 'short', timeZone: 'UTC' }, same = a.slice(0, 7) === b.slice(0, 7);
+  const one = x => LANG === 'fr' ? x.replace(/^1(?!\d)/, '1ᵉʳ') : x;
+  return t('gainPer', { a: one(same ? A.getUTCDate() + (LANG === 'de' ? '.' : '') : A.toLocaleDateString(locale(), o)), b: one(B.toLocaleDateString(locale(), o)), r: new Intl.DateTimeFormat(locale(), o).formatRange(A, B) });
+}
 // f : format du gain (Score global : 2 décimales ; un écart sous 0,005 ne s'affiche pas)
-const plus = (p, g, f = fmt) => { const d = g ?? dayGain(p); return d > (f === fmt ? 0 : .005) ? `<span class="plus" title="${t('sinceY')}">+${f(d)}</span>` : ''; };
+// Bulle : la période du gain ; reçu de l'API sans historique, « depuis hier » si la fiche a été lue aujourd'hui, sinon rien (la période exacte n'est pas connue)
+const plusTip = (p, week) => { const h = p.history || []; return week ? t('d7s') : h.length > 1 ? gainPeriod(h[h.length - 2].d, h[h.length - 1].d) : p.fetched === Math.floor(Date.now() / 864e5) ? t('sinceY') : ''; };
+const plus = (p, g, f = fmt, week = false) => { const d = g ?? dayGain(p); if (!(d > (f === fmt ? 0 : .005))) return ''; const tip = plusTip(p, week); return `<span class="plus"${tip ? ` title="${esc(tip)}"` : ''}>+${f(d)}</span>`; };
 // gain du jour pour la compétence affichée (instantané de la veille) ; niveau total et statistiques sans instantané : le gain total
 function skillGain(p, sk) {
   const key = sk.id === 'level' ? 'l' : sk.id === 'defense' ? 'd' : /^[pw]\d/.test(sk.id) ? sk.id : null;
@@ -2918,7 +2931,7 @@ function renderRank() {
   const row = ({ p, v, r, g1, g7, est, at, pre }) => `
     <div class="row${r && r <= 3 ? ' top' : ''}${r ? '' : ' unranked'}${mineK.has(pkey(p)) ? ' me' : ''}${r && r === state.pgHit ? ' hit' : ''}" data-c="${esc(pkey(p))}" role="row">
       <span class="rk${rkC(r)}">${r ? fmt(r) : '–'}</span>
-      <span class="nm">${avatar(p)}<span><b>${nmC(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at snote${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
+      <span class="nm">${avatar(p)}<span><b>${nmC(p)}</b>${plus(p, (state.dw ? g7 : g1) || 0, sk.id === 'score' ? score2 : fmt, !!state.dw)}<small>${freshDot(p)}${who(p)}${at || pre ? `<span class="rk-at snote${pre ? ' pre' : ''}">${atTxt({ at, pre })}</span>` : ''}</small></span></span>
       <span class="lv${p.level >= 60 ? ' max' : ''}">${p.level}</span>
       ${isTotal ? tri(p) : sk.prof ? `<span class="mbar"><i style="--w:${(100 * v / ((p.professions || []).find(x => x.id === sk.prof)?.max || 300)).toFixed(1)}%"></i></span>`
         : sk.wpn ? `<span class="mbar w${est ? ' est' : ''}"><i style="--w:${(100 * v / (5 * p.level)).toFixed(1)}%"></i></span>`
@@ -3313,7 +3326,7 @@ function charPv(p, peers, { picker, desc, hist }) {
       <h2>${nmC(p)}</h2>
       <p class="chv-sub">${capF(desc)} · ${t('levelN', { n: myLevel(pkey(p)) || p.level })}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''}${facDot}</p>${freshLine(p)}
       <div class="chv-act">${seal}${weekBadges(p)}${btns}${wrBtn}${rfBtn}</div>${p.preview ? `<p class="pv-note snote">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}</div>
-    <div class="chv-tot">${dayGain(p) > 0 ? `<div class="toast1"><b>+${fmt(dayGain(p))}</b> ${t('sinceY')}</div>` : ''}<b class="n${pcls}"${ptip} data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
+    <div class="chv-tot">${(g => g?.n > 0 ? `<div class="toast1"><b>+${fmt(g.n)}</b> ${gainPeriod(g.a, g.b)}</div>` : '')(lastGain(p))}<b class="n${pcls}"${ptip} data-n="${shown}">${fmt(shown)}<small> / ${fmt(p.max || 2460)}</small></b>
       <span>${t('total')}</span></div>
     ${kpis ? `<div class="rk-kpis chv-kpis">${kpis}</div>` : ''}</section>`;
   // Niveau total : barre 3 couleurs et sa légende
@@ -3366,7 +3379,7 @@ const CharHead = (() => {
     const desc = (['fr', 'es', 'it', 'pt'].includes(LANG) ? [className(x), raceName(x)] : [raceName(x), className(x)]).filter(Boolean).map(esc).join(' ');
     const place = [fac ? (fac === 'HORDE' ? 'Horde' : 'Alliance') : '', [String(x.region || k.split('/')[0]).toUpperCase(), esc(rs)].filter(Boolean).join(' ')].filter(Boolean);
     const seal = !full ? '' : x.preview ? t('sealPreview').split(' · ').join(', ') : x.complete ? t('sealOk').split(' · ')[0] : t('sealEst').split(' · ').join(', '), n = full ? readDays(x) : null;
-    const T = full ? pendTot(x) : { shown: x.total, cls: '', tip: '' }, max = x.max || 2460, day = full ? dayGain(x) : 0, left = T.shown == null ? null : Math.max(0, max - T.shown);
+    const T = full ? pendTot(x) : { shown: x.total, cls: '', tip: '' }, max = x.max || 2460, day = full ? lastGain(x) : null, left = T.shown == null ? null : Math.max(0, max - T.shown);
     const P = full ? x.parts : {}, lg = (c, v, l) => `<span><i style="background:var(${c})"></i><b>${v == null ? dots : fmt(v)}</b> ${l}</span>`;
     const name = `${x.name} ${x.surname || ''}`.trim(), long = Math.max(...name.split(/\s+/).map(w => w.length));
     const nums = full
@@ -3379,7 +3392,7 @@ const CharHead = (() => {
         <p class="pe-s">${fac ? `<i class="${fac === 'HORDE' ? 'h' : ''}"></i>` : ''}${desc ? capF(desc) : full ? '' : dots}${lvl ? `<span class="dt"> · </span><br class="br">${t('levelN', { n: lvl })}` : ''}<br>${g?.name ? `${g.slug ? `<a href="?p=guild&g=${esc(g.slug)}" data-g="${esc(g.slug)}">${esc(g.name)}</a>` : esc(g.name)}<span class="dt"> · </span><br class="br">` : ''}${place.join(' · ')}</p>
         <p class="pe-f"${full && x.complete ? ` title="${esc(t('sealOk'))}"` : ''}>${full ? `${x.complete && !x.preview ? `<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>` : ''}<span>${seal}${n == null ? '' : `<span class="dt"> · </span><br class="br"><span class="nw">${freshDot(x)}${freshTxt(n)}${qtip(t('frQ'))}</span>`}</span>` : '&nbsp;'}</p></div>
       ${weekBadges(x)}
-      <p class="pe-t"><span class="v"><b class="${T.cls.trim()}"${T.tip}${full ? ` data-n="${T.shown}"` : ''}>${T.shown == null ? dots : fmt(T.shown)}</b><small> / ${fmt(max)}</small></span><span class="u">${low('total')}${day > 0 ? ` · <em>+${fmt(day)} ${t('sinceY')}</em>` : ''}</span></p>
+      <p class="pe-t"><span class="v"><b class="${T.cls.trim()}"${T.tip}${full ? ` data-n="${T.shown}"` : ''}>${T.shown == null ? dots : fmt(T.shown)}</b><small> / ${fmt(max)}</small></span><span class="u">${low('total')}${day?.n > 0 ? ` · <em>+${fmt(day.n)} ${gainPeriod(day.a, day.b)}</em>` : ''}</span></p>
       <div class="pe-p">${full ? tri(x) : '<span class="tri"></span>'}<p class="pe-l">${lg('--lvl', P.level, low('level'))}${lg('--wpn', P.combat, low('chCombat') + (full && !x.complete ? ` (${t('est')})` : ''))}${lg('--prf', P.professions, low('professions'))}${left === 0 ? '' : `<span class="lf">${left ? tPl('chLeft', left, { n: fmt(left) }) : t('chLeft', { n: dots })}</span>`}</p></div>
       <ul class="pe-n">${nums}</ul>
       <div class="pe-a"><button class="pe-b" type="button" ${full ? `data-share="${esc(k)}"` : 'disabled'}>${svg(icon.share)}<span>${t('share')}</span></button><button class="pe-b m" type="button" aria-expanded="${open}" aria-controls="pe-m" aria-label="${esc(t('peMore'))}"${full ? '' : ' disabled'}>${svg(icon.more)}</button>

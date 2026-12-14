@@ -16,7 +16,7 @@ test('en-tête personnage : admins seulement tant que CHD_OPEN est fermé, l\'an
 });
 
 test('en-tête personnage : les 5 boutons, le badge, la fraîcheur, la progression, les semaines, le rang du score', () => {
-  for (const x of ['data-share=', 'data-hsimg=', 'Wrapped.button(k)', "armLink('character'", 'Refresh.button(k)', "t('sealPreview')", "t('sealOk')", "t('sealEst')", 'freshTxt(n)', "qtip(t('frQ'))", 'tri(x)', 'weekBadges(x)', "t('chOf'", "tPl('chLeft'", 'dayGain(x)', 'pendTot(x)']) assert.ok(mod.includes(x), x);
+  for (const x of ['data-share=', 'data-hsimg=', 'Wrapped.button(k)', "armLink('character'", 'Refresh.button(k)', "t('sealPreview')", "t('sealOk')", "t('sealEst')", 'freshTxt(n)', "qtip(t('frQ'))", 'tri(x)', 'weekBadges(x)', "t('chOf'", "tPl('chLeft'", 'lastGain(x)', 'pendTot(x)']) assert.ok(mod.includes(x), x);
   assert.match(app, /previewNoteCrawl' : 'previewNote'\)\}<\/p>` : ''\}\$\{live\}\$\{secNav\(p\)\}<div id="sec-skills">/);   // « Relevé automatiquement… » en haut de la fiche ; l'onglet Compétences garde sa cible sur téléphone
 });
 
