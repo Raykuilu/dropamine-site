@@ -17,7 +17,7 @@ const ADMIN = new Set(['/me', '/hs/status', '/hs/stats', '/hs/codex']);
 // rangs, en attente d'armurerie, recherche chez Blizzard, image d'aperçu
 export const LIMITS = { f: 120, a: 120, n: 40, h: 60, c: 60 };   // h : 60 (CHEF : amis derrière une même box ou un NAT mobile)
 // c (14/12) : /client/* à part : l'appli interroge /client/token toutes les 3 s pendant la liaison (20 / min sur les 40 de toute la box)
-const heavy = (path, search) => path === '/hs/wrapped' || path === '/hs/pending' || path === '/hs/lookup' || /^\/wrapped\/(eu|us|tw)\/[^/]+\.png$/.test(path)
+const heavy = (path, search) => path === '/hs/wrapped' || path === '/hs/pending' || path === '/hs/lookup' || path === '/hs/guildphoto' || /^\/wrapped\/(eu|us|tw)\/[^/]+\.png$/.test(path)
   || (path === '/hs/guild' && search?.get?.('full') === '1') || (path === '/hs/char' && search?.get?.('ranks') === '1');
 
 // 03/12 (revue de sécurité : 45 requêtes à adresses inventées passaient toutes, plafond 40) : la 1re entrée de X-Forwarded-For vient

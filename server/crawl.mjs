@@ -24,7 +24,8 @@ import { openPop, popApply } from './pop-lib.mjs';
 import { rankMarks } from './hs-index.mjs';
 import { skFor, dropScorePointer } from './score-db.mjs';
 import { makeScheduler } from './scheduler.mjs';
-import { RULESETS, setRulesets, openIndex, indexChar, setWriteDiff, writeDiffOn, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
+import { RULESETS, setRulesets, openIndex, indexChar, setWriteDiff, writeDiffOn, indexStale, reindexAll, loadOverlay, refreshGuilds, rulesetCounts, ovKeys, pickRs, rankList, guildList, guildSkillList, guildFull, guildTop, movers, meDash, merged, ranksOf , guildsApply , guildsComputeSliced, guildsApplySliced, AT_NONE } from './hs-index.mjs';
+import { makeGuildPhotos } from './guild-photo.mjs';
 import { schedGap, SCHED_429_MS, SCHED_MAX, BLIZZARD_LIMIT, SLOTS, onSlots, nextSlot as slotAfter, makeTaskTimes, TIER, tierTick, tierNextAt, netRecoverDecision, FALLBACK, fallbackDecision, makeCounter24, callKind, HOT, hotNext, progressed, sanitizeHk, CRAWL, SRC_PRIO, dayOf, isoDay, charKey, validCharKey, nextVisit, rosterMembers, crawlPlayer, histPoint, moved, discoverOrder, crawlEta, lookupSlug, HOUR_CAP, HOUR_MAX, GUARD, paceGap, budgetAllows, lookupAllowed, tokenDecision, REFRESH, refreshAllowed, bossStats, RAID_OPEN, RAID_WATCH, PAUSE_PROBE, RESUME, slowDown, speedUp, regMode, makeBreaker, unchangedSince, refreshFromProfile, makeBackoff, backoffDelay, retryAfterMs, pauseStart, pauseNextProbe, pauseProbed, pauseRate, pauseTick, pauseRefused, laneRates, brakeStep, dayCapOf, BRAKE, recoveryStart, recoveryTick, egressDecision, makeAutoLog, isIPv4, BLOCKED_EGRESS, localRetryDelay, isRefusal, gatewayUp } from './crawl-lib.mjs';
 import { makeBnet, relayRetry, pauseAfter429 } from './lib.mjs';
 import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
@@ -1608,6 +1609,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       for (const r of rows) if (raidWatch.n < raidWatchDay && !schedSkip.has(r.key) && sched.add(r.key, 'p2', { kind: 'char', data: { ...r, why: 'raid' } }).state === 'added') raidWatch.n++;
     }
   }
+  let PHOTO_ON = true;   // réglage guildPhoto, 1 par défaut
+  const photos = makeGuildPhotos({ sched, isOn: () => PHOTO_ON, queueOn: () => SCHED_ON, halted: r => rate <= 0 || !regionOpen(r) || Date.now() < brk.until,
+    eta: k => sched.eta(k, schedRate() || 0.5), read: k => readPortrait(k) });
   async function schedWorker() {
     while (!stopped) {
       if (!SCHED_ON || rate <= 0 || !openRegions().length) { await sleep(SCHED_ON ? 10e3 : 5e3); continue; }
@@ -1622,6 +1626,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
         let result = null;
         try {
           if (j.kind === 'roster') await readGuild(j.data);
+          else if (j.kind === 'photo') result = await photos.run(j.data);
           else if (j.kind === 'refresh') result = await refreshRun(j.data.key, j.data.region, j.data.slug);
           else await readChar(j.data, false, j.data.lane === 'disc' ? 'disc' : 'main');
         } finally { inflight.delete(key); busy--; }
@@ -1699,6 +1704,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (setRulesets(normRulesetList(s.rulesets, null) ?? [1, 2, 3, 15])) { log.warn(`styles de jeu classés : ${RULESETS.join(', ')}`); try { writeFileSync(RS_FILE, JSON.stringify({ rulesets: [...RULESETS] })); } catch { /* disque */ } }
       HC_CONF.rulesets = normRulesetList(s.hcRulesets, []);
       SCHED_ON = s.scheduler === 1;
+      PHOTO_ON = s.guildPhoto !== 0;   // 14/12 : photo de guilde
       walSetting(s.walWorker === 1);   // 08/12 : fil de recopie du WAL, 0 par défaut
       setWriteDiff(s.writeDiff !== 0);   // 08/12 : écritures du relevé par différence (hs-index.mjs), 1 par défaut ; 0 = ancien chemin
       setDataZ(s.dataZ === 1);   // 03/12 : fiches écrites compressées (zdata.mjs), 0 par défaut   // 02/12 : file unique (0 = ancien chemin)
@@ -1746,6 +1752,16 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     });
   }
   let keenN = null; const mediaBusy = new Set();
+  // 14/12 : photo de guilde (guild-photo.mjs) : portraits manquants, 1 appel chacun, comptés comme un visiteur
+  async function readPortrait(key) {
+    const row = db.prepare('SELECT region, slug, data FROM chars WHERE key = ? AND data IS NOT NULL').get(key), p = row && parseData(row.data);
+    if (!p || !needsMedia(p) || mediaBusy.has(key)) return;   // lu entre-temps
+    mediaBusy.add(key);
+    try {
+      const m = await get(row.region, `/profile/wow/character/${encodeURIComponent(row.slug)}/character-media`, true);
+      if (m || !p.render) setMedia(db, key, m);   // 404 : noté pour 7 jours, sans effacer un portrait déjà connu
+    } finally { mediaBusy.delete(key); }
+  }
   // 30/11 : dates d'arrivée (classements à la façon d'Old School RuneScape) remplies au fil des lectures ; les fiches pas encore relues
   // sont rattrapées ici, 100 toutes les 10 s, jamais toutes d'un coup. 09/12 : voir atBackfillStep (position gardée dans meta).
   function atBackfill() {
@@ -2058,6 +2074,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     meDash: keys => meDash(db, keys, k => charByKey(db, k)),
     ranksOf: (key, skills) => ranksOf(db, key, skills),
     guildFull: gkey => guildFull(db, gkey),
+    guildTop: (gkey, hidden) => guildTop(db, gkey, hidden),
+    guildPhoto: (gkey, owner, missing) => photos.ask(gkey, owner ?? '-', missing ?? []),
+    guildPhotoStatus: gkey => photos.status(gkey),
     pickRs: (region, rs) => pickRs(db, region, rs),
     rank: (region, page, per) => rankPage(db, region, page, per),
     add: (items, src) => addChars(db, items, src),

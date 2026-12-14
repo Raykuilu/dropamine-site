@@ -5,7 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { charByKey, searchChars, guildMembers, rankPage, charsBriefDb, charsByNamesDb, guildRosterDb } from './crawl.mjs';
-import { syncRulesetsFile, rulesetCounts, ovKeys, rankList, guildList, guildSkillList, guildFull, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks, makeGuildSkillCache } from './hs-index.mjs';
+import { syncRulesetsFile, rulesetCounts, ovKeys, rankList, guildList, guildSkillList, guildFull, guildTop, movers, meDash, ranksOf, rankMarks, guildScoreRank, guildStatRanks, makeGuildSkillCache } from './hs-index.mjs';
 import { dayOf } from './crawl-lib.mjs';
 import { withUnz } from './zdata.mjs';
 import { wall, weekSkill, quantiles, compare, scoreParts, pendingList } from './hs-stats.mjs';
@@ -52,6 +52,7 @@ export const READS = {
   guildRank: k => guildScoreRank(base(), k),         // 03/12 : écran guilde du Wrapped
   guildStats: k => guildStatRanks(base(), k),        // 03/12 : rangs du Wrapped dans la guilde, stat par stat (colonnes en cache 1 h)
   guildFull: k => guildFull(base(), k),
+  guildTop: (k, hidden) => guildTop(base(), k, hidden),   // 14/12 : photo de guilde
   char: k => charByKey(base(), k),
   charLocal: k => charByKey(base(), k),   // jamais de lecture chez Blizzard (blocage)          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
   guild: k => guildMembers(base(), k),

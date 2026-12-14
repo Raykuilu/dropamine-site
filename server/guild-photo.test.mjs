@@ -1,0 +1,105 @@
+// Photo de guilde (14/12) : file, deux visiteurs, portrait en échec, retirés exclus, limites, réglage coupé
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applySettings } from './lib.mjs';
+import { bucketOf } from './ratelimit.mjs';
+import { makeScheduler } from './scheduler.mjs';
+import { makeGuildPhotos, PHOTO } from './guild-photo.mjs';
+import { guildTop, refreshGuilds } from './hs-index.mjs';
+import { computeScores } from './hs-stats.mjs';
+import { crawlPlayer } from './crawl-lib.mjs';
+import { needsMedia, openCrawlDb, saveChar, setMedia, startCrawl } from './crawl.mjs';
+import { hsRoutes } from './hs-routes.mjs';
+
+const G = 'eu/guilde', H = 3600e3, jour = () => Math.floor(Date.now() / 864e5);
+function monde({ max } = {}) {
+  const W = { t: Date.parse('2026-12-14T15:00:00Z'), on: true, queue: true, halt: false, lus: [], casse: new Set() }, now = () => W.t;
+  W.sched = makeScheduler({ now, ...(max ? { max: { p1: max, p2: 10, p3: 10 } } : {}) });
+  W.ph = makeGuildPhotos({ sched: W.sched, isOn: () => W.on, queueOn: () => W.queue, halted: () => W.halt, eta: k => W.sched.eta(k, 1), now, read: async k => { W.pendant?.(k); W.lus.push(k); if (W.casse.has(k)) throw new Error('500'); } });
+  W.tour = async () => { const j = W.sched.next(); if (!j) return null; assert.equal(j.kind, 'photo'); W.sched.done(j.key, await W.ph.run(j.data)); return j; };
+  return W;
+}
+
+test('file : une tâche par guilde, en cours, finie ; deux visiteurs = la même tâche, comptée une fois', async () => {
+  const W = monde(); assert.deepEqual(W.ph.status(G), { state: 'idle' });
+  const a = W.ph.ask(G, '1.1.1.1', ['eu/a-x', 'eu/b-x']); assert.deepEqual(a, { state: 'queued', pos: 1, eta: 1 });
+  assert.equal(W.ph.ask(G, '2.2.2.2', ['eu/a-x']).state, 'queued'); assert.equal(W.sched.sizes().p1, 1);
+  const vus = []; W.pendant = () => vus.push(W.ph.status(G)); await W.tour();
+  assert.deepEqual(vus, [{ state: 'running', done: 0, total: 2 }, { state: 'running', done: 1, total: 2 }]); assert.deepEqual(W.lus, ['eu/a-x', 'eu/b-x']);
+  assert.deepEqual(W.ph.status(G), { state: 'done', at: '2026-12-14T15:00:00.000Z', nextAt: '2026-12-14T21:00:00.000Z' });
+  W.t += 5 * H; assert.equal(W.ph.ask(G, '1.1.1.1', ['eu/c-x']).state, 'done', 'pas de nouvelle lecture avant 6 h'); assert.equal(W.sched.sizes().p1, 0);
+  W.t += H; assert.equal(W.ph.status(G).state, 'idle'); assert.equal(W.ph.ask(G, '1.1.1.1', ['eu/c-x']).state, 'queued');
+});
+test('aucun portrait manquant : fini tout de suite, sans file ni décompte', () => {
+  const W = monde(); for (let i = 0; i < 30; i++) assert.equal(W.ph.ask('eu/g' + i, '1.1.1.1', []).state, 'done'); assert.equal(W.sched.sizes().p1, 0); assert.equal(W.ph.ask(G, '1.1.1.1', ['eu/a-x']).state, 'queued');
+});
+test('un portrait en échec n’arrête pas les autres ; trois d’affilée ou Blizzard en pause : arrêt, et nouvel essai permis après 10 min', async () => {
+  const k = Array.from({ length: 8 }, (_, i) => `eu/p${i}-x`);
+  let W = monde(); W.casse = new Set([k[0], k[2], k[3], k[7]]); W.ph.ask(G, 'a', k); await W.tour(); assert.equal(W.lus.length, 8); assert.equal(W.ph.status(G).nextAt, '2026-12-14T15:10:00.000Z');
+  W = monde(); W.casse = new Set(k.slice(2)); W.ph.ask(G, 'a', k); await W.tour(); assert.equal(W.lus.length, 5);
+  W = monde(); W.pendant = () => { W.halt = true; }; W.ph.ask(G, 'a', k); await W.tour(); assert.equal(W.lus.length, 1); W.halt = false; W.t += 10 * 60e3; assert.equal(W.ph.ask(G, 'a', k).state, 'queued');
+});
+test('limites : 10 guildes par adresse et par jour, 25 portraits, file pleine ou en pause (pas comptées)', () => {
+  const W = monde(); for (let i = 0; i < PHOTO.IP_DAY; i++) assert.equal(W.ph.ask('eu/g' + i, 'a', ['eu/a-x']).state, 'queued');
+  assert.deepEqual(W.ph.ask(G, 'a', ['eu/a-x']), { state: 'busy', retryAfter: 9 * 3600 }); assert.equal(W.ph.ask('eu/g3', 'a', ['eu/a-x']).state, 'queued', 'guilde déjà en file : toujours suivie');
+  assert.equal(W.ph.ask(G, 'b', Array(40).fill('eu/a-x')).state, 'queued'); W.sched.purge('p1'); W.t += 9 * H; assert.equal(W.ph.ask('eu/g99', 'a', ['eu/a-x']).state, 'queued', 'nouveau jour');
+  const P = monde({ max: 1 }); P.ph.ask(G, 'a', ['eu/a-x']); for (let i = 0; i < 12; i++) assert.equal(P.ph.ask('eu/h' + i, 'b', ['eu/a-x']).state, 'full');
+  P.sched.purge('p1'); P.sched.pause('p1'); assert.equal(P.ph.ask(G, 'b', ['eu/a-x']).state, 'unavailable'); P.sched.resume('p1'); assert.equal(P.ph.ask(G, 'b', ['eu/a-x']).state, 'queued');
+  assert.deepEqual(bucketOf('/hs/guildphoto', 'POST'), { bucket: 'h', max: 60 }); assert.equal(bucketOf('/hs/guildphoto', 'GET').bucket, 'h');
+});
+test('coupé (guildPhoto 0), file unique éteinte ou Blizzard en pause : indisponible ; coupé pendant l’attente : aucun appel', async () => {
+  const W = monde(); W.ph.ask(G, 'a', ['eu/a-x']); W.on = false; assert.equal(W.ph.status(G).state, 'unavailable'); await W.tour(); assert.deepEqual(W.lus, []); assert.equal(W.ph.ask('eu/b', 'a', ['eu/a-x']).state, 'unavailable');
+  W.on = true; W.queue = false; assert.equal(W.ph.ask('eu/b', 'a', ['eu/a-x']).state, 'unavailable'); W.queue = true; W.halt = true; assert.equal(W.ph.ask('eu/b', 'a', ['eu/a-x']).state, 'unavailable');
+  assert.equal(applySettings({}, { guildPhoto: 0 }).registry.guildPhoto, 0); assert.equal(applySettings({}, { guildPhoto: 2 }).error, 'guildPhoto');
+});
+
+const media = k => ({ assets: [{ key: 'main-raw', value: `https://render.worldofwarcraft.com/${k}.png` }] });
+function base(n = 40) {
+  const db = openCrawlDb(':memory:');
+  for (let i = 0; i < n; i++) saveChar(db, { ...crawlPlayer('eu', `p-${i}`, { profile: { name: 'P' + i, level: 10 + i, character_class: { id: 1 }, ruleset: { id: 1 }, guild: { name: 'Guilde', slug: 'guilde' } }, professions: {}, equipment: {}, achStats: { categories: [] }, statistics: null }), key: `eu/p-${i}` }, jour());
+  refreshGuilds(db); computeScores(db); return db;
+}
+test('choix : 25 au plus, ordre du Score global puis du total, retirés et disparus exclus, portraits de 7 jours à relire', () => {
+  const db = base(), ordre = guildTop(db, G).map(x => x.key); assert.equal(ordre.length, 25); assert.equal(guildTop(db, 'eu/inconnue'), null);
+  const score = db.prepare("SELECT key FROM sk WHERE skill = 'score' AND rs = 1 ORDER BY v DESC LIMIT 1").get(); if (score) assert.equal(ordre[0], score.key);
+  db.prepare("UPDATE sk SET v = 999 WHERE skill = 'score' AND key = 'eu/p-0'").run(); assert.equal(guildTop(db, G)[0].key, score ? 'eu/p-0' : ordre[0]);
+  const t = guildTop(db, G, [ordre[0], ordre[1]]).map(x => x.key); assert.ok(!t.includes(ordre[0]) && !t.includes(ordre[1])); assert.equal(t.length, 25, 'remplacés par les suivants');
+  db.prepare('UPDATE chars SET gone = 1 WHERE key = ?').run(ordre[2]); assert.ok(!guildTop(db, G).some(x => x.key === ordre[2]));
+  for (const [age, manque] of [[0, false], [6, false], [7, true]]) { setMedia(db, ordre[3], media('z'), jour() - age); const x = guildTop(db, G).find(y => y.key === ordre[3]); assert.deepEqual([x.missing, needsMedia({ mediaAt: jour() - age }), x.render], [manque, manque, 'https://render.worldofwarcraft.com/z.png']); }
+  db.exec('DELETE FROM gagg'); assert.equal(guildTop(db, G).length, 25, 'guilde pas encore agrégée');
+});
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const until = async (fn, ms = 30e3) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } return null; };
+test('de bout en bout : vrai relevé, faux Blizzard, route publique', { timeout: 120e3 }, async () => {
+  const appels = [], vrai = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const u = String(url); if (u.includes('/token')) return json({ access_token: 'faux', expires_in: 86400 });
+    const m = u.match(/\/character\/([^/?]+)\/character-media/); if (m) { appels.push(m[1]); return m[1] === 'p-3' ? json({}, 500) : m[1] === 'p-4' ? new Response('', { status: 404 }) : json(media(m[1])); }
+    if (/\/character\//.test(u)) appels.push('autre:' + u); return new Response('', { status: 404 });
+  };
+  const settings = { scheduler: 1, crawlRate: 9, relay: 0, directFallback: 0 }, api = startCrawl({ stateDir: mkdtempSync(join(tmpdir(), 'photo-')), clientId: 'id', clientSecret: 'secret', readRaw: async (p, fb) => (p === 'data/settings.json' ? settings : fb), log: { info() {}, warn() {} } });
+  try {
+    assert.ok(await until(async () => (await api.status())?.boot?.readyAt));
+    for (let i = 0; i < 8; i++) saveChar(api.db, { ...crawlPlayer('eu', `p-${i}`, { profile: { name: 'P' + i, level: 50 + i, character_class: { id: 1 }, ruleset: { id: 1 }, guild: { name: 'Guilde', slug: 'guilde' } }, professions: {}, equipment: {}, achStats: { categories: [] }, statistics: null }), key: `eu/p-${i}` }, jour());
+    refreshGuilds(api.db); setMedia(api.db, 'eu/p-7', media('connu'));
+    let retires = new Set(['eu/p-5']); const crawl = { call: async (fn, ...a) => api[fn](...a) };
+    const route = hsRoutes({ getCrawl: () => crawl, cors: {}, validKey: () => true, regions: ['eu', 'us'], hiddenKeys: async () => retires, send: (res, code, body, h) => Object.assign(res, { code, body, h }) });
+    const go = async (method, ip = '1.2.3.4', k = G) => { const res = {}; assert.equal(await route({ method, headers: {}, socket: { remoteAddress: ip } }, res, new URL('https://api/hs/guildphoto?k=' + encodeURIComponent(k))), true); return res; };
+    assert.deepEqual((await go('GET')).body, { state: 'idle' }); assert.deepEqual(appels.filter(x => x.startsWith('p-')), [], 'GET ne lance rien');
+    assert.equal((await go('POST', '1.2.3.4', 'eu/inconnue')).body.state, 'notfound'); assert.equal((await go('POST', '1.2.3.4', 'zz/x')).code, 400);
+    const a = await go('POST'), b = await go('POST', '5.6.7.8'); assert.equal(a.h['Cache-Control'], 'no-store'); for (const r of [a, b]) { assert.equal(r.code, 200); assert.ok(['queued', 'running'].includes(r.body.state), JSON.stringify(r.body)); }
+    const fin = await until(async () => { const r = await go('GET'); return r.body.state === 'done' ? r.body : null; }); assert.ok(fin, 'fini');
+    assert.deepEqual(appels.filter(x => x.startsWith('p-')).sort(), ['p-0', 'p-1', 'p-2', 'p-3', 'p-4', 'p-6'], 'un appel par portrait manquant : ni le connu, ni le retiré');
+    assert.equal(fin.renders.length, 5); assert.ok(fin.renders.includes('https://render.worldofwarcraft.com/connu.png')); assert.equal(api.db.prepare('SELECT count(*) n FROM seen').get().n, 0, '`seen` pas touché');
+    retires = new Set(['eu/p-5', 'eu/p-7']); assert.equal((await go('GET')).body.renders.length, 4, 'retiré depuis : plus rendu');
+    settings.guildPhoto = 0; await api.reloadSettings(); assert.equal((await go('POST')).code, 503); assert.deepEqual((await go('GET')).body, { state: 'unavailable' });
+  } finally { api.stop(); globalThis.fetch = vrai; }
+});
+test('liste des retraits inconnue : rien n’est rendu', async () => {
+  const res = {}, route = hsRoutes({ getCrawl: () => ({ call: async () => assert.fail('aucune lecture') }), cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => null, send: (r, code, body) => Object.assign(r, { code, body }) });
+  await route({ method: 'POST', headers: {} }, res, new URL('https://api/hs/guildphoto?k=eu/guilde')); assert.deepEqual([res.code, res.body], [503, { state: 'unavailable' }]);
+});

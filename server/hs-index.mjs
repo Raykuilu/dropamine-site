@@ -697,6 +697,22 @@ export function guildFull(db, gkey) {
   return { rs: g.rs, rank, of, agg: g, players };
 }
 
+// photo de guilde (14/12) : les n meilleurs membres lus, dans l'ordre de la page guilde (Score global, puis niveau total), du type de
+// royaume de la guilde ; hidden : clés retirées du site. Seules les fiches retenues sont ouvertes. → [{ key, render, missing }] ou null
+export function guildTop(db, gkey, hidden = [], n = 25, today = Math.floor(Date.now() / 864e5)) {
+  const rs = st(db, 'SELECT rs FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey)?.rs ?? null, out = [], hid = new Set(hidden);
+  const rows = st(db, `SELECT c.key FROM chars c LEFT JOIN ${skFor(db, 'score')} s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs
+    WHERE c.guild = ? AND c.data IS NOT NULL AND c.gone = 0${rs == null ? '' : ' AND c.rs = ?'} ORDER BY COALESCE(s.v, -1) DESC, c.total DESC, c.key`).all(...(rs == null ? [gkey] : [gkey, rs]));
+  if (!rows.length) return null;
+  for (const { key } of rows) {
+    if (out.length >= n) break;
+    if (hid.has(key)) continue;
+    const p = parseData(st(db, 'SELECT data FROM chars WHERE key = ?').get(key)?.data); if (!p) continue;
+    out.push({ key, render: p.render ?? null, missing: !p.mediaAt || today - p.mediaAt >= 7 });   // même règle que crawl.needsMedia
+  }
+  return out;
+}
+
 // meilleurs gains : du jour (lus hier ou aujourd'hui), de la semaine, et guildes qui montent
 // 02/12 (accueil 2.0, validé par le user) : par compétence, la valeur du 10e, du 100e et du 1 000e du classement (même ordre que
 // les rangs : valeur, puis arrivée), et le nombre de classés (of). Région et type de royaume comme le classement ; jamais les estimées (~).

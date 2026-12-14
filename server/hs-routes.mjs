@@ -145,6 +145,7 @@ const fillRenders = () => {
 };
 let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) : la dernière liste lue si le registre ne répond pas en 1 s
 const hiddenNow = async () => { if (!hiddenKeys) return null; const h = await within(Promise.resolve().then(hiddenKeys), 1e3, null).catch(() => null); if (h) hiddenLast = h; return hiddenLast; };
+const GUILD_KEY = /^(eu|us|tw)\/[\p{L}\p{N}' -]{1,60}$/u;
 const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char' })[path] ?? 'other';
 const intParam = (url, k, def, min, max) => { const v = Math.floor(+url.searchParams.get(k)); return url.searchParams.has(k) && Number.isFinite(v) && v >= min ? Math.min(v, max) : def; };
 const rsParam = url => { const v = +url.searchParams.get('rs'); return [1, 2, 3, 15].includes(v) ? v : null; };
@@ -177,6 +178,21 @@ return async function crawlRoute(req, res, url) {
     if (!validKey(k)) { send(res, 400, { state: 'notfound', error: 'clé' }, cors); return true; }
     send(res, 200, await crawl.call('refreshStatus', k).catch(() => ({ state: 'unavailable' })), { ...cors, 'Cache-Control': 'no-store' });
     return true;
+  }
+  // 14/12 (photo de guilde) : POST /hs/guildphoto?k=<région>/<guilde> met la guilde en file (guild-photo.mjs) ; GET : l'état, ne lance rien.
+  // Les personnages retirés du site sont exclus ici à chaque réponse ; leur liste inconnue : rien n'est rendu
+  if (url.pathname === '/hs/guildphoto' && (req.method === 'POST' || req.method === 'GET')) {
+    const crawl = getCrawl(), k = String(url.searchParams.get('k') || '').toLowerCase(), done = (code, body) => { send(res, code, body, { ...cors, 'Cache-Control': 'no-store' }); return true; };
+    if (!crawl) return done(503, { state: 'unavailable' });
+    if (!GUILD_KEY.test(k)) return done(400, { state: 'notfound', error: 'clé' });
+    try {
+      const top = async () => { const hid = await hiddenNow(); if (!hid) throw new Error('retraits inconnus'); return crawl.call('guildTop', k, [...hid]); };
+      let r, t = null;
+      if (req.method === 'GET') r = await crawl.call('guildPhotoStatus', k);
+      else { t = await top(); if (!t) return done(200, { state: 'notfound' }); r = await crawl.call('guildPhoto', k, clientIp(req), t.filter(x => x.missing).map(x => x.key)); }
+      if (r.state === 'done') { t ??= await top(); r = { ...r, renders: (t ?? []).map(x => x.render).filter(Boolean) }; }
+      return done(r.state === 'busy' || r.state === 'full' ? 429 : r.state === 'unavailable' ? 503 : 200, r);
+    } catch { return done(503, { state: 'unavailable' }); }
   }
   if (!url.pathname.startsWith('/hs/') || req.method !== 'GET') return false;
   // 03/12 : GET /hs/wrapped-latest?r=eu|us|all : 12 derniers Wrapped consultés (instantanés en mémoire), 60 s ; ne lit pas le relevé
@@ -291,7 +307,7 @@ return async function crawlRoute(req, res, url) {
     }
     else if (p === '/hs/guild') {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
-      if (!/^(eu|us|tw)\/[\p{L}\p{N}' -]{1,60}$/u.test(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
+      if (!GUILD_KEY.test(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
       // full=1 : fiches complètes des membres lus (onglets Membres, Stats et Semaine de la page guilde) et rang de la guilde
       if (url.searchParams.get('full') === '1') await sendHs(req, res, url, 120, async () => ({ ...(await crawl.call('guild', k)), ...(await crawl.call('guildFull', k)) }));
       else { const g = await hsCached('/hs/guild?' + k, 300, () => crawl.call('guild', k), 'guild'); sendPublic(req, res, g.body, 300, g); }
