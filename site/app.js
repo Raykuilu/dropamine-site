@@ -1709,7 +1709,7 @@ const Home2 = (() => {
     if (!GSTAT) loadGStat().then(j => { if (j && state.view === 'home' && mode() === 'guest') news(); });
     const L = [['+where', t('h2xWhere'), t('h2xWhereP'), ''], ['+week', t('wkTitle'), t('h2xWeek'), ''], ['+live', t('lvTitle'), t('h2xLive'), ''],
       wrSeason() && ['/wrapped/', 'Forever Wrapped', t('a2WrS'), t('h2xWr')], noelOk() && fact().view !== 'noel' && ['noel', t('xnTitle'), t('h2xNoel'), ''],
-      ['app', t('h2xApp'), t('h2xAppP'), t('h2xSoon')], [LANG === 'fr' ? '/fr/guides/' : '/guides/', 'Guides', t('h2xGuides'), '']].filter(Boolean);
+      ['app', t('h2xApp'), t('h2xAppP'), CLIENT_OPEN ? '' : t('h2xSoon')], [LANG === 'fr' ? '/fr/guides/' : '/guides/', 'Guides', t('h2xGuides'), '']].filter(Boolean);
     const key = JSON.stringify(L); if (box._k === key) return; box._k = key;
     ['#week', '#live', '.bridge'].forEach(s => back($(s)));
     box.innerHTML = L.map(([v, n, d, r]) => { const c = `<span class="h2-n">${esc(n)}</span><span class="h2-d">${d}</span><small>${r}</small>`;
@@ -6270,7 +6270,7 @@ Object.assign(I18N, {
   pcErr: ['The server did not answer. Try again in a moment.', 'Le serveur n’a pas répondu. Réessaie dans un instant.'],
   pcList: ['Linked PCs', 'PC reliés'], pcSince: ['linked on {d}', 'relié le {d}'], pcLast: ['last update {d}', 'dernier envoi {d}'], pcCut: ['Unlink', 'Délier'],
   pcDlT: ['Dropamine Client', 'Dropamine Client'],
-  pcDlP: ['A small Windows app that sends your Dropamine.lua to the site for you, after each session. Changes show up within about an hour.', 'Une petite appli Windows qui envoie ton Dropamine.lua au site à ta place, après chaque session. Les changements apparaissent en une heure environ.'],
+  pcDlP: ['A small Windows app that sends your game data to the site for you, after each session. Changes show up within about an hour.', 'Une petite appli Windows qui envoie tes données de jeu au site à ta place, après chaque session. Les changements apparaissent en une heure environ.'],
   pcDl: ['Download for Windows', 'Télécharger pour Windows'],
   pcUp: ['Update my sheet', 'Mettre ma fiche à jour'], pcAuto: ['Automatic', 'Automatique'], pcHand: ['By hand', 'À la main'], pcGet: ['Get the Windows app', 'Obtenir l’appli Windows'], pcAdd: ['Link another PC', 'Relier un autre PC'],
   pcHandP: ['Choose your Dropamine.lua file, or paste your line.', 'Choisis ton fichier Dropamine.lua, ou colle ta ligne.'], pcMore: ['Where is the file? Other ways', 'Où est le fichier ? Autres façons'],
@@ -6307,11 +6307,12 @@ Object.assign(I18N, {
 // lus avant que l'adresse soit réécrite : retour de Battle.net (?bnet=ok|error), app installée (écran d'accueil)
 const BNET_RET = new URLSearchParams(location.search).get('bnet');
 // Dropamine Client (14/12) : ?p=join&link=ABCD-EFGH, ouvert par l'appli. Le code est gardé 10 min dans l'onglet, le temps de passer par Battle.net.
-const CLIENT_DL = 'https://github.com/Raykuilu/dropamine-site/releases/download/client-v0.1.0/DropamineClient.exe';
-const CLIENT_OPEN = false;   // logiciel visible par tous ; sinon admins seulement
+const CLIENT_DL = 'https://github.com/Raykuilu/dropamine-site/releases/download/client-v0.3.1/DropamineClient.exe';
+const CLIENT_OPEN = true;   // logiciel visible par tous ; sinon admins seulement
 const appPage = ok => document.querySelectorAll('[data-appdl]').forEach(x => {
   if (!ok) return; x.href = CLIENT_DL; x.removeAttribute('aria-disabled'); x.textContent = x.closest('[lang]')?.lang === 'fr' ? 'Télécharger pour Windows' : 'Download for Windows'; x.closest('div').querySelector('[data-appwarn]').hidden = false;
 });
+if (CLIENT_OPEN) appPage(true);   // sans attendre le compte : le bouton marche même si le serveur ne répond pas
 const PcLink = (() => {
   const KEY = 'dropLink', RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/; let code = '', msg = '', busy = false, list = null;
   try {
