@@ -127,12 +127,12 @@
         "rank": 0
       }
     ],
-    "version": "3.22.0",
+    "version": "3.22.1",
     "at": "2026-12-14",
-    "played": 1516490,
+    "played": 1516857,
     "lc": "frFR",
     "equipped": [
-      "maces2h"
+      "unarmed"
     ],
     "collection": {
       "x": 18,
@@ -232,7 +232,7 @@
       "longestCombo": 41,
       "sessions": 184,
       "goalsHit": 5,
-      "playtime": 402408
+      "playtime": 402777
     },
     "hunt": [
       {
@@ -458,12 +458,12 @@
         "rank": 0
       }
     ],
-    "version": "3.22.0",
+    "version": "3.22.1",
     "at": "2026-12-14",
-    "played": 44811,
+    "played": 45085,
     "lc": "frFR",
     "equipped": [
-      "unarmed"
+      "daggers"
     ],
     "collection": {
       "x": 0,
@@ -484,9 +484,9 @@
       "bestHour": 7,
       "bestDay": 7,
       "longestCombo": 5,
-      "sessions": 32,
+      "sessions": 34,
       "goalsHit": 0,
-      "playtime": 29887
+      "playtime": 30165
     },
     "hunt": [
       {
