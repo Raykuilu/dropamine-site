@@ -89,15 +89,32 @@ test('de bout en bout : vrai relevé, faux Blizzard, route publique', { timeout:
     let retires = new Set(['eu/p-5']); const crawl = { call: async (fn, ...a) => api[fn](...a) };
     const route = hsRoutes({ getCrawl: () => crawl, cors: {}, validKey: () => true, regions: ['eu', 'us'], hiddenKeys: async () => retires, send: (res, code, body, h) => Object.assign(res, { code, body, h }) });
     const go = async (method, ip = '1.2.3.4', k = G) => { const res = {}; assert.equal(await route({ method, headers: {}, socket: { remoteAddress: ip } }, res, new URL('https://api/hs/guildphoto?k=' + encodeURIComponent(k))), true); return res; };
-    assert.deepEqual((await go('GET')).body, { state: 'idle' }); assert.deepEqual(appels.filter(x => x.startsWith('p-')), [], 'GET ne lance rien');
+    const avant = (await go('GET')).body; assert.deepEqual([avant.state, avant.renders, avant.bodies.length, avant.missing], ['idle', ['https://render.worldofwarcraft.com/connu.png'], 1, 6], 'portraits déjà connus, sans rien lancer'); assert.deepEqual(appels.filter(x => x.startsWith('p-')), [], 'GET ne lance rien');
     assert.equal((await go('POST', '1.2.3.4', 'eu/inconnue')).body.state, 'notfound'); assert.equal((await go('POST', '1.2.3.4', 'zz/x')).code, 400);
     const a = await go('POST'), b = await go('POST', '5.6.7.8'); assert.equal(a.h['Cache-Control'], 'no-store'); for (const r of [a, b]) { assert.equal(r.code, 200); assert.ok(['queued', 'running'].includes(r.body.state), JSON.stringify(r.body)); }
     const fin = await until(async () => { const r = await go('GET'); return r.body.state === 'done' ? r.body : null; }); assert.ok(fin, 'fini');
     assert.deepEqual(appels.filter(x => x.startsWith('p-')).sort(), ['p-0', 'p-1', 'p-2', 'p-3', 'p-4', 'p-6'], 'un appel par portrait manquant : ni le connu, ni le retiré');
-    assert.equal(fin.renders.length, 5); assert.equal(fin.bodies.length, 5); assert.ok(fin.bodies.every(b => /^\d+[MF]$/.test(b)), fin.bodies.join()); assert.ok(fin.renders.includes('https://render.worldofwarcraft.com/connu.png')); assert.equal(api.db.prepare('SELECT count(*) n FROM seen').get().n, 0, '`seen` pas touché');
+    assert.equal(fin.renders.length, 5); assert.equal(fin.missing, 1, 'p-3 en échec ; p-4 sans portrait chez Blizzard : pas compté'); assert.equal(fin.bodies.length, 5); assert.ok(fin.bodies.every(b => /^\d+[MF]$/.test(b)), fin.bodies.join()); assert.ok(fin.renders.includes('https://render.worldofwarcraft.com/connu.png')); assert.equal(api.db.prepare('SELECT count(*) n FROM seen').get().n, 0, '`seen` pas touché');
     retires = new Set(['eu/p-5', 'eu/p-7']); assert.equal((await go('GET')).body.renders.length, 4, 'retiré depuis : plus rendu');
     settings.guildPhoto = 0; await api.reloadSettings(); assert.equal((await go('POST')).code, 503); assert.deepEqual((await go('GET')).body, { state: 'unavailable' });
   } finally { api.stop(); globalThis.fetch = vrai; }
+});
+test('GET : gardé 5 min, sans jamais mettre en file ; retrait et fin de photo appliqués tout de suite', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-14T15:00:00Z') });
+  const pers = i => ({ key: 'eu/p-' + i, render: i < 3 ? 'r' + i : null, body: '1M', missing: i > 0 }), lu = []; let etat = { state: 'idle' }, retires = new Set(), attente = null, muet = false;
+  const call = async (fn, k, h) => { if (fn === 'guildPhotoStatus') { if (muet) throw new Error('muet'); return etat; } assert.equal(fn, 'guildTop', 'GET ne met jamais en file'); lu.push(k); await attente; return k === 'eu/inconnue' ? null : [0, 1, 2, 3, 4].map(pers).filter(x => !h.includes(x.key)); };
+  const route = hsRoutes({ getCrawl: () => ({ call }), cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => retires, send: (r, code, body, h) => Object.assign(r, { code, body, h }) });
+  const get = async (k = G) => { const res = {}; await route({ method: 'GET', headers: {} }, res, new URL('https://api/hs/guildphoto?k=' + k)); return res; };
+  for (const s of [{ state: 'idle' }, { state: 'queued', pos: 2, eta: 9 }, { state: 'running', done: 1, total: 4 }]) { etat = s; assert.deepEqual((await get()).body, { ...s, renders: ['r0', 'r1', 'r2'], bodies: ['1M', '1M', '1M'], missing: 2 }); }
+  assert.equal(lu.length, 1, 'une seule lecture pour trois visites'); assert.equal((await get()).h['Cache-Control'], 'no-store');
+  retires = new Set(['eu/p-1']); assert.deepEqual((await get()).body.renders, ['r0', 'r2'], 'retiré : tout de suite'); assert.equal(lu.length, 2); await get(); assert.equal(lu.length, 2);
+  etat = { state: 'done', at: new Date().toISOString(), nextAt: 'x' }; t.mock.timers.tick(1000); await get(); assert.equal(lu.length, 3, 'photo finie depuis : relu'); await get(); assert.equal(lu.length, 3);
+  t.mock.timers.tick(5 * 60e3); await get(); assert.equal(lu.length, 4, '5 min passées');
+  let libre; attente = new Promise(r => { libre = r; }); t.mock.timers.tick(5 * 60e3); const a = get(), b = get(); await new Promise(r => setImmediate(r)); retires = new Set(['eu/p-1', 'eu/p-2']); const c = get(); await new Promise(r => setImmediate(r)); libre(); attente = null;
+  await Promise.all([a, b]); assert.equal(lu.length, 5, 'deux visites ensemble : une lecture'); assert.deepEqual((await c).body.renders, ['r0'], 'retiré pendant la lecture : pas rendu');
+  assert.deepEqual((await get('eu/inconnue')).body, { ...etat, renders: [], bodies: [], missing: 0 });
+  muet = true; const m = await get(); assert.deepEqual([m.code, m.body.state, m.body.renders.length], [200, 'idle', 1], 'relevé muet : portraits rendus');
+  muet = false; etat = { state: 'unavailable' }; assert.deepEqual([(await get()).code, (await get()).body], [503, { state: 'unavailable' }]);
 });
 test('liste des retraits inconnue : rien n’est rendu', async () => {
   const res = {}, route = hsRoutes({ getCrawl: () => ({ call: async () => assert.fail('aucune lecture') }), cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => null, send: (r, code, body) => Object.assign(r, { code, body }) });

@@ -145,6 +145,17 @@ const fillRenders = () => {
 };
 let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) : la dernière liste lue si le registre ne répond pas en 1 s
 const hiddenNow = async () => { if (!hiddenKeys) return null; const h = await within(Promise.resolve().then(hiddenKeys), 1e3, null).catch(() => null); if (h) hiddenLast = h; return hiddenLast; };
+// les meilleurs d'une guilde, gardés 5 min (PHOTO_TTL) ; relus tout de suite si l'un d'eux vient d'être retiré du site, ou si la photo a fini après (since)
+const photoTops = new Map(), PHOTO_TTL = 5 * 60e3, PHOTO_KEEP = 500;
+function photoTop(crawl, k, hid, since) {
+  const c = photoTops.get(k), now = Date.now();
+  if (c && now - c.at < PHOTO_TTL && c.at > since && !c.t?.some(x => hid.has(x.key))) return c.p;
+  const e = { at: now, t: null, p: null };
+  e.p = crawl.call('guildTop', k, [...hid]).then(t => e.t = t, err => { if (photoTops.get(k) === e) photoTops.delete(k); throw err; });
+  photoTops.delete(k); photoTops.set(k, e);
+  if (photoTops.size > PHOTO_KEEP) photoTops.delete(photoTops.keys().next().value);
+  return e.p;
+}
 const GUILD_KEY = /^(eu|us|tw)\/[\p{L}\p{N}' -]{1,60}$/u;
 const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char' })[path] ?? 'other';
 const intParam = (url, k, def, min, max) => { const v = Math.floor(+url.searchParams.get(k)); return url.searchParams.has(k) && Number.isFinite(v) && v >= min ? Math.min(v, max) : def; };
@@ -185,13 +196,20 @@ return async function crawlRoute(req, res, url) {
     const crawl = getCrawl(), k = String(url.searchParams.get('k') || '').toLowerCase(), done = (code, body) => { send(res, code, body, { ...cors, 'Cache-Control': 'no-store' }); return true; };
     if (!crawl) return done(503, { state: 'unavailable' });
     if (!GUILD_KEY.test(k)) return done(400, { state: 'notfound', error: 'clé' });
+    const faces = t => { const has = (t ?? []).filter(x => x.render); return { renders: has.map(x => x.render), bodies: has.map(x => x.body) }; };   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
     try {
-      const top = async () => { const hid = await hiddenNow(); if (!hid) throw new Error('retraits inconnus'); return crawl.call('guildTop', k, [...hid]); };
-      let r, t = null;
-      if (req.method === 'GET') r = await crawl.call('guildPhotoStatus', k);
-      else { t = await top(); if (!t) return done(200, { state: 'notfound' }); r = await crawl.call('guildPhoto', k, clientIp(req), t.filter(x => x.missing).map(x => x.key)); }
-      if (r.state === 'done') { t ??= await top(); const has = (t ?? []).filter(x => x.render); r = { ...r, renders: has.map(x => x.render), bodies: has.map(x => x.body) }; }   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
-      return done(r.state === 'busy' || r.state === 'full' ? 429 : r.state === 'unavailable' ? 503 : 200, r);
+      const hid = await hiddenNow(); if (!hid) throw new Error('retraits inconnus');
+      // GET (affichée à chaque visite d'une page de guilde) : les portraits déjà connus, quel que soit l'état ; missing : portraits jamais lus.
+      // Relevé muet : l'état passe pour « idle », les portraits (fil de lecture) sont rendus quand même
+      if (req.method === 'GET') {
+        const r = await within(crawl.call('guildPhotoStatus', k), 2e3, null).catch(() => null) ?? { state: 'idle' };
+        if (r.state === 'unavailable') return done(503, r);
+        const t = (await photoTop(crawl, k, hid, r.at ? Date.parse(r.at) : 0))?.filter(x => !hid.has(x.key));   // retiré pendant une lecture en cours
+        return done(200, { ...r, ...faces(t), missing: (t ?? []).filter(x => x.missing && !x.render).length });
+      }
+      const t = await photoTop(crawl, k, hid, Infinity); if (!t) return done(200, { state: 'notfound' });
+      const r = await crawl.call('guildPhoto', k, clientIp(req), t.filter(x => x.missing).map(x => x.key));
+      return done(r.state === 'busy' || r.state === 'full' ? 429 : r.state === 'unavailable' ? 503 : 200, r.state === 'done' ? { ...r, ...faces(t) } : r);
     } catch { return done(503, { state: 'unavailable' }); }
   }
   if (!url.pathname.startsWith('/hs/') || req.method !== 'GET') return false;
