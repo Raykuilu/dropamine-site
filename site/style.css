@@ -3181,6 +3181,37 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 #raids-panel .rb-gw>b{min-width:0}
 #raids-panel .rb-gw .rb-rg{flex:none;margin:0}
 #raids-panel .rb-bl li>div:first-child{min-width:auto}#raids-panel .rb-bl li>div>small{white-space:nowrap}
+/* ---------- Page Noël (14/12, ?p=noel) : la lettre, les trois gestes, le colis ---------- */
+#noel-panel{padding:0;background:none;border:0;box-shadow:none}
+.xn{padding:clamp(8px,2vw,28px) 0 20px;font-size:var(--fs-20);line-height:1.55;color:var(--cream)}
+.xn p{margin:0;max-width:62ch}.xn h1,.xn h2,.xn h3{margin:0;font-family:var(--num);font-weight:600;letter-spacing:0;text-transform:none;text-wrap:balance;overflow-wrap:break-word}
+.xn h1{font-size:var(--fs-60);line-height:1.06;color:var(--cream)}.xn h2{font-size:var(--fs-40);line-height:1.12;color:var(--gold)}.xn h3{font-size:var(--fs-28);line-height:1.2;color:var(--cream)}
+.xn-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:clamp(32px,6vw,76px);align-items:center;padding-bottom:64px}.xn-top>div:first-child{display:grid;gap:22px}
+.xn-act{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}.xn .btn{min-height:var(--tap);text-decoration:none}.xn-act span,.xn .xn-note{font-size:var(--fs-16);line-height:1.5;color:var(--muted)}
+.xn-mail{position:relative;margin:0 6px;padding:32px 36px 28px;border-radius:3px;color:#33240f;transform:rotate(1.1deg);background:radial-gradient(120% 90% at 30% 10%,#eadbb8 0%,#dcc898 58%,#c4aa74 100%);box-shadow:inset 0 0 34px rgba(98,66,24,.34),0 30px 60px -18px rgba(0,0,0,.85)}
+.xn-mail dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;padding-bottom:16px;border-bottom:1px solid rgba(80,54,20,.35)}.xn-mail dt{color:#5d4520}.xn-mail dd{margin:0;font-weight:500}
+.xn-mail .xn-word{padding:26px 0 28px;font-family:var(--num);font-style:italic;font-weight:600;font-size:var(--fs-28);line-height:1.3;color:#33240f}
+.xn-pj{display:flex;align-items:center;gap:14px;line-height:1.35}.xn-pj small{display:block;font-size:var(--fs-16);color:#5d4520}.xn-pj>span{position:relative;flex:none}.xn-pj img{display:block;width:52px;height:52px;border:2px solid #4a3516;border-radius:var(--r-icon)}
+.xn-pj b{position:absolute;right:5px;bottom:2px;font-size:var(--fs-16);line-height:1.2;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,1px 1px 0 #000}
+.xn-how{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px 56px;padding:52px 0 56px;border-top:1px solid var(--line-2)}
+.xn-how ol{display:grid;gap:26px;margin:0;padding:0;list-style:none;counter-reset:xn}.xn-how li{position:relative;padding-left:58px;counter-increment:xn}
+.xn-how li:before{content:counter(xn);position:absolute;left:0;top:-4px;font-family:var(--num);font-weight:600;font-size:var(--fs-40);line-height:1;color:var(--rim);font-variant-numeric:lining-nums}
+.xn-gift{padding:52px 0 56px;border-top:1px solid var(--line-2)}.xn-gift>h2+p{margin:10px 0 26px}.xn-gift>.xn-note{margin-top:14px}
+.xn-box{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);border:1px solid var(--line-2);border-radius:var(--radius);background:var(--panel);overflow:hidden}
+.xn-l{padding:24px 0 16px;background:#140f0a;border-right:1px solid var(--line)}.xn-l h3{padding:0 24px 12px}.xn-tabs{display:grid}
+.xn-tabs button{display:flex;align-items:center;gap:14px;min-height:50px;padding:7px 24px;border:0;background:none;font-family:var(--serif);font-size:var(--fs-20);line-height:1.15;text-align:left;color:var(--cream);cursor:pointer}.xn-tabs button span{min-width:0;overflow-wrap:anywhere}
+.xn-tabs button:hover{background:rgba(196,154,92,.08)}.xn-tabs button[aria-selected="true"]{background:#2a2014;color:var(--gold);font-weight:500}.xn-tabs button:focus-visible,.xn-r:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.xn-pi{flex:none;width:34px;height:34px;border-radius:var(--r-icon)}.xn-r{padding:24px 0 8px}.xn-rh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 18px;padding:0 24px 12px}.xn-rh span{font-size:var(--fs-16);color:var(--muted)}
+.xn-r ul{margin:0;padding:0;list-style:none}.xn-r li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:16px;padding:11px 24px;border-top:1px solid var(--line);line-height:1.25}.xn-ic{display:block;width:44px;height:44px;border:1px solid #5b4a30;border-radius:var(--r-icon)}
+.xn-r li b{font-family:var(--num);font-weight:700;font-size:var(--fs-20);color:var(--gold);white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}
+.xn-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 64px;padding:44px 0 12px;border-top:1px solid var(--line-2)}.xn-end>div{display:grid;gap:14px;align-content:start;justify-items:start}.xn-end h2{font-size:var(--fs-28)}
+@media(max-width:900px){.xn-top,.xn-how,.xn-end{grid-template-columns:minmax(0,1fr)}.xn-mail{max-width:520px}}
+@media(max-width:700px){.xn h1{font-size:var(--fs-40)}.xn h2{font-size:var(--fs-28)}.xn h3{font-size:var(--fs-20);font-weight:700}.xn-how h3{margin-bottom:4px;color:var(--gold)}.xn-top{gap:30px;padding-bottom:42px}.xn-top>div:first-child{gap:16px}.xn-how,.xn-gift{padding:36px 0 38px}.xn-how li{padding-left:44px}
+  .xn-mail{padding:22px 20px;transform:rotate(.6deg)}.xn-box{grid-template-columns:minmax(0,1fr)}.xn-l{padding:18px 0 12px;border-right:0;border-bottom:1px solid var(--line)}.xn-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.xn-tabs button{gap:10px;padding:7px 8px 7px 16px;font-size:var(--fs-16)}.xn-pi{width:30px;height:30px}
+  .xn-l h3,.xn-rh{padding-left:16px;padding-right:16px}.xn-r{padding-top:18px}.xn-r li{gap:12px;padding:10px 16px}}
+@media(max-width:480px){:lang(de) .xn-tabs,:lang(ru) .xn-tabs{grid-template-columns:minmax(0,1fr)}}   /* noms de métier longs : jamais coupés en deux */
+@media(max-width:380px){.xn-tabs button{gap:8px;padding:7px 4px 7px 12px}.xn-pi{width:26px;height:26px}}
+
 /* ==== Échelle typo (html.ts) : générée par classify.mjs depuis le relevé des tailles calculées, admins d'abord ==== */
 /* rôles : titre de page (h1), titre de section (h2), titre de carte ou d'élément (h3), texte courant (body), étiquettes, boutons et pastilles
    (label), note secondaire (note, comme .snote). Rapport 1,25 entre niveaux : 16 · 20 · 25 · 32 · 40 ; mobile : 16 · 20 · 24 · 28 · 34.
@@ -4195,6 +4226,11 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .lv-k,.lv-who,.lv-title,.lv-tw,.lv-mn small,.lv-more a{font-size:max(17px,var(--lx-min));font-weight:500}
 .ro{font-size:max(18px,var(--lx-min));font-weight:500}
 .hr-c.ro-s{font-size:max(16px,var(--lx-min));font-weight:500}
+.xn-act span,.xn .xn-note{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.xn-pj small{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.xn-pj b{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.xn-rh span{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+@media(max-width:700px){.xn-tabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
 .appl-w{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .appl-s li:before{font-family:var(--serif);font-weight:500;font-style:normal}
 .appl-f{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}

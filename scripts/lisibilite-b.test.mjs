@@ -54,7 +54,7 @@ test('plus d\'italique sous 20 px : chaque règle d\'origine en italique est rep
   const miss = [];
   for (const m of src.matchAll(/(?:^|\})\s*([^{}@]+)\{([^{}]*font-style:\s*italic[^{}]*)\}/g)) {
     // taille fluide : comptée à son maximum (accroches en clamp(…, 20 px ou plus) : taille de titre, italique gardé)
-    const sel = m[1].trim(), size = /font-size:\s*(?:clamp\([^,]+,[^,]+,\s*)?([\d.]+)px/.exec(m[2])?.[1];
+    const sel = m[1].trim(), size = /font-size:\s*(?:clamp\([^,]+,[^,]+,\s*)?([\d.]+)px/.exec(m[2])?.[1] ?? /font-size:\s*var\(--fs-(\d+)\)/.exec(m[2])?.[1];   // ou variable de l’échelle (--fs-28 : 28 px)
     if (size && +size >= 20) continue;
     if (/Arial|monospace/.test(m[2])) continue;
     const scoped = sel.split(',').map(s => (LX ? `${LX} ${s.trim()}` : s.trim())).join(',');

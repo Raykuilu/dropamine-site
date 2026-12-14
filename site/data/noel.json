@@ -1,0 +1,63 @@
+{"langs":["en","fr","de","es","it","pt","ru"],
+"p":[
+[129,[
+  [2589,1,100,"inv_fabric_linen_01",["Linen Cloth","Étoffe de lin","Leinenstoff","Paño de lino","Tessuto di Lino","Linho","Льняной материал"]],
+  [2592,80,190,"inv_fabric_wool_01",["Wool Cloth","Étoffe de laine","Wollstoff","Paño de lana","Tessuto di Lana","Lã","Шерсть"]],
+  [4306,150,240,"inv_fabric_silk_01",["Silk Cloth","Étoffe de soie","Seidenstoff","Paño de seda","Tessuto di Seta","Seda","Шелковый материал"]],
+  [4338,210,300,"inv_fabric_mageweave_01",["Mageweave Cloth","Étoffe de tisse-mage","Magiestoff","Tela de paño mágico","Tessuto di Telamagica","Magitrama","Магическая ткань"]],
+  [14047,260,300,"inv_fabric_purplefire_01",["Runecloth","Étoffe runique","Runenstoff","Paño rúnico","Tessuto di Telarunica","Runatrama","Рунная ткань"]]
+]],
+[197,[
+  [2589,1,115,"inv_fabric_linen_01",["Linen Cloth","Étoffe de lin","Leinenstoff","Paño de lino","Tessuto di Lino","Linho","Льняной материал"]],
+  [2592,55,255,"inv_fabric_wool_01",["Wool Cloth","Étoffe de laine","Wollstoff","Paño de lana","Tessuto di Lana","Lã","Шерсть"]],
+  [4306,100,250,"inv_fabric_silk_01",["Silk Cloth","Étoffe de soie","Seidenstoff","Paño de seda","Tessuto di Seta","Seda","Шелковый материал"]],
+  [4338,140,250,"inv_fabric_mageweave_01",["Mageweave Cloth","Étoffe de tisse-mage","Magiestoff","Tela de paño mágico","Tessuto di Telamagica","Magitrama","Магическая ткань"]],
+  [14047,205,300,"inv_fabric_purplefire_01",["Runecloth","Étoffe runique","Runenstoff","Paño rúnico","Tessuto di Telarunica","Runatrama","Рунная ткань"]]
+]],
+[164,[
+  [2840,1,185,"inv_ingot_02",["Copper Bar","Barre de cuivre","Kupferbarren","Lingote de cobre","Lingotto di Rame","Barra de Cobre","Медный слиток"]],
+  [2841,70,185,"inv_ingot_bronze",["Bronze Bar","Barre de bronze","Bronzebarren","Lingote de bronce","Lingotto di Bronzo","Barra de Bronze","Бронзовый слиток"]],
+  [3575,120,220,"inv_ingot_iron",["Iron Bar","Barre de fer","Eisenbarren","Lingote de hierro","Lingotto di Ferro","Barra de Ferro","Железный слиток"]],
+  [3859,145,250,"inv_ingot_steel",["Steel Bar","Barre d’acier","Stahlbarren","Lingote de acero","Lingotto d’Acciaio","Barra de Aço","Стальной слиток"]],
+  [3860,180,285,"inv_ingot_06",["Mithril Bar","Barre de mithril","Mithrilbarren","Lingote de mitril","Lingotto di Mithril","Barra de Mithril","Мифриловый слиток"]],
+  [12359,225,300,"inv_ingot_07",["Thorium Bar","Barre de thorium","Thoriumbarren","Lingote de torio","Lingotto di Torio","Barra de Tório","Ториевый слиток"]]
+]],
+[165,[
+  [2318,1,135,"inv_misc_leatherscrap_03",["Light Leather","Cuir léger","Leichtes Leder","Cuero ligero","Cuoio Leggero","Couro Leve","Тонкая кожа"]],
+  [2319,35,170,"inv_misc_leatherscrap_05",["Medium Leather","Cuir moyen","Mittleres Leder","Cuero medio","Cuoio Medio","Couro Médio","Жесткая кожа"]],
+  [4234,125,235,"inv_misc_leatherscrap_07",["Heavy Leather","Cuir lourd","Schweres Leder","Cuero pesado","Cuoio Pesante","Couro Pesado","Толстая кожа"]],
+  [4304,165,275,"inv_misc_leatherscrap_08",["Thick Leather","Cuir épais","Dickes Leder","Cuero grueso","Cuoio Spesso","Couro Grosso","Плотная кожа"]],
+  [8170,225,300,"inv_misc_leatherscrap_02",["Rugged Leather","Cuir robuste","Unverwüstliches Leder","Cuero basto","Cuoio Duro","Couro Rústico","Грубая кожа"]]
+]],
+[171,[
+  [2447,1,120,"inv_misc_flower_02",["Peacebloom","Pacifique","Friedensblume","Flor de paz","Sbocciapace","Botão-da-paz","Мироцвет"]],
+  [785,25,185,"inv_jewelry_talisman_03",["Mageroyal","Mage royal","Maguskönigskraut","Marregal","Magareale","Magi-real","Магороза"]],
+  [3356,135,235,"inv_misc_herb_03",["Kingsblood","Sang-royal","Königsblut","Sangrerregia","Sanguesacro","Sangue-real","Королевская кровь"]],
+  [3821,175,295,"inv_misc_herb_15",["Goldthorn","Dorépine","Golddorn","Espina de oro","Orospino","Espinheira-dourada","Златошип"]],
+  [8838,230,300,"inv_misc_herb_18",["Sungrass","Soleillette","Sonnengras","Solea","Erbasole","Ervassol","Солнечник"]],
+  [13463,270,300,"inv_misc_herb_dreamfoil",["Dreamfoil","Feuillerêve","Traumblatt","Hojasueño","Foglia Onirica","Folha-de-sonho","Снолист"]]
+]],
+[333,[
+  [10940,1,205,"inv_enchant_duststrange",["Strange Dust","Poussière étrange","Seltsamer Staub","Polvo extraño","Polvere Strana","Pó Estranho","Странная пыль"]],
+  [11083,130,230,"inv_enchant_dustsoul",["Soul Dust","Poussière d’âme","Seelenstaub","Polvo de alma","Polvere dell’Anima","Pó d’Alma","Пыль духа"]],
+  [11137,175,285,"inv_enchant_dustvision",["Vision Dust","Poussière de vision","Visionenstaub","Polvo de visión","Polvere della Visione","Pó Visionário","Пыль провидения"]],
+  [11176,185,300,"inv_enchant_dustdream",["Dream Dust","Poussière de rêve","Traumstaub","Polvo onírico","Polvere del Sogno","Pó Onírico","Сонная пыль"]],
+  [16204,270,300,"inv_enchant_dustillusion",["Illusion Dust","Poudre d’illusion","Illusionsstaub","Polvo de ilusión","Polvere Illusoria","Pó da Ilusão","Пыль иллюзий"]]
+]],
+[202,[
+  [2589,1,130,"inv_fabric_linen_01",["Linen Cloth","Étoffe de lin","Leinenstoff","Paño de lino","Tessuto di Lino","Linho","Льняной материал"]],
+  [2840,1,180,"inv_ingot_02",["Copper Bar","Barre de cuivre","Kupferbarren","Lingote de cobre","Lingotto di Rame","Barra de Cobre","Медный слиток"]],
+  [2841,85,195,"inv_ingot_bronze",["Bronze Bar","Barre de bronze","Bronzebarren","Lingote de bronce","Lingotto di Bronzo","Barra de Bronze","Бронзовый слиток"]],
+  [3575,160,245,"inv_ingot_iron",["Iron Bar","Barre de fer","Eisenbarren","Lingote de hierro","Lingotto di Ferro","Barra de Ferro","Железный слиток"]],
+  [3860,190,300,"inv_ingot_06",["Mithril Bar","Barre de mithril","Mithrilbarren","Lingote de mitril","Lingotto di Mithril","Barra de Mithril","Мифриловый слиток"]],
+  [12359,250,300,"inv_ingot_07",["Thorium Bar","Barre de thorium","Thoriumbarren","Lingote de torio","Lingotto di Torio","Barra de Tório","Ториевый слиток"]]
+]],
+[185,[
+  [769,1,85,"inv_misc_food_14",["Chunk of Boar Meat","Morceau de viande de sanglier","Brocken Eberfleisch","Trozo de carne de jabalí","Trancio di Carne di Cinghiale","Naco de Carne de Javali","Кусок кабанины"]],
+  [3173,40,140,"inv_misc_food_71",["Bear Meat","Viande d’ours","Bärenfleisch","Carne de oso","Carne d’Orso","Carne de Urso","Медвежатина"]],
+  [12184,175,300,"inv_misc_food_69",["Raptor Flesh","Chair de raptor","Raptorfleisch","Carne de raptor","Carne di Raptor","Carne de Raptor","Плоть ящера"]],
+  [3730,110,220,"inv_misc_food_14",["Big Bear Meat","Viande de grand ours","Großbärenfleisch","Carne de oso grande","Carne d’Orso Adulto","Carne de Ursão","Мясо большого медведя"]],
+  [12207,225,300,"inv_egg_03",["Giant Egg","Œuf géant","Riesenei","Huevo gigante","Uovo Gigante","Ovo Gigantesco","Гигантское яйцо"]],
+  [12203,175,300,"inv_misc_food_71",["Red Wolf Meat","Viande de loup rouge","Rotes Wolfsfleisch","Carne de lobo rojo","Carne Rossa di Lupo","Carne Vermelha de Lobo","Красное волчье мясо"]]
+]]
+]}

@@ -677,6 +677,7 @@ function tieDigits(vals, fmtD, base) {
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
 const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'app', 'about', 'raids'];   // raids : ouverte à tous (02/12)
+VIEWS.push('noel');   // page Noël (14/12) : voir NOEL_OPEN
 VIEWS.push('rguild');   // page guilde de la course aux raids (09/12, admins seulement jusqu'à validation)
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
@@ -869,7 +870,7 @@ const Xmas = (() => {
     document.fonts?.ready.then(() => { if (host) { width = 0; build(); } });
     for (const sel of ['.brand-logo', '.nav-brand']) $(sel)?.insertAdjacentHTML('beforeend', HAT);
   }
-  return { show, label: () => { label(); if (host) { width = 0; build(); } } };
+  return { show, live: () => Date.now() < END, label: () => { label(); if (host) { width = 0; build(); } } };
 })();
 
 /* ---------- Morceaux réutilisés ---------- */
@@ -6834,10 +6835,92 @@ const RGuild = (() => {
   }
   return { render, link, slug };
 })();
+/* ---------- Page Noël (14/12) : ?p=noel ----------
+   La lettre reçue, les trois gestes pour en envoyer une, puis quoi offrir selon le métier (data/noel.json). Ni compteur, ni classement.
+   data/noel.json : { langs, p: [[métier, [[objet, de, à, icône, [nom par langue]]]]] } ; de = premier niveau où une recette s'apprend, à = dernier niveau
+   avant qu'elles soient toutes grises (300 au plus), d'après les recettes de Forever. La page se retire avec la guirlande (Xmas.live). */
+const NOEL_OPEN = false;    // page visible par tous ; sinon admins seulement (un visiteur arrive sur l'accueil)
+const NOEL_TRIAL = true;    // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
+Object.assign(I18N, {
+  xnTitle: ["Christmas", "Noël"],
+  xnH: ["Someone you don’t know thought of you", "Quelqu’un que tu ne connais pas a pensé à toi"],
+  xnP1: ["During Winter Veil, strangers of the same faction send each other gifts: something that helps another player level a profession, dropped in the mailbox.", "Pendant le Voile d’hiver, on s’envoie des cadeaux entre inconnus de la même faction. Un objet qui aide un autre joueur à monter son métier, glissé dans une boîte aux lettres."],
+  xnP2: ["No sign-up. Nobody knows when one will arrive.", "Personne ne s’inscrit. Personne ne sait quand ça tombe."],
+  xnGo: ["Get the addon", "Installer l’addon"],
+  xnDates: ["From 15 December to 2 January", "Du 15 décembre au 2 janvier"],
+  xnFrom: ["From", "De"],
+  xnFromV: ["a player of your faction", "un joueur de ta faction"],
+  xnObj: ["Subject", "Objet"],
+  xnSubj: ["Merry Christmas!", "Joyeux Noël !"],
+  xnBody: ["Merry Christmas from a player of your faction. Happy Winter Veil!", "Joyeux Noël, de la part d’un joueur de ta faction. Bonne fête !"],
+  xnGift: ["for your First Aid", "pour ton Secourisme"],
+  xnHow: ["Your turn to send one", "À ton tour d’en envoyer un"],
+  xnS1: ["The addon introduces someone", "L’addon te présente quelqu’un"],
+  xnS1P: ["A player of your faction, with the profession they are leveling. You can always ask for someone else.", "Un joueur de ta faction, avec le métier qu’il est en train de monter. Si tu préfères, demande-lui quelqu’un d’autre."],
+  xnS2: ["You pick the gift", "Tu choisis l’objet"],
+  xnS2P: ["Cloth, bars, leather, herbs: whatever you have too much of and they are missing.", "De l’étoffe, des barres, du cuir, des herbes : ce que tu as en trop et qui lui manque."],
+  xnS3: ["You click Send", "Tu cliques sur Envoyer"],
+  xnS3P: ["At the mailbox, the name and the Christmas message are already filled in. The addon never sends anything for you, and never any gold.", "À la boîte aux lettres, le nom et le mot de Noël sont déjà écrits. L’addon n’envoie jamais rien à ta place, et jamais de pièces d’or."],
+  xnBox: ["What to put in the parcel", "Quoi mettre dans le colis"],
+  xnBoxP: ["Pick a profession to see what helps, and up to which level.", "Choisis un métier pour voir ce qui aide, et jusqu’à quel niveau."],
+  xnProf: ["Their profession", "Son métier"],
+  xnGive: ["Give them", "Offre-lui"],
+  xnLvl: ["Profession level", "Niveau de métier"],
+  xnRange: ["{a} to {b}", "{a} à {b}"],
+  xnNote: ["These are the levels where the item can still earn skill points.", "Ce sont les niveaux où l’objet peut encore faire gagner des points."],
+  xnEnd: ["On 25 December, the game hands out its own gifts", "Le 25 décembre, le jeu offre les siens"],
+  xnEndP: ["Winter Veil on Forever runs from 15 December to 2 January.", "Le Voile d’hiver dure du 15 décembre au 2 janvier sur Forever."],
+  xnTrial: ["The Christmas tab comes with version 3.22 of the addon, currently in testing. Without it, a mailbox is all you need.", "L’onglet Noël arrive avec la version 3.22 de l’addon, en essai en ce moment. Sans lui, une boîte aux lettres suffit."],
+});
+const Noel = (() => {
+  let gifts = null, load = null, bad = false, cur = 129;
+  const get = () => load ??= fetch('data/noel.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { gifts = j; bad = false; }).catch(() => { bad = true; load = null; });
+  const home = () => setTimeout(() => { if (state.view !== 'noel') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique : « retour » ne ramène pas ici
+  const img = (ic, cls) => `<img class="${cls}" src="${icon(ic)}" width="44" height="44" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  const name = x => x[4][gifts.langs.indexOf(LANG)] || x[4][0];
+  const rows = () => gifts.p.find(x => x[0] === cur)[1].map(x => `<li>${img(x[3], 'xn-ic')}<span>${esc(name(x))}</span><b>${t('xnRange', { a: x[1], b: x[2] })}</b></li>`).join('');
+  const tab = ([id]) => `<button type="button" role="tab" id="xn-t${id}" aria-controls="xn-give" aria-selected="${id === cur}" tabindex="${id === cur ? 0 : -1}" data-xn="${id}">${img(PROF_ICON[id], 'xn-pi')}<span>${esc(profName(id))}</span></button>`;
+  const box = () => !gifts ? (bad ? failed() : loadingBox()) : `<div class="xn-box">
+      <div class="xn-l"><h3 id="xn-lt">${t('xnProf')}</h3><div class="xn-tabs" role="tablist" aria-labelledby="xn-lt" aria-orientation="vertical">${gifts.p.map(tab).join('')}</div></div>
+      <div class="xn-r" role="tabpanel" id="xn-give" aria-labelledby="xn-t${cur}" tabindex="0"><div class="xn-rh"><h3>${t('xnGive')}</h3><span>${t('xnLvl')}</span></div><ul>${rows()}</ul></div></div>
+      <p class="xn-note">${t('xnNote')}</p>`;
+  const letter = () => { const g = gifts?.p.find(x => x[0] === 129)[1].find(x => x[0] === 2592);   // étoffe de laine, pour le Secourisme
+    return `<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd>${t('xnSubj')}</dd></dl>
+      <p class="xn-word">${t('xnBody')}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
+  const html = () => `<div class="xn">
+    <section class="xn-top"><div><h1>${t('xnH')}</h1><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
+      <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>${letter()}</section>
+    <section class="xn-how"><h2>${t('xnHow')}</h2><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
+    <section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnBoxP')}</p>${box()}</section>
+    <section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="?p=get" data-view-link="get">${t('xnGo')}</a>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section></div>`;
+  function render() {
+    const el = $('#noel-panel'); if (!el) return;
+    if (!Xmas.live()) return home();
+    if (!NOEL_OPEN) {
+      if (!Bnet.ready?.()) { el.innerHTML = loadingBox(); Bnet.whenReady?.().then(() => { if (state.view === 'noel') render(); }); return; }
+      if (!Bnet.admin?.()) return home();
+    }
+    el.innerHTML = html();
+    if (!gifts && !bad) get().then(() => { if (state.view === 'noel') render(); }); else bad = false;   // échec : nouvel essai au prochain affichage
+  }
+  function pick(id, focus) {
+    cur = id; $$('#noel-panel [data-xn]').forEach(b => { const on = +b.dataset.xn === id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+    const p = $('#xn-give'); p.setAttribute('aria-labelledby', 'xn-t' + id); $('ul', p).innerHTML = rows();
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-xn]'); if (b) pick(+b.dataset.xn); });
+  document.addEventListener('keydown', e => {   // flèches, début et fin : d'un métier à l'autre
+    const b = e.target.closest?.('[data-xn]'); if (!b || !gifts) return;
+    const ids = gifts.p.map(x => x[0]), i = ids.indexOf(+b.dataset.xn), n = ids.length;
+    const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key]; if (to == null) return;
+    e.preventDefault(); pick(ids[(to + n) % n], true);
+  });
+  return { render };
+})();
+
 function renderRaids() { Raids.render(); }
 
-const RENDER = { rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
+const RENDER = { noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
+const TITLES = { noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view === 'rguild' ? 'raids' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
@@ -6971,7 +7054,7 @@ const Pause = (() => {
   }
   return { check, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
-const PANEL = { rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
+const PANEL = { noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
   QPop.hide();
