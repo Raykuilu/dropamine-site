@@ -41,6 +41,8 @@
     } catch (e) { document.documentElement.classList.add('nosplash'); }
     // lisibilité B (09/12) : d'abord pour les admins, dès le premier rendu (classe lx, voir scripts/typo-d2.mjs)
     try { document.documentElement.classList.add('cc'); if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'); } catch (e) { /* rien */ }
+    // accueil 2 (14/12) : admins d'abord, connu dès le premier rendu (HOME2_OPEN dans app.js ; à l'ouverture : toujours la classe h2)
+    try { if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('h2'); } catch (e) { /* rien */ }
     // échelle typo à 6 niveaux (10/12) : admins d'abord ; ?ts=0 la coupe, ?ts=1 la remet (retenu dans le navigateur)
     try { var tq = /[?&]ts=([01])/.exec(location.search); if (tq) localStorage.setItem('dropTs', tq[1]); if (localStorage.getItem('dropAdm') === '1' && localStorage.getItem('dropTs') !== '0') document.documentElement.classList.add('ts'); } catch (e) { /* rien */ }
     // admins (02/12) : lien direct vers une autre page que l'accueil → l'accueil statique n'apparaît pas, la structure de chargement le remplace
@@ -140,6 +142,39 @@
 <section class="view on" id="home" aria-label="Dropamine">
   <div id="wrban" class="wrban" hidden></div>
   <div id="dash" class="dash" hidden></div>
+  <!-- accueil 2, version visiteur (14/12) : HOME2_OPEN dans app.js ; les anciens blocs sont rangés par Home2 (Télécharger, « Tout le reste ») -->
+  <div id="h2v" class="h2v">
+    <section class="h2-ph" aria-label="Dropamine">
+      <div class="h2-pic" id="h2pic"></div>
+      <script>
+        // la photo part avant app.js : pas pour un joueur connecté (il voit la sienne)
+        (function () { try { if (!document.documentElement.classList.contains('h2') || document.documentElement.dataset.boot || (localStorage.getItem('dropMe') && !/[?&]home=visit/.test(location.search))) return; } catch (e) { return; }
+          document.getElementById('h2pic').innerHTML = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v2-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v2.webp" srcset="/img/gph/everybody-knows-v2.webp 1440w, /img/gph/everybody-knows-v2-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" fetchpriority="high" decoding="async"></picture>'; })();
+      </script>
+      <div class="h2-in">
+        <div lang="en" data-k="b20"><h1>Your guild deserves a photo</h1><p>Enter its name. Dropamine gathers its twenty best members, wearing the gear they have right now.</p></div>
+        <div lang="fr"><h1>Ta guilde mérite une photo</h1><p>Donne son nom. Dropamine réunit ses vingt meilleurs membres, avec leur équipement du moment.</p></div>
+        <form class="h2-f" id="h2-gf" role="search" autocomplete="off"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
+          <input id="h2-g" type="search" maxlength="40" role="combobox" aria-expanded="false" aria-controls="h2-gl" aria-autocomplete="list" data-t-ph="h2Gph"><button class="btn gold" type="submit" data-t="h2Gbtn">See the photo</button>
+          <div class="h2-gl" id="h2-gl" role="listbox" data-t-title="h2Gph" hidden></div></form>
+        <p class="h2-gm" id="h2-gm" role="status"></p>
+        <button type="button" class="btn ghost h2-cs" data-h2q><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-6 7.500-6s6.500 2 7.500 6"/></svg><span data-t="h2Char">Search for my character</span></button>
+      </div>
+      <p class="h2-cap" id="h2cap"></p>
+    </section>
+    <div class="h2-nw" data-h2news></div>
+    <section class="h2-wh">
+      <div lang="en" data-k="b21"><h2>What is Dropamine?</h2><p><b>A website</b> that already knows your character: its profile, its rank, its guild. Nothing to install.</p><p><b>A free addon</b> that shows all your skills in game and celebrates every point you earn.<br><a href="?p=get" data-view-link="get">Download the addon</a></p></div>
+      <div lang="fr"><h2>Dropamine, c’est quoi ?</h2><p><b>Un site</b> qui connaît déjà ton personnage : sa fiche, son rang, sa guilde. Il n’y a rien à installer.</p><p><b>Un addon gratuit</b> qui affiche toutes tes compétences en jeu et fête chaque point gagné.<br><a href="?p=get" data-view-link="get">Télécharger l’addon</a></p></div>
+    </section>
+    <div id="h2-raids"></div>
+    <section class="h2-ad">
+      <div lang="en" data-k="b22"><h2>The addon, while you play</h2><p>All your skills at a glance, Old School RuneScape style, without ever touching the game’s own interface.</p><a class="btn gold" href="?p=get" data-view-link="get">Download the addon</a></div>
+      <div lang="fr"><h2>L’addon, pendant que tu joues</h2><p>Toutes tes compétences d’un coup d’œil, façon Old School RuneScape, sans jamais toucher à l’interface du jeu.</p><a class="btn gold" href="?p=get" data-view-link="get">Télécharger l’addon</a></div>
+      <img src="img/grid.jpg" alt="" width="1200" height="537" loading="lazy" decoding="async">
+    </section>
+    <section class="h2-x"><h2 data-t="h2xT">Everything else</h2><div id="h2-rows"></div></section>
+  </div>
   <div class="intro">
     <div lang="en" data-k="b2">
       <p class="kicker">Free addon · WoW Forever</p>
@@ -349,6 +384,7 @@
       </div>
     </div>
   </div>
+  <div id="get-more" class="h2-more" hidden></div>
 </section>
 
 <!-- ============ APP / LOGICIEL ============ -->

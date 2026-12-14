@@ -1,0 +1,61 @@
+// Accueil 2 (14/12) : ligne d'actu par règles, admins d'abord, images déjà faites, textes en 7 langues, rien de perdu.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+const read = f => readFileSync(new URL('../site/' + f, import.meta.url), 'utf8');
+const app = read('app.js'), html = read('index.html'), css = read('style.css');
+const cut = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return app.slice(i, j); };
+const homeNews = new Function(cut('const EVENTS = ', 'const Home2 = ') + '; return homeNews;')();
+const at = (d, h = 12) => new Date(...d.split('-').map((x, i) => i === 1 ? x - 1 : +x), h);
+const F = (o = {}) => ({ n: 19, tot: 22, up: ['A', 'B', 'C'], last: null, ...o });
+
+test("actu : l'événement, la veille, le premier jour, pendant, le dernier jour, après", () => {
+  const k = d => homeNews(at(d), null, null, null).k;
+  assert.equal(k('2026-12-13'), 'h2nBase'); assert.equal(k('2026-12-14'), 'h2nTom'); assert.equal(k('2026-12-15'), 'h2nFirst');
+  assert.equal(k('2026-12-25'), 'h2nOn'); assert.equal(k('2027-01-02'), 'h2nEnd'); assert.equal(k('2027-01-03'), 'h2nBase');
+  assert.equal(homeNews(at('2026-12-14', 23), null, null, null).k, 'h2nTom');
+});
+test('actu : un boss tombé depuis moins de 48 h passe devant un événement en cours, pas devant son premier jour', () => {
+  const kill = (d, h) => ({ b: 'X', g: 'G', t: at(d).getTime() / 1e3 - h * 3600 });
+  assert.equal(homeNews(at('2026-12-20'), F({ last: kill('2026-12-20', 47) }), null, null).k, 'h2nKill');
+  assert.equal(homeNews(at('2026-12-20'), F({ last: kill('2026-12-20', 49) }), null, null).k, 'h2nOn');
+  assert.equal(homeNews(at('2026-12-15'), F({ last: kill('2026-12-15', 1) }), null, null).k, 'h2nFirst');
+});
+test('actu : boss debout, dernier boss, défi, fiches lues, secours ; jamais de chiffre absent', () => {
+  const d = at('2027-02-01'), old = { b: 'X', g: 'G', t: 1 };
+  assert.deepEqual(homeNews(d, F(), null, null).o, { x: 3, t: 22 });
+  assert.equal(homeNews(d, F({ up: ['A'] }), null, null).k, 'h2nUp1');
+  assert.equal(homeNews(d, F({ up: [], last: old }), null, null).k, 'h2nLast');
+  assert.equal(homeNews(d, F({ n: 0, up: ['A'] }), null, null).k, 'h2nBase');   // aucun boss tombé : « un seul debout » serait trompeur
+  assert.equal(homeNews(d, null, { common: 5, goal: 10 }, null).k, 'h2nWeek');
+  assert.equal(homeNews(d, null, { common: 0, goal: 10 }, { read: 9 }).k, 'h2nStat');
+  assert.equal(homeNews(d, null, null, null).k, 'h2nBase');
+});
+test("admins d'abord : constante fermée, aucun lien Noël hors de la règle commune", () => {
+  assert.match(app, /^const HOME2_OPEN = false;/m);
+  assert.match(app, /const noelOk = \(\) => Xmas\.live\(\) && \(NOEL_OPEN \|\| !!Bnet\.admin\?\.\(\)\);/);
+  assert.match(css, /html:not\(\.h2\) #h2v\{display:none\}/);
+});
+test('textes : chaque clé utilisée existe dans les 7 langues, blocs fixes compris', () => {
+  const keys = [...new Set([...app.matchAll(/'(h2[a-z]?[A-Z]\w*)'/g)].map(m => m[1]))].filter(k => k !== 'h2X');
+  assert.ok(keys.length > 45, String(keys.length));
+  const own = cut('Object.assign(I18N, {', 'const EVENTS');
+  for (const k of keys) assert.match(own, new RegExp(`\\b${k}: \\[`), k);
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
+    const j = JSON.parse(read(`data/i18n/${l}.json`));
+    for (const k of keys) assert.ok(j.ui[k], l + ' ' + k);
+    for (const b of ['b20', 'b21', 'b22']) assert.ok(j.html[b], l + ' ' + b);
+  }
+});
+test('images de guilde : présentes, légères, dimensions réservées', () => {
+  for (const g of ['everybody-knows-v2', 'decor-alliance', 'decor-horde']) {
+    assert.ok(statSync(new URL(`../site/img/gph/${g}.webp`, import.meta.url)).size < 130e3, g);
+    assert.ok(statSync(new URL(`../site/img/gph/${g}-m.webp`, import.meta.url)).size < 80e3, g);
+  }
+  assert.match(css, /\.h2-ph\{--ph:min\(51\.5625vw/);
+});
+test("rien de perdu : présentation, vidéo, étapes et FAQ restent dans la page et vont sur Télécharger", () => {
+  for (const c of ['intro', 'howit', 'feature', 'also', 'startfaq', 'trio']) { assert.match(html, new RegExp(`class="(panel )?${c}\\b`), c); assert.match(app, new RegExp(`#home > \\.${c}\\b`), c); }
+  assert.match(html, /id="get-more"/); assert.match(html, /data-yt="/);
+  assert.match(app, /if \(state\.view === 'get'\) Home2\.place\(\);/);
+});

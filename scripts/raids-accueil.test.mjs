@@ -13,7 +13,7 @@ test('carte double : pour tous (09/12, user), l’ancien bandeau des raids s’e
   assert.ok(!/Bnet.admin/.test(card), 'plus de restriction admin');
   assert.ok(app.includes("if (left <= 0) return '';"), 'raids ouverts : plus d’ancien bandeau, pour personne');
   assert.ok(/renderLive\(\);\n  homeRaidTop\(\);[^\n]*\n  Raids\.home\(\);/.test(app), 'dessinée avec l’accueil (après le compte à rebours, 09/12)');
-  assert.ok(mod.includes('return { render, q, lvMode, home };'));
+  assert.ok(mod.includes('return { render, q, lvMode, home, facts: () => homeHtml(true) || null };'));
   assert.ok(css.includes(':not(#wrban):not(#hraid):not(#raidtop){display:none}'), 'visible aussi sur l’accueil connecté');
 });
 

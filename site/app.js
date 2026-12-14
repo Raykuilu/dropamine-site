@@ -1434,6 +1434,8 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
   // Forever Wrapped 2026 : plus de tuile ici (03/12) : le toast #wrban (toutes les pages) et le menu du compte
+  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}<div class="h2-nw" data-h2news></div><div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
+      ${goals.length > 1 ? `<div class="a2-dots" role="group">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div></section>` : ''}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
   return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
@@ -1443,6 +1445,7 @@ setInterval(() => { if (!reduce && state.view === 'home' && !document.hidden && 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a2dot]'); if (b) a2Show(+b.dataset.a2dot);
   const sy = e.target.closest('[data-a2sync]'); if (sy) { e.preventDefault(); $('#a2-sync')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); } });
 function renderDashNow(box) {
+  if (Home2.guest()) { box.hidden = true; $('#home').classList.remove('logged'); return false; }   // ?home=visiteur
   const me = Bnet.mine();
   $('#home').classList.toggle('logged', !!me.length);
   if (!me.length) {
@@ -1562,9 +1565,247 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-dash-intro]')) { $('#home').classList.toggle('show-intro'); }
 });
 
+/* ---------- Accueil 2 (14/12, choisi par le user) : mélange des maquettes « la photo » (visiteur) et « où en es-tu » (connecté) ---------- */
+// Admins seulement tant que HOME2_OPEN est faux ; ?home=visiteur : un admin voit la version visiteur (jusqu'au prochain chargement).
+// Rien n'est supprimé : présentation, vidéo, blocs de l'addon, étapes et FAQ passent sur la page Télécharger ; la semaine, le direct et
+// « Où en es-tu ? » s'ouvrent dans « Tout le reste ». Les éléments d'origine sont déplacés, jamais copiés (ancres et liens gardés).
+const HOME2_OPEN = false;
+Object.assign(I18N, {
+  h2Gph: ['Name of your guild', 'Nom de ta guilde'],
+  h2Gbtn: ['See the photo', 'Voir la photo'],
+  h2Gnone: ['No guild with this name in {r}.', 'Aucune guilde de ce nom en {r}.'],
+  h2Gerr: ['The search is not answering. Try again in a moment.', 'La recherche ne répond pas. Réessaie dans un instant.'],
+  h2Char: ['Search for my character', 'Chercher mon personnage'],
+  h2nVeil: ['Winter Veil', 'Voile d’hiver'],
+  h2nTom: ['<b>Tomorrow: {n}.</b> The event lasts in the game until {d}.', '<b>Demain, le {n}.</b> L’événement dure dans le jeu jusqu’au {d}.'],
+  h2nFirst: ['<b>Today: {n}.</b> The event lasts in the game until {d}.', '<b>Aujourd’hui, le {n}.</b> L’événement dure dans le jeu jusqu’au {d}.'],
+  h2nOn: ['<b>{n}.</b> The event is on in the game until {d}.', '<b>{n}.</b> L’événement est en cours dans le jeu jusqu’au {d}.'],
+  h2nEnd: ['<b>{n}.</b> Today is the last day of the event in the game.', '<b>{n}.</b> C’est le dernier jour de l’événement dans le jeu.'],
+  h2nKill: ['<b>New first kill: {b}.</b> Done by {g}.', '<b>Nouveau boss tombé : {b}.</b> {g} l’a vaincu en premier.'],
+  h2nUp1: ['<b>One raid boss is still standing:</b> {b}.', '<b>Un seul boss de raid est encore debout :</b> {b}.'],
+  h2nUp: ['<b>{x} raid bosses out of {t}</b> are still standing.', '<b>{x} boss de raid sur {t}</b> sont encore debout.'],
+  h2nLast: ['<b>Latest first kill:</b> {b}, by {g}.', '<b>Dernier boss tombé :</b> {b}, vaincu par {g}.'],
+  h2nWeek: ['<b>This week, together:</b> {x} profession points out of {t}.', '<b>Cette semaine, tous ensemble :</b> {x} points de métier sur {t}.'],
+  h2nStat: ['<b>{x} characters read</b> on WoW Forever, each with a profile and a rank.', '<b>{x} personnages lus</b> sur WoW Forever, chacun avec sa fiche et son rang.'],
+  h2nBase: ['<b>WoW Forever in one place:</b> profiles, ranks and guilds.', '<b>WoW Forever au même endroit :</b> les fiches, les rangs, les guildes.'],
+  h2lNoel: ['The Christmas page', 'La page de Noël'],
+  h2lRaids: ['Follow the raids', 'Suivre les raids'],
+  h2lWeek: ['See the Hiscores', 'Voir les classements'],
+  h2lCodex: ['Open the Codex', 'Ouvrir le Codex'],
+  h2rT: ['Raids and streams', 'Les raids et les lives'],
+  h2rD: ['{n} raid bosses out of {t} have fallen.', '{n} boss de raid sur {t} sont tombés.'],
+  h2rUp: ['Still standing: {b}.', 'Encore debout : {b}.'],
+  h2rAll: ['Not one is left standing.', 'Plus aucun n’est debout.'],
+  h2rS: ['Follow the guild race and watch who is playing right now.', 'Suis la course des guildes et regarde ceux qui jouent en ce moment.'],
+  h2rW: ['{n} viewers', '{n} spectateurs'],
+  h2xT: ['Everything else', 'Tout le reste'],
+  h2xRank: ['The overall score, every profession, every class.', 'Le score global, chaque métier, chaque classe.'],
+  h2xL60: ['{n} at level 60', '{n} au niveau 60'],
+  h2xCodex: ['Who plays what, with which profession, and who has already maxed it.', 'Qui joue quoi, avec quel métier, et qui est déjà au maximum.'],
+  h2xRead: ['{n} characters read', '{n} personnages lus'],
+  h2xLfg: ['Propose a dungeon, pick a time, the others join you.', 'Propose un donjon, choisis l’heure, les autres te rejoignent.'],
+  h2xRuns: ['Planned runs: {n}', 'Sorties prévues : {n}'],
+  h2xRun0: ['Propose the first run', 'Propose la première sortie'],
+  h2xWhere: ['Where do you stand?', 'Où en es-tu ?'],
+  h2xWhereP: ['The first in the ranking, the player in the middle, and you.', 'Le premier du classement, le joueur du milieu, et toi.'],
+  h2xWeek: ['The shared challenge, the best of each day, the titles of the week.', 'Le défi commun, les meilleurs de chaque jour, les titres de la semaine.'],
+  h2xLive: ['The latest gains and finds, the next runs, the rising guilds.', 'Les derniers gains, les trouvailles, les sorties, les guildes qui montent.'],
+  h2xWr: ['Until 31 December', 'Jusqu’au 31 décembre'],
+  h2xNoel: ['A gift for a stranger of your faction.', 'Un cadeau pour un inconnu de ta faction.'],
+  h2xJoin: ['Join the Hiscores', 'Rejoindre les classements'],
+  h2xJoinP: ['Register your character and compare yourself with your guild, your class, your region.', 'Inscris ton personnage et compare-toi à ta guilde, ta classe, ta région.'],
+  h2xApp: ['Windows app', 'Application Windows'],
+  h2xAppP: ['It sends your progress to the site, with nothing to copy by hand.', 'Elle envoie ta progression au site, sans rien copier à la main.'],
+  h2xSoon: ['Coming soon', 'Bientôt'],
+  h2xGuides: ['Short answers drawn from the Codex figures.', 'Des réponses courtes, tirées des chiffres du Codex.'],
+  h2Of: ['{a} out of {b}', '{a} sur {b}'],
+  h2gMake: ['Take the guild photo', 'Faire la photo de la guilde'],
+  h2gRe: ['Take it again', 'Refaire la photo'],
+  h2gOn: ['Photo taken on {d}.', 'Photo du {d}.'],
+  h2gNot: ['Its photo has not been taken on this device yet. It gathers your twenty best members.', 'Sa photo n’a pas encore été faite sur cet appareil. Elle réunit vos vingt meilleurs membres.'],
+  h2gNoT: ['No guild yet', 'Pas encore de guilde'],
+  h2gNoP: ['The day you join one, its photo will be here.', 'Le jour où tu en rejoins une, sa photo sera ici.'],
+  h2gFind: ['See the guilds', 'Voir les guildes'],
+});
+// événements du jeu : premier et dernier jour, au calendrier du joueur
+const EVENTS = [{ from: '2026-12-15', to: '2027-01-02', n: 'h2nVeil', view: 'noel', go: 'h2lNoel' }];
+// Ligne d'actu : UNE phrase vraie, choisie par ces règles, dans cet ordre, sur des données déjà lues (aucune requête de plus).
+// f : raids (Raids.facts) { n, tot, up, last } ; week : défi commun { common, goal } ; stat : /hs/status. Rend { k, o, l, view }.
+function homeNews(now, f, week, stat) {
+  const p2 = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const day = iso(now), tom = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const e = EVENTS.find(x => x.from <= tom && x.to >= day), ev = k => ({ k, o: { n: e.n, d: e.to }, l: e.go, view: e.view });
+  if (e && e.from === tom) return ev('h2nTom');
+  if (e && e.from === day) return ev('h2nFirst');
+  if (e && e.to === day) return ev('h2nEnd');
+  if (f?.last && now / 1e3 - f.last.t < 48 * 3600) return { k: 'h2nKill', o: { b: f.last.b, g: f.last.g }, l: 'h2lRaids', view: 'raids' };
+  if (e) return ev('h2nOn');
+  if (f?.n && f.up.length === 1) return { k: 'h2nUp1', o: { b: f.up[0] }, l: 'h2lRaids', view: 'raids' };
+  if (f?.n && f.up.length > 1) return { k: 'h2nUp', o: { x: f.up.length, t: f.tot }, l: 'h2lRaids', view: 'raids' };
+  if (f?.last) return { k: 'h2nLast', o: { b: f.last.b, g: f.last.g }, l: 'h2lRaids', view: 'raids' };
+  if (week?.common > 0) return { k: 'h2nWeek', o: { x: week.common, t: week.goal }, l: 'h2lWeek', view: 'rank' };
+  if (stat?.read > 0) return { k: 'h2nStat', o: { x: stat.read }, l: 'h2lCodex', view: 'stats' };
+  return { k: 'h2nBase', o: {}, l: 'h2lCodex', view: 'stats' };
+}
+const Home2 = (() => {
+  const asGuest = /[?&]home=visit/.test(location.search), EX = 'eu/everybody-knows', EXN = 'Everybody Knows';   // la photo d'exemple : une seule guilde, fixe (user, 14/12)
+  const hintAdm = () => { try { return localStorage.getItem('dropAdm') === '1'; } catch { return false; } };
+  const on = () => HOME2_OPEN || (Bnet.ready?.() ? !!Bnet.admin?.() : hintAdm());
+  const guest = () => asGuest && on();
+  // '' : accueil d'avant ; 'guest' : visiteur (ou compte sans personnage lu) ; 'me' : connecté
+  const mode = () => !on() ? '' : $('#home').classList.contains('logged') ? 'me' : 'guest';
+  const open = new Set(), isOpen = k => open.has(k);
+  // déplacer un élément et pouvoir le remettre : un repère reste à sa place d'origine
+  const home = new Map();
+  const park = (el, to) => { if (!el || !to || el.parentNode === to) return; if (!home.has(el)) { const m = document.createComment('h2'); el.before(m); home.set(el, m); } to.append(el); };
+  const back = el => { const m = el && home.get(el); if (m) { m.after(el); m.remove(); home.delete(el); } };
+  const MORE = '#home > .intro, #home > .howit, #home > .feature, #home > .also, #home > .startfaq, #home > .trio';
+  const pic = src => `<picture><source media="(max-width:700px)" srcset="/img/gph/${src}-m.webp" width="900" height="750"><img src="/img/gph/${src}.webp" alt="" width="1600" height="825" decoding="async"></picture>`;
+  const EXPIC = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v2-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v2.webp" srcset="/img/gph/everybody-knows-v2.webp 1440w, /img/gph/everybody-knows-v2-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" decoding="async"></picture>';
+  const noelOk = () => Xmas.live() && (NOEL_OPEN || !!Bnet.admin?.());
+
+  function news() {
+    const els = $$('[data-h2news]'); if (!els.length || !mode()) return;
+    const x = homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);
+    const o = x.o.d ? { n: t(x.o.n), d: new Date(x.o.d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }
+      : Object.fromEntries(Object.entries(x.o).map(([k, v]) => [k, typeof v === 'number' ? fmt(v) : esc(v)]));
+    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="?p=${x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}`;
+    els.forEach(el => { if (el._h !== html) { el._h = html; el.innerHTML = html; } });
+  }
+
+  // « Tout le reste » : une ligne par page ; trois lignes s'ouvrent sur place
+  function rows() {
+    const box = $('#h2-rows'); if (!box) return;
+    const N = homeNums(), runs = RUNS ? RUNS.filter(r => Date.parse(r.at) > Date.now()).length : 0;
+    if (!N && !GSTAT) loadGStat().then(j => { if (j && state.view === 'home' && mode() === 'guest') { rows(); slots(); news(); } });
+    const L = [['rank', t('tab.rank'), t('h2xRank'), N ? t('h2xL60', { n: fmt(N.l60) }) : ''], ['stats', 'Codex', t('h2xCodex'), N ? t('h2xRead', { n: fmt(N.read) }) : ''],
+      ['runs', 'LFG', t('h2xLfg'), RUNS === null ? '' : runs ? t('h2xRuns', { n: fmt(runs) }) : t('h2xRun0')],
+      ['+where', t('h2xWhere'), t('h2xWhereP'), ''], ['+week', t('wkTitle'), t('h2xWeek'), ''], ['+live', t('lvTitle'), t('h2xLive'), ''],
+      wrSeason() && ['/wrapped/', 'Forever Wrapped', t('a2WrS'), t('h2xWr')], noelOk() && ['noel', t('xnTitle'), t('h2xNoel'), ''],
+      ['join', t('h2xJoin'), t('h2xJoinP'), ''], ['app', t('h2xApp'), t('h2xAppP'), t('h2xSoon')], [LANG === 'fr' ? '/fr/guides/' : '/guides/', 'Guides', t('h2xGuides'), '']].filter(Boolean);
+    const key = JSON.stringify(L); if (box._k === key) return; box._k = key;
+    ['#week', '#live', '.bridge'].forEach(s => back($(s)));
+    box.innerHTML = L.map(([v, n, d, r]) => { const c = `<span class="h2-n">${esc(n)}</span><span class="h2-d">${d}</span><small>${r}</small>`;
+      return v[0] === '+' ? `<details class="h2-row" data-h2x="${v.slice(1)}"${open.has(v.slice(1)) ? ' open' : ''}><summary>${c}</summary><div class="h2-b"></div></details>`
+        : `<a class="h2-row" href="${v[0] === '/' ? v : '?p=' + v}"${v[0] === '/' ? '' : ` data-view-link="${v}"`}>${c}</a>`; }).join('');
+    $$('details', box).forEach(d => d.addEventListener('toggle', () => { const k = d.dataset.h2x; if (d.open === open.has(k)) return; d.open ? open.add(k) : open.delete(k); if (state.view === 'home') renderHome(); }));
+  }
+  function slots() {
+    for (const [k, s, f] of [['week', '#week', renderWeek], ['live', '#live', renderLive], ['where', '.bridge']]) {
+      const to = $(`[data-h2x="${k}"] .h2-b`); park($(s), to); if (open.has(k)) f?.();
+    }
+  }
+  // aussi appelé par la page Télécharger, ouverte directement : ses blocs venus de l'accueil y sont dès le premier dessin
+  function place() {
+    const m = mode(), more = $('#get-more'); document.documentElement.classList.toggle('h2', !!m); more.hidden = !m;
+    if (m) $$(MORE).forEach(el => park(el, more)); else [...home.keys()].forEach(back);
+    return m;
+  }
+  function draw() {
+    const m = place(); if (!m) return m;
+    if (m === 'guest') {
+      const box = $('#h2pic'); if (!$('picture', box)) box.innerHTML = EXPIC;
+      const g = EX.slice(3); $('#h2cap').innerHTML = `<a href="?p=guild&r=eu&g=${g}" data-g="${g}">${esc(EXN)}</a>`;
+      rows(); slots();
+    } else ['#week', '#live', '.bridge'].forEach(s => back($(s)));
+    news(); return m;
+  }
+
+  // ---------- connecté : le personnage en grand ----------
+  const sup = n => ord(n).replace(/([a-z]+)$/, '<sup>$1</sup>');
+  function hero(p, { T, sc, d7, g30, h30, R, md, col }) {
+    const c = esc(pkey(p)), href = `?p=char&c=${esc(encodeURIComponent(pkey(p)))}`, tr = R.total, fig = (v, l, of) => `<div><b>${v}</b><span>${l}${of ? `<small>${t('chOf', { n: fmt(of) })}</small>` : ''}</span></div>`;
+    return `<section class="h2-me"><div class="h2-mi"><h1><a href="${href}" data-c="${c}">${full(p)}</a> <span class="num${T.cls}"${T.tip}>${t('h2Of', { a: fmt(T.shown), b: fmt(p.max || 2460) })}</span></h1>
+      <p>${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${myLevel(pkey(p)) || p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''} · ${esc((p.region || 'eu').toUpperCase())} ${esc(rsLabel(md?.rs || p.rulesetId || 1))}</p>
+      <a class="btn gold" href="${href}" data-c="${c}">${t('a2Sheet')}</a>
+      <div class="h2-fg">${sc?.r ? fig(sup(sc.r), t('scoreT'), sc.of) : ''}${tr?.r ? fig(sup(tr.r), t('total'), tr.of) : ''}${fig(d7 > 0 ? '+' + fmt(d7) : '0', t('d2Week7'))}${col?.y ? fig(fmt(col.x), t('dbLog'), col.y) : ''}</div>
+      ${h30.length > 1 ? `<div class="h2-sp" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
+      <div class="h2-mp${p.render ? '' : ' no'}">${p.render ? `<span class="h2-rw"><img class="h2-rd" src="${esc(p.render)}" alt="" width="1600" height="1200" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.h2-mp').classList.add('no');this.remove()"></span>` : ''}<img class="h2-av" src="${esc(p.avatar || clsIcon(p))}" alt="" width="160" height="160" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(clsIcon(p))}'"></div></section>`;
+  }
+
+  // ---------- la photo de SA guilde : jamais refaite toute seule. Faite au clic (GuildPhoto), gardée sur l'appareil, revue telle quelle ----------
+  const BOX = 'dropGph', FILE = '/gph-me'; let shot = null, asked = '';
+  const meta = () => { try { return JSON.parse(localStorage.getItem(BOX) || 'null'); } catch { return null; } };
+  const decor = p => pic('decor-' + (p.faction === 'HORDE' ? 'horde' : 'alliance'));
+  async function keep(g, cv) {
+    if (!on() || !Bnet.mine().some(x => x.guild && `${x.region || 'eu'}/${x.guild.slug}` === g.key)) return;
+    try {
+      const o = document.createElement('canvas'); o.width = 1600; o.height = 825; o.getContext('2d').drawImage(cv, 0, 0, 1920, 990, 0, 0, 1600, 825);   // sans le nom ni le logo : la page les écrit
+      const b = await new Promise(r => o.toBlob(r, 'image/jpeg', .82));
+      await (await caches.open(BOX)).put(FILE, new Response(b, { headers: { 'content-type': 'image/jpeg' } }));
+      localStorage.setItem(BOX, JSON.stringify({ k: g.key, at: Date.now() })); if (shot) URL.revokeObjectURL(shot.u); shot = { k: g.key, u: URL.createObjectURL(b) };
+      if (state.view === 'home') renderHome();
+    } catch { /* navigation privée ou stockage plein : la photo reste dans sa fenêtre */ }
+  }
+  function load(k) {
+    if (asked === k) return; asked = k;
+    Promise.resolve().then(() => caches.open(BOX)).then(c => c.match(FILE)).then(r => r && r.blob()).then(b => {
+      if (b) shot = { k, u: URL.createObjectURL(b) }; else localStorage.removeItem(BOX);   // cache vidé par le navigateur : retour à « Faire la photo »
+      if (state.view === 'home') renderHome();
+    }).catch(() => {});
+  }
+  function photo(p, md) {
+    queueMicrotask(news);   // le tableau de bord se redessine seul : sa ligne d'actu avec lui
+    const g = p.guild, sec = (img, txt) => `<section class="h2-ph h2-mine"><div class="h2-pic">${img}</div><div class="h2-in">${txt}</div></section>`;
+    if (!g) return sec(decor(p), `<h2>${t('h2gNoT')}</h2><p>${t('h2gNoP')}</p><a class="btn ghost" href="?p=guild" data-view-link="guild">${t('h2gFind')}</a>`);
+    const k = `${p.region || 'eu'}/${g.slug}`, m = meta(), mine = m?.k === k, r = md?.guild?.scoreRank, ready = mine && shot?.k === k, ex = !mine && k === EX;
+    if (mine && !ready) load(k);
+    const src = ready ? `<picture><img src="${shot.u}" alt="" width="1600" height="825"></picture>` : ex ? EXPIC : decor(p);
+    return sec(src, `<h2><a href="?p=guild&g=${esc(g.slug)}" data-g="${esc(g.slug)}">${esc(g.name)}</a></h2>
+      <p>${[r ? t('dashGuildRank', { r: ord(r), n: fmt(md.guild.scored ?? md.guild.members) }) : '', mine ? t('h2gOn', { d: new Date(m.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : ex ? '' : t('h2gNot')].filter(Boolean).join('<br>')}</p>
+      <button type="button" class="btn ${mine || ex ? 'ghost' : 'gold'}" data-h2g="${esc(k)}" data-n="${esc(g.name)}" data-f="${esc(p.faction || '')}">${t(mine || ex ? 'h2gRe' : 'h2gMake')}</button>`);
+  }
+  const take = (k, name, faction) => GuildPhoto.openFor({ key: k, name, slug: k.split('/')[1], faction, players: [], load: () => Hs.get(`/hs/guild?k=${encodeURIComponent(k)}&full=1`).then(j => j.members || []).catch(() => []) });
+
+  // ---------- recherche de guilde (visiteur) : les deux types de royaume de la région ----------
+  const inp = $('#h2-g'), list = $('#h2-gl'), msg = $('#h2-gm'); let hits = [], hl = -1, tm = 0, seq = 0;
+  const say = k => { msg.textContent = k ? t(k, { r: state.region.toUpperCase() }) : ''; };
+  const paint = () => {
+    list.hidden = !hits.length; inp.setAttribute('aria-expanded', !!hits.length); if (hl >= 0) inp.setAttribute('aria-activedescendant', 'h2-o' + hl); else inp.removeAttribute('aria-activedescendant');
+    list.innerHTML = hits.map((g, i) => `<button type="button" role="option" tabindex="-1" id="h2-o${i}" aria-selected="${i === hl}" data-h2o="${i}"><b>${esc(g.name)}</b><small>${esc(rsLabel(g.rs))} · ${t('membersN', { n: fmt(g.n) })}</small></button>`).join('');
+  };
+  const clear = () => { hits = []; hl = -1; paint(); };
+  const fold = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  async function find() {
+    const q = inp.value.trim(), n = ++seq; say(''); if (q.length < 2) { clear(); return []; }
+    const A = await Promise.all([1, 2].map(x => Hs.get(`/hs/guilds?r=${state.region}&rs=${x}&q=${encodeURIComponent(q)}`, 5 * 60e3).then(j => (j.rows || []).map(g => ({ ...g, rs: g.rs || x }))).catch(() => null)));
+    if (n !== seq) return null;
+    const f = fold(q), v = g => (fold(g.name) === f ? 2 : fold(g.name).startsWith(f) ? 1 : 0);
+    hits = A.flatMap(x => x || []).sort((x, y) => v(y) - v(x) || y.n - x.n).slice(0, 6); hl = -1; paint();
+    if (!hits.length) say(A.every(x => !x) ? 'h2Gerr' : 'h2Gnone');
+    return hits;
+  }
+  const choose = g => { seq++; clear(); inp.value = g.name; take(g.key, g.name, g.faction); };
+  inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(find, 250); });
+  inp.addEventListener('keydown', e => {
+    if (!hits.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hl = e.key === 'ArrowDown' ? (hl + 1) % hits.length : (hl <= 0 ? hits.length : hl) - 1; paint(); } else if (e.key === 'Escape') { e.preventDefault(); clear(); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) clear(); }, 150));
+  list.addEventListener('mousedown', e => e.preventDefault());
+  list.addEventListener('click', e => { const b = e.target.closest('[data-h2o]'); if (b) choose(hits[+b.dataset.h2o]); });
+  $('#h2-gf').addEventListener('submit', async e => {
+    e.preventDefault(); clearTimeout(tm);
+    if (hits[hl]) return choose(hits[hl]);
+    if (inp.value.trim().length < 2) return inp.focus();
+    const L = await find(); if (!L?.length) return;
+    const same = L.filter(g => fold(g.name) === fold(inp.value));
+    if (same.length === 1 || L.length === 1) choose(same[0] || L[0]); else inp.focus();   // plusieurs guildes possibles : la liste reste ouverte
+  });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-h2g]'); if (b) { take(b.dataset.h2g, b.dataset.n, b.dataset.f); return; }
+    if (!e.target.closest('[data-h2q]')) return;
+    e.preventDefault(); const s = $('#search-btn'), q = $('#q');
+    if (s?.offsetParent) s.click(); else { q.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); q.focus({ preventScroll: true }); }
+  });
+  return { on, guest, mode, isOpen, place, draw, news, hero, photo, keep };
+})();
+
 function renderHome() {
   wrBanner();
   renderDash();
+  if (Home2.draw() === 'guest') { foldAlso(); loadCf(); homeRaidTop(); Raids.home(); if (!Home2.isOpen('where')) return; }   // visiteur : le classement et la semaine seulement si on les ouvre
+  else {
   foldAlso();
   homeKpis();
   renderWeek();
@@ -1573,6 +1814,7 @@ function renderHome() {
   homeRaidTop();   // compte à rebours de l'ouverture des raids, tout en haut (09/12, user)
   Raids.home();   // carte double des raids (option A, 09/12) : pour tous depuis le 09/12
   fillPulse();
+  }
 
   $$('.bridge a[href="?p=join"]').forEach(a => { a.style.display = Bnet.registered?.() ? 'none' : ''; });   // .btn impose display : hidden ne suffit pas
   // rang officiel : celui du Score global (unique) ; le niveau total reste affiché comme valeur (barre), sans rang
@@ -3352,16 +3594,19 @@ const GuildPhoto = (() => {
     say(t('rfSend'));
     const got = await queue(gd.key, live, say);
     if (!live()) return;
-    const full = got?.length > 1, pick = (full ? got : best(gd.players).filter(p => p.render).map(p => ({ src: p.render, body: (p.raceId || 0) + (p.gender === 'FEMALE' ? 'F' : 'M') }))).slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
+    const full = got?.length > 1;
+    if (!full && gd.load && !gd.players.length) { gd.players = await gd.load(); if (!live()) return; }
+    const pick = (full ? got : best(gd.players).filter(p => p.render).map(p => ({ src: p.render, body: (p.raceId || 0) + (p.gender === 'FEMALE' ? 'F' : 'M') }))).slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
     await document.fonts.ready;
     const cv = document.createElement('canvas'), n = pick.length ? await DropShare.guildPhoto(cv, { name: gd.name, max: TOP, sub: n => t(full ? 'gphSub' : 'membersN', { n }), faction: gd.faction, renders: pick }) : 0;
     if (!live()) return;
     if (!n) { $('.gph-w', dlg).innerHTML = `<span>${t('gphNone')}</span>`; return; }
     const out = $('canvas', dlg); out.getContext('2d').drawImage(cv, 0, 0); out.hidden = false; $('.gph-w', dlg).remove(); $('.cact', dlg).hidden = false;
+    if (full) Home2.keep(gd, cv);
     try { $('.sh', dlg).hidden = !(navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] }) && matchMedia('(pointer:coarse)').matches); } catch { /* pas de partage de fichier */ }
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-gph]')) open(); });
-  return { set, btn };
+  return { set, btn, openFor: g => { set(g); open(); } };
 })();
 
 // Portrait 3D à la demande (03/12, user) : à l'ouverture du Wrapped ou de l'image Hiscores (une action de l'utilisateur, jamais en masse
@@ -6546,7 +6791,12 @@ const Raids = (() => {
     hmBusy = false; if (state.view === 'home') homeDraw();
   }
   const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
-  function homeHtml() {
+  // accueil 2, visiteur : le live le plus suivi en grand, les boss tombés et encore debout, les lives suivants
+  const guestHtml = (f, L, main, demo, th) => `<section class="h2-r${main ? '' : ' nolive'}">${main ? `<div class="h2-lv"><button type="button" class="hr-v" data-hrplay="${esc(main.login)}" aria-label="${esc(t('rbPlay', { n: main.name || main.login }))}"${th ? ` style="background-image:url('${esc(th)}')"` : ''}><span class="rb-tag">${t(demo ? 'rbDemo' : 'rbLiveTag')}</span><span class="rb-pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></button>
+      <p><b>${esc(main.name || main.login)}</b>${main.viewers != null ? `<span>${t('h2rW', { n: fmt(main.viewers) })}</span>` : ''}</p></div>` : ''}
+    <div><h2>${t('h2rT')}</h2>${f ? `<p>${t('h2rD', { n: f.n, t: f.tot })} ${f.up.length ? t('h2rUp', { b: f.up.slice(0, 4).map(esc).join(', ') + (f.up.length > 4 ? '…' : '') }) : f.n ? t('h2rAll') : ''}</p>` : ''}<p>${t('h2rS')}</p>
+      ${L.length > 1 ? `<ul>${L.filter(x => x !== main).slice(0, 3).map(x => `<li><button type="button" data-hrplay="${esc(x.login)}" aria-label="${esc(t('rbPlay', { n: x.name || x.login }))}">${esc(x.name || x.login)}</button><span>${x.viewers != null ? fmt(x.viewers) : ''}</span></li>`).join('')}</ul>` : ''}<a class="btn ghost" href="?p=raids" data-view-link="raids">${t('h2lRaids')}</a></div></section>`;
+  function homeHtml(factsOnly) {
     if (!hc || hc.err || !apiOpen(hc.j)) return '';
     const j = norm(hc.j), jo = norm(hc.jo), reg = hc.reg, other = reg === 'eu' ? 'us' : 'eu';
     const raids = (j.raids || []).filter(r => (r.bosses || []).length && r.id !== 'other').sort((a, b) => a.order - b.order);
@@ -6556,6 +6806,9 @@ const Raids = (() => {
     const nDown = raids.reduce((n, r) => n + r.bosses.filter(b => down.has(b.e)).length, 0);
     const last = all.filter(f => first.get(f.e) === f && bx.has(f.e)).sort((a, b) => b.t - a.t)[0];
     const { L, ok, demo } = hc, main = pickMain(L, ok);
+    const open = raids.filter(r => !raidShut(r)), facts = { n: nDown, tot, up: open.flatMap(r => r.bosses.filter(b => !down.has(b.e) && b.name).map(b => b.name)), last: last && bx.get(last.e)?.known && last.guild ? { b: bx.get(last.e).b.name, g: last.guild, t: last.t } : null };
+    if (factsOnly) return facts;
+    if (Home2.mode() === 'guest') return guestHtml(facts, L, main, demo, !demo && ok[L.indexOf(main)] ? tUrl(main, 880, 496) : '');
     const faces = L.filter((x, i) => ok[i] && x !== main).slice(0, 4);
     const lv = main ? (() => { const th = !demo && ok[L.indexOf(main)] ? tUrl(main, 640, 360) : '', tt = rbTitle(main.title), nm = esc(main.name || main.login);
       return `<div class="hr-lv"><button type="button" class="hr-v" data-hrplay="${esc(main.login)}" aria-label="${esc(t('rbPlay', { n: main.name || main.login }))}"${th ? ` style="background-image:url('${esc(th)}')"` : ''}>
@@ -6574,14 +6827,16 @@ const Raids = (() => {
   }
   function homeDraw() {
     const el = $('#hraid'); if (!el) return;
-    const h = homeHtml(); el.hidden = !h;
+    const h = homeHtml() || (hc && Home2.mode() === 'guest' ? guestHtml(null, [], null) : ''); el.hidden = !h; Home2.news();   // accueil 2, API muette : le titre et le lien restent, sans chiffres
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   }
   function home() {
     let el = $('#hraid');
     if (!el) { el = document.createElement('div'); el.id = 'hraid'; el.className = 'hraid'; el.hidden = true; }
     // accueil connecté : en haut, sous le bandeau Wrapped (au-dessus de la mosaïque) ; accueil visiteur : sous les chiffres clés
-    const at = $('#home').classList.contains('logged') ? $('#wrban') : $('#home-kpis') || $('#home .intro'); if (at && at.nextElementSibling !== el) at.after(el);
+    const H2 = Home2.mode();
+    if (H2 === 'guest') { const s = $('#h2-raids'); if (el.parentNode !== s) s.append(el); }
+    const at = H2 === 'guest' ? null : H2 ? $('#dash') : $('#home').classList.contains('logged') ? $('#wrban') : $('#home-kpis') || $('#home .intro'); if (at && at.nextElementSibling !== el) at.after(el);
     if (!hmBusy && (!hc || hc.reg !== state.region || Date.now() - hc.at > 60e3)) homeLoad();
     homeDraw();
   }
@@ -6674,7 +6929,7 @@ const Raids = (() => {
   // check-layout : variante des fausses données (« &wait=1 » : page d'attente)
   const q = x => { qx = x; render(); };
   const lvMode = x => { if (!Bnet.admin?.()) return; rbLv = x; hc = null; if (state.view === 'home') home(); else render(); };   // check-layout (admin) : 'none' (sans live) ou 'demo' ; aussi la carte de l'accueil
-  return { render, q, lvMode, home };
+  return { render, q, lvMode, home, facts: () => homeHtml(true) || null };
 })();
 /* ---------- Encadré « En live » (09/12, option B « carte vignette » validée par le user ; admins seulement jusqu'à validation) ----------
    Page guilde de la course (streamers de /hs/raids/guild) et fiche personnage (live de /hs/char). Grande vignette du plus regardé
@@ -7008,6 +7263,7 @@ function render(push) {
   applyStatic();
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
   if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
+  if (state.view === 'get') Home2.place();
   const wait = DATA.partial && !LIGHT_VIEWS.includes(state.view);
   if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = pageSkel(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
