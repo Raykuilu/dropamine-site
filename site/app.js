@@ -3754,11 +3754,11 @@ const GuildHead = (() => {
   const ready = (c, all) => { c.photo = all; say(`<button type="button" class="ge-dl">${DL}<span>${t('geDl')}</span></button>`); };
   // pas de photo : les silhouettes s'effacent, le décor reste, à la même hauteur
   function none(c) { c.state = 'end'; say(''); $$('#ge .ge-p').forEach(o => { if (calm.matches || !o.animate) return o.remove(); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, fill: 'forwards' }).finished.then(() => o.remove(), () => o.remove()); }); }
-  // le fichier : la photo seule, signée dropamine.app, en 1920×1080
+  // le fichier, en 1920×1080 : la photo avec le nom de la guilde dessous, comme la première version (14/12, user), signée dropamine.app
   async function save() {
     const c = cur, b = $('#ge .ge-dl'); if (!c?.photo || b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true');
     try {
-      const cv = await draw(c.G, c.photo, { text: 'sign' }, () => cur === c), blob = cv && await new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
+      const cv = await draw(c.G, c.photo, { name: c.G.name, sub: n => t('gphSub', { n }) }, () => cur === c), blob = cv && await new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
       if (blob) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.download = `dropamine-${c.G.slug}.jpg`; a.href = u; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1e4); }
     } finally { b.disabled = false; b.removeAttribute('aria-busy'); }
   }
