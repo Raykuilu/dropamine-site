@@ -692,6 +692,7 @@
   "gWeekNone": "Die Woche geht vom {a} bis {b}; noch niemand in der Gilde hat einen Punkt gewonnen.",
   "gWeekPaused": "Die Erfassung ist seit dem {d} pausiert.",
   "chEye": "Charakter",
+  "peMore": "Mehr",
   "chOf": "von {n}",
   "chMaxLvl": "Höchststufe",
   "chCombat": "Kampf",

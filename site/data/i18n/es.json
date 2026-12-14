@@ -692,6 +692,7 @@
   "gWeekNone": "La semana va del {a} al {b}; nadie en la hermandad ha ganado aún un punto.",
   "gWeekPaused": "La lectura está en pausa desde el {d}.",
   "chEye": "Ficha de personaje",
+  "peMore": "Más",
   "chOf": "de {n}",
   "chMaxLvl": "nivel máximo",
   "chCombat": "Combate",

@@ -116,6 +116,7 @@ const I18N = {
   rkUpd: ['Rankings updated at {h}', 'Classement mis à jour à {h}'],
   rkKfRanked: ['characters ranked', 'personnages classés'], rkKfBest: ['best score', 'meilleur score'], rkKfRead: ['last read', 'dernier relevé'], rkKfPaused: ['(paused)', '(en pause)'],
   rkGapTip: ['Gap to the 1st', 'Écart avec le 1er'],
+  peMore: ['More', 'Plus'],
   armLink: ['View on the Armory', 'Voir sur l’armurerie'],
   atOn: ['reached {d}', 'atteint le {d}'], atLatest: ['by {d} at the latest', 'au plus tard le {d}'], atBefore: ['before tracking began', 'avant le relevé'],
   gFacAll: ['All', 'Toutes'],
@@ -3335,18 +3336,119 @@ function charPv(p, peers, { picker, desc, hist }) {
   const prog = hist.length > 1 ? chartSvg(hist) : `<p class="chv-info">${t('chOnePoint', { d: hist[0] ? new Date(hist[0].d + 'T12:00:00Z').toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '–' })}</p>`;
   const figures = `<section class="cx-card"><h3>${t('chFigures')}<small>${t('chFiguresSub')}</small></h3>${nums ? `<div class="chv-nums">${nums}</div>` : ''}<h4 class="chv-h4">${t('progress')}</h4>${prog}</section>`;
   const live = p.live?.login && (Bnet.admin?.() || DEMO === 'rg') ? liveBox([{ ...p.live, live: true, char: null, role: null }], { kick: 'lxNow' }) : '';   // encadré « En live » (09/12, admins)
+  if (CharHead.on()) return `${picker}${p.preview ? `<p class="pv-note snote">${t(p.via === 'crawl' ? 'previewNoteCrawl' : 'previewNote')}</p>` : ''}${live}${secNav(p)}<div id="sec-skills">${total.replace(' id="sec-skills"', '')}${cards}</div><div class="chv-2">${score}${figures}</div>
+    ${dropBook(p)}${huntPanel(p)}${pvpPanel(p)}${advPanel(p, hist, hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0)}${repsPanel(p)}
+    ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
   return `${picker}${head}${live}${secNav(p)}${total}${cards}<div class="chv-2">${score}${figures}</div>
     ${dropBook(p)}${huntPanel(p)}${pvpPanel(p)}${advPanel(p, hist, hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0)}${repsPanel(p)}
     ${p.complete ? '' : `<div class="cta">${t('ctaEst')}</div>`}`;
 }
+/* ---------- En-tête de la page personnage (14/12, user : « la A PC avec le nom aligné à gauche, mais mobile un mix C et même côté ») ---------- */
+// Nom, infos, total et boutons à gauche, personnage à droite devant le décor de sa race, 4 chiffres au bord ; sur téléphone, la barre remplace la carte « Niveau total ».
+// Toutes les places sont prises dès l'en-tête provisoire : rien ne bouge quand la fiche arrive. Pas de portrait, ou portrait cassé : la silhouette de sa race.
+const CHD_OPEN = false;   // admins seulement, le temps que l'user valide ; true = ouvert à tous
+const CharHead = (() => {
+  const BG = { 1: 'human', 2: 'orc', 3: 'dwarf', 4: 'night_elf', 5: 'undead', 6: 'tauren', 7: 'dwarf', 8: 'orc' };
+  const MX = { human: -300, dwarf: -330, night_elf: -10, undead: -420, orc: -560, tauren: -330 }, SIZE = { 3: .84, 5: .96, 6: 1.04, 7: .74, 8: 1.02 };   // réglages de GRAPHIC DESIGNER : recadrage du décor sur téléphone, taille par race (Blizzard agrandit les petites dans ses portraits)
+  const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const on = () => CHD_OPEN || !!Bnet.admin?.(), el = () => $('#pe'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+  let cur = null, used = false, open = false;
+  const facOf = x => x.faction || (({ 1: 1, 3: 1, 4: 1, 7: 1, 95: 1 })[x.raceId] ? 'ALLIANCE' : x.raceId ? 'HORDE' : '');
+  const bgOf = x => BG[x.raceId] || (facOf(x) === 'HORDE' ? 'orc' : facOf(x) ? 'human' : '');
+  const num = (v, l, cls = '') => `<li${cls}><b>${v}</b><span>${l}</span></li>`;
+
+  const low = k => LANG === 'de' ? t(k) : t(k).toLowerCase();   // en allemand, les noms gardent leur majuscule
+
+  // x : la fiche, ou ce qu'on en sait déjà ; full : la fiche est là
+  function words(x, full) {
+    const st = x.stats || {}, R = x.ranks || {}, k = pkey(x), rs = x.rulesetId != null ? rsLabel(x.rulesetId) || '' : '', fac = facOf(x), dots = '…';
+    const g = typeof x.guild === 'string' ? { name: x.guild, slug: x.gkey ? String(x.gkey).split('/').pop() : '' } : x.guild, lvl = myLevel(k) || x.level || x.l;
+    const desc = (['fr', 'es', 'it', 'pt'].includes(LANG) ? [className(x), raceName(x)] : [raceName(x), className(x)]).filter(Boolean).map(esc).join(' ');
+    const place = [fac ? (fac === 'HORDE' ? 'Horde' : 'Alliance') : '', [String(x.region || k.split('/')[0]).toUpperCase(), esc(rs)].filter(Boolean).join(' ')].filter(Boolean);
+    const seal = !full ? '' : x.preview ? t('sealPreview').split(' · ').join(', ') : x.complete ? t('sealOk').split(' · ')[0] : t('sealEst').split(' · ').join(', '), n = full ? readDays(x) : null;
+    const T = full ? pendTot(x) : { shown: x.total, cls: '', tip: '' }, max = x.max || 2460, day = full ? dayGain(x) : 0, left = T.shown == null ? null : Math.max(0, max - T.shown);
+    const P = full ? x.parts : {}, lg = (c, v, l) => `<span><i style="background:var(${c})"></i><b>${v == null ? dots : fmt(v)}</b> ${l}</span>`;
+    const name = `${x.name} ${x.surname || ''}`.trim(), long = Math.max(...name.split(/\s+/).map(w => w.length));
+    const nums = full
+      ? [R.score ? num(`${tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v))}<small> / 100</small>`, `${low('scoreT')}${R.score.r ? `<em>${ord(R.score.r)}${R.score.of ? `<span> ${t('chOf', { n: fmt(R.score.of) })}</span>` : ''}</em>` : ''}`) : '',
+        x.defense ? num(fmt(x.defense), `${low('defense')}${x.defenseEst ? `<em>${t('est')}</em>` : ''}`) : '', st.quests != null ? num(fmt(st.quests), low('quests')) : '', st.flights != null ? num(fmt(st.flights), low('flights')) : ''].join('')
+      : ['scoreT', 'defense', 'quests', 'flights'].map((l, i) => num(dots, low(l) + (i ? '' : '<em>&nbsp;</em>'))).join('');
+    const icon = { hs: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>', more: '<g fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></g>' };
+    if (full) { Refresh.peek(k); Wrapped.peek(k); }
+    return `<div class="pe-h${long > 12 ? ' lg' : ''}"><h2${CC[x.classId] ? ` style="color:${CC[x.classId]}"` : ''}>${esc(name)}</h2>
+        <p class="pe-s">${fac ? `<i class="${fac === 'HORDE' ? 'h' : ''}"></i>` : ''}${desc ? capF(desc) : full ? '' : dots}${lvl ? `<span class="dt"> · </span><br class="br">${t('levelN', { n: lvl })}` : ''}<br>${g?.name ? `${g.slug ? `<a href="?p=guild&g=${esc(g.slug)}" data-g="${esc(g.slug)}">${esc(g.name)}</a>` : esc(g.name)}<span class="dt"> · </span><br class="br">` : ''}${place.join(' · ')}</p>
+        <p class="pe-f"${full && x.complete ? ` title="${esc(t('sealOk'))}"` : ''}>${full ? `${x.complete && !x.preview ? `<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>` : ''}<span>${seal}${n == null ? '' : `<span class="dt"> · </span><br class="br"><span class="nw">${freshDot(x)}${freshTxt(n)}${qtip(t('frQ'))}</span>`}</span>` : '&nbsp;'}</p></div>
+      ${weekBadges(x)}
+      <p class="pe-t"><span class="v"><b class="${T.cls.trim()}"${T.tip}${full ? ` data-n="${T.shown}"` : ''}>${T.shown == null ? dots : fmt(T.shown)}</b><small> / ${fmt(max)}</small></span><span class="u">${low('total')}${day > 0 ? ` · <em>+${fmt(day)} ${t('sinceY')}</em>` : ''}</span></p>
+      <div class="pe-p">${full ? tri(x) : '<span class="tri"></span>'}<p class="pe-l">${lg('--lvl', P.level, low('level'))}${lg('--wpn', P.combat, low('chCombat') + (full && !x.complete ? ` (${t('est')})` : ''))}${lg('--prf', P.professions, low('professions'))}${left === 0 ? '' : `<span class="lf">${left ? tPl('chLeft', left, { n: fmt(left) }) : t('chLeft', { n: dots })}</span>`}</p></div>
+      <ul class="pe-n">${nums}</ul>
+      <div class="pe-a"><button class="pe-b" type="button" ${full ? `data-share="${esc(k)}"` : 'disabled'}>${svg(icon.share)}<span>${t('share')}</span></button><button class="pe-b m" type="button" aria-expanded="${open}" aria-controls="pe-m" aria-label="${esc(t('peMore'))}"${full ? '' : ' disabled'}>${svg(icon.more)}</button>
+        <div class="pe-m" id="pe-m"${open ? '' : ' hidden'}>${full ? `<button class="share" type="button" data-hsimg="${esc(k)}">${svg(icon.hs)}<span>${t('hsBtn')}</span></button>${Wrapped.button(k)}${armLink('character', x.region, x.slug || k.split('/')[1])}${Refresh.button(k)}` : ''}</div></div>`;
+  }
+  function menu(v, back) { open = v; const m = $('#pe-m'), b = $('#pe .pe-b.m'); if (!m) return; m.hidden = !v; b.setAttribute('aria-expanded', String(v)); if (back) b.focus({ preventScroll: true }); }
+  document.addEventListener('click', e => {
+    if (!el()) return;
+    if (e.target.closest('#pe .pe-b.m')) return menu(!open);
+    if (open && !e.target.closest('#pe-m [data-refresh], .qpop')) menu(false);   // « Rafraîchir » : le menu reste ouvert, il dit où en est la lecture
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && el()) menu(false, true); });
+
+  // ---- le personnage : cadré sur son corps, pieds toujours sur la même ligne
+  const load = src => new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+  // boîte du corps, milieu et pieds (en parts de l'image) ; null si Blizzard n'a rendu qu'un bout du personnage
+  function boxOf(i) {
+    const c = document.createElement('canvas'), w = c.width = 400, h = c.height = Math.round(400 * i.naturalHeight / i.naturalWidth), g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(i, 0, 0, w, h); let d; try { d = g.getImageData(0, 0, w, h).data; } catch { return null; }
+    let a = w, b = h, z = -1, e = -1, m = 0, mx = 0, foot = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = d[(y * w + x) * 4 + 3]; if (v > 60) { a = Math.min(a, x); e = Math.max(e, x); b = Math.min(b, y); z = y; } }
+    if (e < 0) return null;
+    for (let y = Math.round(z - (z - b) * .5); y < z - (z - b) * .3; y++) for (let x = a; x <= e; x++) if (d[(y * w + x) * 4 + 3] > 60) { m++; mx += x; }   // milieu du corps entre 50 et 70 % de la hauteur : une arme tendue ne décale rien
+    if (!m) return null; const cx = mx / m;
+    for (let y = h - 1; y > b && foot < 0; y--) for (let x = Math.max(0, Math.round(cx - 24)); x <= Math.min(w - 1, cx + 24); x++) if (d[(y * w + x) * 4 + 3] > 130) { foot = y + 1; break; }
+    return foot < h * .7 || foot - b < h * .28 ? null : { l: Math.max(0, a - 1) / w, r: Math.min(w, e + 2) / w, t: Math.max(0, b - 1) / h, b: Math.min(h, z + 2) / h, f: foot / h, cx: (cx + .5) / w };
+  }
+  // l'image rognée à ses pixels visibles (Blizzard laisse de grandes marges vides)
+  function put(i, B, sil, x) {
+    const c = $('#pe .pe-c>div'); if (!c) return;
+    const n = document.createElement('div'), v = document.createElement('canvas'), W = i.naturalWidth, H = i.naturalHeight, k = SIZE[x.raceId] || 1, bw = (B.r - B.l) * W, bh = (B.b - B.t) * H, one = (B.f - B.t) * H, left = (B.cx - B.l) * W / one, wide = Math.max(left, (B.r - B.cx) * W / one);   // largeur du plus long côté, en hauteurs de corps
+    n.className = 'pe-i' + (sil ? ' sil' : ''); n.style.cssText = `--k:${k * Math.min(1, Math.max(.8, .72 / wide)).toFixed(3)};--kt:${(k * Math.min(1, Math.max(.8, .42 / wide))).toFixed(3)};--h:${(bh / one).toFixed(4)};--ar:${(bw / bh).toFixed(4)};--cx:${(100 * (B.cx - B.l) * W / bw).toFixed(2)}%;--f:${(100 * (B.b - B.f) * H / bh).toFixed(2)}%`;
+    v.width = Math.round(bw); v.height = Math.round(bh); v.getContext('2d').drawImage(i, B.l * W, B.t * H, bw, bh, 0, 0, v.width, v.height);
+    if (sil) v.setAttribute('aria-hidden', 'true'); else { v.setAttribute('role', 'img'); v.setAttribute('aria-label', `${x.name} ${x.surname || ''}`.trim()); } n.append(v);
+    const old = [...c.children]; c.append(n); const clean = () => old.forEach(o => o.remove());
+    if (calm.matches || SHOT || !n.animate) clean(); else { n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease' }); for (const o of old) o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }); setTimeout(clean, 360); }
+  }
+  async function figure(c, x) {
+    const live = () => c === cur && !!el(), sil = async () => {
+      const body = GuildHead.SIL[GuildHead.bodyOf(x)] ? GuildHead.bodyOf(x) : 'inconnue', i = await load(`/img/gph/race/race-${body}.webp`), [w, h, cx, f] = GuildHead.SIL[body];
+      if (i && live() && !c.real) put(i, { l: 0, r: 1, t: 0, b: 1, f: f / h, cx: cx / w }, true, x); };
+    if (!x.render) return sil();
+    const late = setTimeout(sil, 600), i = await load(x.render + (x.render.includes('?') ? '&' : '?') + 'cors=1'), B = i && boxOf(i);   // même adresse que share.js : une seule lecture
+    clearTimeout(late); if (!live()) return;
+    if (B) { c.real = true; put(i, B, false, x); } else sil();
+  }
+  function show(x, full = false) {
+    used = true; const k = pkey(x), fresh = cur?.k !== k || !el();
+    if (fresh) { hide(); cur = { k }; $('#char-panel').insertAdjacentHTML('beforebegin', '<section class="pe" id="pe"><div class="pe-bg" aria-hidden="true"></div><div class="pe-c"><div></div></div><div class="pe-x"></div></section>'); }
+    const s = el(), bg = bgOf(x); s.classList.toggle('est', full && !x.complete); s.toggleAttribute('aria-busy', !full);
+    $('.pe-x', s).innerHTML = words(x, full);
+    if (bg && bg !== cur.bg) { cur.bg = bg; s.style.setProperty('--mx', MX[bg] + 'px'); $('.pe-bg', s).innerHTML = `<picture><source media="(max-width:900px)" srcset="/img/pe/${bg}-m.webp"><img src="/img/pe/${bg}.webp" alt="" width="1920" height="566" decoding="async"></picture>`; }
+    const src = x.render || '-'; if ((full || x.render) && cur.src !== src) { cur.src = src; cur.real = false; figure(cur, x); }
+  }
+  function hide() { cur = null; open = false; el()?.remove(); }
+  return { on, show, hide, start: () => { used = false; }, end: () => { if (!used) hide(); } };
+})();
+
 // en-tête provisoire d'une fiche (03/12, user « comme les guildes ») : ce qu'on sait déjà du personnage (ligne cliquée d'un classement,
 // d'une guilde, de la recherche ou de la liste d'attente ; personnages du compte) tout de suite, le reste ensuite (loader doré)
 const PRE_C = new Map();   // clé → ligne cliquée dans la recherche
-function charPreHead(k) {
-  if (!k || !k.includes('/')) return '';
+function charKnown(k) {
+  if (!k || !k.includes('/')) return null;
   const hit = Hs.find(x => (x.p || x).key === k), acc = (Bnet.chars?.() || []).find(c => c.key === k);
   const x = DATA.players.find(p => pkey(p) === k) || PRE_C.get(k) || hit?.row?.p || hit?.row || PEND.get(k) || acc;
-  if (!x?.name) return '';
+  return x?.name ? x : null;
+}
+function charPreHead(k) {
+  const x = charKnown(k); if (!x) return '';
   const g = typeof x.guild === 'string' ? { name: x.guild, slug: x.gkey ? String(x.gkey).split('/').pop() : '' } : x.guild;
   const cls = clsIcon(x), race = raceIcon(x.raceId), lvl = x.level || x.l;
   const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? [className(x), raceName(x)] : [raceName(x), className(x)];
@@ -3371,7 +3473,8 @@ function minePick(k) {
 }
 // squelette de la fiche sous l'en-tête provisoire (sans en répéter la tête grise), loader doré après 3 s
 function charWait(k) {
-  const panel = $('#char-panel'), head = charPreHead(k);
+  const panel = $('#char-panel'), big = CharHead.on() && (charKnown(k) || (k.includes('/') && { name: k.split('/')[1].split('-').map(capF).join(' '), region: k.split('/')[0] })), head = big ? '' : charPreHead(k);
+  if (big) { CharHead.show(pkey(big) === k ? big : { ...big, key: k }); panel.innerHTML = minePick(k) + pageSkel('char'); panel.querySelector('.pk-char .pk-band')?.remove(); slowNote(panel); return; }
   panel.innerHTML = (head ? minePick(k) : '') + head + pageSkel('char');
   if (head) { panel.querySelector('.pk-char .pk-band')?.remove(); slowNote(panel); }
 }
@@ -3393,13 +3496,14 @@ function slugFix(want) {
     .then(ks => { SLUG_FIX.set(want, ks); return ks; });
   SLUG_FIX.set(want, pr); return pr;
 }
-function renderChar() {
+function renderChar() { CharHead.start(); drawChar(); CharHead.end(); }   // le grand en-tête s'en va avec la fiche (introuvable, en attente…)
+function drawChar() {
   if (DATA.loading) { $('#char-panel').innerHTML = pageSkel('char'); return; }
   if (DATA.failed) { $('#char-panel').innerHTML = failed(); return; }
   const want = state.c;
   let p = DATA.players.find(x => pkey(x) === want || x.slug === want);
   if (!p && want && want.includes('/')) {
-    if (SERVER_FAIL.has(want)) { $('#char-panel').innerHTML = charPreHead(want) + oops('char:' + want, 'apiSlow'); return; }
+    if (SERVER_FAIL.has(want)) { const x = CharHead.on() && charKnown(want); if (x) CharHead.show({ ...x, key: want }); $('#char-panel').innerHTML = (x ? '' : charPreHead(want)) + oops('char:' + want, 'apiSlow'); return; }
     if (!SERVER_CHARS.has(want)) {
       charWait(want);
       loadServerChar(want).then(() => { if (state.view === 'char' && state.c === want) { renderChar(); animate($('#char')); } });
@@ -3441,6 +3545,7 @@ function renderChar() {
   const nProf = p.professions?.length || 0;
   const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `<span class="ccw">${esc(className(p))} </span>${esc(raceName(p))}` : `${esc(raceName(p))}<span class="ccw"> ${esc(className(p))}</span>`;
   const picker = minePick(pkey(p));
+  if (CharHead.on()) CharHead.show(p, true);
   $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
   requestAnimationFrame(secSpy);   // fiche redessinée (fiche complète arrivée) : l'onglet de la section visible
   // arrivée par un lien de chasse : la ligne de l'objet (sinon la section), une seule fois, quand la liste est dessinée
@@ -3769,7 +3874,7 @@ const GuildHead = (() => {
     } finally { b.disabled = false; b.removeAttribute('aria-busy'); }
   }
   small.addEventListener?.('change', () => { if (cur?.G && el()) show(cur.G); });   // téléphone tourné : la photo du nouveau format
-  return { on, show, hide };
+  return { on, show, hide, SIL, bodyOf };
 })();
 
 // Portrait 3D à la demande (03/12, user) : à l'ouverture du Wrapped ou de l'image Hiscores (une action de l'utilisateur, jamais en masse

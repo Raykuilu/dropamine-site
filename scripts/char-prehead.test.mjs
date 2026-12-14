@@ -10,9 +10,9 @@ const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'si
 const body = f => app.slice(app.indexOf(`function ${f}(`), app.indexOf('\n}', app.indexOf(`function ${f}(`)));
 
 test('fiche : en-tête provisoire depuis ce qu\'on sait déjà, tout échappé', () => {
-  const h = body('charPreHead');
-  assert.match(h, /DATA\.players\.find\(p => pkey\(p\) === k\) \|\| PRE_C\.get\(k\) \|\| hit\?\.row\?\.p \|\| hit\?\.row \|\| PEND\.get\(k\) \|\| acc/);
-  assert.match(h, /if \(!x\?\.name\) return '';/);   // lien direct sans rien : comportement d'avant (squelette seul)
+  const h = body('charPreHead'), known = body('charKnown');   // charKnown : partagé avec le grand en-tête (CharHead, 14/12)
+  assert.match(known, /DATA\.players\.find\(p => pkey\(p\) === k\) \|\| PRE_C\.get\(k\) \|\| hit\?\.row\?\.p \|\| hit\?\.row \|\| PEND\.get\(k\) \|\| acc/);
+  assert.match(known, /return x\?\.name \? x : null;/); assert.match(h, /charKnown\(k\); if \(!x\) return '';/);   // lien direct sans rien : comportement d'avant (squelette seul)
   assert.match(h, /full\(\{ name: x\.name, surname: x\.surname \|\| '' \}\)/);
   assert.match(h, /esc\(g\.name\)/);
   assert.match(h, /class="chv rk-band gpv-head chv-pre"/);
@@ -25,9 +25,9 @@ test('fiche : en attendant /hs/char, en-tête + squelette sans sa tête grise, l
   const w = body('charWait');
   assert.match(w, /panel\.innerHTML = \(head \? minePick\(k\) : ''\) \+ head \+ pageSkel\('char'\);/);   // un de mes persos : la barre « Mes personnages » dès l'attente (03/12)
   assert.match(w, /if \(head\) \{ panel\.querySelector\('\.pk-char \.pk-band'\)\?\.remove\(\); slowNote\(panel\); \}/);
-  const r = body('renderChar');
+  const r = body('drawChar');
   assert.equal((r.match(/charWait\(/g) || []).length, 4);   // + un de mes persos qui attend /me (compte gardé, 03/12) ; + recherche de la clé sans accents (10/12)
-  assert.match(r, /charPreHead\(want\) \+ oops\('char:' \+ want, 'apiSlow'\)/);
+  assert.match(r, /\(x \? '' : charPreHead\(want\)\) \+ oops\('char:' \+ want, 'apiSlow'\)/);
 });
 
 test('Rafraîchir : serveur muet, un seul nouvel essai automatique 10 s plus tard', () => {
