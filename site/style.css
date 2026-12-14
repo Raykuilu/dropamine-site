@@ -3396,9 +3396,17 @@ body:has(#pe){overflow-x:clip;isolation:isolate}#pe+#char-panel{padding-top:20px
   .pe-a{margin-top:4px}.pe-b:not(.m){flex:1}.pe-m{left:auto;right:0;bottom:54px}
   #pe~#char-panel .chv-total{display:none}
 }
-/* podium des classements (14/12, user) : le 1er est le plus haut, le 2e un peu plus bas, le 3e encore un peu plus bas, bas alignés. Les cartes
-   remplissent la même rangée et seul leur haut descend : l'ordre tient quel que soit le contenu (nom sur deux lignes, ligne d'écart) */
-@media (min-width:641px){.rk-podium{align-items:stretch}.rk-pod.first{padding-top:14px}.rk-pod:not(.g).first .ava{width:88px;height:88px}.rk-pod:nth-child(1){margin-top:24px}.rk-pod:nth-child(3){margin-top:48px}}
+/* podium des classements (14/12, user) : trois hauteurs de cadre, bas alignés, et chaque texte sur la même ligne dans les trois cartes (nom, niveau et
+   guilde, score, écart : rangées communes, subgrid). Seul le dessus du nom change : le portrait perd ce que le cadre perd (24 px par place) */
+@media (min-width:641px){
+  .rk-podium{align-items:stretch;gap:3px 12px}
+  .rk-pod,.rk-pod.first{--pa:76px;display:grid;grid-row:1/6;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);justify-items:center;padding-top:14px}
+  .rk-pod.first{--pa:100px}.rk-pod:nth-child(3){--pa:52px}
+  .rk-pod .rk-ord{grid-row:1;align-self:end;margin-bottom:calc(var(--pa) + 10px)}.rk-pod .ava{grid-row:1;grid-column:1;align-self:end;width:var(--pa);height:var(--pa);margin:0 0 4px}.rk-pod .rk-ord{grid-column:1}
+  .rk-pod b{grid-row:2;align-self:end}.rk-pod small:not(.rk-gap){grid-row:3;align-self:start}.rk-pod .rk-pv{grid-row:4;align-self:end}.rk-pod:not(.first) .rk-pv{margin-bottom:2px}.rk-pod .rk-gap{grid-row:5}
+  .rk-pod:nth-child(1){margin-top:24px}.rk-pod:nth-child(3){margin-top:48px}
+  .rk-pod.g .rk-ord{margin-bottom:0}.rk-pod.g:nth-child(1){margin-top:12px}.rk-pod.g:nth-child(3){margin-top:24px}
+}
 /* ==== Échelle typo (html.ts) : générée par classify.mjs depuis le relevé des tailles calculées, admins d'abord ==== */
 /* rôles : titre de page (h1), titre de section (h2), titre de carte ou d'élément (h3), texte courant (body), étiquettes, boutons et pastilles
    (label), note secondaire (note, comme .snote). Rapport 1,25 entre niveaux : 16 · 20 · 25 · 32 · 40 ; mobile : 16 · 20 · 24 · 28 · 34.
