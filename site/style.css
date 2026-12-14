@@ -2323,6 +2323,8 @@ body.pv .skills a[data-gsk="score"] .sic,body.pv .skills a[data-gsk="total"] .si
 ul.chv-sc{grid-template-columns:minmax(0,1fr)}
 ul.chv-sc li{grid-template-columns:minmax(0,9.5em) minmax(64px,1fr) 40px}
 @media (max-width:560px){ ul.chv-sc li{grid-template-columns:minmax(0,9em) minmax(48px,1fr)} }
+/* 14/12 : deux cartes côte à côte au plus juste (1100 à 1179) : la barre garde 40 % de la carte ; en russe le nom a besoin de toute sa place */
+@media (min-width:1100px) and (max-width:1179px){ ul.chv-sc:not(:lang(ru)) li{grid-template-columns:minmax(0,8.6em) minmax(64px,1fr) 40px} }
 @container (max-width:420px){ .sline.pvl{grid-template-columns:28px minmax(0,1fr) auto;column-gap:8px} .sline.pvl .sbar{grid-column:2/-1;grid-row:2} }
 @media (max-width:1099px){ .chv-2{grid-template-columns:minmax(0,1fr)} }
 
