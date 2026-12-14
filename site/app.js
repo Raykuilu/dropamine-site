@@ -1464,7 +1464,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
   // Forever Wrapped 2026 : plus de tuile ici (03/12) : le toast #wrban (toutes les pages) et le menu du compte
-  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}<div class="h2-ban" data-h2ban="B" hidden></div><div class="h2-nw" data-h2news></div>${Home2.wrap()}<div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
+  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}${Home2.banB()}<div class="h2-nw" data-h2news></div>${Home2.wrap()}<div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
       ${goals.length > 1 ? `<div class="a2-dots" role="group">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div></section>` : ''}${Home2.tile('raid', raid, t('a2RaidMine'), p.level < 60 ? `${t('level')} ${p.level}` : '')}${hunt}${Home2.tile('col', coll, t('dbLog'), col?.y ? t('h2Of', { a: fmt(col.x), b: fmt(col.y) }) : '')}${groups}${Home2.feed(feed)}${Home2.tile('guild', guild, p.guild ? esc(p.guild.name) : t('d2Guild'), p.guild && md?.guild?.scoreRank ? ord(md.guild.scoreRank) : '')}<div class="a2-sync" id="a2-sync">${Home2.sync(sync)}</div></div>`;
   return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
@@ -1693,12 +1693,13 @@ const Home2 = (() => {
   const noelOk = () => noelLive() && (NOEL_OPEN || !!Bnet.admin?.());
 
   // les bannières remplacent les lignes « Voile d'hiver » et « Forever Wrapped » ; chacune se retire à la fin de sa période, l'autre prend toute la largeur
-  const ban = () => BAN_OPEN || !!Bnet.admin?.();
-  const banHtml = () => [noelOk() && ['secret-stranger', noelPath(), ' data-view-link="noel"', t('xnTitle'), t('h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', t('h2bW')]].filter(Boolean)
+  const ban = () => BAN_OPEN || (Bnet.ready?.() ? !!Bnet.admin?.() : hintAdm());   // avant /me : le dernier compte vu, comme index.html
+  const bt = (i, k) => window.BAN_T?.[LANG]?.[i] || t(k);   // textes d'index.html : la langue peut arriver après
+  const banHtml = () => [noelOk() && ['secret-stranger', noelPath(), ' data-view-link="noel"', bt(0, 'xnTitle'), bt(1, 'h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', bt(2, 'h2bW')]].filter(Boolean)
     .map(([k, u, v, a, b]) => `<a class="h2-b-${k[0]}" href="${u}"${v}><img src="/img/ban/${k}-v1.webp" alt="" width="660" height="228" decoding="async"><b>${esc(a)}</b><span>${esc(b)}</span></a>`).join('');
+  const banB = () => { const h = ban() && BAN_AT === 'B' ? banHtml() : ''; return `<div class="h2-ban" data-h2ban="B"${h ? '' : ' hidden'}>${h}</div>`; };   // connecté : sous la photo, dès le squelette
   function bans() {
-    if (ban() && !$('[data-h2ban="A"]')) $('#wrban').insertAdjacentHTML('beforebegin', '<div class="h2-ban" data-h2ban="A" hidden></div>');
-    $$('[data-h2ban]').forEach(el => { const h = mode() && ban() && el.dataset.h2ban === BAN_AT ? banHtml() : ''; if (el._h !== h) { el._h = h; el.innerHTML = h; } el.hidden = !h; });
+    $$('[data-h2ban]').forEach(el => { const h = mode() && ban() && el.dataset.h2ban === BAN_AT ? banHtml() : ''; const n = document.createElement('template'); n.innerHTML = h; if (el.innerHTML !== n.innerHTML) el.innerHTML = h; el.hidden = !h; });   // déjà écrites par index.html : rien ne bouge
   }
   const fact = () => homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);
   function news() {
@@ -1782,7 +1783,7 @@ const Home2 = (() => {
   const fig3 = (src, err = '') => `<span class="h2-rw"><img class="h2-rd" src="${esc(src)}" alt="" width="1600" height="1200" fetchpriority="high" decoding="async" referrerpolicy="no-referrer"${err}></span>`;
   // squelette : mêmes places que le vrai bloc (nom et image déjà connus), puis la photo de guilde
   const skel = () => { const k = kept(), c = k && (Bnet.acct?.() || []).find(x => x.key === k.k), L = (h, w) => skB(h, w);
-    return `<section class="h2-me"><div class="h2-mi"><h1>${c ? nmC(c) : L(44, '280px')}<span>${L(36, '210px')}</span></h1>${L(22, '62%')}${L(44, '128px')}<div class="h2-fg">${L(84, '96px')}${L(84, '96px')}${L(84, '96px')}</div>${L(70)}</div><div class="h2-mp">${c && /^https:/.test(k.u || '') ? fig3(k.u, ' onerror="this.remove()"') : ''}</div></section><section class="h2-ph h2-mine" aria-hidden="true"><div class="h2-pic"></div></section>`; };
+    return `<section class="h2-me"><div class="h2-mi"><h1>${c ? nmC(c) : L(44, '280px')}<span>${L(36, '210px')}</span></h1>${L(22, '62%')}${L(44, '128px')}<div class="h2-fg">${L(84, '96px')}${L(84, '96px')}${L(84, '96px')}</div>${L(70)}</div><div class="h2-mp">${c && /^https:/.test(k.u || '') ? fig3(k.u, ' onerror="this.remove()"') : ''}</div></section><section class="h2-ph h2-mine" aria-hidden="true"><div class="h2-pic"></div></section>${banB()}`; };
   function hero(p, { T, sc, d7, g30, h30, R, md, col }) {
     try { if (p.render) localStorage.setItem(HERO, JSON.stringify({ k: pkey(p), u: p.render })); else localStorage.removeItem(HERO); } catch { /* stockage refusé */ }
     const c = esc(pkey(p)), href = `?p=char&c=${esc(encodeURIComponent(pkey(p)))}`, tr = R.total, fig = (v, l, of) => `<div><b>${v}</b><span>${l}${of ? `<small>${t('chOf', { n: fmt(of) })}</small>` : ''}</span></div>`;
@@ -1870,7 +1871,7 @@ const Home2 = (() => {
     e.preventDefault(); const s = $('#search-btn'), q = $('#q');
     if (s?.offsetParent) s.click(); else { q.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); q.focus({ preventScroll: true }); }
   });
-  return { on, guest, mode, isOpen, place, draw, news, hero, skel, photo, keep, tile, feed, toggle, sync, week, wrap };
+  return { on, guest, mode, isOpen, place, draw, news, banB, hero, skel, photo, keep, tile, feed, toggle, sync, week, wrap };
 })();
 
 function renderHome() {
