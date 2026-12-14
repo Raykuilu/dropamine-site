@@ -52,13 +52,14 @@ namespace DropamineClient
                 Application.SetCompatibleTextRenderingDefault(false);
                 Settings s = Settings.Load(dir, test != null);
                 s.RefreshAutostart();
+                if (Package.Family != null) Package.ReadStartup();
                 Engine e = new Engine(s, new Api(test));
                 using (MainForm f = new MainForm(s, e))
                 {
                     f.CreateTray();
                     RegisteredWaitHandle w = ThreadPool.RegisterWaitForSingleObject(show, delegate { f.ShowFromOther(); }, null, Timeout.Infinite, false);
                     e.Start();
-                    bool tray = Array.IndexOf(args, "--tray") >= 0 && s.Consent;
+                    bool tray = (Array.IndexOf(args, "--tray") >= 0 || Package.ByStartup()) && s.Consent;
                     if (!tray) f.Show();
                     Application.Run();
                     w.Unregister(null);

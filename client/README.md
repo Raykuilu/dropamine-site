@@ -27,4 +27,12 @@ Rien à installer : le compilateur C# 5 est dans Windows (.NET Framework 4.8). N
 À la main : `node client/test/fake-server.mjs 8787 --approve`, puis `DropamineClient.exe --test-api=http://127.0.0.1:8787`.
 `--test-api` n'accepte que 127.0.0.1 et utilise des réglages à part : jamais la vraie clé, jamais le registre de Windows.
 
+## Version Microsoft Store
+    powershell -ExecutionPolicy Bypass -File client\store\pack.ps1    # client\dist\Dropamine.msix, à partir du même exe
+
+- Sans SDK : le paquet est écrit et relu par Windows (AppxPackaging.dll). Il n'est pas signé, le Store le signe ; il ne s'installe donc pas tel quel.
+- Le Store refuse un numéro qui commence par 0 : appli 0.1.0 = paquet 1.1.0.0.
+- Dans le paquet, l'appli change seule (`Package.cs`) : données dans le dossier du paquet, démarrage par startupTask, mises à jour par le Store.
+- Pas de resources.pri (il faut makepri, du SDK) : une seule taille par icône.
+
 Code en C# 5 (pas de `?.`, `$""`, `nameof`…).

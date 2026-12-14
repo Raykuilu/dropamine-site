@@ -39,6 +39,7 @@ namespace DropamineClient
 
         public static string DefaultDir()
         {
+            if (Package.Family != null) return Package.DataDir();
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dropamine Client");
         }
         string FilePath { get { return Path.Combine(Dir, "settings.json"); } }
@@ -124,6 +125,7 @@ namespace DropamineClient
             get
             {
                 if (Test) return testAutostart;
+                if (Package.Store) return Package.StartupOn;
                 try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) is string; }
                 catch (System.Security.SecurityException) { return false; }
                 catch (UnauthorizedAccessException) { return false; }
@@ -132,6 +134,7 @@ namespace DropamineClient
             set
             {
                 if (Test) { testAutostart = value; Save(); return; }
+                if (Package.Store) return;   // par Package.SetStartup, jamais le registre
                 try
                 {
                     using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
@@ -143,7 +146,7 @@ namespace DropamineClient
             }
         }
         // l'exe a été déplacé : la ligne de démarrage suit
-        public void RefreshAutostart() { if (!Test && Autostart) Autostart = true; }
+        public void RefreshAutostart() { if (!Test && !Package.Store && Autostart) Autostart = true; }
 
         public static string Hash(string line)
         {

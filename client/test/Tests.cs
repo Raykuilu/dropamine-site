@@ -72,6 +72,8 @@ namespace DropamineClient
             Is(cf.Min == Program.Version && cf.HasNew && !cf.TooOld && cf.NewVersion == "0.10.0" && cf.Url == Program.Site && cf.EveryMin == 10 && !cf.Pause && cf.VisibleMin == 1440 && cf.MessageFr == "ab" && cf.MessageEn == "ab", "réglages du site : valeurs folles");
             Is(!Config.Newer("0.1.0", "0.1.0") && !Config.Newer("0.9.9", "0.10.0") && Config.Newer("1.0.0", "0.99.99"), "ordre des versions");
 
+            Is(Package.Family == null && !Package.Store && !Package.ByStartup(), "hors paquet : version .exe");
+            Console.WriteLine("startupTask hors paquet : " + Package.Probe());
             string d = Path.Combine(dir, "unit");
             ExportLine e1 = Exports.FromFile(FileOf(Entry("a", Line("Zoé", 42, 1), 5)), "x")[0], e2 = Exports.FromFile(FileOf(Entry("a", Line("Zoé", 43, 2), 6)), "x")[0];
             SendQueue k1 = new SendQueue(d); DateTime due = new DateTime(2026, 12, 14, 13, 0, 0, DateTimeKind.Utc); k1.Put(e1, due); k1.Put(e2, due.AddHours(1)); k1.Put(e1, due); k1.Save();
@@ -371,14 +373,15 @@ namespace DropamineClient
             }
             // mot du site le plus long possible, nouvelle version, envois suspendus ; puis version trop ancienne
             string fr = "Entretien du site ce soir de 20 h à 22 h. Tes envois attendent sur ton PC et partiront tout seuls ensuite, il n’y a rien à faire de ton côté. "; while (fr.Length < 300) fr += "Merci de ta patience. "; fr = fr.Substring(0, 300);
-            for (int k = 0; k < 2; k++)
+            for (int k = 0; k < 4; k++)
             {
-                Ask("config " + B64(k == 0 ? "{\"pause\":true,\"latestVersion\":\"0.2.0\",\"message\":{\"fr\":\"" + fr + "\",\"en\":\"" + fr + "\"}}" : "{\"minVersion\":\"0.2.0\"}"));
+                Package.Pretend = k > 1; s.Paused = k == 3;
+                Ask("config " + B64(k == 3 ? "{}" : k == 0 ? "{\"pause\":true,\"latestVersion\":\"0.2.0\",\"message\":{\"fr\":\"" + fr + "\",\"en\":\"" + fr + "\"}}" : "{\"minVersion\":\"0.2.0\"}"));
                 File.WriteAllBytes(f1, FileOf(many)); s.Token = "x"; e = new Engine(s, new Api(url));
                 using (MainForm f = new MainForm(s, e))
                 {
                     f.Browse = delegate { }; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 40); f.Show(); e.Start();
-                    Status want = k == 0 ? Status.SitePaused : Status.TooOld; PumpUntil(20, delegate { return e.View().Status == want && e.View().Chars.Count == 8; }); Both(f, k == 0 ? "11-mot-du-site" : "12-trop-ancienne"); e.Stop();
+                    Status want = k == 0 ? Status.SitePaused : k == 3 ? Status.Paused : Status.TooOld; PumpUntil(20, delegate { return e.View().Status == want && e.View().Chars.Count == 8; }); Both(f, new string[] { "11-mot-du-site", "12-trop-ancienne", "store-nouvelle-version", "store-normal" }[k]); e.Stop();
                 }
             }
             Console.WriteLine("captures : " + o + (bad == 0 ? "" : ", " + bad + " échec(s)"));

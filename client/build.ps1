@@ -42,6 +42,8 @@ $ico.Close()
 
 $common = @('/nologo', '/codepage:65001', '/optimize+', '/warn:4', '/warnaserror+', '/platform:anycpu', '/utf8output',
   '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll',
+  # types de Windows 10 (version Store) : fournis par Windows
+  '/r:System.Runtime.dll', '/r:System.Runtime.WindowsRuntime.dll', '/r:System.Threading.Tasks.dll', "/r:$env:WINDIR\System32\WinMetadata\Windows.ApplicationModel.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd",
   "/res:$obj\caps.ttf.gz,caps.ttf.gz", "/res:$obj\head.ttf.gz,head.ttf.gz", "/res:$obj\app.ico,app.ico", "/res:$obj\drop.png,drop.png",
   "/res:$repo\LICENSE,LICENSE", "/res:$fonts\OFL.txt,OFL.txt", "/win32icon:$obj\app.ico", "/win32manifest:$root\app.manifest")
 $exe = Join-Path $dist 'DropamineClient.exe'

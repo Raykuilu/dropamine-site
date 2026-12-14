@@ -89,7 +89,7 @@ namespace DropamineClient
             tray.Text = t.Length > 63 ? t.Substring(0, 63) : t;
         }
 
-        void Open() { shown = ""; Render(true); Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
+        void Open() { shown = ""; if (Package.Family != null) Package.ReadStartup(); Render(true); Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
         public void ShowFromOther() { Ui(Open); }
 
         void Quit()
@@ -288,7 +288,14 @@ namespace DropamineClient
             Btn k = Button_(this, "check", T("check"), Look.Ghost, p.Right + Theme.S(12), bt, delegate { engine.CheckNow(); });
             k.Enabled = !set.Paused;
             Check auto = new Check(T("autostart"), Inner); auto.Name = "autostart"; auto.Checked = set.Autostart; auto.Location = new Point(Theme.S(Pad), bt - Theme.S(34 + 10)); auto.BackColor = Theme.Bg;
-            auto.CheckedChanged += delegate { set.Autostart = auto.Checked; };
+            auto.CheckedChanged += delegate
+            {
+                if (set.Test || !Package.Store) { set.Autostart = auto.Checked; return; }
+                Package.SetStartup(auto.Checked, delegate(bool refused)
+                {
+                    Ui(delegate { Render(); if (refused) MessageBox.Show(this, T("autostartNo"), "Dropamine Client", MessageBoxButtons.OK, MessageBoxIcon.Information); });
+                });
+            };
             Controls.Add(auto);
             int fy = auto.Top - Theme.S(28);
             Btn f = Button_(this, "folder", T(v.Folder == null ? "choose" : "change"), Look.Link, 0, 0, delegate { PickFolder(); });
@@ -340,7 +347,13 @@ namespace DropamineClient
         int Footer(Snapshot v, bool linked)
         {
             int top = Theme.S(H - 44);
-            Btn u = Button_(this, "update", v.Site.HasNew ? T("updateNew", v.Site.NewVersion) : T("update", Program.Version), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(v.Site.Url); });
+            // version Store : les mises à jour viennent du Store, jamais de lien vers un .exe
+            if (Package.Store)
+            {
+                if (v.Site.HasNew) Button_(this, "update", T("updateStore", v.Site.NewVersion), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(Package.StoreLink); });
+                else Text_(this, T("version", Program.Version), Theme.Note, Theme.Muted, Theme.S(Pad), top + Theme.S(5), Inner);
+            }
+            else Button_(this, "update", v.Site.HasNew ? T("updateNew", v.Site.NewVersion) : T("update", Program.Version), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(v.Site.Url); });
             Btn q = Button_(this, "quit", T("quit"), Look.Link, 0, top, delegate { Quit(); });
             q.Left = Theme.S(W - Pad + 4) - q.Width;
             Control r = q;
