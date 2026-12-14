@@ -55,3 +55,15 @@ test('ruban statique : prefers-reduced-motion respecté (aucune image, aucune bu
   assert.equal(chromeRibbon(t.host, RIBBON_BANDS, ribbonD), null);
   assert.equal(t.q.length, 0); assert.equal(t.host.kids.length, 0);
 });
+
+// 14/12 : en-tête des pages statiques
+test('en-tête statique sans JavaScript : réglages et recherche cachés, compte et téléchargement gardés', () => {
+  const m = siteHeader({ lang: 'fr' }).match(/<noscript><style>(.*?)<\/style><\/noscript>/);
+  assert.ok(m, 'règle sans JavaScript présente');
+  for (const c of ['.prefs-btn', '.prefs', '.search-btn', '.search']) assert.ok(m[1].includes(c), c);
+  assert.ok(!/acct|gold/.test(m[1]));
+});
+test('en-tête statique : les menus de réglages comptent dans la place mesurée ; logo serré sur petit téléphone', () => {
+  assert.ok(CHROME_JS.includes("'.prefs>*,.tools>*'") && CHROME_JS.includes("'rows2'") && CHROME_JS.includes("'hdr-tight'"));
+  assert.doesNotThrow(() => new Function(CHROME_JS));
+});

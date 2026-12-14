@@ -275,10 +275,15 @@ const RIBBON_SVG = `<svg viewBox="0 0 1000 44" preserveAspectRatio="none">${ribb
 
 export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .tools'),h=d.querySelector('.hero .wrap'),n=d.querySelector('.nav .wrap'),b=d.querySelector('.hero .brand');if(!t||!h||!n)return;"
   + "var LS=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}};"
-  + "function place(){var w=matchMedia('(min-width: 1221px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
+  + "function place(){var w=!matchMedia('(max-width: 1220px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
   + "var rg=d.createRange();rg.selectNodeContents(b);var tr=Math.max(b.getBoundingClientRect().right,rg.getBoundingClientRect().right),l=1e9;"
-  + "[].forEach.call(t.children,function(e){if(e.offsetWidth)l=Math.min(l,e.getBoundingClientRect().left);});w=tr+16<=l;}"
-  + "if(!w){if(t.parentNode!==n)n.appendChild(t);d.querySelector('.hero').classList.remove('has-tools');}}"
+  + "[].forEach.call(t.querySelectorAll('.prefs>*,.tools>*'),function(e){if(e.offsetWidth)l=Math.min(l,e.getBoundingClientRect().left);});w=tr+8<=l;}"   // .prefs est en display:contents : ses menus sont mesurés un par un
+  + "if(!w){if(t.parentNode!==n)n.appendChild(t);d.querySelector('.hero').classList.remove('has-tools');}"
+  + "n.parentNode.classList.toggle('rows2',!w&&!matchMedia('(max-width: 1220px)').matches);fit();}"   // 14/12 : pas la place dans l'en-tête : les outils sous les onglets, jamais dessus
+  // comme fitHeader d'app.js : sur un petit téléphone, « Connexion » se serre puis le texte du logo rétrécit (12 px au moins)
+  + "function fit(){var c=d.body.classList,a=d.querySelector('.nav-brand');c.remove('hdr-tight','hdr-tight2');if(!a)return;a.style.fontSize=a.style.letterSpacing='';if(!a.offsetWidth)return;"
+  + "var o=function(){var l=[].filter.call(t.children,function(e){return e.offsetWidth;}).pop();return !!l&&(Math.max(l.getBoundingClientRect().right,t.getBoundingClientRect().right)>n.getBoundingClientRect().right+.5||a.getBoundingClientRect().right+4>t.getBoundingClientRect().left);};"
+  + "if(!o())return;c.add('hdr-tight');for(var z=parseFloat(getComputedStyle(a).fontSize)||17;o()&&z>12;){z=Math.max(12,z-.5);a.style.fontSize=z+'px';a.style.letterSpacing='0';}if(o())c.add('hdr-tight2');}"
   + "var g=function(i){return d.getElementById(i);},ln=g('lang'),re=g('region'),rs=g('rs'),q=g('q'),pb=g('prefs-btn'),sb=g('search-btn'),sx=g('search-x');"
   + "var st=LS('rs');if(st&&rs.querySelector('option[value=\"'+st+'\"]'))rs.value=st;var sr=d.querySelector('form.wl-sf [name=r]:checked');if(sr)re.value=sr.value;"
   + "function sum(){g('prefs-sum').textContent=[ln,re,rs].map(function(s){return s.selectedOptions[0]?s.selectedOptions[0].textContent:'';}).join(' · ');}sum();"
@@ -294,6 +299,8 @@ export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .to
   + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
 
 
+// sans JavaScript (14/12) : réglages et recherche ne marchent pas et passaient sur les onglets ; ils sont cachés, « Se connecter » et « Télécharger » restent
+const NO_JS = '<noscript><style>.nav .tools :is(.prefs-btn,.prefs,.search-btn,.search){display:none!important}</style></noscript>';
 export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {}) {
   const c = CH[lang] || CH.en, fr = lang === 'fr';
   const tabs = TABS.map(([href, id, k], i) => `<a href="${esc(abs(base, href))}"${k === active ? ' aria-current="page"' : ''}>${ico(id)}<span>${esc(c.tabs[i])}</span></a>`).join('');
@@ -324,6 +331,7 @@ export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {
   </div>
 </header>
 ${SPRITE}
+${NO_JS}
 <nav class="nav" aria-label="Navigation">
   <div class="wrap">
     <a class="nav-brand" href="${esc(base)}/" aria-label="Dropamine"><img src="${esc(base)}/Dropamine-Logo.png" width="28" height="28" alt="" decoding="async"><span>Dropamine</span></a>
