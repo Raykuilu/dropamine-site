@@ -15,7 +15,7 @@ test('vue branchée : VIEWS, panneau, dessin, titre', () => {
 });
 
 test('ouverte à tous jusqu’au 2 janvier compris, lien depuis l’accueil (visiteur et connecté), minuit sans recharger', () => {
-  assert.match(mod, /const NOEL_OPEN = true;/); assert.match(mod, /const NOEL_TRIAL = false;/);
+  assert.match(mod, /const NOEL_OPEN = true;/); assert.match(mod, /const NOEL_TRIAL = true;/);   // false le jour de la sortie de la 3.22
   assert.match(mod, /if \(!noelLive\(\)\) return home\(\);\s+if \(!NOEL_OPEN\) \{[\s\S]*?if \(!Bnet\.admin\?\.\(\)\) return home\(\);/);
   const live = new Function('now', app.match(/const noelLive = \(now = new Date\(\)\) => ([^;]+);/)[1].replace(/^/, 'return '));
   assert.equal(live(new Date(2026, 11, 14, 23, 59)), true); assert.equal(live(new Date(2027, 0, 2, 23, 59)), true); assert.equal(live(new Date(2027, 0, 3)), false);
@@ -23,8 +23,9 @@ test('ouverte à tous jusqu’au 2 janvier compris, lien depuis l’accueil (vis
   assert.match(app, /if \(d === today\) return; today = d; if \(state\.view === 'home'\) news\(\);/);
 });
 
-test('phrase « 3.22 en essai » : une seule constante', () => {
-  assert.equal(mod.split("t('xnTrial')").length - 1, 1); assert.match(mod, /NOEL_TRIAL \? `<p class="xn-note">\$\{t\('xnTrial'\)\}/);
+test('phrase « 3.22 en essai » : une seule constante, sous les deux boutons, aussi dans les pages sans JavaScript', () => {
+  assert.equal(mod.split("${NOEL_TRIAL ? `<p class=\"xn-note\">${t('xnTrial')}</p>` : ''}").length - 1, 2); assert.match(mod, /xnDates'\)\}<\/span><\/div>\$\{NOEL_TRIAL/);
+  for (const [v, n] of [['true', 2], ['false', 0]]) for (const l of ['en', 'fr']) assert.equal(noelPage(l, app.replace(/const NOEL_TRIAL = \w+;/, `const NOEL_TRIAL = ${v};`), data).split('3.22').length - 1, n, l + v);
   const other = [...mod.matchAll(/^ {2}(xn\w+): \[(.*)\],$/gm)].filter(m => m[1] !== 'xnTrial' && /3\.22/.test(m[2]));
   assert.equal(other.length, 0, '3.22 citée ailleurs');
 });

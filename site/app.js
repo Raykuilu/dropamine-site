@@ -7446,7 +7446,7 @@ const RGuild = (() => {
    data/noel.json : { langs, p: [[métier, [[objet, de, à, icône, [nom par langue]]]]] } ; de = premier niveau où une recette s'apprend, à = dernier niveau
    avant qu'elles soient toutes grises (300 au plus), d'après les recettes de Forever. La page et ses liens se retirent après le 2 janvier (noelLive). */
 const NOEL_OPEN = true;     // page visible par tous (14/12 au soir) ; false : admins seulement (un visiteur arrive sur l'accueil)
-const NOEL_TRIAL = false;   // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
+const NOEL_TRIAL = true;   // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
 Object.assign(I18N, {
   xnTitle: ["Secret Stranger", "L’Illustre Inconnu"],   // nom de l’événement (user, 14/12 au soir)
   xnBoss: ["This time, you’re the boss.", "Cette fois, c’est toi le boss."],
@@ -7476,7 +7476,7 @@ Object.assign(I18N, {
   xnEnd: ["On 25 December, the game hands out its own gifts", "Le 25 décembre, le jeu offre les siens"],
   xnEndP: ["Winter Veil on Forever runs from 15 December to 2 January.", "Le Voile d’hiver dure du 15 décembre au 2 janvier sur Forever."],
   xnFaq: ["Questions and answers", "Questions et réponses"],
-  xnQ1: ["I got a letter from a secret stranger, what is it?", "J’ai reçu une lettre d’un inconnu, « Merry Christmas! » : c’est quoi ?"],
+  xnQ1: ["I got a letter from a secret stranger, “Merry Christmas!”: what is it?", "J’ai reçu une lettre d’un inconnu, « Merry Christmas! » : c’est quoi ?"],
   xnA1: ["A player of your faction sent it to you for Winter Veil. The mail shows their name. It is an event between players, not a Blizzard one, and you owe nothing in return.", "Un joueur de ta faction te l’a envoyée pour le Voile d’hiver. Le courrier montre son nom. C’est un événement entre joueurs, pas un événement de Blizzard, et tu ne dois rien en retour."],
   xnQ2: ["How do I take part?", "Comment participer ?"],
   xnA2: ["Mail a useful resource to a player of your faction. The Dropamine addon can suggest someone and an idea; you click Send yourself.", "Envoie par courrier une ressource utile à un joueur de ta faction. L’addon Dropamine peut te proposer quelqu’un et une idée ; c’est toi qui cliques sur Envoyer."],
@@ -7507,7 +7507,7 @@ const Noel = (() => {
       <p class="xn-word" lang="en-GB">${esc(NOEL_MAIL[1])}<br><br>${esc(NOEL_MAIL[2])}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
   const html = () => `<div class="xn xsC">
     <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
-      <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
+      <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
     <section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
     <section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnBoxP')}</p>${box()}</section>
     <section class="xn-how xn-faq"><div><h2>${t('xnFaq')}</h2></div><div>${[1, 2, 3, 4].map(i => `<h3>${t('xnQ' + i)}</h3><p>${t('xnA' + i)}</p>`).join('')}</div></section>

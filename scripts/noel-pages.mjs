@@ -26,11 +26,11 @@ export const NOEL_META = M;
 export function noelTexts(app) {
   const T = {}; for (const m of app.matchAll(/^ {2}(xn\w+): (\[".*"\]),/gm)) T[m[1]] = JSON.parse(m[2]);
   const mail = JSON.parse(/^const NOEL_MAIL = (\[.*\]);$/m.exec(app)[1]);
-  return { T, mail };
+  return { T, mail, trial: /^const NOEL_TRIAL = true;/m.test(app) };   // 3.22 pas encore publique : même phrase que sur ?p=noel
 }
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 export function noelPage(lang, app, gifts) {
-  const fr = lang === 'fr', { T, mail } = noelTexts(app), t = k => esc(T[k][fr ? 1 : 0]), raw = k => T[k][fr ? 1 : 0], x = M[lang], path = NOEL_PATH[lang], alt = NOEL_PATH[fr ? 'en' : 'fr'], url = SITE + path, img = SITE + '/img/og.jpg';
+  const fr = lang === 'fr', { T, mail, trial } = noelTexts(app), t = k => esc(T[k][fr ? 1 : 0]), raw = k => T[k][fr ? 1 : 0], x = M[lang], path = NOEL_PATH[lang], alt = NOEL_PATH[fr ? 'en' : 'fr'], url = SITE + path, img = SITE + '/img/og.jpg';
   const gl = gifts.langs.indexOf(lang), Q = [1, 2, 3, 4];
   const wool = gifts.p.find(p => p[0] === 129)[1].find(i => i[0] === 2592);
   const json = [{ '@context': 'https://schema.org', '@type': 'FAQPage', url, inLanguage: lang, mainEntity: Q.map(i => ({ '@type': 'Question', name: raw('xnQ' + i), acceptedAnswer: { '@type': 'Answer', text: raw('xnA' + i) } })) },
@@ -52,7 +52,7 @@ ${siteHeader({ lang, alt })}
 <nav class="gd-crumbs" aria-label="${x.crumb}"><a href="/">${x.home}</a> › <span>${t('xnTitle')}</span><a class="gd-lang" href="${alt}" hreflang="${fr ? 'en' : 'fr'}">${x.other}</a></nav>
 <div class="xn xsC">
 <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${esc(x.intro)}</p><p>${t('xnP1')}</p>
-<div class="xn-act"><a class="btn gold" href="/?p=get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>
+<div class="xn-act"><a class="btn gold" href="/?p=get">${t('xnGo')}</a><span>${t('xnDates')}</span></div>${trial ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div>
 <div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd lang="en-GB">${esc(mail[0])}</dd></dl>
 <p class="xn-word" lang="en-GB">${esc(mail[1])}<br><br>${esc(mail[2])}</p><div class="xn-pj"><p>${esc(wool[4][gl])} × 20<small>${t('xnGift')}</small></p></div></div>
 <div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
@@ -62,7 +62,7 @@ ${siteHeader({ lang, alt })}
 <div class="gd-tw"><table class="gd-t"><thead><tr><th>${t('xnProf')}</th><th>${t('xnGive')}</th></tr></thead><tbody>
 ${gifts.p.map(([id, items]) => `<tr><th scope="row">${esc(x.prof[id])}</th><td>${items.map(i => `${esc(i[4][gl])} (${i[1]}–${i[2]})`).join(', ')}</td></tr>`).join('\n')}
 </tbody></table></div><p>${t('xnP2')}</p></section>
-<section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="/?p=get">${t('xnGo')}</a></div></section>
+<section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="/?p=get">${t('xnGo')}</a>${trial ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section>
 </div>
 </main>
 ${siteFooter({ lang })}
