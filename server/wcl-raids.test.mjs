@@ -1,7 +1,7 @@
 // 08/12 : module Warcraft Logs testé avec des réponses enregistrées (aucun appel réseau, aucun secret réel)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL, wclGameId, WCL_GAME_IDS, qFights } from './wcl-raids.mjs';
+import { makeWclClient, makeWclTracker, raidZones, killsOfReports, mergeFirsts, underBudget, WCL, wclGameId, WCL_GAME_IDS, qFights, worthReading, killKey } from './wcl-raids.mjs';
 import { raidsView, RAIDS_OPEN_AT } from './raids.mjs';
 
 const T0 = Date.parse('2026-12-09T20:00:00Z');
@@ -387,4 +387,14 @@ test('wcl : limite pendant la lecture des combats → file et kills gardés', as
   const tr = makeWclTracker({ client: makeWclClient({ clientId: 'i', clientSecret: 's', fetchImpl: f, now: () => T0 }), now: () => T0, load: () => ({ lastRun: T0 - 3600e3 }), save: s => { saved = s; } });
   const r = await tr.run();
   assert.equal(r.read, 10); assert.equal(saved.todo.length, 20); assert.equal(r.stopped, 'lecture'); assert.match(tr.info().err, /database points/);
+});
+test('wcl : seuls les rapports qui peuvent donner un premier kill sont lus', () => {
+  const g = (name, slug = 'EU') => ({ name, server: { region: { slug } } }), encs = new Set([1, 2]);
+  const firsts = new Map([['A', 1, 100], ['A', 2, 200], ['B', 1, 100]].map(([guild, e, s]) => { const k = { region: 'eu', guild, e, t: T0 / 1000 + s }; return [killKey(k), k]; }));
+  assert.equal(worthReading({ guild: null, startTime: T0 }, encs, firsts), false, 'sans guilde');
+  assert.equal(worthReading({ guild: g('A', 'KR'), startTime: T0 }, encs, firsts), false, 'région non suivie');
+  assert.equal(worthReading({ guild: g('a'), startTime: T0 + 300e3 }, encs, firsts), false, 'tout déjà tué avant');
+  assert.equal(worthReading({ guild: g('A'), startTime: T0 }, encs, firsts), true, 'rapport plus ancien que nos kills');
+  assert.equal(worthReading({ guild: g('B'), startTime: T0 + 300e3 }, encs, firsts), true, 'un boss manque');
+  assert.equal(worthReading({ startTime: T0 }, encs, firsts), true, 'guilde inconnue : on lit');
 });

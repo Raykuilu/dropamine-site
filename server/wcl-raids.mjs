@@ -42,7 +42,7 @@ const ZONES_RETRY_MS = 30 * 60e3;
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters { id name } } } }`;
 export const Q_LIST = `query($zone: Int!, $start: Float!, $end: Float, $page: Int!, $limit: Int!) { ${RATE}
-  reportData { reports(zoneID: $zone, startTime: $start, endTime: $end, page: $page, limit: $limit) { has_more_pages last_page data { code endTime } } } }`;
+  reportData { reports(zoneID: $zone, startTime: $start, endTime: $end, page: $page, limit: $limit) { has_more_pages last_page data { code startTime endTime guild { name server { region { slug } } } } } } }`;
 // combats de plusieurs rapports en une requête : r0, r1… (codes Warcraft Logs : lettres et chiffres seulement)
 export const qFights = codes => `query { ${RATE} ` + codes.map((c, i) => `r${i}: reportData { report(code: "${String(c).replace(/[^A-Za-z0-9]/g, '')}") { code startTime endTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } }`).join(' ') + ' }';
 export const Q_REPORTS = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
@@ -128,6 +128,17 @@ export function mergeFirsts(map, kills) {
   return added;
 }
 
+// 14/12 : lire les combats d'un rapport coûte ~1 point, et le site ne garde que les premiers kills par guilde. Un rapport est inutile s'il n'a
+// pas de guilde, vient d'une région non suivie, ou d'une guilde dont tous les boss de la zone ont déjà un kill antérieur à son début.
+export function worthReading(x, encs, firsts) {
+  if (x.guild === undefined) return true;   // liste sans guilde : dans le doute, on lit
+  const region = String(x.guild?.server?.region?.slug ?? '').toLowerCase();
+  if (!x.guild?.name || !WCL.REGIONS.includes(region)) return false;
+  if (!encs?.size || !Number.isFinite(x.startTime)) return true;
+  for (const e of encs) { const k = firsts.get(killKey({ region, guild: String(x.guild.name).slice(0, 60), e })); if (!k || k.t * 1000 > x.startTime) return true; }
+  return false;
+}
+
 // Suivi : une passe = découverte des zones (une fois), puis rapports de chaque zone depuis la dernière passe
 export function makeWclTracker({ client, now = Date.now, load = () => null, save = () => {}, log = () => {} }) {
   // 10/12 02:40 : rateAt = heure du dernier quota lu. Avant, un quota dépassé restait en mémoire : la passe suivante s'arrêtait avant
@@ -166,7 +177,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       // 1) liste légère (≈ 1 point la page) : rapports nouveaux ou qui ont grandi depuis leur dernière lecture → file todo
       let listed = 0, pages = 0, stopped = null;
       const queued = new Set(st.todo.map(x => x.code)), listedCodes = new Set();
-      let listErr = null;
+      let listErr = null, useless = 0;
+      const encsOf = new Map(st.zones.map(z => [z.zone, new Set(z.encounters.map(x => x.e))]));
       for (const z of st.zones) {
         // tranches à lister, la plus ancienne d'abord ; une tranche de plus de PAGE_CAP pages est coupée en deux (heures de début)
         try {
@@ -186,6 +198,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
                 if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime) || listedCodes.has(x.code)) continue;
                 listed++; listedCodes.add(x.code);
                 if (st.seen.get(x.code) === x.endTime || queued.has(x.code)) continue;
+                if (!worthReading(x, encsOf.get(z.zone), st.firsts)) { useless++; continue; }
                 st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
               }
               if (!r?.has_more_pages) { st.zoneAt[z.zone] = Math.max(st.zoneAt[z.zone] ?? 0, to); break; }
@@ -210,7 +223,6 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus anciens d'abord
       st.todo.sort((a, b) => a.end - b.end);   // 10/12 décision CHEF : les plus ANCIENS d'abord (course aux premiers kills juste au plus tôt)
       let read = 0, added = 0, refused = 0;
-      const encsOf = new Map(st.zones.map(z => [z.zone, new Set(z.encounters.map(x => x.e))]));
       let readErr = null;
       try {
         while (st.todo.length && read < WCL.READ_MAX) {
@@ -251,8 +263,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       if (!st.err || read) st.at = new Date(now()).toISOString();   // passe en échec sans rien lire : l'heure affichée ne bouge pas
       persist();
       const rl = st.rate;
-      log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s), ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
-      return { pages, reports: listed, read, todo: st.todo.length, added, refused, stopped };
+      log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s) dont ${useless} sans intérêt, ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
+      return { pages, reports: listed, useless, read, todo: st.todo.length, added, refused, stopped };
     } catch (err) {
       st.err = String(err?.message ?? err).slice(0, 200);
       log('Warcraft Logs : ' + st.err, 'warn');
