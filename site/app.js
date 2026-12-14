@@ -5920,7 +5920,7 @@ const Bnet = (() => {
   const acct = () => ((me || (!done && lastMe()))?.characters || []).filter(c => !c.optout && shown(c));   // avant /me : la liste gardée (dropMe)
   // clés du compte gardé dans ce navigateur (dropMe), connues avant que /me réponde
   const hintKeys = () => (lastMe()?.characters || []).map(c => c.key);
-  return { show, redraw: () => draw(), pcs: () => PcLink.load(me), keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked, noList: () => !!me?.noList };
+  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, redraw: () => draw(), pcs: () => PcLink.load(me), upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked, noList: () => !!me?.noList };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
