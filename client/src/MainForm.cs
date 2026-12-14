@@ -353,7 +353,7 @@ namespace DropamineClient
                 if (v.Site.HasNew) Button_(this, "update", T("updateStore", v.Site.NewVersion), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(Package.StoreLink); });
                 else Text_(this, T("version", Program.Version), Theme.Note, Theme.Muted, Theme.S(Pad), top + Theme.S(5), Inner);
             }
-            else Button_(this, "update", v.Site.HasNew ? T("updateNew", v.Site.NewVersion) : T("update", Program.Version), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(v.Site.Url); });
+            else Button_(this, "update", v.Site.HasNew ? T("updateNew", v.Site.NewVersion) : T("update", Program.Version), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(v.Site.HasNew ? v.Site.Url : Program.Download); });
             Btn q = Button_(this, "quit", T("quit"), Look.Link, 0, top, delegate { Quit(); });
             q.Left = Theme.S(W - Pad + 4) - q.Width;
             Control r = q;

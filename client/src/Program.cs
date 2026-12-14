@@ -24,6 +24,7 @@ namespace DropamineClient
     {
         public const string Version = "0.1.0";
         public const string Site = "https://dropamine.app/";
+        public const string Download = Site + "?p=app";   // page de téléchargement
 
         static string Arg(string[] a, string name)
         {

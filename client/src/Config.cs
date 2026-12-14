@@ -10,7 +10,7 @@ namespace DropamineClient
     public class Config
     {
         static readonly Regex VersionShape = new Regex(@"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\z");
-        public string Min = Program.Version, Latest = Program.Version, Url = Program.Site, MessageFr, MessageEn;
+        public string Min = Program.Version, Latest = Program.Version, Url = Program.Download, MessageFr, MessageEn;
         public int EveryMin = 10, VisibleMin = 60;
         public bool Pause;
 
