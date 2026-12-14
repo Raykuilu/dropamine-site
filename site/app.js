@@ -811,16 +811,19 @@ const Xmas = (() => {
   // 15 images par seconde (mouvement d'un pixel ou deux), arrêtée hors de vue, page cachée ou éteinte. Couleur d'une goutte : tirée au sort toutes les 2 s, en fondu
   const FPS = 15, HT = 60, rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
   const mix = (a, b, p) => a.map((v, i) => v + (b[i] - v) * p), rgba = (c, o = 1) => 'rgba(' + c.map(Math.round).join(',') + ',' + o + ')';
-  let cv = null, ctx = null, seg = [], drops = [], last = 0;
+  let cv = null, ctx = null, seg = [], cutAt = 0, drops = [], last = 0;
   function build() {
     const w = host.clientWidth; if (!w || w === width) return;
     const end = btn.offsetLeft - 12; if (end < 40) return;   // interrupteur pas encore à sa place (premier rendu) : pas de fil à dessiner, on réessaie au prochain changement de taille
     if (width) flakes();
     width = w;
-    const base = innerWidth < 760 ? 104 : 138, cuts = [-14];
-    while (cuts.at(-1) < end) cuts.push(cuts.at(-1) + base * (.78 + .44 * rnd(cuts.length, 31)));
-    const k = (end + 14) / (cuts.at(-1) + 14), xs = cuts.map(v => -14 + (v + 14) * k);
-    seg = xs.slice(1).map((b, i) => ({ a: xs[i], b, sag: (b - xs[i]) * (.085 + .05 * rnd(i, 33)), p: rnd(i, 35) }));
+    const base = innerWidth < 760 ? 104 : 138, right = btn.offsetLeft + btn.offsetWidth + 12; seg = [];
+    const run = (from, to) => {
+      const cuts = [from], o = seg.length; while (cuts.at(-1) < to) cuts.push(cuts.at(-1) + base * (.78 + .44 * rnd(o + cuts.length, 31)));
+      const k = (to - from) / (cuts.at(-1) - from), xs = cuts.map(v => from + (v - from) * k);
+      xs.slice(1).forEach((b, i) => seg.push({ a: xs[i], b, sag: (b - xs[i]) * (.085 + .05 * rnd(o + i, 33)), p: rnd(o + i, 35) }));
+    };
+    run(-14, end); cutAt = seg.length; if (w - right > 60) run(right, w + 14);   // écran large : l'interrupteur est dans la colonne du site, la guirlande continue après lui
     drops = [];
     for (const s of seg) { const n = Math.max(2, Math.round((s.b - s.a) / 44)); for (let q = 0; q < n; q++) { const id = drops.length; drops.push({ s, id, k: (q + .5 + (rnd(id, 41) - .5) * .28) / n, size: .92 + .12 * rnd(id, 24), tilt: (rnd(id, 22) - .5) * .22 }); } }
     cv?.remove(); cv = document.createElement('canvas'); cv.className = 'xm-line'; cv.setAttribute('aria-hidden', 'true');
@@ -835,8 +838,9 @@ const Xmas = (() => {
     const x = ctx; x.clearRect(0, 0, width, HT);
     x.lineWidth = 1.2; x.strokeStyle = '#6b5a3c'; x.fillStyle = '#b98d4c';
     for (const s of seg) { x.beginPath(); for (let k = 0; k <= 20; k++) x.lineTo(...at(s, k / 20, t)); x.stroke(); x.beginPath(); x.arc(s.a, 4, 1.7, 0, 7); x.fill(); }
-    const e = seg.at(-1).b, y = btn.offsetTop + 17 - cv.offsetTop;   // dernier bout de fil, jusqu'à l'interrupteur
+    const e = seg[cutAt - 1].b, y = btn.offsetTop + 17 - cv.offsetTop, f = seg[cutAt]?.a;   // derniers bouts de fil, jusqu'à l'interrupteur
     x.beginPath(); x.moveTo(e, 4); x.quadraticCurveTo(e + 2, y, btn.offsetLeft, y); x.stroke();
+    if (f) { x.beginPath(); x.moveTo(f, 4); x.quadraticCurveTo(f - 2, y, btn.offsetLeft + btn.offsetWidth, y); x.stroke(); }
     for (const d of drops) {
       const c = color(d.id, t), b = .82 + .18 * Math.sin(2 * Math.PI * (t / (d.id % 2 ? 8 : 4) + rnd(d.id, 20))), s = d.size;
       x.save(); x.translate(...at(d.s, d.k, t)); x.rotate(d.tilt + Math.sin(2 * Math.PI * (t / 8 + d.s.p)) * .035); x.scale(s, s);

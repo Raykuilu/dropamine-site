@@ -586,6 +586,8 @@ html.static .pulse .live{animation:none}
 .gsort{display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:100%;min-width:0;margin-top:clamp(18px,2.6vw,28px)}
 .gsort label{font-family:var(--display);font-variant:small-caps;letter-spacing:.08em;color:var(--muted)}
 .gsort select{background:#120d08;color:var(--cream);border:1px solid var(--rim-lo);border-radius:8px;padding:7px 10px;font:inherit;min-width:min(220px,100%);max-width:100%}
+/* ordinateur : « Classer par » sur la ligne de la recherche, au bord droit du tableau (14/12, user) */
+@media(min-width:821px){.gtools>.gq{order:-2}.gtools>.gsort{order:-1;flex-wrap:nowrap}.gtools>.gsort select{min-width:220px}}
 .gsort .note{font-style:italic;color:var(--faint);font-size:14px}
 .mbar.b i{background:linear-gradient(90deg,#a07a3c,#e6c47c)}
 .tot small{font-size:.7em;color:var(--muted);font-weight:400}
@@ -3382,7 +3384,7 @@ body:has(>.xm-snow){isolation:isolate}   /* la neige passe au-dessus du fond de 
 .xm-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
 .xm-snow i{position:absolute;top:-8px;border-radius:50%;background:#f4efe6;opacity:0;animation:xmFall linear infinite;will-change:transform,opacity}
 @keyframes xmFall{0%{transform:translate3d(0,0,0);opacity:0}8%{opacity:var(--o)}50%{transform:translate3d(var(--dx),calc(var(--h)*.5),0)}85%{opacity:var(--o)}100%{transform:translate3d(0,var(--h),0);opacity:0}}
-.xm-btn{position:absolute;right:max(10px,env(safe-area-inset-right));top:13px;transition:opacity .3s ease,visibility .3s;pointer-events:auto;display:grid;grid-template-columns:34px 34px;align-items:center;justify-items:center;height:34px;padding:3px;box-sizing:border-box;cursor:pointer;border-radius:12px;background:rgba(18,13,8,.94);border:1px solid #3a2c1a;box-shadow:0 6px 18px rgba(0,0,0,.5);color:#8d7a58}
+.xm-btn{position:absolute;right:max(10px,env(safe-area-inset-right),(100% - var(--wrap))/2);top:13px;transition:opacity .3s ease,visibility .3s;pointer-events:auto;display:grid;grid-template-columns:34px 34px;align-items:center;justify-items:center;height:34px;padding:3px;box-sizing:border-box;cursor:pointer;border-radius:12px;background:rgba(18,13,8,.94);border:1px solid #3a2c1a;box-shadow:0 6px 18px rgba(0,0,0,.5);color:#8d7a58}
 .xm-btn::after{content:"";position:absolute;inset:-6px}
 .xm-btn:hover{border-color:rgba(230,196,124,.4)}.xm-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .xm-btn svg{position:relative;display:block;transition:color .3s ease}
