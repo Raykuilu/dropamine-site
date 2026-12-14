@@ -458,12 +458,12 @@
         "rank": 0
       }
     ],
-    "version": "3.22.1",
+    "version": "3.22.2",
     "at": "2026-12-14",
-    "played": 45085,
+    "played": 49793,
     "lc": "frFR",
     "equipped": [
-      "daggers"
+      "unarmed"
     ],
     "collection": {
       "x": 0,
@@ -486,7 +486,7 @@
       "longestCombo": 5,
       "sessions": 34,
       "goalsHit": 0,
-      "playtime": 30165
+      "playtime": 34833
     },
     "hunt": [
       {
