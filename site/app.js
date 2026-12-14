@@ -1251,9 +1251,9 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { const i = e.target.closest?.('[data-fsfile]'); if (!i) return; const f = i.files?.[0]; i.value = ''; if (f) fsRun(false, f); });
 // glisser-déposer Dropamine.lua sur la carte
-document.addEventListener('dragover', e => { const z = e.target.closest?.('.fsync'); if (!z) return; e.preventDefault(); z.classList.add('fs-over'); });
-document.addEventListener('dragleave', e => { const z = e.target.closest?.('.fsync'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('fs-over'); });
-document.addEventListener('drop', e => { const z = e.target.closest?.('.fsync'); if (!z) return; e.preventDefault(); z.classList.remove('fs-over'); const f = e.dataTransfer?.files?.[0]; if (f) fsRun(false, f); });
+document.addEventListener('dragover', e => { const z = e.target.closest?.('.fsync, .h2-sy'); if (!z) return; e.preventDefault(); z.classList.add('fs-over'); });
+document.addEventListener('dragleave', e => { const z = e.target.closest?.('.fsync, .h2-sy'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('fs-over'); });
+document.addEventListener('drop', e => { const z = e.target.closest?.('.fsync, .h2-sy'); if (!z) return; e.preventDefault(); z.classList.remove('fs-over'); const f = e.dataTransfer?.files?.[0]; if (f) fsRun(false, f); });
 function startCard(me) {
   const exp = me.some(p => p.dropamineAt), shared = me.some(p => p.dropamine?.hunt?.length || p.dropamine?.collection?.items?.length);
   const steps = [
@@ -1393,7 +1393,7 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
       <div class="rb-c a2-cd" data-countdown="${RAID_OPEN}">${countdownHtml(rl)}</div>
       <ul class="a2-rl"><li><b>Barrow Deeps</b><span>${t('a2RaidN', { n: 10 })}</span></li><li><b>${t('a2Hyjal')}</b><span>${t('a2RaidN', { n: 20 })}</span></li><li><b>${t('a2Ony')}</b><span>${t('a2RaidAtt')}</span></li></ul>`
     : `<h2>${t('a2RaidMine')}</h2><ul class="a2-rl">${raidDun.map(dd => { const all = dunItems(dd), have = [...all].filter(id => got.has(id)).length;
-        return `<li><b>${esc(dd.name)}</b><span>${t('a2RaidGot', { a: have, b: all.size })}</span></li>`; }).join('') || `<li><b>${t('raidOpenSub')}</b></li>`}</ul>`}
+        return `<li><b>${esc(dd.name)}</b><span>${!Home2.on() || have ? t('a2RaidGot', { a: have, b: all.size }) : all.size ? t('h2Items', { n: fmt(all.size) }) : ''}</span></li>`; }).join('') || `<li><b>${t('raidOpenSub')}</b></li>`}</ul>`}
     <p class="a2-ok">${a2i('up')} ${p.level >= 60 ? t('d2RaidReady') : t('d2RaidLvl', { n: 60 - p.level })}${rHunt ? ' ' + t('d2RaidHunt', { n: rHunt }) : ''}</p>
     <a class="a2-lk" href="?p=raids" data-view-link="raids">${t('rdTitle')} →</a></div></section>`;
   // 3) Groupes à mon niveau : quand, où, rôles pris et manquants, Rejoindre ; vide : un vrai état vide avec « Propose un groupe »
@@ -1434,8 +1434,8 @@ function dash2(p, { md, d7, h30, g30, guildCard, sync, LT, mineKeys, R, sc }) {
   const guild = `<section class="a2-t a2-guild">${guildCard ? guildCard.replace(/^<section class="dcard">|<\/section>$/g, '') : `<div class="a2-hd"><span class="a2-eb">${t('d2Guild')}</span></div><p class="a2-void">${t('d2GuildNone')}</p>`}</section>`;
   // 8) Synchro : la carte actuelle, en bas (envoyer sa ligne, copier pour le jeu)
   // Forever Wrapped 2026 : plus de tuile ici (03/12) : le toast #wrban (toutes les pages) et le menu du compte
-  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}<div class="h2-nw" data-h2news></div><div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
-      ${goals.length > 1 ? `<div class="a2-dots" role="group">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div></section>` : ''}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
+  if (Home2.on()) return `${banner}${Home2.hero(p, { T, sc, d7, g30, h30, R, md, col })}${Home2.photo(p, md)}<div class="h2-nw" data-h2news></div>${Home2.wrap()}<div class="a2 a2-h2">${goals.length ? `<section class="a2-t a2-nextt"><div class="a2-next"><span class="a2-eb">${t('a2Next')}</span><div class="a2-goals">${goals.map(goalHtml).join('')}</div>
+      ${goals.length > 1 ? `<div class="a2-dots" role="group">${goals.map((_, i) => `<button type="button" class="${i === D2_GOAL ? 'on' : ''}" data-a2dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>` : ''}</div></section>` : ''}${Home2.tile('raid', raid, t('a2RaidMine'), p.level < 60 ? `${t('level')} ${p.level}` : '')}${hunt}${Home2.tile('col', coll, t('dbLog'), col?.y ? t('h2Of', { a: fmt(col.x), b: fmt(col.y) }) : '')}${groups}${Home2.feed(feed)}${Home2.tile('guild', guild, p.guild ? esc(p.guild.name) : t('d2Guild'), p.guild && md?.guild?.scoreRank ? ord(md.guild.scoreRank) : '')}<div class="a2-sync" id="a2-sync">${Home2.sync(sync)}</div></div>`;
   return `${banner}<div class="a2">${hero}${raid}${hunt}${coll}${groups}${feed}${guild}<div class="a2-sync" id="a2-sync">${sync}</div></div>`;
 }
 // prochaines actions : une toutes les 7 s (pas si l'utilisateur demande moins d'animations), ou au clic sur un point
@@ -1443,7 +1443,7 @@ function a2Show(i) { const g = $$('.a2-goal'), dts = $$('.a2-dots button'); if (
   g.forEach((x, k) => x.classList.toggle('on', k === D2_GOAL)); dts.forEach((x, k) => x.classList.toggle('on', k === D2_GOAL)); }
 setInterval(() => { if (!reduce && state.view === 'home' && !document.hidden && $$('.a2-goal').length > 1 && !$('.a2-next:hover')) a2Show(D2_GOAL + 1); }, 7000);
 document.addEventListener('click', e => { const b = e.target.closest('[data-a2dot]'); if (b) a2Show(+b.dataset.a2dot);
-  const sy = e.target.closest('[data-a2sync]'); if (sy) { e.preventDefault(); $('#a2-sync')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); } });
+  const sy = e.target.closest('[data-a2sync]'); if (sy) { e.preventDefault(); if (Home2.on()) Home2.toggle('sync', true); $('#a2-sync')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); } });
 function renderDashNow(box) {
   if (Home2.guest()) { box.hidden = true; $('#home').classList.remove('logged'); return false; }   // ?home=visiteur
   const me = Bnet.mine();
@@ -1598,26 +1598,20 @@ Object.assign(I18N, {
   h2rS: ['Follow the guild race and watch who is playing right now.', 'Suis la course des guildes et regarde ceux qui jouent en ce moment.'],
   h2rW: ['{n} viewers', '{n} spectateurs'],
   h2xT: ['Everything else', 'Tout le reste'],
-  h2xRank: ['The overall score, every profession, every class.', 'Le score global, chaque métier, chaque classe.'],
-  h2xL60: ['{n} at level 60', '{n} au niveau 60'],
-  h2xCodex: ['Who plays what, with which profession, and who has already maxed it.', 'Qui joue quoi, avec quel métier, et qui est déjà au maximum.'],
-  h2xRead: ['{n} characters read', '{n} personnages lus'],
-  h2xLfg: ['Propose a dungeon, pick a time, the others join you.', 'Propose un donjon, choisis l’heure, les autres te rejoignent.'],
-  h2xRuns: ['Planned runs: {n}', 'Sorties prévues : {n}'],
-  h2xRun0: ['Propose the first run', 'Propose la première sortie'],
   h2xWhere: ['Where do you stand?', 'Où en es-tu ?'],
   h2xWhereP: ['The first in the ranking, the player in the middle, and you.', 'Le premier du classement, le joueur du milieu, et toi.'],
   h2xWeek: ['The shared challenge, the best of each day, the titles of the week.', 'Le défi commun, les meilleurs de chaque jour, les titres de la semaine.'],
   h2xLive: ['The latest gains and finds, the next runs, the rising guilds.', 'Les derniers gains, les trouvailles, les sorties, les guildes qui montent.'],
   h2xWr: ['Until 31 December', 'Jusqu’au 31 décembre'],
   h2xNoel: ['A gift for a stranger of your faction.', 'Un cadeau pour un inconnu de ta faction.'],
-  h2xJoin: ['Join the Hiscores', 'Rejoindre les classements'],
-  h2xJoinP: ['Register your character and compare yourself with your guild, your class, your region.', 'Inscris ton personnage et compare-toi à ta guilde, ta classe, ta région.'],
   h2xApp: ['Windows app', 'Application Windows'],
   h2xAppP: ['It sends your progress to the site, with nothing to copy by hand.', 'Elle envoie ta progression au site, sans rien copier à la main.'],
   h2xSoon: ['Coming soon', 'Bientôt'],
   h2xGuides: ['Short answers drawn from the Codex figures.', 'Des réponses courtes, tirées des chiffres du Codex.'],
   h2Of: ['{a} out of {b}', '{a} sur {b}'],
+  h2Items: ['{n} items', '{n} objets'],
+  h2Less: ['Show less', 'Replier'],
+  h2How: ['Details', 'Détails'],
   h2gMake: ['Take the guild photo', 'Faire la photo de la guilde'],
   h2gRe: ['Take it again', 'Refaire la photo'],
   h2gOn: ['Photo taken on {d}.', 'Photo du {d}.'],
@@ -1663,31 +1657,30 @@ const Home2 = (() => {
   const EXPIC = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v3-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v3.webp" srcset="/img/gph/everybody-knows-v3.webp 1440w, /img/gph/everybody-knows-v3-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" decoding="async"></picture>';
   const noelOk = () => Xmas.live() && (NOEL_OPEN || !!Bnet.admin?.());
 
+  const fact = () => homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);
   function news() {
     const els = $$('[data-h2news]'); if (!els.length || !mode()) return;
-    const x = homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);
+    const x = fact(); if (mode() === 'guest') rows();   // Noël dans la ligne d'actu : pas une deuxième fois dans la liste
     const o = x.o.d ? { n: t(x.o.n), d: new Date(x.o.d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }
       : Object.fromEntries(Object.entries(x.o).map(([k, v]) => [k, typeof v === 'number' ? fmt(v) : esc(v)]));
     const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="?p=${x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}`;
     els.forEach(el => { if (el._h !== html) { el._h = html; el.innerHTML = html; } });
   }
 
-  // « Tout le reste » : une ligne par page ; trois lignes s'ouvrent sur place
+  // « Tout le reste » : ni les pages du menu, ni ce qui est déjà plus haut ; trois lignes s'ouvrent sur place
   function rows() {
     const box = $('#h2-rows'); if (!box) return;
-    const N = homeNums(), runs = RUNS ? RUNS.filter(r => Date.parse(r.at) > Date.now()).length : 0;
-    if (!N && !GSTAT) loadGStat().then(j => { if (j && state.view === 'home' && mode() === 'guest') { rows(); slots(); news(); } });
-    const L = [['rank', t('tab.rank'), t('h2xRank'), N ? t('h2xL60', { n: fmt(N.l60) }) : ''], ['stats', 'Codex', t('h2xCodex'), N ? t('h2xRead', { n: fmt(N.read) }) : ''],
-      ['runs', 'LFG', t('h2xLfg'), RUNS === null ? '' : runs ? t('h2xRuns', { n: fmt(runs) }) : t('h2xRun0')],
-      ['+where', t('h2xWhere'), t('h2xWhereP'), ''], ['+week', t('wkTitle'), t('h2xWeek'), ''], ['+live', t('lvTitle'), t('h2xLive'), ''],
-      wrSeason() && ['/wrapped/', 'Forever Wrapped', t('a2WrS'), t('h2xWr')], noelOk() && ['noel', t('xnTitle'), t('h2xNoel'), ''],
-      ['join', t('h2xJoin'), t('h2xJoinP'), ''], ['app', t('h2xApp'), t('h2xAppP'), t('h2xSoon')], [LANG === 'fr' ? '/fr/guides/' : '/guides/', 'Guides', t('h2xGuides'), '']].filter(Boolean);
+    if (!GSTAT) loadGStat().then(j => { if (j && state.view === 'home' && mode() === 'guest') news(); });
+    const L = [['+where', t('h2xWhere'), t('h2xWhereP'), ''], ['+week', t('wkTitle'), t('h2xWeek'), ''], ['+live', t('lvTitle'), t('h2xLive'), ''],
+      wrSeason() && ['/wrapped/', 'Forever Wrapped', t('a2WrS'), t('h2xWr')], noelOk() && fact().view !== 'noel' && ['noel', t('xnTitle'), t('h2xNoel'), ''],
+      ['app', t('h2xApp'), t('h2xAppP'), t('h2xSoon')], [LANG === 'fr' ? '/fr/guides/' : '/guides/', 'Guides', t('h2xGuides'), '']].filter(Boolean);
     const key = JSON.stringify(L); if (box._k === key) return; box._k = key;
     ['#week', '#live', '.bridge'].forEach(s => back($(s)));
     box.innerHTML = L.map(([v, n, d, r]) => { const c = `<span class="h2-n">${esc(n)}</span><span class="h2-d">${d}</span><small>${r}</small>`;
       return v[0] === '+' ? `<details class="h2-row" data-h2x="${v.slice(1)}"${open.has(v.slice(1)) ? ' open' : ''}><summary>${c}</summary><div class="h2-b"></div></details>`
         : `<a class="h2-row" href="${v[0] === '/' ? v : '?p=' + v}"${v[0] === '/' ? '' : ` data-view-link="${v}"`}>${c}</a>`; }).join('');
     $$('details', box).forEach(d => d.addEventListener('toggle', () => { const k = d.dataset.h2x; if (d.open === open.has(k)) return; d.open ? open.add(k) : open.delete(k); if (state.view === 'home') renderHome(); }));
+    slots();
   }
   function slots() {
     for (const [k, s, f] of [['week', '#week', renderWeek], ['live', '#live', renderLive], ['where', '.bridge']]) {
@@ -1710,6 +1703,30 @@ const Home2 = (() => {
     news(); return m;
   }
 
+  // ---------- connecté : replis. Sur téléphone, une tuile se réduit à son titre et à son chiffre ; rien n'est retiré, tout s'ouvre ----------
+  const chev = '<i class="h2-cv" aria-hidden="true"></i>';
+  const tile = (k, html, name, note = '') => html.replace(/^<section class="([^"]+)">/, (_, c) => `<section class="${c} h2-fd${open.has(k) ? ' open' : ''}"><button type="button" class="h2-fb" data-h2f="${k}" aria-expanded="${open.has(k)}"><b>${name}</b><span>${note}${chev}</span></button>`);
+  const more = k => `<button type="button" class="h2-mo" data-h2f="${k}" aria-expanded="${open.has(k)}" data-more="${esc(t('wkAll'))}" data-less="${esc(t('h2Less'))}">${t(open.has(k) ? 'h2Less' : 'wkAll')}</button>`;
+  const feed = html => html.replace(/^<section class="([^"]+)">/, (_, c) => `<section class="${c} h2-fd3${open.has('feed') ? ' open' : ''}">`).replace(/<\/section>$/, /<li/.test(html) ? more('feed') + '</section>' : '</section>');
+  function toggle(k, v = !open.has(k)) {
+    v ? open.add(k) : open.delete(k);
+    $$(`[data-h2f="${k}"]`).forEach(b => { b.setAttribute('aria-expanded', v); if (b.dataset.more) b.textContent = v ? b.dataset.less : b.dataset.more; b.closest('.h2-fd, .h2-fd3, .h2-sy, #week')?.classList.toggle('open', v); });
+  }
+  // synchro : une ligne avec le bouton ; le mode d'emploi, la ligne à coller et « Copier pour le jeu » se déplient
+  function sync(html) {
+    const on = open.has('sync'), dir = FileSync.supported() && FileSync.name(), msg = fsMsg || syncMsg;
+    const go = dir ? `<button class="btn gold" type="button" data-fsync${fsBusy ? ' disabled' : ''}>${t(fsBusy ? 'fsBusy' : 'fsBtn')}</button>` : `<label class="btn gold fs-file${fsBusy ? ' off' : ''}"><input type="file" accept=".lua" data-fsfile${fsBusy ? ' disabled' : ''}>${t(fsBusy ? 'fsBusy' : 'fsFile')}</label>`;
+    return `<div class="h2-sy${on ? ' open' : ''}"><div class="h2-syl"><h3>${t('syTitle')}</h3>${go}<button type="button" class="btn ghost" data-h2f="sync" aria-expanded="${on}" aria-controls="h2-syb">${t('h2How')}${chev}</button></div>${msg ? `<p class="h2-sym" role="status">${msg}</p>` : ''}<div id="h2-syb">${html}</div></div>`;
+  }
+  // « Cette semaine » en trois lignes, pour le téléphone : le défi commun, toi (ou le premier), la compétence
+  function week(b, me, top) {
+    if (mode() !== 'me') return '';
+    const who = r => `<a href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${nmC(r.p)}</a> +${fmt(r.v)}`, sk = b.skill ? skillById(b.skill) : null, v = me ? (WEEK.maxed(me.p) ? me.g.hunt : me.g.total) : 0;
+    const L = [b.common > 0 && [t('wkCommonT'), t('h2Of', { a: fmt(b.common), b: fmt(b.goal) })], v > 0 ? [t('wkYou'), '+' + fmt(v)] : top && [t('wkSkillerT'), who(top)], sk && b.skillTop[0] && [esc(sk.label()), who(b.skillTop[0])]].filter(Boolean);
+    return `<div class="h2-wk"><h2>${t('wkTitle')}</h2><ul>${L.map(([a, c]) => `<li><span>${a}</span><b>${c}</b></li>`).join('')}</ul>${more('week')}</div>`;
+  }
+  const wrap = () => !wrSeason() ? '' : `<div class="h2-nw"><p><b>Forever Wrapped 2026.</b> ${t('wbT')}.</p><a href="${LANG === 'fr' ? '/fr' : ''}/wrapped/">${t('wbGoMe')}</a></div>`;
+
   // ---------- connecté : le personnage en grand ----------
   const sup = n => ord(n).replace(/([a-z]+)$/, '<sup>$1</sup>');
   function hero(p, { T, sc, d7, g30, h30, R, md, col }) {
@@ -1718,7 +1735,7 @@ const Home2 = (() => {
       <p>${esc(className(p))} ${esc(raceName(p))} · ${t('level').toLocaleLowerCase(locale())} ${myLevel(pkey(p)) || p.level}${p.guild ? ` · <a href="?p=guild&g=${esc(p.guild.slug)}" data-g="${esc(p.guild.slug)}">${esc(p.guild.name)}</a>` : ''} · ${esc((p.region || 'eu').toUpperCase())} ${esc(rsLabel(md?.rs || p.rulesetId || 1))}</p>
       <a class="btn gold" href="${href}" data-c="${c}">${t('a2Sheet')}</a>
       <div class="h2-fg">${sc?.r ? fig(sup(sc.r), t('scoreT'), sc.of) : ''}${tr?.r ? fig(sup(tr.r), t('total'), tr.of) : ''}${d7 > 0 ? fig('+' + fmt(d7), t('d2Week7')) : ''}${col?.y ? fig(fmt(col.x), t('dbLog'), col.y) : ''}</div>
-      ${h30.length > 1 ? `<div class="h2-sp" title="${esc(g30 > 0 ? `+${fmt(g30)} ${t('dash30Gain')}` : t('dash30None'))}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
+      ${h30.length > 1 && g30 > 0 ? `<div class="h2-sp" title="${esc(`+${fmt(g30)} ${t('dash30Gain')}`)}">${chartSvg(h30).replace('<svg ', '<svg preserveAspectRatio="none" ')}</div>` : ''}</div>
       <div class="h2-mp${p.render ? '' : ' no'}">${p.render ? `<span class="h2-rw"><img class="h2-rd" src="${esc(p.render)}" alt="" width="1600" height="1200" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('.h2-mp').classList.add('no');this.remove()"></span>` : ''}<img class="h2-av" src="${esc(p.avatar || clsIcon(p))}" alt="" width="160" height="160" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(clsIcon(p))}'"></div></section>`;
   }
 
@@ -1792,12 +1809,13 @@ const Home2 = (() => {
     if (same.length === 1 || L.length === 1) choose(same[0] || L[0]); else inp.focus();   // plusieurs guildes possibles : la liste reste ouverte
   });
   document.addEventListener('click', e => {
+    const f = e.target.closest('[data-h2f]'); if (f) { toggle(f.dataset.h2f); return; }
     const b = e.target.closest('[data-h2g]'); if (b) { take(b.dataset.h2g, b.dataset.n, b.dataset.f); return; }
     if (!e.target.closest('[data-h2q]')) return;
     e.preventDefault(); const s = $('#search-btn'), q = $('#q');
     if (s?.offsetParent) s.click(); else { q.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); q.focus({ preventScroll: true }); }
   });
-  return { on, guest, mode, isOpen, place, draw, news, hero, photo, keep };
+  return { on, guest, mode, isOpen, place, draw, news, hero, photo, keep, tile, feed, toggle, sync, week, wrap };
 })();
 
 function renderHome() {
@@ -4527,7 +4545,7 @@ const wkList = (rows, empty, hk = false) => rows.length ? `<ol class="wk-list">$
 // la semaine ne change qu'avec les données, la langue, la région, l'onglet choisi ou le compte : sinon on garde l'affichage (≈ 150 ms de calcul)
 function renderWeek() {
   const box = $('#week'); if (!box) return;
-  const key = () => [DATA.updated, DATA.players.length, DATA.loading, DATA.failed, state.region, state.rs, LANG, WB, WD, Bnet.mine().map(pkey).join(',')].join('|');
+  const key = () => [DATA.updated, DATA.players.length, DATA.loading, DATA.failed, state.region, state.rs, LANG, WB, WD, Home2.mode(), Bnet.mine().map(pkey).join(',')].join('|');
   if (box.dataset.k === key()) return;
   renderWeekNow(box);
   box.dataset.k = key();   // après le dessin : il choisit la tranche (WB) la première fois
@@ -4572,7 +4590,7 @@ function renderWeekNow(box) {
   const sk = b.skill ? skillById(b.skill) : null;
   // 4) toi cette semaine : ton gain, ta place, ta propre frise
   let you = '';
-  if (me) {
+  if (me && !(Home2.on() && !(WEEK.maxed(me.p) ? me.g.hunt : me.g.total))) {   // nouvel accueil : jamais un grand zéro
     const hunt = WEEK.maxed(me.p), br = WEEK.bracketOf(me.p.level);
     const pos = A?.pos && pkey(me.p) in A.pos ? A.pos[pkey(me.p)]
       : hunt ? b.hunter.findIndex(r => r.p === me.p) + 1 : br >= 0 ? b.skiller[br].findIndex(r => r.p === me.p) + 1 : 0;
@@ -4585,7 +4603,8 @@ function renderWeekNow(box) {
   const past = WEEK.past(players, m, 3, A?.pastSkills).map(w => { const best = w.skiller.map(x => x[0]).filter(Boolean).sort((x, y) => y.v - x.v)[0];
     const hu = w.hunter[0];
     return best || hu ? `<li><span class="wk-wn">S${w.num}</span>${best ? wkWho(best, ' sm') : ''}${hu ? wkWho(hu, ' sm') : ''}</li>` : ''; }).join('');
-  box.innerHTML = `
+  box.classList.toggle('open', Home2.isOpen('week'));
+  box.innerHTML = `${Home2.week(b, me, pod[0])}
     <div class="wk-head"><div><p class="kicker">${t('wkKicker', { n: b.num })}</p><h2>${t('wkTitle')}</h2></div><p class="wk-cd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${weekLeft(m)}</p></div>
     <div class="wk-cols">
       <div class="wk-main">

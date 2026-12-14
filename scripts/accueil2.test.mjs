@@ -38,7 +38,7 @@ test("ouvert à tous : aucun lien Noël hors de la règle commune", () => {
 });
 test('textes : chaque clé utilisée existe dans les 7 langues, blocs fixes compris', () => {
   const keys = [...new Set([...app.matchAll(/'(h2[a-z]?[A-Z]\w*)'/g)].map(m => m[1]))].filter(k => k !== 'h2X');
-  assert.ok(keys.length > 45, String(keys.length));
+  assert.ok(keys.length > 40, String(keys.length));
   const own = cut('Object.assign(I18N, {', 'const EVENTS');
   for (const k of keys) assert.match(own, new RegExp(`\\b${k}: \\[`), k);
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) {
@@ -58,4 +58,18 @@ test("rien de perdu : présentation, vidéo, étapes et FAQ restent dans la page
   for (const c of ['intro', 'howit', 'feature', 'also', 'startfaq', 'trio']) { assert.match(html, new RegExp(`class="(panel )?${c}\\b`), c); assert.match(app, new RegExp(`#home > \\.${c}\\b`), c); }
   assert.match(html, /id="get-more"/); assert.match(html, /data-yt="/);
   assert.match(app, /if \(state\.view === 'get'\) Home2\.place\(\);/);
+});
+test('connecté : replis sans rien retirer, jamais de grand zéro, la synchro et la semaine sur quelques lignes', () => {
+  const dash = cut('if (Home2.on()) return `${banner}', 'prochaines actions : une toutes');
+  for (const x of ['raid', 'hunt', 'coll', 'groups', 'feed', 'guild', 'sync']) assert.match(dash, new RegExp(`\\b${x}\\b`), x);
+  const me = cut('function hero(p, {', '// ---------- la photo de SA guilde');
+  assert.match(me, /d7 > 0 \? fig\(/); assert.doesNotMatch(me, /: '0'/);
+  assert.match(app, /if \(me && !\(Home2\.on\(\) && !\(WEEK\.maxed/);
+  assert.match(app, /if \(mode\(\) !== 'me'\) return '';/);   // l'accueil d'avant garde sa semaine telle quelle
+  assert.match(css, /html\.h2 #home\.logged>#wrban\{display:none\}/);
+});
+test('« Tout le reste » : ni les pages du menu, ni ce qui est déjà plus haut', () => {
+  const L = cut("const L = [['+where'", 'const key');
+  for (const v of ["['rank'", "['stats'", "['runs'", "['join'"]) assert.ok(!L.includes(v), v);
+  assert.match(L, /fact\(\)\.view !== 'noel'/);
 });
