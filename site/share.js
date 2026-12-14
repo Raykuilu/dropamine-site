@@ -291,8 +291,6 @@
   // Photo de guilde (14/12) : les rendus 3D de Blizzard en photo de groupe, les grands derrière, devant un décor officiel de la faction.
   // 1920×1080. Un rendu à la fois (1600×1200 chacun), réduit tout de suite : un téléphone ne garde jamais les 20 en mémoire.
   // Pas de g.filter : Safari ne le connaît pas. Renvoie le nombre de personnages dessinés.
-  const GPH_ROWS = n => n <= 5 ? [[n, .92, 985]] : n <= 12 ? [[Math.ceil(n / 2), .75, 890], [Math.floor(n / 2), .81, 988]]
-    : [[Math.ceil(n * .4), .64, 838], [Math.ceil((n - Math.ceil(n * .4)) * .56), .68, 912], [0, .72, 990]];
   // taille de chaque race (« 3M » : raceId et sexe) : [hauteur du corps dans l'image de Blizzard, correction]. Mesuré le 14/12 sur 300 rendus :
   // Blizzard agrandit les petits (nain à 90 % d'un humain, gnome à 73 %) ; corrigé vers les proportions du jeu
   const GPH_BODY = { '1M': [602, 1], '1F': [550, 1.04], '2M': [556, 1.07], '2F': [566, 1.02], '3M': [538, .84], '3F': [520, .82], '4M': [668, 1], '4F': [624, 1], '5M': [548, 1], '5F': [546, .99],
@@ -300,6 +298,97 @@
   // le relief des décors (14/12, user : « décaler les rangs en fonction de la pente ») : la rue de Hurlevent monte vers la droite,
   // le décor orc est une butte. Hauteur des pieds en X pour un rang de base donnée (1080 de haut), plus marquée au fond.
   const gphGround = (al, X, base) => { const d = Math.max(0, Math.min(1, (1000 - base) / 160)), u = (X - 960) / 960; return al ? base - u * (12 + 24 * d) : base - 10 * d + u * u * (14 + 24 * d); };
+  // Placement selon l'équipement (14/12, user : « la disposition doit être recalculée selon les personnages et leur équipement »).
+  // Visage et buste de chaque race, en unités de l'image de Blizzard (1200 de haut, pieds à 970, corps centré) :
+  // [décalage du visage en x, haut du visage sous le sommet, bas, demi-largeur, demi-largeur du buste en part de la taille]
+  const GPH_FACE = { '2M': [-35, 0, 130, 50, .22], '3M': [0, 5, 130, 50, .2], '3F': [0, 5, 105, 42, .15], '5M': [-60, 10, 120, 45, .15], '6M': [-30, 100, 280, 70, .22], '6F': [0, 35, 150, 48, .14], '7M': [0, 10, 140, 62, .17], '7F': [0, 15, 125, 58, .15],
+    '8M': [-25, 10, 125, 48, .17], '8F': [0, 30, 110, 35, .12], '95M': [-32, 45, 135, 38, .13], '96M': [-25, 10, 100, 38, .13] };
+  // rangs possibles, du fond vers l'avant : [taille, pieds]. Le plus grand d'abord ; plus petit ou un rang de plus si l'équipement l'impose
+  const GPH_SETS = n => n <= 5 ? [[[.92, 985]], [[.8, 905], [.88, 988]]] : n <= 12 ? [[[.75, 890], [.81, 988]], [[.68, 874], [.76, 988]], [[.64, 838], [.68, 912], [.74, 990]]]
+    : n <= 16 ? [[[.64, 838], [.68, 912], [.72, 990]], [[.58, 828], [.63, 906], [.69, 992]], [[.54, 814], [.58, 866], [.63, 926], [.69, 994]]]
+    : [[[.5, 808], [.54, 860], [.59, 922], [.65, 996]], [[.45, 802], [.5, 858], [.56, 922], [.62, 998]]];
+  const GPH_TIGHT = [[.4, 800], [.44, 848], [.49, 902], [.55, 958], [.61, 1008]];
+  const CELL = 20;
+  // profil d'un personnage : sur une grille de 20 unités, ce qui est opaque et ce que ça coûte de le cacher (visage 30, buste 14, le reste 3)
+  function gphShape(x) {
+    const W = Math.ceil(x.w / CELL), H = Math.ceil(x.h / CELL), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const q = c.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(x.o, 0, 0, x.w / CELL, x.h / CELL);
+    const d = q.getImageData(0, 0, W, H).data, sum = new Float32Array(H * (W + 1)), runs = new Int16Array(H * 4), [fx, f0, f1, fw, bw] = GPH_FACE[x.body] || [0, 5, 95, 38, .13], k = x.fix, top = x.foot - x.tall, mx = x.mid;
+    const zone = (X, Y) => Math.abs(X - mx - fx * k) < fw * k && Y > top + f0 * k && Y < top + f1 * k ? 2 : Math.abs(X - mx) < bw * x.tall && Y >= top + f1 * k * .9 && Y < top + x.tall * .47 ? 1 : 0;
+    const n = [0, 0, 0], on = (a, b) => d[(b * W + a) * 4 + 3] > 96;
+    for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) if (on(a, b)) n[zone((a + .5) * CELL, (b + .5) * CELL)]++;
+    const cost = [3 / (n[0] || 1), 14 / (n[1] || 1), 30 / (n[2] || 1)];
+    for (let b = 0; b < H; b++) { const r = []; let s = 0, from = -1; for (let a = 0; a < W; a++) { const t = on(a, b); sum[b * (W + 1) + a] = s; if (t) { s += cost[zone((a + .5) * CELL, (b + .5) * CELL)]; if (from < 0) from = a; } else if (from >= 0) { r.push(from, a); from = -1; } } sum[b * (W + 1) + W] = s; if (from >= 0) r.push(from, W); if (r.length) { let g = 0, at = 1; for (let i = 1; i < r.length - 1; i += 2) if (r[i + 1] - r[i] > g) { g = r[i + 1] - r[i]; at = i; } runs.set(g > 1 ? [r[0], r[at], r[at + 1], r.at(-1)] : [r[0], r.at(-1), 0, 0], b * 4); } }
+    return { area: n[0] + n[1] + n[2], W, H, sum, runs, cx: x.cx, foot: x.foot, mid: x.mid, l: x.cx / CELL, r: W - x.cx / CELL };
+  }
+  // ce que b, devant, cache de a
+  function gphHide(a, b, A, B) {
+    const sa = A.s * CELL, sb = B.s * CELL, la = A.X - a.cx * A.s, lb = B.X - b.cx * B.s, q = sb / sa, off = (lb - la) / sa; if (off >= a.W || off + b.W * q <= 0) return 0;
+    const ta = A.Y - a.foot * A.s, tb = B.Y - b.foot * B.s, w1 = a.W + 1; let c = 0, r = Math.max(0, Math.floor((tb - ta) / sa)); const end = Math.min(a.H, Math.ceil((tb + b.H * sb - ta) / sa));
+    const R = b.runs, sum = a.sum, aW = a.W, bH = b.H, dy = sa / sb, o5 = off + .5; let y = (ta + (r + .5) * sa - tb) / sb;
+    for (; r < end; r++, y += dy) { const k = (y | 0) * 4; if (y < 0 || y >= bH) continue; for (let i = k; i < k + 4; i += 2) { let u = R[i], v = R[i + 1]; if (v <= u) continue; u = (o5 + u * q) | 0; v = (o5 + v * q) | 0; if (u < 0) u = 0; if (v > aW) v = aW; if (v > u) c += sum[r * w1 + v] - sum[r * w1 + u]; } }
+    return c;
+  }
+  // recuit court, graine fixe : les mêmes personnages donnent toujours la même photo. figs : triés par rang dans la guilde
+  async function gphTry(figs, al, { x0 = 215, x1 = 1705, sets, moves, from }) {
+    const N = figs.length, S = figs.map(x => x.shape || (x.shape = gphShape(x))), big = S.map(s => s.area / S.reduce((a, t) => a + t.area, 0) * S.length - 1), mid = (x0 + x1) / 2; let win = null;
+    for (const [si, rows] of sets.entries()) {
+      if (rows.length > N) continue;
+      let sd = 7 + si; const rd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, R = rows.length, P = [], cnt = Array(R).fill(0), most = Math.ceil(N / R * 1.45), least = Math.max(1, Math.floor(N / R * .6));
+      const put = (r, X) => ({ r, X, s: rows[r][0], Y: gphGround(al, X, rows[r][1]) });
+      const ord = figs.map((x, i) => i).sort((a, b) => figs[b].tall - figs[a].tall || a - b);
+      for (let r = 0, at = 0; r < R; r++) { const m = Math.round((N - at) / (R - r)), L = ord.slice(at, at + m).reduce((l, x, i) => (i % 2 ? [...l, x] : [x, ...l]), []); at += m; cnt[r] = m; L.forEach((x, i) => { P[x] = put(r, mid + (i - (m - 1) / 2) * Math.min(300, (x1 - x0) / Math.max(1, m - (r % 2 ? .4 : .9)))); }); }
+      if (from) { cnt.fill(0); from.forEach((p, i) => { P[i] = p; cnt[p.r]++; }); }
+      const front = (a, b) => P[a].r !== P[b].r ? P[b].r > P[a].r : Math.abs(P[b].X - mid) < Math.abs(P[a].X - mid) || (Math.abs(P[b].X - mid) === Math.abs(P[a].X - mid) && b > a);   // b est-il devant a
+      const far = S.map(s => Math.max(s.l, s.r) * CELL * rows.at(-1)[0]);
+      const pair = (a, b) => Math.abs(P[a].X - P[b].X) > far[a] + far[b] ? 0 : (front(a, b) ? gphHide(S[a], S[b], P[a], P[b]) : gphHide(S[b], S[a], P[b], P[a])) + (P[a].r === P[b].r ? Math.max(0, 1 - Math.abs(P[a].X - P[b].X) / 110) * 8 : 0);
+      // seul : rester dans le cadre (arme comprise), ne pas s'éparpiller
+      const own = a => { const p = P[a], s = S[a], l = p.X - s.l * CELL * p.s, r = p.X + s.r * CELL * p.s; return (Math.max(0, 24 - l) + Math.max(0, r - 1896)) / 40 + (Math.max(0, x0 - p.X) + Math.max(0, p.X - x1)) / 8 + ((p.X - mid) / 800) ** 2 * .35 + (R > 1 ? big[a] * p.r / (R - 1) * 2.2 : 0) + (from ? Math.abs(p.X - from[a].X) / 260 + (p.r === from[a].r ? 0 : .5) : 0); };
+      const M = new Float32Array(N * N), O = new Float32Array(N); let tot = 0, sumX = 0; for (let a = 0; a < N; a++) { tot += O[a] = own(a); sumX += P[a].X * (big[a] + 1); for (let b = 0; b < a; b++) tot += M[a * N + b] = M[b * N + a] = pair(a, b); }
+      const bal = v => Math.abs(v / N - mid) / 30; tot += bal(sumX);
+      let best = tot, keep = P.slice(); const tmp = new Float32Array(N), tmp2 = new Float32Array(N), go = Math.round(moves / sets.length);
+      for (let m = 0, t0 = performance.now(); m < go; m++) {
+        if (m % 100 === 99 && performance.now() - t0 > 12) { await gphRest(); t0 = performance.now(); }   // jamais un long blocage ; le résultat n'en dépend pas
+        const T = (from ? .3 : 1) * (1 - m / go) ** 2 + .01, a = Math.floor(rd() * N), t = rd(); let b = -1; const pa = P[a];
+        if (t < .4) P[a] = put(pa.r, pa.X + (rd() - .5) * (25 + 360 * (1 - m / go)));
+        else if (t < .82) { b = Math.floor(rd() * N); if (b === a) continue; const pb = P[b]; P[a] = pb; P[b] = pa; }
+        else { const r = Math.floor(rd() * R); if (r === pa.r || cnt[r] >= most || cnt[pa.r] <= least) continue; P[a] = put(r, x0 + rd() * (x1 - x0)); }
+        const pb = b < 0 ? null : pa; let d = own(a) - O[a] + (b < 0 ? 0 : own(b) - O[b]);
+        for (let c = 0; c < N; c++) { if (c !== a) d += (tmp[c] = pair(a, c)) - M[a * N + c]; if (b >= 0 && c !== b && c !== a) d += (tmp2[c] = pair(b, c)) - M[b * N + c]; }
+        const sx = sumX + (P[a].X - pa.X) * (big[a] + 1) + (b < 0 ? 0 : (P[b].X - P[a].X) * (big[b] + 1)); d += bal(sx) - bal(sumX);
+        if (d <= 0 || rd() < Math.exp(-d / T)) {
+          tot += d; sumX = sx; O[a] = own(a); for (let c = 0; c < N; c++) if (c !== a) M[a * N + c] = M[c * N + a] = tmp[c];
+          if (b >= 0) { O[b] = own(b); for (let c = 0; c < N; c++) if (c !== b && c !== a) M[b * N + c] = M[c * N + b] = tmp2[c]; }
+          if (P[a].r !== pa.r && b < 0) { cnt[pa.r]--; cnt[P[a].r]++; }
+          if (tot < best - 1e-4) { best = tot; keep = P.slice(); }
+        } else if (b >= 0) { P[b] = P[a]; P[a] = pb; } else P[a] = pa;
+      }
+      const note = best + si * (N > 12 ? 2.5 : 3); if (!win || note < win.note) win = { note, cost: best, P: keep, set: si, rows: R };
+    }
+    return win;
+  }
+  // la carrure probable d'un personnage dont on ne connaît que la race : c'est elle qui donne les places pendant l'attente
+  function gphGuess(body) {
+    const [t0, fix] = GPH_BODY[body] || [590, 1], tall = t0 * fix, [fx, , , fw, bw] = GPH_FACE[body] || [0, 5, 95, 38, .13], hw = bw * tall * 1.75, o = document.createElement('canvas'); o.width = Math.ceil(hw * 2); o.height = Math.ceil(tall);
+    const q = o.getContext('2d'); q.fillRect(hw + fx * fix - fw * fix * 1.2, 0, fw * fix * 2.4, tall * .25); q.fillRect(0, tall * .14, hw * 2, tall * .42); q.fillRect(hw * .4, tall * .5, hw * 1.2, tall * .5);
+    const x = { o, body, fix, mid: hw, w: hw * 2, h: tall, cx: hw, foot: tall, tall }; x.shape = gphShape(x); return x;
+  }
+  // Les places, en deux temps pour que la photo se remplisse en direct sans sauter : 1) sur la seule race (bodies), avant tout portrait ;
+  // 2) ajustées à l'équipement une fois tout le monde là, en partant de 1). Toujours les deux : mêmes personnages, même photo.
+  const gphRest = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });   // setTimeout traîne dans un onglet caché
+  async function gphSpots(bodies, al) {
+    const figs = bodies.map(gphGuess), sets = GPH_SETS(figs.length); let w = null, k = 0; if (!figs.length) return { P: [], sets: [], rows: 0 };
+    if (sets.length > 1) { k = (await gphTry(figs, al, { sets, moves: 2000 })).set; await gphRest(); }
+    w = await gphTry(figs, al, { sets: [sets[k]], moves: 6000 }); w.sets = [sets[k]];
+    return w;
+  }
+  async function gphPlace(figs, al, spots) {
+    if (!figs.length) return { P: [], rows: 0 };
+    const A = spots || await gphSpots(figs.map(x => x.body), al); await gphRest();
+    let w = await gphTry(figs, al, { sets: A.sets, moves: 8000, from: A.P });
+    if (figs.length > 12 && w.cost > 16) for (const tight of [GPH_SETS(figs.length).at(-1), GPH_TIGHT]) { await gphRest(); const t = await gphTry(figs, al, { sets: [tight], moves: 11000, x0: 170, x1: 1750 }); if (t.cost < w.cost - 3) w = t; if (w.cost < 20) break; }
+    w.from = A.P; return w;
+  }
   // rendus cassés chez Blizzard (tête seule, corps coupé en deux) : trop petits, ou une bande vide au milieu du corps
   function wholeBody(o) {
     const d = o.getContext('2d').getImageData(0, 0, o.width, o.height).data; let gap = 0, worst = 0;
@@ -319,19 +408,21 @@
     return o.height;
   }
   // renders : [{ src, body }]
-  async function guildPhoto(cv, { name, sub, faction, renders, max = 20 }) {
+  // sils : { race: { img, w, h, cx, foot } } (mesures.json). Donné = photo en cours de remplissage : chacun à la place de sa race, une silhouette pour
+  // ceux qui n'ont pas encore de portrait. Sans sils = la photo finale, ajustée à l'équipement ; cv.slide = le plus grand déplacement, en pixels.
+  async function guildPhoto(cv, { name, sub, faction, renders, max = 20, sils }) {
     const PW = 1920, PH = 1080, al = faction === 'ALLIANCE'; let figs = [];
     const one = src => new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
-    const todo = renders.map((u, i) => [u, i]);
+    if (sils) renders = renders.slice(0, max); const todo = renders.map((u, i) => [u, i]);
     const work = async () => { for (let q; (q = todo.shift());) {
-      const img = await one(q[0].src), b = img && cropOf(img), [tall, fix] = GPH_BODY[q[0].body] || [560, 1];
+      const img = q[0].src && await one(q[0].src), b = img && cropOf(img), [tall, fix] = GPH_BODY[q[0].body] || [560, 1];
       if (!b || b.sh < 260) continue;
       const z = .8, o = document.createElement('canvas'); o.width = Math.max(1, b.sw * z); o.height = Math.max(1, b.sh * z);
       o.getContext('2d').drawImage(img, b.sx, b.sy, b.sw, b.sh, 0, 0, o.width, o.height);
       const foot = feetOf(o, (b.cx - b.sx) * z) / z, k = 1200 / img.height;
       // les pieds sont toujours vers y 970 sur 1200 chez Blizzard, et le corps a la hauteur de sa race : sinon c'est un buste ou une tête seule
       if (!wholeBody(o) || (b.sy + foot) * k < 910 || (foot - headOf(o, (img.width / 2 - b.sx) * z) / z) * k < tall * .86) continue;
-      figs.push({ o, w: b.sw * k * fix, h: b.sh * k * fix, cx: (b.cx - b.sx) * k * fix, i: q[1], foot: foot * k * fix, tall: tall * fix });
+      figs.push({ o, body: q[0].body, fix, mid: (img.width / 2 - b.sx) * k * fix, w: b.sw * k * fix, h: b.sh * k * fix, cx: (b.cx - b.sx) * k * fix, i: q[1], foot: foot * k * fix, tall: tall * fix }); figs.at(-1).shape = gphShape(figs.at(-1));
     } };
     const [bg] = await Promise.all([one(`https://render.worldofwarcraft.com/profile-backgrounds/v2/armory_bg_race_${al ? 'human' : 'orc'}.jpg`), work(), work(), work()]);
     cv.width = PW; cv.height = PH; g = cv.getContext('2d');
@@ -349,20 +440,22 @@
     g.save(); g.beginPath(); g.rect(0, 800, PW, PH); g.clip(); g.translate(PW / 2, 900); g.rotate(al ? -.03 : 0); g.scale(1, .16); radial(0, 0, 1000, al ? '#8f8676' : '#a2512c', al ? .62 : .6); g.restore();
     if (al) { seed = 5; for (let y = 850, k = 0; y < PH + 30; k++) { const h = 9 + (y - 840) * .1; for (let x = -rnd() * 90; x < PW; ) { const w = h * (2.6 + rnd() * 1.8); g.globalAlpha = Math.min(1, (y - 845) / 60); g.fillStyle = ['#0000001f', '#ffe9c40f', '#00000012', '#ffe9c407'][Math.floor(rnd() * 4)]; g.beginPath(); g.ellipse(x + w / 2, gphGround(true, x, y), w * .47, h * .42, -.03, 0, 7); g.fill(); x += w; } y += h * .86; } g.globalAlpha = 1; }
     seed = 11; for (let i = 0; i < (al ? 0 : 900); i++) { const y = 815 + rnd() ** 1.4 * 260, w = (y - 760) / 4 * (.3 + rnd()), x = rnd() * PW; g.fillStyle = rnd() < .6 ? '#00000016' : '#ffd9a80c'; g.fillRect(x, gphGround(al, x, y), w, 1 + (y - 780) / 110); }
-    figs = figs.sort((p, q) => p.i - q.i).slice(0, max).sort((p, q) => q.tall - p.tall || p.i - q.i);   // les mieux classés, puis par taille de race (un casque à cornes ne compte pas)
+    figs = figs.sort((p, q) => p.i - q.i).slice(0, max);   // les mieux classés
     sub = figs.length > 1 ? sub(figs.length) : '';
-    const rows = GPH_ROWS(figs.length); let at = 0;
-    rows.forEach(([n, s0, base], r) => {
-      let L = figs.slice(at, n ? at + n : undefined); at += L.length; if (!L.length) return;
-      L = L.reduce((m, x, i) => (i % 2 ? [...m, x] : [x, ...m]), []);   // le plus grand au milieu du rang
-      const gap = Math.min(300, (r === rows.length - 1 ? 1500 : 1640) / L.length), dark = (rows.length - 1 - r) * .13, off = figs.length > 5 && figs.length <= 12 && L.length % 2 === rows[1][0] % 2 ? (r ? -gap / 4 : gap / 4) : 0;   // deux rangs alignés : décalés, pour voir ceux de derrière
-      L.forEach((x, i) => {
-        const X = PW / 2 + (i - (L.length - 1) / 2) * gap + off, w = x.w * s0, h = x.h * s0, q = x.o.getContext('2d'), Y = gphGround(al, X, base), tilt = Math.atan((gphGround(al, X + 50, base) - gphGround(al, X - 50, base)) / 100);
-        if (dark) { q.globalCompositeOperation = 'source-atop'; q.fillStyle = (al ? 'rgba(22,24,36,' : 'rgba(44,14,4,') + dark + ')'; q.fillRect(0, 0, x.o.width, x.o.height); }
-        // ombre portée large, puis ombre de contact serrée sous les pieds
-        g.save(); g.translate(X, Y - 10); g.rotate(tilt); g.scale(1, .18); radial(0, 0, 330 * s0, '#000000', .8); radial(0, 0, 170 * s0, '#000000', .95); g.restore();
-        g.drawImage(x.o, X - x.cx * s0, Y - x.foot * s0, w, h); x.o.width = 0;
-      });
+    if (sils) renders.forEach((u, i) => { const S = sils[u.body] || sils.inconnue; if (S && !figs.some(x => x.i === i)) figs.push({ ...S, sil: S.img, i }); }), figs.sort((p, q) => p.i - q.i);
+    const { P, rows, from } = figs.length ? await (sils ? gphSpots(renders.map(u => u.body), al) : gphPlace(figs, al)) : { P: [], rows: 0 };
+    cv.slide = from ? Math.round(Math.max(...P.map((p, i) => Math.hypot(p.X - from[i].X, p.Y - from[i].Y)))) : 0;
+    figs.map((x, i) => [x, P[sils ? x.i : i]]).sort(([, p], [, q]) => p.r - q.r || Math.abs(q.X - 960) - Math.abs(p.X - 960)).forEach(([x, { X, Y, s: s0, r }]) => {
+      const base = Y, w = x.w * s0, h = x.h * s0, q = x.o?.getContext('2d'), tilt = Math.atan((gphGround(al, X + 50, base) - gphGround(al, X - 50, base)) / 100), dark = (rows - 1 - r) * (rows > 3 ? .09 : .13);
+      if (dark && q) { q.globalCompositeOperation = 'source-atop'; q.fillStyle = (al ? 'rgba(22,24,36,' : 'rgba(44,14,4,') + dark + ')'; q.fillRect(0, 0, x.o.width, x.o.height); }
+      // ombre portée large, puis ombre de contact serrée sous les pieds
+      g.save(); g.translate(X, Y - 10); g.rotate(tilt); g.scale(1, .18); radial(0, 0, 330 * s0, '#000000', .8); radial(0, 0, 170 * s0, '#000000', .95); g.restore();
+      if (x.sil) {   // plus sombre au fond
+        const c = document.createElement('canvas'), l = 1 - (rows - 1 - r) / Math.max(2, rows - 1) * .45; c.width = Math.ceil(w); c.height = Math.ceil(h); const z = c.getContext('2d'); z.drawImage(x.sil, 0, 0, c.width, c.height); z.globalCompositeOperation = 'source-in';
+        const G = z.createLinearGradient(0, 0, 0, c.height), k = (...v) => 'rgb(' + v.map(t => Math.round(t * l)) + ')'; G.addColorStop(0, k(43, 41, 50)); G.addColorStop(1, k(20, 19, 24)); z.fillStyle = G; z.fillRect(0, 0, c.width, c.height);
+        g.save(); g.shadowColor = '#000'; g.shadowBlur = 16; g.drawImage(c, X - x.cx * s0, Y - x.foot * s0, w, h); g.restore(); return;
+      }
+      g.drawImage(x.o, X - x.cx * s0, Y - x.foot * s0, w, h); x.o.width = 0;
     });
     g.fillStyle = grad(0, 900, 0, PH, [[0, '#00000000'], [1, '#000000d9']]); g.fillRect(0, 900, PW, PH - 900);
     const logo = await load('Dropamine-Logo.png');
