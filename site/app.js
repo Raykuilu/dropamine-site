@@ -5598,6 +5598,20 @@ Object.assign(I18N, {
   fsFirst: ['First time: choose your World of Warcraft folder.', 'La première fois : choisis ton dossier World of Warcraft.'],
   fsHow: ['Reads Dropamine.lua in the WTF folder of the game, on this computer, read-only. WoW writes this file when you log out or type /reload.', 'Lit Dropamine.lua dans le dossier WTF du jeu, sur cet ordinateur, en lecture seule. WoW écrit ce fichier à la déconnexion ou au /reload.'],
   fsOr: ['or paste your line:', 'ou colle ta ligne :'],
+  // logiciel Dropamine Client (14/12) : relier un PC au compte
+  pcT: ['Link this PC?', 'Relier ce PC ?'],
+  pcP: ['Check that Dropamine Client shows the same code. It will then be able to send your Dropamine.lua updates to the site, and nothing else.', 'Vérifie que Dropamine Client affiche le même code. Il pourra ensuite envoyer les mises à jour de ton Dropamine.lua au site, et rien d’autre.'],
+  pcWarn: ['If someone sent you this link, do not accept.', 'Si quelqu’un t’a envoyé ce lien, refuse.'],
+  pcLogin: ['Log in with Battle.net first, then come back here to confirm.', 'Connecte-toi d’abord avec Battle.net, puis confirme ici.'],
+  pcYes: ['Link this PC', 'Relier ce PC'], pcNo: ['Refuse', 'Refuser'],
+  pcOk: ['PC linked. You can go back to Dropamine Client.', 'PC relié. Tu peux revenir dans Dropamine Client.'],
+  pcGone: ['This code has expired. Start again from Dropamine Client.', 'Ce code a expiré. Recommence depuis Dropamine Client.'],
+  pcErr: ['The server did not answer. Try again in a moment.', 'Le serveur n’a pas répondu. Réessaie dans un instant.'],
+  pcList: ['Linked PCs', 'PC reliés'], pcSince: ['linked on {d}', 'relié le {d}'], pcLast: ['last update {d}', 'dernier envoi {d}'], pcCut: ['Unlink', 'Délier'],
+  pcDlT: ['Dropamine Client', 'Dropamine Client'],
+  pcDlP: ['A small Windows app that sends your Dropamine.lua to the site for you, after each session.', 'Une petite appli Windows qui envoie ton Dropamine.lua au site à ta place, après chaque session.'],
+  pcDl: ['Download for Windows', 'Télécharger pour Windows'],
+  pcSmart: ['Not signed by Microsoft yet: Windows may show a warning. Choose More info, then Run anyway.', 'Pas encore signée par Microsoft : Windows peut afficher un avertissement. Choisis Informations complémentaires, puis Exécuter quand même.'],
   fsAlt: ['Direct sync works in Chrome and Edge on a computer. Here, paste your /drop hiscores line.', 'La synchronisation directe marche dans Chrome et Edge sur ordinateur. Ici, colle ta ligne /drop hiscores.'],
   fsOk: ['{n} characters synced: {c}.', '{n} personnages synchronisés : {c}.'], fsOk1: ['1 character synced: {c}.', '1 personnage synchronisé : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
   fsPerm: ['Access to the folder was refused: click Sync again and allow reading.', 'Accès au dossier refusé : clique de nouveau sur Synchroniser et autorise la lecture.'],
@@ -5629,6 +5643,42 @@ Object.assign(I18N, {
 });
 // lus avant que l'adresse soit réécrite : retour de Battle.net (?bnet=ok|error), app installée (écran d'accueil)
 const BNET_RET = new URLSearchParams(location.search).get('bnet');
+// Dropamine Client (14/12) : ?p=join&link=ABCD-EFGH, ouvert par l'appli. Le code est gardé 10 min dans l'onglet, le temps de passer par Battle.net.
+const CLIENT_DL = 'https://github.com/Raykuilu/dropamine-site/releases/download/client-v0.1.0/DropamineClient.exe';
+const PcLink = (() => {
+  const KEY = 'dropLink', RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/; let code = '', msg = '', busy = false, list = null;
+  try {
+    const q = (new URLSearchParams(location.search).get('link') || '').toUpperCase();
+    if (RE.test(q)) sessionStorage.setItem(KEY, JSON.stringify({ c: q, at: Date.now() }));
+    const k = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (k && RE.test(k.c) && Date.now() - k.at < 600e3) code = k.c; else sessionStorage.removeItem(KEY);
+  } catch { /* onglet privé : il faudra relancer depuis l'appli après la connexion */ }
+  const forget = () => { code = ''; try { sessionStorage.removeItem(KEY); } catch { /* rien */ } };
+  const day = d => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }); };
+  const post = (path, body) => fetch(API + path, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...tmo(15e3) });
+  async function load(me) {   // 404 : fonction pas encore ouverte sur le serveur → rien n'est affiché
+    list = null; if (!me || me.offline) return;
+    try { const r = await fetch(API + '/client/list', { credentials: 'include', cache: 'no-store', ...tmo(8e3) }); if (r.ok) list = (await r.json()).clients || []; } catch { /* rien */ }
+  }
+  const ask = me => code ? `<section class="pcl" aria-labelledby="pcl-t"><h3 id="pcl-t">${t('pcT')}</h3><p class="pcl-code">${esc(code)}</p><p>${t(me ? 'pcP' : 'pcLogin')}</p>
+      ${me ? `<p class="note">${t('pcWarn')}</p><div class="pcl-a"><button type="button" class="btn gold" data-pc="yes"${busy ? ' disabled' : ''}>${t('pcYes')}</button><button type="button" class="btn ghost" data-pc="no">${t('pcNo')}</button></div>` : ''}</section>` : '';
+  const note = () => msg ? `<p class="msg pcl-msg" role="status">${t(msg)}</p>` : '';
+  const pcs = me => !list ? '' : (me.admin ? `<div class="paste pcl-dl"><h3>${t('pcDlT')}</h3><p>${t('pcDlP')}</p><a class="btn gold" href="${CLIENT_DL}">${t('pcDl')}</a><p class="note">${t('pcSmart')}</p></div>` : '')
+    + (list.length ? `<div class="paste pcl-list"><h3>${t('pcList')}</h3>${list.map(x => `<div class="pcl-pc"><span><b>${esc(x.name || 'PC')}</b><small>${[x.createdAt && t('pcSince', { d: day(x.createdAt) }), x.lastAt && t('pcLast', { d: day(x.lastAt) })].filter(Boolean).join(' · ')}</small></span><button type="button" class="btn ghost" data-pc="cut" data-id="${esc(x.id)}">${t('pcCut')}</button></div>`).join('')}</div>` : '');
+  function put(b, me) { b.insertAdjacentHTML('afterbegin', ask(me) + note()); if (me) b.insertAdjacentHTML('beforeend', pcs(me)); }
+  document.addEventListener('click', async e => {
+    const x = e.target.closest('[data-pc]'); if (!x || busy) return; const act = x.dataset.pc;
+    if (act === 'no') { forget(); msg = ''; return Bnet.redraw(); }
+    busy = true; x.setAttribute('disabled', '');
+    try {
+      const r = await post(act === 'yes' ? '/client/approve' : '/client/revoke', act === 'yes' ? { code } : { id: x.dataset.id });
+      msg = act === 'yes' ? (r.ok ? 'pcOk' : r.status === 404 ? 'pcGone' : 'pcErr') : r.ok ? '' : 'pcErr';
+      if (act === 'yes' && (r.ok || r.status === 404)) forget();
+      if (r.ok) await Bnet.pcs();
+    } catch { msg = 'pcErr'; }
+    busy = false; Bnet.redraw();
+  });
+  return { put, load };
+})();
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // connexion lancée il y a moins de 10 min (sinon oubliée) : clic « Sign in » retenu (loginPending)
 // session sans liste de personnages (connexion par clé d'accès ou lien de secours) : le dire, et le bouton Battle.net pour la relire
@@ -5699,7 +5749,8 @@ const Bnet = (() => {
       if (msg === t('apiSlow')) msg = '';
     } catch { me = lastMe(); msg = t('apiSlow'); }
   }
-  function draw() {
+  function draw() { drawBox(); if (alive) PcLink.put(box(), me && !me.offline ? me : null); }
+  function drawBox() {
     const b = box(); b.hidden = false;
     // serveur muet, compte connu : lecture seule, le message à la place des actions
     if (me?.offline) { b.innerHTML = `<div class="who-bn"><b>${esc(me.battletag || 'Battle.net')}</b></div><p class="msg" role="status">${t('apiSlow')}</p>`; return; }
@@ -5737,7 +5788,7 @@ const Bnet = (() => {
     if (BNET_RET === 'blocked') msg = t('bnBlocked');
     if (!(await probe())) { if (!me) me = lastMe(); draw(); return; }
     if (BNET_RET === 'error') msg = t('bnAuthError');
-    await load(); draw(); header();
+    await load(); await PcLink.load(me); draw(); header();
     // retour de Battle.net ouvert hors de l'app installée (Android : onglet Chrome à part) : on renvoie vers l'app
     if (BNET_RET === 'ok' && me && !STANDALONE && bnPend()?.app) {
       box().insertAdjacentHTML('afterbegin', `<div class="empty oops bn-back" role="status"><b>${t('bnBackT')}</b>${t('bnBackD')}</div>`);
@@ -5869,7 +5920,7 @@ const Bnet = (() => {
   const acct = () => ((me || (!done && lastMe()))?.characters || []).filter(c => !c.optout && shown(c));   // avant /me : la liste gardée (dropMe)
   // clés du compte gardé dans ce navigateur (dropMe), connues avant que /me réponde
   const hintKeys = () => (lastMe()?.characters || []).map(c => c.key);
-  return { show, keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked, noList: () => !!me?.noList };
+  return { show, redraw: () => draw(), pcs: () => PcLink.load(me), keys, registered, init, header, mine, best, isMine, refresh, check, call, upload, chars, acct, hintKeys, whenReady: () => readyP, hint: () => !!lastMe(), logged: () => !!me, offline: () => !!me?.offline, admin: () => !!me?.admin, ready: () => done, blocked: () => !!me?.charsBlocked, noList: () => !!me?.noList };
 })();
 // Connexion depuis l'app installée : Battle.net s'ouvre hors de l'app (onglet Chrome sur Android) et le retour y reste.
 // On retient « connexion en cours » ; quand l'app revient au premier plan, elle relit le compte (cookie partagé avec Chrome)
