@@ -3338,6 +3338,12 @@ body:has(#ge){overflow-x:clip}.ge-bg{position:absolute;z-index:-1;top:-124px;lef
   .ge-n{grid-row:5;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px;padding:0!important;text-align:left}.ge-n li{max-width:none;font-size:var(--fs-14);line-height:1.15}html[lang=ru] .ge-n{gap:6px}.ge0{grid-template-rows:auto auto 140px auto auto}.ge0 .ge-bg{height:150px}.ge0 .ge-ph{top:-150px}}
 @media(max-width:430px){html[lang=ru] .ge-n li{font-size:var(--fs-12)}}
 #ge+#guild-panel{padding-top:16px}
+/* ==== « Cette semaine » : semaines passées ==== */
+.wk-nav{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 0 -10px}.wk-nav .wk-lbl{margin:0;min-width:0}
+.wk-nav .wk-lbl b{display:block;font-family:var(--serif);font-weight:500;font-size:var(--fs-16);letter-spacing:0;text-transform:none;color:var(--cream);line-height:1.3}
+.wk-ar{all:unset;box-sizing:border-box;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;cursor:pointer;font-family:var(--serif);font-size:var(--fs-28);line-height:1;padding-bottom:4px;color:var(--gold)}
+.wk-ar:hover{background:rgba(232,200,138,.1)}.wk-ar:focus-visible{outline:2px solid var(--gold)}.wk-ar[disabled]{color:var(--faint);opacity:.45;cursor:default;background:none}
+.wk-last{margin-top:12px}button.wk-all{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;color:var(--rim);text-decoration:underline;text-underline-offset:3px}button.wk-all:focus-visible{outline:2px solid var(--gold)}
 
 /* ==== Échelle typo (html.ts) : générée par classify.mjs depuis le relevé des tailles calculées, admins d'abord ==== */
 /* rôles : titre de page (h1), titre de section (h2), titre de carte ou d'élément (h3), texte courant (body), étiquettes, boutons et pastilles
@@ -4378,6 +4384,7 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media(max-width:700px){.ge-s{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media(max-width:700px){.ge-n li{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}}
 @media(max-width:430px){html[lang=ru] .ge-n li{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}}
+.wk-nav .wk-lbl b{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .appl-w{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .appl-s li:before{font-family:var(--serif);font-weight:500;font-style:normal}
 .appl-f{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}

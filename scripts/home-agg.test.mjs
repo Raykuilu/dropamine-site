@@ -38,3 +38,30 @@ test('accueil allégé : mêmes podiums, frise, champions et agrégats qu\'avec 
   }
   assert.ok(n >= 8, `${n} combinaisons`);
 });
+
+// semaines passées de la frise : DATA.week[…].days et week.who donnent, jour par jour, ce que la semaine montrait ce jour-là (gain, niveau, durée)
+import vm from 'node:vm'; import { readFileSync } from 'node:fs';
+const APP = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+test('semaines passées : le site montre le vrai top 3 de chaque jour, avec la même durée (« en n jours »)', () => {
+  const { WEEK } = siteWeek(), h = homeIndex(players.map(p => ({ ...p, avatar: `https://render.worldofwarcraft.com/forever-eu/character/1/${p.slug.slice(2)}-avatar.jpg` })), new Date(Date.UTC(2026, 10, 30)).toISOString());
+  const DATA = h, src = APP.slice(APP.indexOf('const WK_BACK = 3;'), APP.indexOf('const wkRange = '));
+  const { wkPast, wkBack } = vm.runInNewContext(src + '\n({ wkPast, wkBack })', { WEEK, DATA });
+  let days = 0, spans = 0;
+  for (const region of ['eu', 'us']) for (const rs of HOME_RS) {
+    const A = h.week[`${region}|${rs}`], full = players.map(p => homePlayer(indexPlayer(p))).filter(inCombo(region, rs));
+    assert.equal(wkBack(A, A.m), 3); let m = A.m;
+    for (let i = 0; i < 3; i++) { m = WEEK.prev(m); const sol = WEEK.board(full, m, A.last).days, got = wkPast(A, m);
+      got.forEach((d, j) => { assert.equal(d.d, sol[j].d); days++;
+        const sig = (t, lv) => JSON.stringify(t.slice(0, 3).map(r => { if (r.g.span > 1) spans++; return [r.p.key, r.p.name, r.v, Math.max(1, r.g.span), lv(r)]; }));
+        assert.equal(sig(d.top, r => r.p.level), sig(sol[j].top, r => r.p.history.find(x => x.d === d.d).s.l), `${region}|${rs} ${d.d}`);
+        for (const r of d.top) assert.match(r.p.avatar, /^https:\/\/render\.worldofwarcraft\.com\/forever-eu\/character\/1\/\d+-avatar\.jpg$/); }); }
+  }
+  assert.ok(days === 210 && spans > 0, `${days} jours, ${spans} durées`);
+  assert.equal(wkBack({}, '2026-11-23'), 0, 'données d\'avant cette version : flèches éteintes');
+});
+test('semaines passées : flèches, dates et résumé du lundi et du mardi dans le bloc, textes en 7 langues', () => {
+  const r = APP.slice(APP.indexOf('function renderWeekNow(box) {'), APP.indexOf("document.addEventListener('click', e => {\n  const c = e.target.closest('[data-wb]')"));
+  assert.match(r, /data-wo="1"[^>]*\$\{WO >= back \? ' disabled' : ''\}/); assert.match(r, /data-wo="-1"[^>]*\$\{WO \? '' : ' disabled'\}/);
+  assert.match(r, /b\.today <= WEEK\.days\(m\)\[1\]/); assert.match(r, /WEEK\.board\(players, m, last/);
+  for (const l of ['de', 'es', 'it', 'pt', 'ru']) { const ui = JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui; for (const k of ['wkPrevW', 'wkNextW', 'wkLastW', 'wkSeeW']) assert.ok(ui[k], l + ' ' + k); }
+});

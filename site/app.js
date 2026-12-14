@@ -318,6 +318,10 @@ const I18N = {
   wkDaysT: ["Progress recorded", "Progrès relevés"],
   wkIn: ["in {n} days", "en {n} jours"],
   wkAll: ["See all", "Tout voir"],
+  wkPrevW: ["Previous week", "Semaine précédente"],
+  wkNextW: ["Next week", "Semaine suivante"],
+  wkLastW: ["Skiller of last week", "Skiller de la semaine passée"],
+  wkSeeW: ["See that week", "Voir cette semaine-là"],
   wkDayNone: ["No progress recorded that day.", "Aucun progrès relevé ce jour-là."],
   wkDayFuture: ["Still to come.", "À venir."],
   wkToday: ["recorded today", "relevés aujourd’hui"],
@@ -1729,10 +1733,10 @@ const Home2 = (() => {
     return `<div class="h2-sy${on ? ' open' : ''}"><div class="h2-syl"><h3>${t('syTitle')}</h3>${go}<button type="button" class="btn ghost" data-h2f="sync" aria-expanded="${on}" aria-controls="h2-syb">${t('h2How')}${chev}</button></div>${msg ? `<p class="h2-sym" role="status">${msg}</p>` : ''}<div id="h2-syb">${html}</div></div>`;
   }
   // « Cette semaine » en trois lignes, pour le téléphone : le défi commun, toi (ou le premier), la compétence
-  function week(b, me, top) {
+  function week(b, me, top, lastBest) {
     if (mode() !== 'me') return '';
     const who = r => `<a href="?p=char&c=${esc(encodeURIComponent(pkey(r.p)))}" data-c="${esc(pkey(r.p))}">${nmC(r.p)}</a> +${fmt(r.v)}`, sk = b.skill ? skillById(b.skill) : null, v = me ? (WEEK.maxed(me.p) ? me.g.hunt : me.g.total) : 0;
-    const L = [b.common > 0 && [t('wkCommonT'), t('h2Of', { a: fmt(b.common), b: fmt(b.goal) })], v > 0 ? [t('wkYou'), '+' + fmt(v)] : top && [t('wkSkillerT'), who(top)], sk && b.skillTop[0] && [esc(sk.label()), who(b.skillTop[0])]].filter(Boolean);
+    const L = [b.common > 0 && [t('wkCommonT'), t('h2Of', { a: fmt(b.common), b: fmt(b.goal) })], v > 0 ? [t('wkYou'), '+' + fmt(v)] : top && [t('wkSkillerT'), who(top)], sk && b.skillTop[0] && [esc(sk.label()), who(b.skillTop[0])], lastBest && [t('wkLastW'), who(lastBest)]].filter(Boolean);
     return `<div class="h2-wk"><h2>${t('wkTitle')}</h2><ul>${L.map(([a, c]) => `<li><span>${a}</span><b>${c}</b></li>`).join('')}</ul>${more('week')}</div>`;
   }
   const wrap = () => !wrSeason() ? '' : `<div class="h2-nw"><p><b>Forever Wrapped 2026.</b> ${t('wbT')}.</p><a href="${LANG === 'fr' ? '/fr' : ''}/wrapped/">${t('wbGoMe')}</a></div>`;
@@ -4674,6 +4678,17 @@ const WEEK = (() => {
 // ---------- Accueil : les défis de la semaine ----------
 let WB = null;   // tranche de niveau affichée (null = celle du joueur connecté, sinon la plus disputée)
 let WD = null;   // jour choisi dans la frise (null = aujourd'hui)
+let WO = 0;      // semaine montrée par la frise : 0 = en cours, 1 à 3 = semaines d'avant (défis et titres restent sur la semaine en cours)
+// semaines passées : le top 3 de chaque jour vient de la mise à jour (DATA.week[…].days, scripts/home-agg.mjs), calculé sur tous les joueurs ;
+// home.json n'a que les joueurs affichables, leurs jours passés seraient faux. Même forme que WEEK.board().days : même rendu
+const WK_BACK = 3;
+const wkAv = a => !a || /^https?:/.test(a) ? a : `https://render.worldofwarcraft.com/${a.replace('/', '/character/')}-avatar.jpg`;
+const wkPast = (A, m) => WEEK.days(m).map(d => ({ d, future: false, top: (A?.days?.[d] || []).map(([i, v, level, span = 1]) => {
+  const [key, name, surname, classId, av] = DATA.week.who?.[i] || [], [region, slug] = String(key || '').split('/');
+  return { p: { key, region, slug, name, surname, classId, level, avatar: wkAv(av) }, v, g: { span } }; }).filter(r => r.p.key) }));
+// nombre de semaines d'avant qui ont des données (0 : pas encore calculées, flèches éteintes)
+const wkBack = (A, m) => { const first = Object.keys(A?.days || {}).sort()[0]; return first ? Math.min(WK_BACK, Math.round((Date.parse(m) - Date.parse(WEEK.monday(first))) / 6048e5)) : 0; };
+const wkRange = m => { const f = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', timeZone: 'UTC' }), [a, z] = [m, WEEK.days(m)[6]].map(d => new Date(d + 'T12:00:00Z')); return f.formatRange ? f.formatRange(a, z) : `${f.format(a)} – ${f.format(z)}`; };
 const weekPlayers = () => inRegion().filter(p => p.history?.length);
 const weekNow = players => { const last = players.reduce((d, p) => { const x = p.history[p.history.length - 1].d; return x > d ? x : d; }, ''); return last ? WEEK.monday(last) : null; };
 // remise à zéro : lundi, au relevé de 5 h 17 UTC
@@ -4689,7 +4704,7 @@ const wkList = (rows, empty, hk = false) => rows.length ? `<ol class="wk-list">$
 // la semaine ne change qu'avec les données, la langue, la région, l'onglet choisi ou le compte : sinon on garde l'affichage (≈ 150 ms de calcul)
 function renderWeek() {
   const box = $('#week'); if (!box) return;
-  const key = () => [DATA.updated, DATA.players.length, DATA.loading, DATA.failed, state.region, state.rs, LANG, WB, WD, Home2.mode(), Bnet.mine().map(pkey).join(',')].join('|');
+  const key = () => [DATA.updated, DATA.players.length, DATA.loading, DATA.failed, state.region, state.rs, LANG, WB, WD, WO, Home2.mode(), Bnet.mine().map(pkey).join(',')].join('|');
   if (box.dataset.k === key()) return;
   renderWeekNow(box);
   box.dataset.k = key();   // après le dessin : il choisit la tranche (WB) la première fois
@@ -4710,9 +4725,12 @@ function renderWeekNow(box) {
     : [0, 1, 2].sort((x, y) => brN(y) - brN(x) || y - x)[0];
   const dayName = d => new Date(d + 'T12:00:00Z').toLocaleDateString(locale(), { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
   // 1) la frise : meilleur gain de chaque jour ; un jour choisi montre son top 3
-  const sel = b.days.find(x => x.d === WD) || b.days.find(x => x.d === b.today) || b.days.filter(x => !x.future).pop() || b.days[0];
-  const peak = Math.max(1, ...b.days.map(x => x.top[0]?.v || 0));
-  const cols = b.days.map(x => { const v = x.top[0]?.v || 0, h = x.future || !v ? 4 : Math.max(6, Math.round(88 * v / peak));
+  const back = wkBack(A, m); WO = Math.min(WO, back);
+  let wm = m; for (let i = 0; i < WO; i++) wm = WEEK.prev(wm);
+  const fr = WO ? wkPast(A, wm) : b.days;
+  const sel = fr.find(x => x.d === WD) || fr.find(x => x.d === b.today) || fr.filter(x => !x.future && (!WO || x.top.length)).pop() || fr[0];
+  const peak = Math.max(1, ...fr.map(x => x.top[0]?.v || 0));
+  const cols = fr.map(x => { const v = x.top[0]?.v || 0, h = x.future || !v ? 4 : Math.max(6, Math.round(88 * v / peak));
     return `<button type="button" class="wk-day${x.d === b.today ? ' now' : ''}${x.future || !v ? ' fut' : ''}${x.future ? ' later' : ''}${x === sel ? ' sel' : ''}" data-wd="${x.d}"${x.future ? ' disabled' : ''} aria-pressed="${x === sel}">
       <em>${v ? '+' + fmt(v) : '&nbsp;'}</em><s style="height:${h}px"></s><span>${esc(dayName(x.d))}</span></button>`; }).join('');
   const selTop = sel.top.length ? `<ol class="wk-list">${sel.top.slice(0, 3).map(r => `<li>${wkWho(r)}</li>`).join('')}</ol>` : `<p class="wk-empty">${t(sel.future ? 'wkDayFuture' : 'wkDayNone')}</p>`;
@@ -4744,17 +4762,20 @@ function renderWeekNow(box) {
       <p class="wk-line">${!pos ? t('wkYouNone') : hunt ? t('wkYouHunt', { r: ord(pos) }) : t('wkYouPos', { r: ord(pos), a: WEEK.BRACKETS[br][0], z: WEEK.BRACKETS[br][1] })}</p>
       ${me.g.prof ? `<p class="wk-line">${t('wkYouCommon', { n: fmt(me.g.prof), s: b.common ? Math.round(100 * me.g.prof / b.common) : 0 })}</p>` : ''}</div>`;
   }
-  const past = WEEK.past(players, m, 3, A?.pastSkills).map(w => { const best = w.skiller.map(x => x[0]).filter(Boolean).sort((x, y) => y.v - x.v)[0];
+  const bestOf = w => w.skiller.map(x => x[0]).filter(Boolean).sort((x, y) => y.v - x.v)[0], pastW = WEEK.past(players, m, 3, A?.pastSkills);
+  // lundi et mardi : la frise est presque vide, la semaine passée se résume en une ligne, sans clic
+  const prevW = !WO && back && b.today && b.today <= WEEK.days(m)[1] ? pastW.find(w => w.m === WEEK.prev(m)) : null, lastBest = prevW && bestOf(prevW);
+  const past = pastW.map(w => { const best = bestOf(w);
     const hu = w.hunter[0];
     return best || hu ? `<li><span class="wk-wn">S${w.num}</span>${best ? wkWho(best, ' sm') : ''}${hu ? wkWho(hu, ' sm') : ''}</li>` : ''; }).join('');
   box.classList.toggle('open', Home2.isOpen('week'));
-  box.innerHTML = `${Home2.week(b, me, pod[0])}
+  box.innerHTML = `${Home2.week(b, me, pod[0], lastBest)}
     <div class="wk-head"><div><p class="kicker">${t('wkKicker', { n: b.num })}</p><h2>${t('wkTitle')}</h2></div><p class="wk-cd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${weekLeft(m)}</p></div>
     <div class="wk-cols">
       <div class="wk-main">
-        <div class="wk-card wk-frise"><div class="wk-cl"><p class="wk-lbl">${t('wkDaysT')}</p><a class="wk-all" href="?p=rank&dw=1" data-wall>${t('wkAll')}</a></div>
+        <div class="wk-card wk-frise"><div class="wk-cl"><div class="wk-nav"><button type="button" class="wk-ar" data-wo="1" aria-label="${t('wkPrevW')}" title="${t('wkPrevW')}"${WO >= back ? ' disabled' : ''}>‹</button><p class="wk-lbl" aria-live="polite">${t('wkDaysT')}<b>${esc(wkRange(wm))}</b></p><button type="button" class="wk-ar" data-wo="-1" aria-label="${t('wkNextW')}" title="${t('wkNextW')}"${WO ? '' : ' disabled'}>›</button></div>${WO ? '' : `<a class="wk-all" href="?p=rank&dw=1" data-wall>${t('wkAll')}</a>`}</div>
           <div class="wk-days">${cols}</div>
-          <div class="wk-sel"><p class="wk-lbl sm">${esc(new Date(sel.d + 'T12:00:00Z').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))}</p>${selTop}</div></div>
+          <div class="wk-sel"><p class="wk-lbl sm">${esc(new Date(sel.d + 'T12:00:00Z').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))}</p>${selTop}</div>${lastBest ? `<div class="wk-sel wk-last"><p class="wk-lbl sm">${t('wkLastW')}</p>${wkWho(lastBest)}<button type="button" class="wk-all" data-wo="1">${t('wkSeeW')}</button></div>` : ''}</div>
         <div class="wk-card wk-common"><div class="wk-cl"><p class="wk-lbl">${t('wkCommonT')}</p><p class="wk-goal">${commonGoalTxt}</p></div>
           ${barOf(b.common, b.goal, b.commonToday)}
           <p class="wk-line"><b>${fmt(b.common)}</b> / ${fmt(b.goal)} · ${t('wkHelpers', { n: b.helpers })}${b.commonToday ? ` · <span class="wk-today">+${fmt(b.commonToday)} ${t('wkToday')}</span>` : ''}${b.common >= b.goal ? ` · <span class="wk-done">${t('wkDone')}</span>` : ''}</p>
@@ -4774,6 +4795,8 @@ function renderWeekNow(box) {
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-wb]'); if (c) { WB = +c.dataset.wb; renderWeek(); return; }
   const d = e.target.closest('[data-wd]'); if (d && !d.disabled) { WD = d.dataset.wd; renderWeek(); return; }
+  const o = e.target.closest('[data-wo]'); if (o && !o.disabled) { const s = +o.dataset.wo; WO = Math.max(0, WO + s); WD = null; renderWeek();
+    const ar = [...document.querySelectorAll('#week .wk-ar')], to = ar.find(x => +x.dataset.wo === s && !x.disabled) || ar.find(x => !x.disabled); to?.focus({ preventScroll: true }); return; }   // le bloc est redessiné : le clavier reste sur la flèche
   const a = e.target.closest('[data-wall]'); if (a) { e.preventDefault(); go({ view: 'rank', skill: 'total', dw: true, dg: false }); }
 });
 // gain de la semaine d'un personnage pour une compétence du classement (vérifié seulement : niveau, Défense, métiers, VH)

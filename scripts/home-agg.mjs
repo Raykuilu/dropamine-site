@@ -24,6 +24,10 @@ const keyOf = p => p.key || `${p.region || 'eu'}/${p.slug}`;
 // même filtre que inRegion() du site
 export const inCombo = (region, rs) => p => (p.region || 'eu') === region && (!rs || !p.rulesetId || p.rulesetId === rs);
 
+// portrait de l'armurerie sans ce qui se répète : « forever-eu/character/6940/168/4775336 » (le site remet le reste, wkPast)
+const AV = /^https:\/\/render\.worldofwarcraft\.com\/([\w-]+)\/character\/([\d/]+)-avatar\.jpg$/;
+export const shortAvatar = u => { const m = AV.exec(u || ''); return m ? `${m[1]}/${m[2]}` : u || ''; };
+
 // événements du fil (liveFeed du site, sans le texte) : gains d'un jour sur l'autre et trouvailles des 7 derniers jours
 function feedEvents(players, now) {
   const out = [], today = new Date(now).setHours(0, 0, 0, 0), week = 7 * 864e5;
@@ -42,6 +46,11 @@ function feedEvents(players, now) {
 export function homeAgg(players, { now = Date.now() } = {}) {
   const { WEEK, gain7 } = siteWeek();
   const keep = new Set(), week = {}, rising = {};
+  // semaines passées (frise « Progrès relevés ») : le top 3 de chaque jour, sans envoyer l'historique de ces joueurs (+62 Ko, contre +15).
+  // week.who : [clé, prénom, nom, classe, portrait abrégé] ; week[combo].days : { jour: [[rang dans who, gain, niveau ce jour-là, durée si > 1]] }
+  const who = [], whoAt = new Map();
+  const whoIdx = p => { const k = keyOf(p); if (!whoAt.has(k)) { whoAt.set(k, who.length); who.push([k, p.name ?? '', p.surname ?? '', p.classId ?? 0, shortAvatar(p.avatar)]); } return whoAt.get(k); };
+  const dayTop = d => d.top.slice(0, TOP_KEEP).map(r => [whoIdx(r.p), r.v, r.p.history.find(x => x.d === d.d)?.s?.l ?? r.p.level, ...(r.g.span > 1 ? [r.g.span] : [])]);
   const regions = [...new Set(players.map(p => p.region || 'eu'))];
   const add = r => { if (r?.p) keep.add(keyOf(r.p)); };
   for (const region of regions) for (const rs of HOME_RS) {
@@ -64,6 +73,7 @@ export function homeAgg(players, { now = Date.now() } = {}) {
       }
       week[combo] = { m, last, skill: b.skill, pastSkills: Object.fromEntries(past.map(w => [w.m, w.skill])),
         common: b.common, lastCommon: b.lastCommon, goal: b.goal, active: b.active, helpers: b.helpers, hunters: b.hunters,
+        days: Object.fromEntries(past.flatMap(w => w.days).filter(d => d.top.length).map(d => [d.d, dayTop(d)])),
         commonToday: b.commonToday, n: b.skiller.map(x => x.length), pos, guilds };
     }
     // 2) le fil, les trouvailles et les guildes qui montent (renderLive)
@@ -74,5 +84,6 @@ export function homeAgg(players, { now = Date.now() } = {}) {
       const g = gmap.get(p.guild.slug) || { g: { slug: p.guild.slug, name: p.guild.name }, n: 0, m: 0 }; g.n += g7; g.m++; gmap.set(p.guild.slug, g); }
     rising[combo] = [...gmap.values()].sort((a, b) => b.n - a.n).slice(0, 3);
   }
+  if (who.length) week.who = who;
   return { keep, week, rising };
 }
