@@ -17,9 +17,12 @@ export const WCL = {
   PAGES: 10, LIMIT: 100,                       // (ancienne passe) pages de 100 rapports
   // 10/12 03:20 : mesuré sur Forever, une page de 100 rapports AVEC combats = 103 points (quota 1 000 / h), une liste légère = 1 point,
   // les combats d'un rapport ≈ 1 point. La passe liste tout (léger) et ne lit les combats que des rapports nouveaux ou qui ont grandi.
-  LIST_PAGES: 100,                             // pages de liste par zone et par passe (≈ 1 point chacune)
+  LIST_PAGES: 300,                             // pages de liste par zone et par passe (≈ 1 point chacune)
+  // 14/12 : Warcraft Logs refuse la page 26 (« The maximum allowed page is 25 ») ; une période plus longue est coupée en deux.
+  // La liste n'est PAS triée par heure de début (vérifié) : reprendre au plus ancien rapport vu en sauterait. endTime filtre l'heure de début.
+  PAGE_CAP: 25,
   BATCH: 10,                                   // rapports dont on lit les combats par requête (alias GraphQL)
-  READ_MAX: 400,                               // rapports lus par passe au plus (le quota arrête avant)
+  READ_MAX: 1000,                              // rapports lus par passe au plus (le quota arrête avant)
   SEEN_MAX: 20000,                             // rapports déjà lus gardés (code → fin), les plus récents
   RAIDS: [{ id: 'ony', re: /onyxia/i }, { id: 'barrow', re: /barrow/i }, { id: 'hyjal', re: /hyjal/i }],
   REGIONS: ['eu', 'us', 'tw'],
@@ -35,8 +38,8 @@ export const wclGameId = (id, map = WCL_GAME_IDS) => (Number.isInteger(map?.[id]
 const ZONES_RETRY_MS = 30 * 60e3;
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters { id name } } } }`;
-export const Q_LIST = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
-  reportData { reports(zoneID: $zone, startTime: $start, page: $page, limit: $limit) { has_more_pages data { code endTime } } } }`;
+export const Q_LIST = `query($zone: Int!, $start: Float!, $end: Float, $page: Int!, $limit: Int!) { ${RATE}
+  reportData { reports(zoneID: $zone, startTime: $start, endTime: $end, page: $page, limit: $limit) { has_more_pages last_page data { code endTime } } } }`;
 // combats de plusieurs rapports en une requête : r0, r1… (codes Warcraft Logs : lettres et chiffres seulement)
 export const qFights = codes => `query { ${RATE} ` + codes.map((c, i) => `r${i}: reportData { report(code: "${String(c).replace(/[^A-Za-z0-9]/g, '')}") { code startTime endTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } }`).join(' ') + ' }';
 export const Q_REPORTS = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
@@ -160,21 +163,40 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       const start = Math.max(WCL.SINCE, (st.lastRun || 0) - WCL.OVERLAP_MS);
       let listed = 0, pages = 0, stopped = null;
       const queued = new Set(st.todo.map(x => x.code)), listedCodes = new Set();
+      let listErr = null;
       for (const z of st.zones) {
-        for (let page = 1; page <= WCL.LIST_PAGES; page++) {
-          if (!underBudget(freshRate())) { stopped = 'quota'; break; }
-          const d = await client.gql(Q_LIST, { zone: z.zone, start, page, limit: WCL.LIMIT });
-          pages++;
-          setRate(d.rateLimitData);
-          const r = d.reportData?.reports;
-          for (const x of r?.data ?? []) {
-            if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime)) continue;
-            listed++; listedCodes.add(x.code);
-            if (st.seen.get(x.code) === x.endTime || queued.has(x.code)) continue;
-            st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
+        // périodes à lister, la plus récente d'abord ; une période de plus de PAGE_CAP pages est coupée en deux (heures de début)
+        try {
+          const spans = [[start, t0]];
+          let n = 0;
+          while (spans.length && !stopped) {
+            const [from, to] = spans.pop();
+            for (let page = 1; ; page++) {
+              if (!underBudget(freshRate())) { stopped = 'quota'; break; }
+              if (n >= WCL.LIST_PAGES) { stopped = 'pages'; break; }
+              const d = await client.gql(Q_LIST, { zone: z.zone, start: from, end: to, page, limit: WCL.LIMIT });
+              n++; pages++;
+              setRate(d.rateLimitData);
+              const r = d.reportData?.reports;
+              for (const x of r?.data ?? []) {
+                if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime) || listedCodes.has(x.code)) continue;
+                listed++; listedCodes.add(x.code);
+                if (st.seen.get(x.code) === x.endTime || queued.has(x.code)) continue;
+                st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
+              }
+              if (!r?.has_more_pages) break;
+              if (r.last_page > WCL.PAGE_CAP || page >= WCL.PAGE_CAP) {
+                if (to - from < 60e3) { stopped = 'pages'; break; }   // plus de 2 500 rapports en une minute : jamais de boucle sans fin
+                const mid = Math.floor((from + to) / 2);
+                spans.push([from, mid], [mid, to]);
+                break;
+              }
+            }
           }
-          if (!r?.has_more_pages) break;
-          if (page === WCL.LIST_PAGES) stopped = 'pages';
+        } catch (err) {
+          // liste en échec : la fenêtre n'avance pas (rien perdu), mais les rapports déjà en file sont lus quand même
+          listErr = String(err?.message ?? err).slice(0, 200); stopped = 'liste';
+          log('Warcraft Logs (liste) : ' + listErr, 'warn');
         }
         if (stopped) break;
       }
@@ -215,7 +237,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       }
       // rapports oubliés après SEEN_TTL (fenêtre de 12 h largement couverte)
       if (st.seen.size > WCL.SEEN_MAX) { const keep = [...st.seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, WCL.SEEN_MAX); st.seen = new Map(keep); }
-      st.at = new Date(now()).toISOString(); st.err = null;
+      if (!listErr) st.at = new Date(now()).toISOString();   // l'heure affichée reste celle de la dernière liste complète ou au quota
+      st.err = listErr;
       persist();
       const rl = st.rate;
       log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s), ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);

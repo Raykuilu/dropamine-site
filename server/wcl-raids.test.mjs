@@ -330,3 +330,40 @@ test('wcl : rapport en cours relu hors de la fenêtre, abandonné après 3 passe
   assert.ok(trackActive(m, 'b', 1, T0, T0 + 60e3));
   assert.equal(trackActive(m, 'b', 1, T0, T0 + 19 * 3600e3), null, '18 h au plus');
 });
+
+// 14/12 : panne du 13/12 20:29 UTC au 14/12. La page 26 est refusée par Warcraft Logs ; l'erreur faisait échouer chaque passe.
+const bigWcl = ({ total, lastPage = true, listFail = false }) => {
+  const reps = Array.from({ length: total }, (_, i) => ({ code: 'b' + i, startTime: T0 - 1 - i * 1000, endTime: T0 + i }));
+  const order = reps.slice().sort((a, b) => a.code < b.code ? -1 : 1);   // ordre sans lien avec l'heure, comme en vrai
+  const pagesAsked = [], read = [];
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables: v } = JSON.parse(opt.body), rate = { limitPerHour: 100000, pointsSpentThisHour: 1, pointsResetIn: 3000 };
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ZONES };
+    if (query.includes('r0:')) { const c = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); read.push(...c); return ok(Object.fromEntries(c.map((_, i) => ['r' + i, { report: null }]))); }
+    pagesAsked.push(v.page);
+    if (v.page > 25 || listFail) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'The maximum allowed page is 25 until the performance of paginated queries can be improved.' }] }) };
+    const all = v.zone === 2003 ? order.filter(r => r.startTime >= v.start && r.startTime <= v.end) : [];
+    return ok({ reportData: { reports: { has_more_pages: all.length > v.page * v.limit, ...(lastPage ? { last_page: Math.ceil(all.length / v.limit) } : {}), data: all.slice((v.page - 1) * v.limit, v.page * v.limit).map(({ code, endTime }) => ({ code, endTime })) } } });
+  };
+  return { f, pagesAsked, read };
+};
+for (const lastPage of [true, false]) test(`wcl : plus de 25 pages — période coupée en deux, aucun rapport perdu, page 26 jamais demandée (last_page ${lastPage ? 'donné' : 'absent'})`, async () => {
+  const w = bigWcl({ total: 6000, lastPage });
+  let saved = null;
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'i', clientSecret: 's', fetchImpl: w.f, now: () => T0 }), now: () => T0, load: () => ({ lastRun: T0 - 3600e3 }), save: s => { saved = s; } });
+  const r = await tr.run();
+  assert.equal(r.reports, 6000); assert.equal(r.read + r.todo, 6000); assert.equal(r.stopped, null);
+  assert.ok(Math.max(...w.pagesAsked) <= 25);
+  assert.equal(saved.lastRun, T0);
+});
+test('wcl : liste refusée → la file est lue quand même, fenêtre non avancée, erreur visible', async () => {
+  const w = bigWcl({ total: 10, listFail: true });
+  let saved = null;
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'i', clientSecret: 's', fetchImpl: w.f, now: () => T0 }), now: () => T0,
+    load: () => ({ at: 'avant', lastRun: T0 - 3600e3, todo: [{ code: 'x1', zone: 2003, end: 5 }] }), save: s => { saved = s; } });
+  const r = await tr.run();
+  assert.equal(r.stopped, 'liste'); assert.deepEqual(w.read, ['x1']);
+  assert.equal(saved.lastRun, T0 - 3600e3); assert.equal(saved.at, 'avant'); assert.match(tr.info().err, /maximum allowed page/);
+});
