@@ -767,11 +767,11 @@ $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
 
 /* ======================================================================
    Noël (14/12) : bonnet sur la goutte et guirlande sous la navigation, jusqu'au 6 janvier. Admins d'abord (Xmas.show dans Bnet).
-   Épilepsie : fondus lents (3 s), quelques gouttes à la fois, jamais de clignotement ; bouton ON/OFF gardé par le navigateur ;
+   Épilepsie : fondus lents (1,5 s au moins), chaque goutte à son rythme, jamais de clignotement ; bouton ON/OFF gardé par le navigateur ;
    « animations réduites » dans le système : éteinte au départ, et sans fondu si on l'allume.
    ====================================================================== */
 const Xmas = (() => {
-  const END = Date.UTC(2027, 0, 7), COLS = ['#e0644f', '#739fe6', '#7cc45f'], KEY = 'dropXmas', STEP_MS = 1800, GAP = 44;
+  const END = Date.UTC(2027, 0, 7), COLS = [[226, 92, 70], [98, 148, 226], [120, 190, 88]], KEY = 'dropXmas';
   const HAT = '<svg class="xm-hat" viewBox="0 0 120 92" aria-hidden="true"><path d="M14 70C18 34 44 8 74 8c22 0 34 14 37 34-9-9-17-11-24-9 10 10 14 24 15 37Z" fill="#b3332b"/><path d="M87 33c10 10 14 24 15 37H84c2-13 2-25 3-37Z" fill="#8c241e"/><rect x="6" y="64" width="104" height="22" rx="11" fill="#f4efe6"/><path d="M10 78c20 6 76 6 96 0-2 5-6 8-11 8H17c-4 0-6-4-7-8Z" fill="#cfc8ba"/><circle cx="110" cy="46" r="10" fill="#f4efe6"/></svg>';
   // interrupteur au style du menu du bas (.tabbar) : deux cases, la case active porte le halo doré ; goutte barrée = éteinte, goutte qui rayonne = allumée
   const IC = p => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
@@ -795,49 +795,68 @@ const Xmas = (() => {
     asked = false; if (!host) return;
     const nb = $('nav.nav').getBoundingClientRect().bottom;
     host.classList.toggle('down', gap.getBoundingClientRect().top < nb - 6);   // le texte passe sous le menu : la guirlande se range, jamais sur le texte
+    wake();
     if (!snow) return;
     const y = Math.max(0, Math.round(nb + 10)), b = innerWidth <= 760 ? 92 : 0;
     if (y !== cut) { cut = y; snow.style.clipPath = 'inset(' + y + 'px 0 ' + b + 'px 0)'; }
   }
   addEventListener('scroll', () => { if (host && !asked) { asked = true; requestAnimationFrame(clip); } }, { passive: true });
-  let host = null, btn = null, gap = null, snow = null, drops = [], timer = 0, width = 0, on = !reduce;
+  let host = null, btn = null, gap = null, snow = null, raf = 0, width = 0, on = !reduce;
   try { const v = localStorage.getItem(KEY); if (v) on = v === '1'; } catch { /* réglage de la session seulement */ }
-  const other = c => { const l = COLS.filter(x => x !== c); return l[Math.floor(Math.random() * l.length)]; };
-  // fil en festons et gouttes tous les GAP px environ ; la place du bouton reste libre à droite
+  // guirlande D (14/12, choisie par le user) : nos gouttes vraiment allumées, fil irrégulier qui se balance à peine. Dessinée sur un canvas,
+  // 15 images par seconde (mouvement d'un pixel ou deux), arrêtée hors de vue, page cachée ou éteinte. Couleur d'une goutte : tirée au sort toutes les 2 s, en fondu
+  const FPS = 15, HT = 60, rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const mix = (a, b, p) => a.map((v, i) => v + (b[i] - v) * p), rgba = (c, o = 1) => 'rgba(' + c.map(Math.round).join(',') + ',' + o + ')';
+  let cv = null, ctx = null, seg = [], drops = [], last = 0;
   function build() {
     const w = host.clientWidth; if (!w || w === width) return;
     if (width) flakes();
     width = w;
-    let pins = '';
-    const free = btn.offsetLeft - 10, n = Math.max(3, Math.round(free / (2 * GAP))), span = free / n;
-    let wire = 'M0 2', s = '', prev = '';
-    const end = btn.offsetTop + 17 - parseFloat(getComputedStyle(host).getPropertyValue('--xt'));   // hauteur de l'interrupteur
-    for (let i = 0; i < n; i++) {
-      const x = i * span; wire += 'Q' + (x + span / 2).toFixed(1) + ' 22 ' + (x + span).toFixed(1) + ' 2'; pins += '<circle class="xm-pin" cx="' + (x + span).toFixed(1) + '" cy="2.5" r="2.2"/>';
-      for (const k of [.27, .73]) {
-        const cx = x + span * k, cy = 2 * (1 - k) * (1 - k) + 44 * k * (1 - k) + 2 * k * k;
-        prev = other(prev);
-        s += '<g data-c="' + prev + '" style="color:' + prev + '" transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"><circle cy="9" r="12"/><path d="M0 0c5 6 6 9 6 12a6 6 0 0 1-12 0c0-3 1-6 6-12Z"/></g>';
-      }
+    const end = btn.offsetLeft - 12, base = innerWidth < 760 ? 104 : 138, cuts = [-14];
+    while (cuts.at(-1) < end) cuts.push(cuts.at(-1) + base * (.78 + .44 * rnd(cuts.length, 31)));
+    const k = (end + 14) / (cuts.at(-1) + 14), xs = cuts.map(v => -14 + (v + 14) * k);
+    seg = xs.slice(1).map((b, i) => ({ a: xs[i], b, sag: (b - xs[i]) * (.085 + .05 * rnd(i, 33)), p: rnd(i, 35) }));
+    drops = [];
+    for (const s of seg) { const n = Math.max(2, Math.round((s.b - s.a) / 44)); for (let q = 0; q < n; q++) { const id = drops.length; drops.push({ s, id, k: (q + .5 + (rnd(id, 41) - .5) * .28) / n, size: .92 + .12 * rnd(id, 24), tilt: (rnd(id, 22) - .5) * .22 }); } }
+    cv?.remove(); cv = document.createElement('canvas'); cv.className = 'xm-line'; cv.setAttribute('aria-hidden', 'true');
+    const r = Math.min(2, devicePixelRatio || 1); cv.width = Math.round(w * r); cv.height = HT * r; cv.style.width = w + 'px'; cv.style.height = HT + 'px';
+    ctx = cv.getContext('2d'); ctx.scale(r, r); host.prepend(cv); draw(reduce ? 5 : performance.now() / 1e3);   // animations réduites : toujours la même image
+  }
+  const at = (s, k, t) => { const u = 2 * Math.PI * (t / 8 + s.p), m = 4 * k * (1 - k); return [s.a + (s.b - s.a) * k + Math.sin(u) * 1.6 * m, 4 + m * s.sag + Math.cos(u) * .3 * m]; };
+  // couleur du moment : fondu de 1,5 s entre deux tirages ; une fois sur deux environ, la goutte garde la sienne
+  const pick = (id, n) => { while (n > 0 && rnd(id * 53 + n, 7) < .4) n--; return COLS[Math.floor(rnd(id * 53 + n, 3) * 3)]; };
+  const color = (id, t) => { const u = t / 2 + rnd(id, 9), n = Math.floor(u), p = Math.max(0, (u - n - .25) / .75); return mix(pick(id, n), pick(id, n + 1), p * p * (3 - 2 * p)); };
+  function draw(t) {
+    const x = ctx; x.clearRect(0, 0, width, HT);
+    x.lineWidth = 1.2; x.strokeStyle = '#6b5a3c'; x.fillStyle = '#b98d4c';
+    for (const s of seg) { x.beginPath(); for (let k = 0; k <= 20; k++) x.lineTo(...at(s, k / 20, t)); x.stroke(); x.beginPath(); x.arc(s.a, 4, 1.7, 0, 7); x.fill(); }
+    const e = seg.at(-1).b, y = btn.offsetTop + 17 - cv.offsetTop;   // dernier bout de fil, jusqu'à l'interrupteur
+    x.beginPath(); x.moveTo(e, 4); x.quadraticCurveTo(e + 2, y, btn.offsetLeft, y); x.stroke();
+    for (const d of drops) {
+      const c = color(d.id, t), b = .82 + .18 * Math.sin(2 * Math.PI * (t / (d.id % 2 ? 8 : 4) + rnd(d.id, 20))), s = d.size;
+      x.save(); x.translate(...at(d.s, d.k, t)); x.rotate(d.tilt + Math.sin(2 * Math.PI * (t / 8 + d.s.p)) * .035); x.scale(s, s);
+      let g = x.createRadialGradient(0, 10, 0, 0, 10, 26);
+      for (const [p, o] of [[0, .5], [.3, .19], [.65, .045], [1, 0]]) g.addColorStop(p, rgba(c, o * b));
+      x.fillStyle = g; x.fillRect(-26, -16, 52, 52);
+      x.fillStyle = '#4b3d26'; x.fillRect(-1.6, -2.5, 3.2, 4);
+      g = x.createRadialGradient(0, 10.5, 0, 0, 10.5, 8.5);
+      g.addColorStop(0, rgba(mix(c, [255, 240, 214], .72 * b))); g.addColorStop(.35, rgba(mix(c, [255, 225, 190], .25 * b))); g.addColorStop(1, rgba(mix(c, [30, 22, 14], .28)));
+      x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(4.6, 5.6, 5.6, 8.4, 5.6, 11); x.arc(0, 11, 5.6, 0, Math.PI); x.bezierCurveTo(-5.6, 8.4, -4.6, 5.6, 0, 0); x.fill(); x.restore();
     }
-    wire += 'Q' + (free + 3).toFixed(1) + ' ' + end + ' ' + btn.offsetLeft + ' ' + end;   // dernier bout de fil, jusqu'à la borne de l'interrupteur
-    $('svg.xm-line', host)?.remove();
-    host.insertAdjacentHTML('afterbegin', '<svg class="xm-line" aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + pins + s + '</svg>');
-    drops = [...host.querySelectorAll('.xm-line g')];
   }
-  function tick() {
-    if (document.hidden || host.classList.contains('down')) return;   // hors de vue : rien à redessiner
-    for (let i = Math.max(1, Math.round(drops.length / 6)); i > 0; i--) { const g = drops[Math.floor(Math.random() * drops.length)]; g.dataset.c = g.style.color = other(g.dataset.c); }
-  }
+  const moving = () => !!host && on && !reduce && !document.hidden && !host.classList.contains('down');
+  function loop(now) { raf = 0; if (!moving()) return; if (now - last >= 1e3 / FPS - 4) { last = now; if (ctx) draw(now / 1e3); } raf = requestAnimationFrame(loop); }
+  const wake = () => { if (!raf && moving()) raf = requestAnimationFrame(loop); };
+  document.addEventListener('visibilitychange', wake);
   function apply() {
     host.classList.toggle('off', !on); gap.classList.toggle('off', !on); flakes();
     btn.setAttribute('aria-checked', String(on));
-    clearInterval(timer); timer = on && !reduce ? setInterval(tick, STEP_MS) : 0;
+    wake();
   }
   function label() { if (btn) { btn.setAttribute('aria-label', t('xmLights')); btn.title = t('xmTitle'); } }
   function show(yes) {
     yes = yes && Date.now() < END;
-    if (!yes) { clearInterval(timer); host?.remove(); gap?.remove(); snow?.remove(); host = btn = gap = snow = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
+    if (!yes) { host?.remove(); gap?.remove(); snow?.remove(); host = btn = gap = snow = cv = ctx = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
     if (host) return;
     host = document.createElement('div'); host.className = 'xmas';
     host.innerHTML = '<button type="button" role="switch" class="xm-btn">' + SW + '</button>';
