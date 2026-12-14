@@ -7485,11 +7485,21 @@ Object.assign(I18N, {
   xnQ4: ["Do I need the addon to receive a gift?", "Faut-il l’addon pour recevoir un cadeau ?"],
   xnA4: ["No. It comes by the game’s mail, like any other letter. Each gift is another player’s choice, so nobody is sure to get one.", "Non. Il arrive par le courrier du jeu, comme toute autre lettre. Chaque cadeau est le choix d’un autre joueur : personne n’est sûr d’en recevoir un."],
   xnTrial: ["The Christmas tab comes with version 3.22 of the addon, currently in testing. Without it, a mailbox is all you need.", "L’onglet Noël arrive avec la version 3.22 de l’addon, en essai en ce moment. Sans lui, une boîte aux lettres suffit."],
+  xnElT: ["The elves", "Les lutins"],
+  xnElG: ["gift given|gifts given", "cadeau offert|cadeaux offerts"],
+  xnElB: ["by {n} player, since 15 December.|by {n} players, since 15 December.", "par {n} joueur, depuis le 15 décembre.|par {n} joueurs, depuis le 15 décembre."],
+  xnElU: ["player|players", "joueur|joueurs"],
+  xnElN: ["The number of different players each one gave to. Figures reported by the addon, for those who chose to show themselves.", "Nombre de joueurs différents à qui chacun a offert. Chiffres déclarés par l’addon, pour ceux qui ont choisi de se montrer."],
+  xnElO: ["The figures follow when your line is sent, after /reload or logging out. Untick the box and you leave the site the next time your line is sent.", "Les chiffres suivent à l’envoi de ta ligne, après un /reload ou une déconnexion. Si tu décoches la case, tu disparais du site au prochain envoi de ta ligne."],
 });
 // la lettre de l'addon (Noel.lua) : en anglais pour tout le monde, mot pour mot, sur le site aussi
 const NOEL_MAIL = ["Merry Christmas!", "Merry Christmas from a player of your faction! Here are some materials to help you level up your professions.", "Happy Winter Veil! Pass it on: be someone's secret stranger too!"];
 // la même page lisible sans JavaScript (scripts/noel-pages.mjs) : adresse de référence pour les moteurs ; elle reste en ligne après le 2 janvier
 const noelPath = () => LANG === 'fr' ? '/fr/illustre-inconnu/' : '/secret-stranger/';
+// bloc « Les lutins » (14/12, maquette A « le registre », choix du user) : total et dix premiers, GET /hs/noel ; nombres et noms de ceux qui ont coché
+// « Me montrer ». Total dès NOEL_MIN cadeaux ; rien à montrer, adresse fermée ou en erreur : pas de bloc, jamais de 0 ni de message
+const NOEL_ELVES_OPEN = false;   // true : visible par tous ; false : admins seulement
+const NOEL_MIN = 100;
 const Noel = (() => {
   let gifts = null, load = null, bad = false, cur = 129;
   const get = () => load ??= fetch('data/noel.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { gifts = j; bad = false; }).catch(() => { bad = true; load = null; });
@@ -7508,10 +7518,30 @@ const Noel = (() => {
   const html = () => `<div class="xn xsC">
     <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
       <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
+    <section class="xn-how xn-el" id="xn-elves" hidden></section>
     <section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
     <section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnBoxP')}</p>${box()}</section>
     <section class="xn-how xn-faq"><div><h2>${t('xnFaq')}</h2></div><div>${[1, 2, 3, 4].map(i => `<h3>${t('xnQ' + i)}</h3><p>${t('xnA' + i)}</p>`).join('')}</div></section>
     <section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="?p=get" data-view-link="get">${t('xnGo')}</a>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section></div>`;
+  let elves = null, elvesAt = 0;
+  // « un | plusieurs », ou « un | quelques | beaucoup » (russe), selon les règles de la langue
+  const pl = (k, n) => { const f = t(k, { n: fmt(n) }).split('|'), c = new Intl.PluralRules(LANG).select(n); return f[c === 'one' ? 0 : f.length > 2 && c !== 'few' ? 2 : 1]; };
+  const count = x => Number.isSafeInteger(x) && x > 0 ? x : 0;
+  function elvesHtml(j) {
+    const top = (j?.open === true && Array.isArray(j.top) ? j.top : []).filter(x => x && typeof x.name === 'string' && x.name.trim() && count(x.d)).slice(0, 10); if (!top.length) return '';
+    const n = count(j.gifts), by = count(j.givers), total = n >= NOEL_MIN && by;
+    return `<div>${total ? `<p class="xn-big">${fmt(n)}</p><h2 class="xn-bl">${pl('xnElG', n)}</h2><p>${pl('xnElB', by)}</p>` : `<h2>${t('xnElT')}</h2>`}</div>
+      <div>${total ? `<h3>${t('xnElT')}</h3>` : ''}<ol style="--r:${Math.ceil(top.length / 2)}">${top.map((x, i) => `<li><i aria-hidden="true">${i + 1}</i><b${CLASS_COL[x.cls] ? ` style="color:${CLASS_COL[x.cls]}"` : ''}>${esc(x.name)}</b><span>${fmt(x.d)}<span class="sr"> ${pl('xnElU', x.d)}</span></span></li>`).join('')}</ol>
+      <p class="xn-note">${t('xnElN')} ${t('xnElO')}</p></div>`;
+  }
+  const putElves = () => { const s = $('#xn-elves'); if (!s) return; s.innerHTML = elvesHtml(elves); s.hidden = !s.innerHTML; };
+  async function loadElves() {
+    if (!NOEL_ELVES_OPEN) { if (!Bnet.ready?.()) await Bnet.whenReady?.(); if (!Bnet.admin?.()) { elves = null; return putElves(); } }
+    if (Date.now() - elvesAt < 60e3) return putElves();   // le serveur garde sa réponse 60 s
+    elvesAt = Date.now();
+    try { const r = await fetch(API + '/hs/noel', tmo(8e3)); elves = r.ok ? await r.json() : null; } catch { elves = null; }
+    putElves();
+  }
   function render() {
     const el = $('#noel-panel'); if (!el) return;
     if (!noelLive()) return home();
@@ -7519,7 +7549,7 @@ const Noel = (() => {
       if (!Bnet.ready?.()) { el.innerHTML = loadingBox(); Bnet.whenReady?.().then(() => { if (state.view === 'noel') render(); }); return; }
       if (!Bnet.admin?.()) return home();
     }
-    el.innerHTML = html();
+    el.innerHTML = html(); loadElves();
     if (!gifts && !bad) get().then(() => { if (state.view === 'noel') render(); }); else bad = false;   // échec : nouvel essai au prochain affichage
   }
   function pick(id, focus) {

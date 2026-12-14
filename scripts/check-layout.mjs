@@ -87,7 +87,7 @@ const PAGES = {
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['wrapped-' + n, ['/?p=char&c=eu%2Fgue-rrier&w=1&ws=' + n, WR_WAIT]])),
   ...Object.fromEntries([5, 7, 8].map(n => ['wrapped-plain-' + n, ['/?p=char&c=eu%2Fray-kuilu&w=1&ws=' + n, WR_WAIT]])),
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
-  codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', app: '/?p=app', notfound: '/404.html',
+  codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', app: '/?p=app', noel: '/?p=noel', notfound: '/404.html',
 };
 // Pages /wrapped/ pour les moteurs (statiques, écrites par le relevé avec scripts/wrapped-pages.mjs, ignorées par git) : écrites ici
 // avant le contrôle avec de fausses données (noms et guildes longs, une classe et une région sans chiffres = état vide), servies par le
@@ -106,6 +106,7 @@ function fakeWrappedAgg() {
   return { updated: '2026-12-03T06:00:00Z', groups };
 }
 if (WRAPPED_PAGES) { await WRAPPED_PAGES.writeWrapped(WRDIR, fakeWrappedAgg(), '2026-12-03'); process.on('exit', () => { try { rmSync(WRDIR, { recursive: true, force: true }); } catch { /* déjà supprimé */ } }); }
+const fakeNoel = { open: true, gifts: 1284, givers: 212, at: '2026-12-20T13:01:00.000Z', top: [['Miravel Sombreval', 8, 31], ['Phrimoxanthellus Shatterpulsevanguardian', 1, 27], ['Титхи Джиббериш', 11, 24], ['Orsko Longue-Barbe', 3, 19], ['Nymeria Feuillargent', 5, 17], ['Naprolom Bullheadedly', 4, 14], ['Sarielle Aubeclaire', 2, 12], ['Druvok Tonnerre', 7, 11], ['Ismène Lanterne', 9, 9], ['Kolbur Grand-Sac', null, 1]].map(([name, cls, d]) => ({ name, cls, d })) };
 const ALL_PAGES = Object.keys(PAGES), has = k => process.argv.includes('--' + k);
 const MODES = (arg('modes') || 'visitor-fr,visitor-en,member-fr,member-en,admin-fr,admin-en').split(',');   // member : connecté sans être admin
 
@@ -145,6 +146,8 @@ const api = admin => createServer(async (req, res) => {
     return res.end(JSON.stringify(req.method === 'POST' || process.argv.includes('--fakerefresh') ? { state: 'queued', pos: 3, eta: 70 } : { state: 'idle' })); }
   if (req.method !== 'GET') { res.writeHead(204, cors); return res.end(); }
   // page Raids : routes pas encore en ligne, fausses données (format de DEV SERVEUR, 02/12)
+  // page Noël : lutins inventés, noms longs et cyrilliques (format du contrat, 14/12)
+  if (url.pathname === '/hs/noel') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeNoel)); }
   if (url.pathname === '/hs/raids') { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeRaids(url.searchParams.get('r') || 'eu', url.searchParams.get('wait') === '1'))); }
   if (url.pathname === '/me/raids') { if (!admin) { res.writeHead(401, { ...cors, 'Content-Type': 'application/json' }); return res.end('{}'); }
     res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); return res.end(JSON.stringify(fakeMeRaids(url.searchParams.get('wait') === '1'))); }

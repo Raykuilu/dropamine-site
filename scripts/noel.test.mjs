@@ -31,7 +31,7 @@ test('phrase « 3.22 en essai » : une seule constante, sous les deux boutons, a
 });
 
 test('textes : toutes les clés dans les 7 langues, mêmes variables', () => {
-  const keys = [...mod.matchAll(/^ {2}(xn\w+): \[/gm)].map(m => m[1]); assert.equal(keys.length, 37);
+  const keys = [...mod.matchAll(/^ {2}(xn\w+): \[/gm)].map(m => m[1]); assert.equal(keys.length, 43);
   for (const l of LANGS.slice(2)) { const ui = JSON.parse(read(`data/i18n/${l}.json`)).ui;
     for (const k of keys) assert.ok(ui[k]?.trim(), `${l} ${k}`);
     assert.match(ui.xnRange, /\{a\}.*\{b\}/, l); }
@@ -78,4 +78,32 @@ test('pages lisibles sans JavaScript : un h1, title et description propres, cano
   assert.notEqual(NOEL_META.en.title, NOEL_META.fr.title);
   assert.match(app, /state\.view === 'noel' \? noelPath\(\)/);
   assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = writeNoel\(root\);[\s\S]*\.\.\.noel\];/);
+});
+
+// bloc « Les lutins » : la vraie fonction du site, avec de fausses réponses du serveur
+const elves = (lang = 'fr') => { const a = mod.indexOf('  let elves = null'), b = mod.indexOf('  const putElves'), { T: X } = noelTexts(app);
+  const ui = lang === 'en' || lang === 'fr' ? null : JSON.parse(read(`data/i18n/${lang}.json`)).ui;
+  const t = (k, o = {}) => (ui ? ui[k] : X[k][lang === 'fr' ? 1 : 0]).replace(/\{(\w+)\}/g, (m, v) => o[v] ?? m), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  return new Function('t', 'fmt', 'LANG', 'esc', 'CLASS_COL', 'NOEL_MIN', mod.slice(a, b) + '; return { elvesHtml, pl };')(t, String, lang, esc, { 1: '#c79c6e' }, 100); };
+const board = (o = {}) => ({ open: true, gifts: 137, givers: 21, top: [{ name: 'Ray Mox', cls: 1, d: 14 }, { name: 'Титхи Джиббериш', cls: null, d: 1 }], ...o });
+
+test('lutins : admins d’abord ; rien à montrer, adresse fermée ou en erreur = pas de bloc', () => {
+  assert.match(mod, /const NOEL_ELVES_OPEN = false;/); assert.match(mod, /const NOEL_MIN = 100;/);
+  assert.match(mod, /if \(!NOEL_ELVES_OPEN\) \{ if \(!Bnet\.ready\?\.\(\)\) await Bnet\.whenReady\?\.\(\); if \(!Bnet\.admin\?\.\(\)\) \{ elves = null; return putElves\(\); \} \}/);
+  assert.match(mod, /elves = r\.ok \? await r\.json\(\) : null; \} catch \{ elves = null; \}/); assert.match(mod, /id="xn-elves" hidden/);
+  const { elvesHtml } = elves(); for (const j of [null, {}, { error: 'inconnu' }, board({ open: false }), board({ top: [] }), board({ top: 'x' }), board({ top: [{ name: 'A', cls: 1, d: 0 }, { name: '', d: 3 }, null] })]) assert.equal(elvesHtml(j), '', JSON.stringify(j));
+});
+
+test('lutins : total dès 100 cadeaux seulement, jamais de 0, noms échappés, couleur de classe, dix au plus', () => {
+  const { elvesHtml } = elves(), h = elvesHtml(board());
+  assert.match(h, /xn-big">137<.*cadeaux offerts.*par 21 joueurs, depuis le 15 décembre\./); assert.match(h, /<b style="color:#c79c6e">Ray Mox<\/b><span>14</); assert.match(h, /<b>Титхи Джиббериш<\/b><span>1<span class="sr"> joueur</);
+  assert.match(elvesHtml(board({ gifts: 100 })), /xn-big">100</); for (const o of [{ gifts: 99 }, { gifts: 0 }, { gifts: 'x' }, { givers: 0 }]) { const x = elvesHtml(board(o)); assert.doesNotMatch(x, /xn-big|cadeau/); assert.match(x, /<h2>Les lutins<\/h2>/); }
+  assert.doesNotMatch(elvesHtml(board({ top: [{ name: '<img src=x onerror=alert(1)>', cls: 1, d: 2 }] })), /<img/);
+  assert.equal(elvesHtml(board({ top: Array.from({ length: 14 }, (_, i) => ({ name: 'N' + i, cls: 1, d: 20 - i })) })).split('<li>').length, 11);
+});
+
+test('lutins : singulier et pluriel dans les 7 langues, autant de formes que la langue en demande', () => {
+  for (const l of LANGS) { const { pl } = elves(l); for (const k of ['xnElG', 'xnElB', 'xnElU']) for (const n of [1, 2, 5, 21, 1284, 2000000]) { const x = pl(k, n); assert.ok(x && !/[|{}]|undefined/.test(x), `${l} ${k} ${n} ${x}`); } }
+  assert.equal(elves('fr').pl('xnElG', 1), 'cadeau offert'); assert.equal(elves('fr').pl('xnElB', 1), 'par 1 joueur, depuis le 15 décembre.'); assert.equal(elves('en').pl('xnElU', 1), 'player');
+  const ru = elves('ru').pl; assert.deepEqual([1, 3, 5, 21].map(n => ru('xnElU', n)), ['игрок', 'игрока', 'игроков', 'игрок']);
 });
