@@ -18,14 +18,28 @@ test('valeurs classées : mêmes règles que le site', () => {
 });
 
 test('gains : veille et 7 jours', () => {
-  const h = [{ d: '2026-11-20', t: 900, s: { l: 58 } }, { d: '2026-11-27', t: 980, s: { l: 59 } }, { d: '2026-11-28', t: 1000, s: { l: 60 } }];
+  const h = [{ d: '2026-11-20', t: 900, s: { l: 58, p186: 122 } }, { d: '2026-11-27', t: 980, s: { l: 59, p186: 201 } }, { d: '2026-11-28', t: 1000, s: { l: 60, p186: 220 } }];
   // 30/11 : le premier point (fiche peut-être ancienne à la découverte) ne sert jamais de base
-  assert.deepEqual(gains(h, true), { g1: 20, g7: 20 });
-  assert.deepEqual(gains([h[0], h[2]], true), { g1: 0, g7: 0 }, 'premier point exclu : plus qu’un point valable');
-  assert.deepEqual(gains([{ ...h[0], r: 1 }, { ...h[1], r: 1 }, { ...h[2], r: 1 }], true), { g1: 20, g7: 100 }, 'lectures complètes : le premier compte');
-  assert.deepEqual(gains([{ ...h[1], r: 1 }, { ...h[2], r: 0 }], true), { g1: 0, g7: 0 }, 'dernier point recopié : pas de gain du jour');
-  assert.deepEqual(gains([{ ...h[1], r: 1, ll: 1 }, { ...h[2], r: 1, ll: 1 + 3 * 864e5 }], true).g1, 0, 'connexions à plus de 36 h : pas un gain d’un jour');
-  assert.deepEqual(gains(h.slice(-1), true), { g1: 0, g7: 0 });
+  assert.deepEqual(gains(h), { g1: 20, g7: 20 });
+  assert.deepEqual(gains([h[0], h[2]]), { g1: 0, g7: 0 }, 'premier point exclu : plus qu’un point valable');
+  assert.deepEqual(gains([{ ...h[0], r: 1 }, { ...h[1], r: 1 }, { ...h[2], r: 1 }]), { g1: 20, g7: 100 }, 'lectures complètes : le premier compte');
+  assert.deepEqual(gains([{ ...h[1], r: 1 }, { ...h[2], r: 0 }]), { g1: 0, g7: 0 }, 'dernier point recopié : pas de gain du jour');
+  assert.deepEqual(gains([{ ...h[1], r: 1, ll: 1 }, { ...h[2], r: 1, ll: 1 + 3 * 864e5 }]).g1, 0, 'connexions à plus de 36 h : pas un gain d’un jour');
+  assert.deepEqual(gains(h.slice(-1)), { g1: 0, g7: 0 });
+});
+
+test('gains : jamais les armes, avec ou sans l’addon, ni selon le PC qui a envoyé ses rangs (14/12, eu/ray-kuilu)', () => {
+  const db = openCrawlDb(':memory:'), D = 20801, keys = ['eu/addon-x', 'eu/sans-x', 'eu/deuxpc-x'];
+  const at = (key, level, defense) => P(key, { level, defense, complete: false, weaponList: [{ id: 'maces2h', rank: level * 5, est: true }], weapons: level * 5, total: level * 6 + defense + 150 });
+  for (const k of keys) { saveChar(db, at(k, 43, 208), D - 7); saveChar(db, at(k, 48, 234), D); }
+  const pc = (key, rank, jour) => ({ ...at(key, 48, 234), complete: true, weaponsSource: 'dropamine', weaponList: [{ id: 'maces2h', rank }], equipped: ['maces2h'], dropamineAt: jour });
+  const lu = k => { indexChar(db, k); return db.prepare('SELECT g7, total FROM chars WHERE key = ?').get(k); };
+  loadOverlay(db, { players: [pc('eu/addon-x', 170, '2026-12-14'), pc('eu/deuxpc-x', 128, '2026-12-13')] });
+  assert.equal(lu('eu/sans-x').g7, 31); assert.equal(lu('eu/addon-x').g7, 31, 'avec l’addon : 5 niveaux + 26 en Défense, pas les 25 de l’arme estimée');
+  const a = lu('eu/deuxpc-x'); loadOverlay(db, { players: [pc('eu/addon-x', 170, '2026-12-14'), pc('eu/deuxpc-x', 165, '2026-12-14')] }); const b = lu('eu/deuxpc-x');
+  assert.equal(b.total - a.total, 37, 'le 2e PC change bien le total'); assert.equal(a.g7, 31); assert.equal(b.g7, 31, '… mais pas le gain');
+  const w = (d, m) => ({ d, t: 1000 + m, s: { l: 48, wmaces2h: m }, r: 1 });
+  assert.deepEqual(gains([w('2026-12-13', 128), w('2026-12-14', 170)]), { g1: 0, g7: 0 }, 'rangs d’armes dans l’historique : pas comptés');
 });
 
 test('classements par région et type de royaume, jamais mélangés', async () => {
@@ -65,9 +79,10 @@ test('classements par région et type de royaume, jamais mélangés', async () =
 
 test('inscrits : données riches, gains, tableau de bord, réindex', async () => {
   const db = openCrawlDb(':memory:'), today = 20785;
-  saveChar(db, P('eu/a-b', { total: 1500 }), today - 7);
-  saveChar(db, P('eu/a-b', { total: 1600 }), today - 1);
-  saveChar(db, P('eu/a-b', { total: 1650, preview: true, via: 'crawl' }), today);
+  const m = skill => [{ id: 186, skill }];   // 14/12 : un gain vient des compétences vérifiées, plus du total
+  saveChar(db, P('eu/a-b', { total: 1500, professions: m(50) }), today - 7);
+  saveChar(db, P('eu/a-b', { total: 1600, professions: m(150) }), today - 1);
+  saveChar(db, P('eu/a-b', { total: 1650, professions: m(200), preview: true, via: 'crawl' }), today);
   saveChar(db, P('eu/c-d', { total: 1200, preview: true, via: 'crawl' }), today);
   const keys = loadOverlay(db, { players: [{ ...P('eu/a-b', { total: 1700, weaponList: [{ id: 'swords', rank: 290 }] }), dropamine: { collection: { x: 12, y: 1499 } }, history: [1, 2] }] });
   keys.forEach(k => indexChar(db, k));
@@ -106,7 +121,7 @@ test('fiche : rangs de toutes ses compétences ; gains par compétence ; armes e
   const prof = s => [{ id: 186, skill: s }];
   saveChar(db, P('eu/a-b', { total: 1500, professions: prof(100), weaponList: [{ id: 'swords', rank: 200, est: true }] }), today - 1);
   saveChar(db, P('eu/a-b', { total: 1510, professions: prof(110), weaponList: [{ id: 'swords', rank: 210, est: true }] }), today);
-  saveChar(db, P('eu/c-d', { total: 1800, professions: prof(250) }), today - 1);
+  saveChar(db, P('eu/c-d', { total: 1800, defense: 299, professions: prof(250) }), today - 1);
   saveChar(db, P('eu/c-d', { total: 1801, professions: prof(250), level: 60 }), today);
   const r = ranksOf(db, 'eu/a-b');
   assert.deepEqual([r.total.r, r.total.of, r.p186.r], [2, 2, 2]);

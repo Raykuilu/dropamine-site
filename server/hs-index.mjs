@@ -66,8 +66,9 @@ export function skillValues(p, now = Date.now()) {
 }
 
 // gains (même calcul que le site : histDiff, dayGain, gain7) à partir des points d'historique { d: 'AAAA-MM-JJ', t, s }
-export function histDiff(complete, a, b) {
-  if (complete || !a.s || !b.s) return b.t - a.t;
+// 14/12 : jamais les armes, même avec l'addon (t compte les armes portées estimées à 5 × niveau : +5 par niveau et par arme, sans progrès réel)
+export function histDiff(a, b) {
+  if (!a.s || !b.s) return b.t - a.t;
   return Object.keys(b.s).filter(k => k[0] !== 'w' && a.s[k] != null).reduce((n, k) => n + (b.s[k] - a.s[k]), 0);
 }
 // 30/11 (gains suspects : rattrapages après des points recopiés, fiche ancienne à la découverte) : points qui comptent pour un gain.
@@ -76,14 +77,14 @@ export function histDiff(complete, a, b) {
 // Un gain du jour exige que le dernier point soit lui-même valable, à 36 h au plus du précédent, connexions (ll) à 36 h au plus.
 // règle des points valables : scripts/gain-points.mjs (partagée avec build.mjs)
 export { gainPoints, GAIN_SPAN } from '../scripts/gain-points.mjs';
-export function gains(hist, complete) {
+export function gains(hist) {
   if (!hist || hist.length < 2) return { g1: 0, g7: 0 };
   const v = gainPoints(hist), last = hist[hist.length - 1];
   if (v.length < 2) return { g1: 0, g7: 0 };
   const b = v[v.length - 1], a = v[v.length - 2];
-  if (b !== last) return { g1: 0, g7: Math.max(0, histDiff(complete, weekBase(v, b), b) || 0) };
-  const g1 = dayPair(a, b) ? histDiff(complete, a, b) : 0;
-  const g7 = histDiff(complete, weekBase(v, b), b);
+  if (b !== last) return { g1: 0, g7: Math.max(0, histDiff(weekBase(v, b), b) || 0) };
+  const g1 = dayPair(a, b) ? histDiff(a, b) : 0;
+  const g7 = histDiff(weekBase(v, b), b);
   return { g1: Math.max(0, g1 || 0), g7: Math.max(0, g7 || 0) };
 }
 
@@ -220,7 +221,7 @@ export function skillGains(hist, sk, total) {
 function indexRows(key, region, p, rawHist) {
   const hist = rawHist.map(h => ({ d: isoDay(h.d), t: h.t, s: JSON.parse(h.s), hk: h.hk ?? null, r: h.r ?? null, ll: h.ll ?? null }));
   const raw = rawHist.map((h, i) => ({ d: h.d, t: h.t, s: hist[i].s, hk: h.hk ?? null }));   // jours en nombres : dates d'arrivée
-  const tg = gains(hist, p.complete), { g1, g7 } = tg;
+  const tg = gains(hist), { g1, g7 } = tg;
   const rs = RULESETS.includes(p.rulesetId) ? p.rulesetId : 0;
   // total : celui de l'inscrit s'il a envoyé ses vraies compétences d'armes (même chiffre partout : classement, guilde, recherche)
   const cols = { rs, g1, g7, hk: hkOf(p) ?? 0, prof: p.parts?.professions ?? 0, total: p.total ?? null };
