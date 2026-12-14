@@ -1657,7 +1657,7 @@ const Home2 = (() => {
   const back = el => { const m = el && home.get(el); if (m) { m.after(el); m.remove(); home.delete(el); } };
   const MORE = '#home > .intro, #home > .howit, #home > .feature, #home > .also, #home > .startfaq, #home > .trio';
   const pic = src => `<picture><source media="(max-width:700px)" srcset="/img/gph/${src}-m.webp" width="900" height="750"><img src="/img/gph/${src}.webp" alt="" width="1600" height="825" decoding="async"></picture>`;
-  const EXPIC = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v3-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v3.webp" srcset="/img/gph/everybody-knows-v3.webp 1440w, /img/gph/everybody-knows-v3-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" decoding="async"></picture>';
+  const EXPIC = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v4-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v4.webp" srcset="/img/gph/everybody-knows-v4.webp 1440w, /img/gph/everybody-knows-v4-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" decoding="async"></picture>';
   const noelOk = () => Xmas.live() && (NOEL_OPEN || !!Bnet.admin?.());
 
   const fact = () => homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);

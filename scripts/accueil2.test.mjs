@@ -48,7 +48,7 @@ test('textes : chaque clé utilisée existe dans les 7 langues, blocs fixes comp
   }
 });
 test('images de guilde : présentes, légères, dimensions réservées', () => {
-  for (const g of ['everybody-knows-v3', 'decor-alliance', 'decor-horde']) {
+  for (const g of ['everybody-knows-v4', 'decor-alliance', 'decor-horde']) {
     assert.ok(statSync(new URL(`../site/img/gph/${g}.webp`, import.meta.url)).size < 130e3, g);
     assert.ok(statSync(new URL(`../site/img/gph/${g}-m.webp`, import.meta.url)).size < 80e3, g);
   }
