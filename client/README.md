@@ -8,12 +8,20 @@ Licence MIT. Polices Cormorant : SIL OFL 1.1 (texte dans l'appli, bouton « Lice
 - Rien n'est lu ni envoyé avant « J'accepte ». Démarrage avec Windows : décoché par défaut.
 - Réglages : `%LOCALAPPDATA%\Dropamine Client\settings.json` ; la clé du compte y est chiffrée par Windows (DPAPI).
 
+- Lignes en attente : `queue.json`, au même endroit. Une par personnage coché, la plus récente remplace l'ancienne ; l'heure d'export seule ne compte pas.
+- `GET /client/config` après l'accord, au lancement puis toutes les 6 h : ralentir, suspendre, message, nouvelle version. Panne : dernières valeurs lues
+  (par défaut au lancement). Le lien n'est ouvert que sur dropamine.app ou le dépôt public, dans le navigateur.
+
+Code : `Source.cs` (lire le fichier) → `Queue.cs` (file commune) → `Channel.cs` (envoyer), reliés par `Engine.cs`. Un futur partage = une source
+et un canal de plus, avec son propre accord du joueur. Seul `Engine.Share` coche un personnage.
+
 ## Compiler et essayer
 Rien à installer : le compilateur C# 5 est dans Windows (.NET Framework 4.8). Node sert seulement aux essais.
 
     powershell -ExecutionPolicy Bypass -File client\build.ps1          # client\dist\DropamineClient.exe
     powershell -ExecutionPolicy Bypass -File client\build.ps1 -Test    # et les essais contre un faux serveur local
     node client/test/run.mjs client/dist/tests.exe <dossier>           # captures de chaque écran, FR et EN
+    node client/test/contract.mjs client/dist/tests.exe                # contre le vrai code des routes (server/clients.mjs)
     powershell -ExecutionPolicy Bypass -File client\test\mesure.ps1    # mémoire et processeur au repos
 
 À la main : `node client/test/fake-server.mjs 8787 --approve`, puis `DropamineClient.exe --test-api=http://127.0.0.1:8787`.

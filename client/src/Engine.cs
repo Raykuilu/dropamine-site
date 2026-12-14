@@ -1,6 +1,6 @@
-// Moteur : un seul fil de fond, endormi entre deux passages (5 s). Il regarde la date et la taille de Dropamine.lua, ne lit le
-// fichier que s'il a changé et qu'il est stable, puis envoie les lignes partagées qui ont changé, une à la fois.
-// Rien n'est lu ni envoyé avant « J'accepte ».
+// Moteur : un seul fil de fond, endormi entre deux passages (5 s). Source (lire) → file (une ligne par personnage) → canal (envoyer),
+// plus la liaison du compte et les réglages du site (/client/config). Rien n'est lu ni envoyé avant « J'accepte », et jamais un
+// personnage que le joueur n'a pas coché : le site inscrit tout ce qu'il reçoit, c'est donc ici que ce choix est protégé.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,16 +9,17 @@ using System.Threading;
 
 namespace DropamineClient
 {
-    public enum LinkState { None, Starting, Waiting, Expired, Offline, Limited }
+    public enum LinkState { None, Starting, Waiting, Expired, Offline, Limited, Soon }
 
-    public enum Status { Searching, NoWow, NoFile, OldAddon, Unreadable, NoneShared, Paused, Sending, Waiting, Offline, Limited, Refused, UpToDate }
+    public enum Status { TooOld, SitePaused, Searching, NoWow, NoFile, OldAddon, Unreadable, NoneShared, Paused, Sending, Waiting, Offline, Limited, Refused, UpToDate }
 
     public class CharView
     {
         public string Id, Name, Region, Account;
         public int Level;
         public bool Shared;
-        public string Problem;      // "level", "long", "checksum", "format" (ligne) ou "not-yours"… (réponse du serveur)
+        public string Problem;      // "level", "long", "checksum", "format" : ligne pas envoyable, case grisée
+        public string Refusal;      // réponse du site : "optout", "not-yours", "level"…
         public bool Pending;
         public DateTime Sent;       // UTC, MinValue = jamais
     }
@@ -29,7 +30,9 @@ namespace DropamineClient
         public bool Linked, NeedRelink, LogoutFailed;
         public LinkState Link;
         public string Code;
-        public DateTime CodeEnds;
+        public DateTime CodeEnds, LinkRetry;
+        public Config Site = new Config();
+        public int VisibleMin;      // 0 = rien en attente de publication
         public Status Status;
         public DateTime NextTry;
         public string Folder;
@@ -39,41 +42,32 @@ namespace DropamineClient
 
     public class Engine
     {
-        class Watched
-        {
-            public string Path, Account;
-            public long Stamp, Size, SeenStamp = -1, SeenSize = -1;   // Stamp/Size : version déjà lue ; Seen : dernière version vue
-            public DateTime Since, RetryAt;
-            public int Fails;
-            public bool Old, Bad;
-            public List<ExportLine> Lines = new List<ExportLine>();
-        }
-
-        const int Tick = 5000, MaxFile = 30000000;
-        static readonly TimeSpan Stable = TimeSpan.FromSeconds(2), Spacing = TimeSpan.FromMinutes(10);
+        const int Tick = 5000;
+        public static int Jitter = 60;               // décalage au hasard (s), pour que les PC n'envoient pas tous ensemble ; 0 dans les essais
         static readonly int[] Backoff = { 60, 120, 300, 900, 1800, 3600 };
         static readonly Regex CodeShape = new Regex("^[A-Z0-9]{4}-?[A-Z0-9]{4}$");
 
         readonly Settings set;
         readonly Api api;
+        readonly Source source;
+        readonly Channel channel;
+        readonly SendQueue queue;
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly object gate = new object();          // état ci-dessous
         readonly Random rnd = new Random();
-        readonly Dictionary<string, DateTime> hold = new Dictionary<string, DateTime>();
-        List<string> flavors = new List<string>();
-        List<Watched> files = new List<Watched>();
-        bool searched, rescan = true, checkNow, logout, sending, dirty, needRelink, logoutFailed, limited;
+        Config site = new Config();
+        bool checkNow, logout, sending, needRelink, logoutFailed, limited;
         volatile bool stop;
-        DateTime nextFind, nextNet, nextPoll, codeEnds;
+        DateTime nextNet, nextPoll, codeEnds, linkRetry, nextConfig, configAt;
         LinkState link = LinkState.None;
         string code, secret;
-        int every = 3, netFails, linkFails;
+        int every = 3, netFails, linkFails, configFails;
 
         public event Action Changed;                  // depuis le fil de fond
         public event Action<string> OpenSite;         // code à confirmer
         public event Action Relink;                   // clé refusée : à dire une fois
 
-        public Engine(Settings s, Api a) { set = s; api = a; }
+        public Engine(Settings s, Api a) { set = s; api = a; source = new Source(s, gate); channel = new Channel(a); queue = new SendQueue(s.Dir); }
 
         public void Start()
         {
@@ -84,15 +78,40 @@ namespace DropamineClient
 
         // ---------- demandes de la fenêtre
         public void Kick() { wake.Set(); }
-        public void FolderChanged() { lock (gate) { rescan = true; files.Clear(); } wake.Set(); }
-        public void LinkStart() { lock (gate) { link = LinkState.Starting; code = secret = null; linkFails = 0; nextPoll = DateTime.MinValue; logoutFailed = false; } wake.Set(); }
+        public void FolderChanged() { source.FolderChanged(); wake.Set(); }
+        public void LinkStart()
+        {
+            lock (gate)
+            {
+                logoutFailed = false;
+                if (DateTime.UtcNow < linkRetry) { link = LinkState.Limited; return; }   // le site a demandé d'attendre
+                link = LinkState.Starting; code = secret = null; linkFails = 0; nextPoll = DateTime.MinValue;
+            }
+            wake.Set();
+        }
         public void LinkCancel() { lock (gate) { link = LinkState.None; code = secret = null; } Raise(); }
         public void Logout() { lock (gate) logout = true; wake.Set(); }
+        // seul endroit où un personnage devient partagé : la case cochée par le joueur
+        public void Share(string id, bool on)
+        {
+            lock (gate)
+                lock (set)
+                {
+                    if (on) { set.Shared.Add(id); Forgive(id); }
+                    else { set.Shared.Remove(id); queue.Remove(id); queue.Save(); }
+                }
+            set.Save(); wake.Set();
+        }
         // « Vérifier maintenant » : oublie les refus et l'attente hors ligne, jamais une limite donnée par le serveur
         public void CheckNow()
         {
             lock (gate) { checkNow = true; if (!limited) nextNet = DateTime.MinValue; }
-            wake.Set();
+            source.Again(); wake.Set();
+        }
+        void Forgive(string id)
+        {
+            SentInfo i;
+            if (set.Sent.TryGetValue(id, out i) && i.Error != null) { i.Error = null; i.Hash = null; i.Next = DateTime.MinValue; }
         }
 
         void Raise() { Action h = Changed; if (h != null && !stop) h(); }
@@ -116,107 +135,39 @@ namespace DropamineClient
             bool consent; lock (set) consent = set.Consent;
             if (!consent) return Timeout.Infinite;
             DateTime now = DateTime.UtcNow;
-            bool changed = DoLogout();
-            changed |= Discover(now);
-            bool soon;
-            changed |= Read(now, out soon);
-            int wait = soon ? 1000 : Tick;
+            bool soon, changed = DoLogout();
+            changed |= ReadConfig(now);
+            changed |= source.Look(now, out soon);
+            changed |= Fill(now);
             if (changed) Raise();
-            if (dirty && !soon) { dirty = false; GC.Collect(); }   // le fichier lu (quelques centaines de Ko) ne reste pas en mémoire au repos
-            int w = DoLink(); if (w > 0) wait = Math.Min(wait, w);
+            int wait = soon ? 1000 : Tick, w = DoLink(); if (w > 0) wait = Math.Min(wait, w);
             if (SendOne()) wait = Math.Min(wait, 1000);
             return wait;
         }
 
-        // ---------- dossier du jeu et fichiers
-        bool Discover(DateTime now)
+        // ---------- réglages du site : au lancement, puis toutes les 6 h environ
+        bool ReadConfig(DateTime now)
         {
-            bool again, force;
             lock (gate)
             {
-                if (now < nextFind && !rescan && !checkNow) return false;
-                force = rescan; again = force || flavors.Count == 0;
-                rescan = false;
-                if (checkNow)
-                {
-                    checkNow = false;
-                    lock (set) foreach (SentInfo i in set.Sent.Values) if (i.Error != null) { i.Error = null; i.Hash = null; }
-                }
+                if (now < nextConfig && !(checkNow && now - configAt > TimeSpan.FromSeconds(60))) return false;
+                configAt = now;
             }
-            List<string> f = flavors;
-            if (again)
-            {
-                string chosen; lock (set) chosen = WowFinder.FromFolder(set.Folder);
-                if (chosen != null) { f = new List<string>(); f.Add(chosen); }
-                else f = WowFinder.FindAll();
-            }
-            List<LuaFile> found = WowFinder.Files(f);
+            Reply r = api.Config();
             lock (gate)
             {
-                if (rescan) return true;   // le joueur a choisi un autre dossier entre-temps
-                List<Watched> next = new List<Watched>();
-                foreach (LuaFile x in found)
+                if (r.Status == 200 || r.Status == 404)
                 {
-                    Watched w = files.Find(delegate(Watched y) { return y.Path.Equals(x.Path, StringComparison.OrdinalIgnoreCase); });
-                    if (w == null) { w = new Watched(); w.Path = x.Path; w.Account = x.Account; }
-                    next.Add(w);
+                    site = Config.From(r.Status == 200 ? r.Body : new JsonObject()); configFails = 0;
+                    nextConfig = now.AddMinutes(360 + rnd.Next(31));
                 }
-                // balayer tous les disques est rare : toutes les 10 minutes tant que le jeu n'est pas trouvé
-                nextFind = now + (f.Count == 0 ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(1));
-                bool diff = !searched || next.Count != files.Count || f.Count != flavors.Count || force;
-                searched = true; flavors = f; files = next;
-                return diff;
-            }
-        }
-
-        bool Read(DateTime now, out bool soon)
-        {
-            soon = false;
-            bool changed = false;
-            List<Watched> l; lock (gate) l = new List<Watched>(files);
-            foreach (Watched w in l)
-            {
-                FileInfo fi = new FileInfo(w.Path);
-                if (!fi.Exists) continue;   // WoW remplace le fichier : il revient
-                long stamp = fi.LastWriteTimeUtc.Ticks, size = fi.Length;
-                if (stamp == w.Stamp && size == w.Size) continue;
-                if (stamp != w.SeenStamp || size != w.SeenSize) { w.SeenStamp = stamp; w.SeenSize = size; w.Since = now; w.Fails = 0; w.RetryAt = now + Stable; soon = true; continue; }
-                if (now < w.RetryAt && now >= w.Since) { if (w.Fails < 4) soon = true; continue; }
-                try
+                else   // panne : les dernières valeurs lues (par défaut au lancement), nouvel essai 5, 15 puis 60 min plus tard
                 {
-                    if (size > MaxFile) throw new LuaException("trop gros", 0);
-                    byte[] data = ReadShared(w.Path, (int)size);
-                    fi.Refresh();
-                    if (!fi.Exists || fi.LastWriteTimeUtc.Ticks != stamp || fi.Length != size) { soon = true; continue; }
-                    List<ExportLine> lines = Exports.FromFile(data, w.Account);
-                    lock (gate) { w.Old = lines == null; w.Lines = lines ?? new List<ExportLine>(); w.Bad = false; w.Stamp = stamp; w.Size = size; }
-                    changed = dirty = true;
+                    int s = configFails == 0 ? 300 : configFails == 1 ? 900 : 3600; configFails++;
+                    nextConfig = now.AddSeconds(Math.Max(Math.Min(r.RetryAfter, 86400), s) + rnd.Next(Jitter + 1));
                 }
-                catch (LuaException) { Failed(w, now); changed = true; }
-                catch (IOException) { Failed(w, now); changed = true; }                  // verrouillé : on reprend plus tard
-                catch (UnauthorizedAccessException) { Failed(w, now); changed = true; }
             }
-            return changed;
-        }
-
-        // reprises : 2, 4, 8, 16 s, puis toutes les minutes, 10 minutes au plus ; ensuite on attend que le fichier change
-        void Failed(Watched w, DateTime now)
-        {
-            w.Fails++;
-            if (w.Fails >= 4) w.Bad = true;
-            if (w.Fails >= 14) { w.Stamp = w.SeenStamp; w.Size = w.SeenSize; return; }
-            w.RetryAt = now.AddSeconds(w.Fails >= 5 ? 60 : 1 << w.Fails);
-        }
-
-        static byte[] ReadShared(string path, int size)
-        {
-            using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            {
-                byte[] b = new byte[size]; int n = 0, k;
-                while (n < size && (k = s.Read(b, n, size - n)) > 0) n += k;
-                if (n != size) throw new IOException("fichier raccourci");
-                return b;
-            }
+            return true;
         }
 
         // ---------- liaison du compte
@@ -245,7 +196,8 @@ namespace DropamineClient
                         codeEnds = DateTime.UtcNow.AddSeconds(Clamp(r.Body.Num("expiresIn", 600), 30, 3600));
                         nextPoll = DateTime.UtcNow.AddSeconds(every);
                     }
-                    else link = r.Status == 429 ? LinkState.Limited : LinkState.Offline;
+                    else if (r.Status == 429) { link = LinkState.Limited; linkRetry = DateTime.UtcNow.AddSeconds(r.RetryAfter > 0 ? Math.Min(r.RetryAfter, 3600) : 600); }
+                    else link = r.Status == 404 ? LinkState.Soon : LinkState.Offline;
                 }
                 Raise();
                 Action<string> h = OpenSite;
@@ -261,7 +213,9 @@ namespace DropamineClient
                 if (t.Status == 200 && !string.IsNullOrEmpty(key) && key.Length < 1000 && key.IndexOfAny(new char[] { '\r', '\n', ' ' }) < 0)
                 {
                     lock (set) { set.Token = key; set.Battletag = t.Body.Str("battletag"); }
-                    link = LinkState.None; code = secret = null; needRelink = false; netFails = 0; nextNet = DateTime.MinValue; limited = false; hold.Clear();
+                    link = LinkState.None; code = secret = null; needRelink = false; netFails = 0; nextNet = DateTime.MinValue; limited = false;
+                    // autre compte, peut-être : les refus et les attentes d'avant ne comptent plus
+                    lock (set) foreach (KeyValuePair<string, SentInfo> kv in set.Sent) { Forgive(kv.Key); kv.Value.Next = DateTime.MinValue; }
                     linked = true;
                 }
                 else if (t.Status == 410) { link = LinkState.Expired; code = secret = null; }
@@ -289,83 +243,102 @@ namespace DropamineClient
             lock (set)
             {
                 key = set.Token; set.Token = null; set.Battletag = null;
-                set.Shared.Clear(); set.Sent.Clear(); set.LastSent = DateTime.MinValue; set.LastName = null;
+                set.Shared.Clear(); set.Sent.Clear(); set.LastSent = set.VisibleAt = DateTime.MinValue; set.LastName = null;
             }
+            lock (gate) { queue.Clear(); queue.Save(); }
             set.Save();
             int code = key == null ? 200 : api.Logout(key).Status;
-            lock (gate) { logoutFailed = code != 200 && code != 204 && code != 401; needRelink = false; hold.Clear(); link = LinkState.None; }
+            lock (gate) { logoutFailed = code != 200 && code != 204 && code != 401; needRelink = false; link = LinkState.None; }
             return true;
         }
 
-        // ---------- envoi
-        // un personnage peut apparaître deux fois (deux installations du jeu) : la ligne la plus récente
-        List<ExportLine> Latest()
+        // ---------- file et envoi
+        // remplit la file : seulement les personnages cochés dont le contenu utile a changé
+        bool Fill(DateTime now)
         {
-            Dictionary<string, ExportLine> best = new Dictionary<string, ExportLine>();
-            foreach (Watched w in files)
-                foreach (ExportLine e in w.Lines) { ExportLine o; if (!best.TryGetValue(e.Id, out o) || o.At < e.At) best[e.Id] = e; }
-            return new List<ExportLine>(best.Values);
+            lock (gate)
+                lock (set)
+                {
+                    bool eager = checkNow, changed = eager; checkNow = false;
+                    if (eager) { foreach (string id in set.Sent.Keys) Forgive(id); queue.Now(); }
+                    if (set.VisibleAt != DateTime.MinValue && now >= set.VisibleAt) { set.VisibleAt = DateTime.MinValue; changed = true; }
+                    foreach (QueueItem q in queue.All) if (!set.Shared.Contains(q.Id)) queue.Remove(q.Id);
+                    foreach (ExportLine e in source.Latest())
+                    {
+                        if (e.Problem != null || !set.Shared.Contains(e.Id)) continue;
+                        SentInfo i; set.Sent.TryGetValue(e.Id, out i);
+                        if (i != null && (i.Error == "optout" || i.Hash == e.Hash)) { QueueItem q = queue.Get(e.Id); if (q != null && q.At <= e.At) queue.Remove(e.Id); continue; }
+                        queue.Put(e, eager ? now : now.AddSeconds(rnd.Next(Jitter + 1)));
+                    }
+                    queue.Save();
+                    return changed;
+                }
         }
 
-        static bool Recent(SentInfo i, DateTime now) { return i != null && i.At != DateTime.MinValue && now >= i.At && now - i.At < Spacing; }
+        // pas avant : décalage au hasard, espacement par personnage, attente demandée par le site (une horloge reculée ne bloque rien)
+        DateTime When(QueueItem q, DateTime now)
+        {
+            DateTime t = q.Due > now.AddMinutes(5) ? DateTime.MinValue : q.Due; SentInfo i;
+            if (set.Sent.TryGetValue(q.Id, out i))
+            {
+                if (i.At != DateTime.MinValue && i.At <= now && i.At.AddMinutes(site.EveryMin) > t) t = i.At.AddMinutes(site.EveryMin);
+                if (i.Next > t && i.Next < now.AddHours(25)) t = i.Next;
+            }
+            return t > nextNet ? t : nextNet;
+        }
 
-        // renvoie vrai s'il faut repasser vite (il reste peut-être une autre ligne)
+        // une ligne au plus ; renvoie vrai s'il faut repasser vite (il reste peut-être une autre ligne)
         bool SendOne()
         {
-            string key; ExportLine e = null; string hash = null; DateTime now = DateTime.UtcNow;
+            string key; QueueItem e = null; DateTime now = DateTime.UtcNow;
             lock (gate)
                 lock (set)
                 {
                     key = set.Token;
-                    if (key == null || set.Paused || now < nextNet) return false;
+                    if (key == null || set.Paused || site.Pause || site.TooOld || !source.Searched || source.Unread || now < nextNet) return false;
                     limited = false;
-                    foreach (ExportLine x in Latest())
-                    {
-                        if (x.Problem != null || !set.Shared.Contains(x.Id)) continue;
-                        SentInfo i; set.Sent.TryGetValue(x.Id, out i);
-                        DateTime h; if (hold.TryGetValue(x.Id, out h) && now < h) continue;
-                        if (Recent(i, now)) continue;
-                        string hx = Settings.Hash(x.Line);
-                        if (i != null && i.Hash == hx) continue;
-                        e = x; hash = hx; break;
-                    }
+                    foreach (QueueItem q in queue.All) if (set.Shared.Contains(q.Id) && When(q, now) <= now) { e = q; break; }
                     if (e == null) return false;
                     sending = true;
                 }
             Raise();
-            Reply r = api.Upload(key, e.Line);
-            bool lost = false, more = false, save = false;
+            Answer a = channel.Send(key, e.Line);
+            bool lost = false, more = false, save = true;
             lock (gate)
                 lock (set)
                 {
                     sending = false; now = DateTime.UtcNow;
-                    if (set.Token != key) { }
-                    else if (r.Status == 200)
+                    if (set.Token != key) save = false;   // déconnecté entre-temps
+                    else if (a.What == Outcome.Received || a.What == Outcome.Same)
                     {
                         SentInfo i = Info(e.Id);
-                        i.Hash = hash; i.Error = null;
-                        if (!r.Body.Bool("same")) i.At = now;
-                        set.LastSent = now; set.LastName = e.Name; netFails = 0; hold.Remove(e.Id); more = save = true;
+                        i.Hash = e.Hash; i.Error = null; i.Next = DateTime.MinValue;
+                        if (a.What == Outcome.Received)
+                        {
+                            i.At = now; set.VisibleMin = a.VisibleMin > 0 ? a.VisibleMin : site.VisibleMin; set.VisibleAt = now.AddMinutes(set.VisibleMin);
+                        }
+                        set.LastSent = now; set.LastName = e.Name; netFails = 0; more = true; queue.Remove(e.Id);
                     }
-                    else if (r.Status == 401) { set.Token = null; needRelink = lost = save = true; }
-                    else if (r.Status == 429)
+                    else if (a.What == Outcome.KeyLost) { set.Token = null; needRelink = lost = true; }   // la file est gardée
+                    else if (a.What == Outcome.WaitOne)
                     {
-                        // la limite est par personnage : les autres passent, une minute plus tard au plus tôt
-                        hold[e.Id] = now.AddSeconds(Math.Max(30, r.RetryAfter > 0 ? Math.Min(r.RetryAfter, 86400) : 600));
+                        // limite de ce personnage : les autres passent, une minute plus tard au plus tôt
+                        Info(e.Id).Next = now.AddSeconds(Math.Max(30, a.Seconds) + rnd.Next(Jitter + 1));
                         nextNet = now.AddSeconds(60); limited = true;
                     }
-                    else if (r.Status == 400 || r.Status == 413)
+                    else if (a.What == Outcome.WaitAll) { nextNet = now.AddSeconds(Math.Max(30, a.Seconds) + rnd.Next(Jitter + 1)); limited = true; save = false; }
+                    else if (a.What == Outcome.Refused)
                     {
-                        // refusée : la même ligne ne repart jamais toute seule
+                        // la même ligne ne repart jamais toute seule ; une nouvelle, une heure plus tard au plus tôt (jamais après « optout »)
                         SentInfo i = Info(e.Id);
-                        i.Hash = hash; i.Error = r.Error ?? "refused"; netFails = 0; more = save = true;
+                        i.Hash = e.Hash; i.Error = a.Error; i.Next = now.AddHours(1); netFails = 0; more = true; queue.Remove(e.Id);
                     }
                     else
                     {
-                        int s = Backoff[Math.Min(netFails, Backoff.Length - 1)]; netFails++;
-                        s = Math.Max(s + rnd.Next(s / 5 + 1), Math.Min(r.RetryAfter, 86400));
-                        nextNet = now.AddSeconds(s);
+                        int s = Backoff[Math.Min(netFails, Backoff.Length - 1)]; netFails++; save = false;
+                        nextNet = now.AddSeconds(Math.Max(Math.Min(3600, s + rnd.Next(s / 5 + 1)), a.Seconds));
                     }
+                    queue.Save();
                 }
             if (save) set.Save();
             Raise();
@@ -389,29 +362,25 @@ namespace DropamineClient
                 lock (set)
                 {
                     v.Linked = set.Token != null; v.NeedRelink = needRelink || (set.Token == null && set.Battletag != null);
-                    v.LogoutFailed = logoutFailed; v.Link = link; v.Code = code; v.CodeEnds = codeEnds;
-                    v.Folder = flavors.Count > 0 ? flavors[0] : null;
-                    bool old = false, bad = false, refused = false, pending = false, shared = false; DateTime next = DateTime.MaxValue;
-                    HashSet<string> acc = new HashSet<string>();
-                    foreach (Watched w in files) { old |= w.Old; bad |= w.Bad; acc.Add(w.Account); }
-                    v.Accounts = acc.Count;
-                    foreach (ExportLine e in Latest())
+                    v.LogoutFailed = logoutFailed; v.Link = link; v.Code = code; v.CodeEnds = codeEnds; v.LinkRetry = linkRetry; v.Site = site; v.VisibleMin = now < set.VisibleAt ? set.VisibleMin : 0;
+                    v.Folder = source.Folder; v.Accounts = source.Accounts;
+                    bool refused = false, pending = false, held = false, shared = false; DateTime next = DateTime.MaxValue;
+                    foreach (ExportLine e in source.Latest())
                     {
                         CharView c = new CharView();
                         c.Id = e.Id; c.Name = e.Name; c.Region = e.Region; c.Level = e.Level; c.Account = e.Account;
                         c.Shared = set.Shared.Contains(e.Id) && e.Problem == null;
                         c.Problem = e.Problem;
                         SentInfo i; set.Sent.TryGetValue(e.Id, out i);
-                        if (i != null) { c.Sent = i.At; if (c.Problem == null && c.Shared) c.Problem = i.Error; }
+                        if (i != null) { c.Sent = i.At; if (c.Shared) c.Refusal = i.Error; }
                         if (c.Shared)
                         {
-                            shared = true; refused |= c.Problem != null;
-                            if (c.Problem == null && (i == null || i.Hash != Settings.Hash(e.Line)))
+                            shared = true; refused |= c.Refusal != null;
+                            if (c.Refusal == null && (i == null || i.Hash != e.Hash))
                             {
                                 c.Pending = pending = true;
-                                DateTime t = nextNet, h;
-                                if (Recent(i, now) && i.At + Spacing > t) t = i.At + Spacing;
-                                if (hold.TryGetValue(e.Id, out h) && h > t) t = h;
+                                QueueItem q = queue.Get(e.Id); DateTime t = q == null ? now : When(q, now);
+                                held |= i != null && i.Next > now;
                                 if (t < next) next = t;
                             }
                         }
@@ -423,16 +392,18 @@ namespace DropamineClient
                         return k != 0 ? k : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
                     });
                     v.NextTry = next == DateTime.MaxValue ? DateTime.MinValue : next;
-                    if (!searched) v.Status = Status.Searching;
-                    else if (flavors.Count == 0) v.Status = Status.NoWow;
-                    else if (files.Count == 0) v.Status = Status.NoFile;
+                    if (site.TooOld) v.Status = Status.TooOld;
+                    else if (!source.Searched) v.Status = Status.Searching;
+                    else if (source.Folder == null) v.Status = Status.NoWow;
+                    else if (source.Files == 0) v.Status = Status.NoFile;
                     else if (set.Paused) v.Status = Status.Paused;
+                    else if (site.Pause) v.Status = Status.SitePaused;
                     else if (sending) v.Status = Status.Sending;
-                    else if (bad) v.Status = Status.Unreadable;
-                    else if (v.Chars.Count == 0) v.Status = old ? Status.OldAddon : files.Exists(delegate(Watched w) { return w.Stamp == 0; }) ? Status.Searching : Status.NoFile;
+                    else if (source.Bad) v.Status = Status.Unreadable;
+                    else if (v.Chars.Count == 0) v.Status = source.Old ? Status.OldAddon : source.Unread ? Status.Searching : Status.NoFile;
                     else if (!shared) v.Status = Status.NoneShared;
                     else if (pending && netFails > 0) v.Status = Status.Offline;
-                    else if (pending && (limited || hold.Count > 0)) v.Status = Status.Limited;
+                    else if (pending && (limited || held)) v.Status = Status.Limited;
                     else if (pending) v.Status = Status.Waiting;
                     else if (refused) v.Status = Status.Refused;
                     else v.Status = Status.UpToDate;

@@ -144,8 +144,9 @@ namespace DropamineClient
         {
             StringBuilder b = new StringBuilder();
             b.Append(set.Lang).Append(set.Consent).Append(set.Paused).Append(set.Autostart).Append(set.Battletag).Append(set.LastName).Append(set.LastSent.Ticks).Append(DateTime.Now.DayOfYear);
-            b.Append('|').Append(v.Linked).Append(v.NeedRelink).Append(v.LogoutFailed).Append(v.Link).Append(v.Code).Append(v.Status).Append(v.NextTry.Ticks / 600000000).Append(v.Folder).Append(v.Accounts);
-            foreach (CharView c in v.Chars) b.Append('|').Append(c.Id).Append(c.Name).Append(c.Level).Append(c.Shared).Append(c.Problem).Append(c.Pending).Append(c.Sent.Ticks);
+            b.Append('|').Append(v.Linked).Append(v.NeedRelink).Append(v.LogoutFailed).Append(v.Link).Append(v.Code).Append(v.Status).Append(v.NextTry.Ticks / 600000000).Append(v.Folder).Append(v.Accounts).Append(v.VisibleMin).Append(v.LinkRetry.Ticks);
+            b.Append(v.Site.MessageFr).Append(v.Site.MessageEn).Append(v.Site.NewVersion).Append(v.Site.Url).Append(v.Site.EveryMin);
+            foreach (CharView c in v.Chars) b.Append('|').Append(c.Id).Append(c.Name).Append(c.Level).Append(c.Shared).Append(c.Problem).Append(c.Refusal).Append(c.Pending).Append(c.Sent.Ticks);
             return b.ToString();
         }
 
@@ -219,9 +220,10 @@ namespace DropamineClient
             y += Theme.S(22);
             Btn b = Button_(this, "link", T("lBtn"), Look.Gold, Theme.S(Pad), y, delegate { engine.LinkStart(); Render(); });
             b.Enabled = !busy; y = b.Bottom;
-            string m = busy ? "lStarting" : v.Link == LinkState.Expired ? "lExpired" : v.Link == LinkState.Offline ? "lOffline" : v.Link == LinkState.Limited ? "lLimited" : v.LogoutFailed ? "lLogoutFailed" : null;
-            if (m != null) Stack(T(m), Theme.Body, busy ? Theme.Muted : Theme.Red, 16);
-            Footer(false);
+            string m = busy ? "lStarting" : v.Link == LinkState.Expired ? "lExpired" : v.Link == LinkState.Offline ? "lOffline" : v.Link == LinkState.Soon ? "lSoon" : v.Link == LinkState.Limited ? "lLimited" : v.LogoutFailed ? "lLogoutFailed" : null;
+            if (m != null) Stack(T(m, At(v.LinkRetry)), Theme.Body, busy ? Theme.Muted : v.Link == LinkState.Soon ? Theme.Gold : Theme.Red, 16);
+            if (Message(v) != null) Stack(Message(v), Theme.Body, Theme.Gold, 16);
+            Footer(v, false);
         }
 
         void Waiting(Snapshot v)
@@ -238,7 +240,7 @@ namespace DropamineClient
             Btn b = Button_(this, "again", T("wOpen"), Look.Gold, Theme.S(Pad), y, delegate { OpenLink(code); });
             Button_(this, "cancel", T("cancel"), Look.Ghost, b.Right + Theme.S(12), y, delegate { engine.LinkCancel(); });
             Countdown(); clock.Start();
-            Footer(false);
+            Footer(v, false);
         }
 
         void Countdown()
@@ -264,20 +266,23 @@ namespace DropamineClient
             // état
             Card c = new Card(); c.Location = new Point(Theme.S(Pad), y + Theme.S(12)); c.Width = Inner; Controls.Add(c);
             Status s = v.Status;
-            Color dot = s == Status.UpToDate ? Theme.Green : s == Status.NoWow || s == Status.Unreadable || s == Status.OldAddon || s == Status.Refused || s == Status.Offline ? Theme.Red : s == Status.Paused ? Theme.Muted : Theme.Gold;
+            Color dot = s == Status.UpToDate ? Theme.Green : s == Status.NoWow || s == Status.Unreadable || s == Status.OldAddon || s == Status.Refused || s == Status.Offline || s == Status.TooOld ? Theme.Red : s == Status.Paused || s == Status.SitePaused ? Theme.Muted : Theme.Gold;
             Label a = Text_(c, StatusTitle(v), Theme.Strong, Theme.Cream, Theme.S(40), Theme.S(14), Inner - Theme.S(56));
             Dot d = new Dot(dot); d.Location = new Point(Theme.S(16), a.Top + (Theme.Strong.Height - d.Height) / 2); d.BackColor = c.BackColor; c.Controls.Add(d);
             string more = s == Status.Offline || s == Status.Limited ? T("sRetry", At(Soon(v.NextTry)))
-                : s == Status.NoWow || s == Status.NoFile || s == Status.OldAddon || s == Status.Unreadable || s == Status.NoneShared || s == Status.Paused || s == Status.Waiting || s == Status.Refused ? T("s" + s + "2") : null;
+                : s == Status.Waiting ? T("sWaiting2", v.Site.EveryMin) : s == Status.Refused ? Why(v)
+                : s == Status.UpToDate ? (v.VisibleMin > 0 ? T("visible", v.VisibleMin == 60 ? T("hour") : v.VisibleMin + " min") : null)
+                : s == Status.TooOld || s == Status.SitePaused || s == Status.NoWow || s == Status.NoFile || s == Status.OldAddon || s == Status.Unreadable || s == Status.NoneShared || s == Status.Paused ? T("s" + s + "2") : null;
             int by = a.Bottom;
             if (more != null) by = Text_(c, more, Theme.Body, Theme.Cream, Theme.S(40), by + Theme.S(4), Inner - Theme.S(56)).Bottom;
+            if (Message(v) != null) by = Text_(c, Message(v), Theme.Body, Theme.Gold, Theme.S(40), by + Theme.S(6), Inner - Theme.S(56)).Bottom;
             string last = set.LastSent == DateTime.MinValue ? T("never") : T("last", set.LastName, Day(set.LastSent));
             string acc = string.IsNullOrEmpty(set.Battletag) ? T("accountNo") : T("account", set.Battletag);
             c.Height = Text_(c, last + "\n" + acc, Theme.Note, Theme.Muted, Theme.S(40), by + Theme.S(6), Inner - Theme.S(56)).Bottom + Theme.S(14);
             y = c.Bottom;
 
             // bas de la fenêtre, de bas en haut
-            int bottom = Footer(true);
+            int bottom = Footer(v, true);
             int bt = bottom - Theme.S(44 + 8);
             Btn p = Button_(this, "pause", T(set.Paused ? "resume" : "pause"), set.Paused ? Look.Gold : Look.Ghost, Theme.S(Pad), bt, delegate { TogglePause(); });
             Btn k = Button_(this, "check", T("check"), Look.Ghost, p.Right + Theme.S(12), bt, delegate { engine.CheckNow(); });
@@ -305,30 +310,37 @@ namespace DropamineClient
             foreach (CharView x in v.Chars) { Row(l, x, ry, rw, v.Accounts > 1); ry += Theme.S(36); }
         }
 
+        // mot du site (/client/config)
+        string Message(Snapshot v) { return set.Lang == "fr" ? v.Site.MessageFr : v.Site.MessageEn; }
+        string Why(Snapshot v)
+        {
+            CharView c = v.Chars.Find(delegate(CharView x) { return x.Refusal != null; });
+            return c == null ? T("sRefused2") : c.Refusal == "optout" ? T("rOptout", c.Name) : c.Refusal == "not-yours" || c.Refusal == "level" ? T("rOldList", c.Name) : T("sRefused2");
+        }
+
         void Row(Card l, CharView x, int top, int width, bool accounts)
         {
             Check r = new Check(x.Name, width); r.Name = "c:" + x.Id; r.Location = new Point(Theme.S(12), top); r.BackColor = l.BackColor;
             r.Detail = T("level", x.Level) + (x.Region == "" ? "" : " · " + x.Region.ToUpperInvariant()) + (accounts ? " · " + x.Account : "");
-            bool off = x.Problem == "level" || x.Problem == "long" || x.Problem == "checksum" || x.Problem == "format";
+            bool off = x.Problem != null;
             r.Enabled = !off; r.Checked = x.Shared;
-            string p = x.Problem;
-            r.State = p == "level" ? T("pLevel") : p == "long" ? T("pLong") : off ? T("pLine") : p == "not-yours" ? T("pMine") : p != null ? T("pRefused") : !x.Shared ? T("pOff") : x.Pending ? T("pPending") : T("pSent");
-            r.StateColor = p != null && p != "level" ? Theme.Red : x.Shared && !x.Pending ? Theme.Green : x.Pending ? Theme.Gold : Theme.Muted;
+            string p = x.Problem, no = x.Refusal;
+            r.State = p == "level" ? T("pLevel") : p == "long" ? T("pLong") : off ? T("pLine") : no == "optout" ? T("pOptout") : no == "not-yours" ? T("pMine") : no == "level" ? T("pOldLevel") : no != null ? T("pRefused") : !x.Shared ? T("pOff") : x.Pending ? T("pPending") : T("pSent");
+            r.StateColor = no != null || (off && p != "level") ? Theme.Red : x.Shared && !x.Pending ? Theme.Green : x.Pending ? Theme.Gold : Theme.Muted;
             r.AccessibleName = x.Name + ", " + r.Detail + ", " + r.State;
             string id = x.Id;
             r.CheckedChanged += delegate
             {
-                lock (set) if (r.Checked) set.Shared.Add(id); else set.Shared.Remove(id);
-                set.Save(); engine.Kick(); Ui(Render);
+                engine.Share(id, r.Checked); Ui(Render);
             };
             l.Controls.Add(r);
         }
 
         // liens du bas ; renvoie leur haut
-        int Footer(bool linked)
+        int Footer(Snapshot v, bool linked)
         {
             int top = Theme.S(H - 44);
-            Btn u = Button_(this, "update", T("update", Program.Version), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(Program.Site); });
+            Btn u = Button_(this, "update", v.Site.HasNew ? T("updateNew", v.Site.NewVersion) : T("update", Program.Version), Look.Link, Theme.S(Pad - 4), top, delegate { Browse(v.Site.Url); });
             Btn q = Button_(this, "quit", T("quit"), Look.Link, 0, top, delegate { Quit(); });
             q.Left = Theme.S(W - Pad + 4) - q.Width;
             Control r = q;

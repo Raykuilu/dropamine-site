@@ -25,7 +25,8 @@ namespace DropamineClient
             { "lStarting", new[] { "Asking for a code…", "Demande d’un code…" } },
             { "lExpired", new[] { "The code expired. Ask for a new one.", "Le code a expiré. Demandes-en un nouveau." } },
             { "lOffline", new[] { "dropamine.app cannot be reached. Check your connection, then try again.", "dropamine.app ne répond pas. Vérifie ta connexion, puis réessaie." } },
-            { "lLimited", new[] { "Too many requests. Try again in a few minutes.", "Trop de demandes. Réessaie dans quelques minutes." } },
+            { "lLimited", new[] { "Too many requests. Try again at {0}.", "Trop de demandes. Réessaie à {0}." } },
+            { "lSoon", new[] { "Coming soon: sharing is not open yet.", "Bientôt disponible : le partage n’est pas encore ouvert." } },
             { "lLogoutFailed", new[] { "Signed out on this PC, but the site could not be told. Remove this PC on dropamine.app too.", "Déconnecté sur ce PC, mais le site n’a pas pu être prévenu. Retire aussi ce PC sur dropamine.app." } },
             { "wTitle", new[] { "Confirm on the site", "Confirme sur le site" } },
             { "wText", new[] { "Check that dropamine.app shows this same code, then confirm. Never enter a code someone sent you.", "Vérifie que dropamine.app affiche ce même code, puis confirme. N’entre jamais un code que quelqu’un t’a envoyé." } },
@@ -48,13 +49,21 @@ namespace DropamineClient
             { "sPaused2", new[] { "Nothing is sent.", "Rien n’est envoyé." } },
             { "sSending", new[] { "Sending…", "Envoi…" } },
             { "sWaiting", new[] { "New data, sent at {0}", "Nouveautés, envoi à {0}" } },
-            { "sWaiting2", new[] { "At most one update every 10 minutes per character.", "Un envoi toutes les 10 minutes au plus par personnage." } },
+            { "sWaiting2", new[] { "At most one update every {0} min per character.", "Un envoi toutes les {0} min au plus par personnage." } },
             { "sOffline", new[] { "dropamine.app cannot be reached", "dropamine.app ne répond pas" } },
             { "sRetry", new[] { "Next try at {0}.", "Prochain essai à {0}." } },
             { "sLimited", new[] { "The site asks to wait", "Le site demande d’attendre" } },
             { "sRefused", new[] { "A character was refused", "Un personnage a été refusé" } },
             { "sRefused2", new[] { "See the reason in the list below.", "La raison est dans la liste ci-dessous." } },
-            { "sUpToDate", new[] { "Everything is up to date", "Tout est à jour" } },
+            { "rOptout", new[] { "{0} was removed from the site. Add it again on dropamine.app, then click “Check now”.", "{0} : retiré du site. Réinscris-le sur dropamine.app, puis clique sur « Vérifier maintenant »." } },
+            { "rOldList", new[] { "{0}: the site’s character list may be old. Sign in again on dropamine.app, then click “Check now”.", "{0} : la liste du site est peut-être ancienne. Reconnecte-toi sur dropamine.app, puis clique sur « Vérifier maintenant »." } },
+            { "sUpToDate", new[] { "Everything is sent", "Tout est envoyé" } },
+            { "visible", new[] { "Visible on the site within about {0}.", "Visible sur le site d’ici {0} environ." } },
+            { "hour", new[] { "an hour", "une heure" } },
+            { "sSitePaused", new[] { "Sharing is paused by the site", "Envois suspendus par le site" } },
+            { "sSitePaused2", new[] { "Nothing to do: it resumes by itself.", "Rien à faire : ils reprendront tout seuls." } },
+            { "sTooOld", new[] { "This version is too old", "Cette version est trop ancienne" } },
+            { "sTooOld2", new[] { "Get the new one with the link at the bottom. Nothing is sent until then.", "Prends la nouvelle avec le lien en bas. Rien n’est envoyé d’ici là." } },
             { "last", new[] { "Last sent: {0}, {1}", "Dernier envoi : {0}, {1}" } },
             { "never", new[] { "Nothing sent yet.", "Rien d’envoyé pour l’instant." } },
             { "today", new[] { "today at {0}", "aujourd’hui à {0}" } },
@@ -68,9 +77,11 @@ namespace DropamineClient
             { "pLong", new[] { "line too long", "ligne trop longue" } },
             { "pLine", new[] { "unreadable: /reload", "illisible : /reload" } },
             { "pMine", new[] { "not on this Battle.net account", "pas sur ce compte Battle.net" } },
+            { "pOptout", new[] { "removed from the site", "retiré du site" } },
+            { "pOldLevel", new[] { "old level on the site", "niveau ancien sur le site" } },
             { "pRefused", new[] { "refused by the site", "refusé par le site" } },
             { "pPending", new[] { "waiting", "en attente" } },
-            { "pSent", new[] { "up to date", "à jour" } },
+            { "pSent", new[] { "sent", "envoyé" } },
             { "pOff", new[] { "not shared", "non partagé" } },
             // réglages
             { "folder", new[] { "Game folder", "Dossier du jeu" } },
@@ -86,6 +97,7 @@ namespace DropamineClient
             { "logout", new[] { "Sign out", "Se déconnecter" } },
             { "logoutAsk", new[] { "Sign this PC out? Nothing more will be sent. Your page stays on the site.", "Déconnecter ce PC ? Plus rien ne sera envoyé. Ta fiche reste sur le site." } },
             { "update", new[] { "Version {0}: look for updates", "Version {0} : voir les mises à jour" } },
+            { "updateNew", new[] { "New version {0}: download", "Nouvelle version {0} : télécharger" } },
             { "licences", new[] { "Licences", "Licences" } },
             { "open", new[] { "Open", "Ouvrir" } },
             { "trayStays", new[] { "Dropamine Client keeps running here, near the clock.", "Dropamine Client continue ici, près de l’horloge." } },
@@ -95,6 +107,7 @@ namespace DropamineClient
         public static string Get(string lang, string key, params object[] a)
         {
             string s = T[key][lang == "fr" ? 1 : 0];
+            if (lang == "fr") s = s.Replace("« ", "«\u00a0").Replace(" »", "\u00a0»").Replace(" :", "\u00a0:").Replace(" ;", "\u00a0;");
             return a.Length == 0 ? s : string.Format(s, a);
         }
         public static IEnumerable<KeyValuePair<string, string[]>> All { get { return T; } }

@@ -35,24 +35,29 @@ namespace DropamineClient
             return "http://127.0.0.1:" + u.Port.ToString(CultureInfo.InvariantCulture);
         }
 
+        public Reply Config() { return Send("GET", "/client/config", null, null); }
         public Reply Start() { return Post("/client/start", new JsonObject(), null); }
         public Reply Token(string secret) { JsonObject o = new JsonObject(); o["secret"] = secret; return Post("/client/token", o, null); }
         public Reply Upload(string token, string line) { JsonObject o = new JsonObject(); o["line"] = line; return Post("/client/upload", o, token); }
         public Reply Logout(string token) { return Post("/client/logout", new JsonObject(), token); }
 
-        Reply Post(string path, JsonObject body, string token)
+        Reply Post(string path, JsonObject body, string token) { return Send("POST", path, body, token); }
+        Reply Send(string method, string path, JsonObject body, string token)
         {
             Reply r = new Reply();
             try
             {
                 HttpWebRequest q = (HttpWebRequest)WebRequest.Create(root + path);
-                q.Method = "POST"; q.ContentType = "application/json"; q.Accept = "application/json";
-                q.UserAgent = "DropamineClient/" + Program.Version;
+                q.Method = method; q.Accept = "application/json";
+                q.UserAgent = "DropamineClient/" + Program.Version; q.Headers["X-Dropamine-Client"] = Program.Version;
                 q.AllowAutoRedirect = false; q.KeepAlive = false; q.Timeout = 20000; q.ReadWriteTimeout = 20000;
                 if (token != null) q.Headers[HttpRequestHeader.Authorization] = "Bearer " + token;
-                byte[] b = Encoding.UTF8.GetBytes(Json.Write(body));
-                q.ContentLength = b.Length;
-                using (Stream s = q.GetRequestStream()) s.Write(b, 0, b.Length);
+                if (body != null)
+                {
+                    byte[] b = Encoding.UTF8.GetBytes(Json.Write(body));
+                    q.ContentType = "application/json"; q.ContentLength = b.Length;
+                    using (Stream s = q.GetRequestStream()) s.Write(b, 0, b.Length);
+                }
                 using (HttpWebResponse p = (HttpWebResponse)q.GetResponse()) Read(r, p);
             }
             catch (WebException e)

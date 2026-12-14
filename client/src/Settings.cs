@@ -1,5 +1,5 @@
 // Réglages : %LOCALAPPDATA%\Dropamine Client\settings.json. La clé du compte y est chiffrée par Windows (DPAPI, utilisateur courant).
-// Aucun contenu de Dropamine.lua n'y est gardé, seulement l'empreinte SHA-256 de la dernière ligne envoyée.
+// Du contenu de Dropamine.lua, seule l'empreinte SHA-256 de la dernière ligne envoyée y est gardée (lignes en attente : queue.json).
 // Accès partagé entre la fenêtre et le moteur : toujours sous lock (settings).
 using System;
 using System.Collections.Generic;
@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace DropamineClient
 {
-    public class SentInfo { public string Hash; public DateTime At; public string Error; }
+    public class SentInfo { public string Hash; public DateTime At, Next; public string Error; }   // Next : pas avant (demandé par le site)
 
     public class Settings
     {
@@ -29,6 +29,8 @@ namespace DropamineClient
         public string Token;
         public DateTime LastSent;         // UTC
         public string LastName;
+        public DateTime VisibleAt;        // UTC : dernier envoi sans doute visible sur le site à partir de là
+        public int VisibleMin;
         public readonly HashSet<string> Shared = new HashSet<string>();
         public readonly Dictionary<string, SentInfo> Sent = new Dictionary<string, SentInfo>();
         bool testAutostart;
@@ -54,14 +56,14 @@ namespace DropamineClient
             s.Consent = o.Bool("consent"); s.Paused = o.Bool("paused"); s.TrayTold = o.Bool("trayTold");
             s.Folder = o.Str("folder"); s.Battletag = o.Str("battletag");
             s.Token = Unprotect(o.Str("key"));
-            s.LastSent = Date(o.Num("lastSent", 0)); s.LastName = o.Str("lastName");
+            s.LastSent = Date(o.Num("lastSent", 0)); s.LastName = o.Str("lastName"); s.VisibleAt = Date(o.Num("visibleAt", 0)); s.VisibleMin = (int)Math.Max(0, Math.Min(1440, o.Num("visibleMin", 0)));
             s.testAutostart = test && o.Bool("autostart");
             if (o.List("shared") != null) foreach (object x in o.List("shared")) if (x is string) s.Shared.Add((string)x);
             if (o.Obj("sent") != null)
                 foreach (KeyValuePair<string, object> kv in o.Obj("sent"))
                 {
                     JsonObject v = kv.Value as JsonObject; if (v == null) continue;
-                    SentInfo i = new SentInfo(); i.Hash = v.Str("h"); i.At = Date(v.Num("at", 0)); i.Error = v.Str("e");
+                    SentInfo i = new SentInfo(); i.Hash = v.Str("h"); i.At = Date(v.Num("at", 0)); i.Error = v.Str("e"); i.Next = Date(v.Num("next", 0));
                     s.Sent[kv.Key] = i;
                 }
             return s;
@@ -75,23 +77,27 @@ namespace DropamineClient
                 JsonObject o = new JsonObject();
                 o["lang"] = Lang; o["consent"] = Consent; o["paused"] = Paused; o["trayTold"] = TrayTold;
                 o["folder"] = Folder; o["battletag"] = Battletag; o["key"] = Protect(Token);
-                o["lastSent"] = Secs(LastSent); o["lastName"] = LastName;
+                o["lastSent"] = Secs(LastSent); o["lastName"] = LastName; o["visibleAt"] = Secs(VisibleAt); o["visibleMin"] = VisibleMin;
                 if (Test) o["autostart"] = testAutostart;
                 o["shared"] = new List<string>(Shared);
                 JsonObject m = new JsonObject();
                 foreach (KeyValuePair<string, SentInfo> kv in Sent)
-                { JsonObject v = new JsonObject(); v["h"] = kv.Value.Hash; v["at"] = Secs(kv.Value.At); v["e"] = kv.Value.Error; m[kv.Key] = v; }
+                { JsonObject v = new JsonObject(); v["h"] = kv.Value.Hash; v["at"] = Secs(kv.Value.At); v["e"] = kv.Value.Error; v["next"] = Secs(kv.Value.Next); m[kv.Key] = v; }
                 o["sent"] = m;
-                try
-                {
-                    Directory.CreateDirectory(Dir);
-                    string tmp = FilePath + ".tmp";
-                    File.WriteAllText(tmp, Json.Write(o), new UTF8Encoding(false));
-                    if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                WriteWhole(FilePath, Json.Write(o));
             }
+        }
+        public static void WriteWhole(string path, string text)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string tmp = path + ".tmp";
+                File.WriteAllText(tmp, text, new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         static string Protect(string t)
@@ -108,8 +114,8 @@ namespace DropamineClient
             catch (FormatException) { return null; }
         }
 
-        static long Secs(DateTime d) { return d == DateTime.MinValue ? 0 : (long)(d - Epoch).TotalSeconds; }
-        static DateTime Date(double s) { return s <= 0 || s > 1e11 ? DateTime.MinValue : Epoch.AddSeconds(s); }
+        public static long Secs(DateTime d) { return d == DateTime.MinValue ? 0 : (long)(d - Epoch).TotalSeconds; }
+        public static DateTime Date(double s) { return s <= 0 || s > 1e11 ? DateTime.MinValue : Epoch.AddSeconds(s); }
 
         // démarrage avec Windows : clé Run de l'utilisateur, rien d'autre
         static string RunCommand { get { return "\"" + System.Windows.Forms.Application.ExecutablePath + "\" --tray"; } }

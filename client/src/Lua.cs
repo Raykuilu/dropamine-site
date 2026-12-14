@@ -21,6 +21,7 @@ namespace DropamineClient
         public int Level;
         public string Line;
         public long At;
+        string hash; public string Hash { get { return hash ?? (hash = Exports.UsefulHash(Line)); } }   // empreinte sans l’heure d’export
         public string Problem;   // null = envoyable ; "level", "long", "checksum", "format"
     }
 
@@ -285,6 +286,15 @@ namespace DropamineClient
             uint h = 5381;
             foreach (byte b in Encoding.UTF8.GetBytes(body)) h = unchecked(h * 33 + b);
             return h.ToString("x8", CultureInfo.InvariantCulture);
+        }
+
+        // contenu utile : sans l'heure d'export (t=) ni la somme de contrôle qui en dépend ; deux exports sans progrès sont la même ligne
+        public static string UsefulHash(string line)
+        {
+            StringBuilder b = new StringBuilder(line.Length);
+            foreach (string part in line.Split(';'))
+                if (!part.StartsWith("t=", StringComparison.Ordinal) && !part.StartsWith("c=", StringComparison.Ordinal)) b.Append(part).Append(';');
+            return Settings.Hash(b.ToString());
         }
 
         public static string Field(string line, string key)
