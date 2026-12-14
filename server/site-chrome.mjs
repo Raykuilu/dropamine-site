@@ -26,11 +26,11 @@ const ico = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>
 // textes : ceux du site (index.html et I18N d'app.js), anglais et français
 export const CH = {
   en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', prefs: 'Settings: language, region, realm type', mode: 'Realm type', sOpen: 'Find a character', sClose: 'Close the search', sPh: 'Find a character…', download: 'Download', mnFiche: 'My character', mnChars: 'My characters', mnWrapped: 'My Wrapped 2026', signOut: 'Sign out', other: 'Français',
-    tabs: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'Groups'], bar: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
+    tabs: ['Dropamine', 'Hiscores', 'Codex', 'Raids', 'LFG'], bar: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
     about: 'The Old School RuneScape-style addon for WoW Forever (unaffiliated, no Jagex assets). Visual inspiration: FlareUI by Malkkav. Thanks to Exehn (Dungeon Journal) and cjber (SkillUp Forever). Game data: Blizzard Entertainment, official API, provided "as is".',
     addon: 'THE ADDON', news: "What's new", coffee: 'Buy me a coffee', join: 'Join or leave', privacy: 'Privacy', aboutL: 'About', guides: 'Guides', code: 'Site source (open source, MIT)', trfb: 'Report a translation mistake' },
   fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', prefs: 'Réglages : langue, région, type de royaume', mode: 'Type de royaume', sOpen: 'Chercher un personnage', sClose: 'Fermer la recherche', sPh: 'Chercher un personnage…', download: 'Télécharger', mnFiche: 'Mon personnage', mnChars: 'Mes personnages', mnWrapped: 'Mon Wrapped 2026', signOut: 'Se déconnecter', other: 'English',
-    tabs: ['Dropamine', 'Classements', 'Codex', 'Raids', 'Groupes'], bar: ['Accueil', 'Classements', 'Raids', 'Groupes', 'Codex'], barS: { 1: 'Scores' },
+    tabs: ['Dropamine', 'Classements', 'Codex', 'Raids', 'LFG'], bar: ['Accueil', 'Classements', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Scores' },
     about: 'L\'addon WoW Forever façon Old School RuneScape (projet non affilié, aucun contenu Jagex). Inspiration visuelle : FlareUI de Malkkav. Merci à Exehn (Dungeon Journal) et cjber (SkillUp Forever). Données de jeu : Blizzard Entertainment, API officielle, fournies « telles quelles ».',
     addon: 'L\'ADDON', news: 'Nouveautés', coffee: 'M\'offrir un café', join: 'S\'inscrire ou se retirer', privacy: 'Confidentialité', aboutL: 'À propos', guides: 'Guides', code: 'Code du site (open source, MIT)', trfb: 'Signaler une erreur de traduction' },
 };
@@ -275,10 +275,15 @@ const RIBBON_SVG = `<svg viewBox="0 0 1000 44" preserveAspectRatio="none">${ribb
 
 export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .tools'),h=d.querySelector('.hero .wrap'),n=d.querySelector('.nav .wrap'),b=d.querySelector('.hero .brand');if(!t||!h||!n)return;"
   + "var LS=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}};"
-  + "function place(){var w=matchMedia('(min-width: 1221px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
+  + "function place(){var w=!matchMedia('(max-width: 1220px)').matches;if(w){if(t.parentNode!==h)h.appendChild(t);d.querySelector('.hero').classList.add('has-tools');"
   + "var rg=d.createRange();rg.selectNodeContents(b);var tr=Math.max(b.getBoundingClientRect().right,rg.getBoundingClientRect().right),l=1e9;"
-  + "[].forEach.call(t.children,function(e){if(e.offsetWidth)l=Math.min(l,e.getBoundingClientRect().left);});w=tr+16<=l;}"
-  + "if(!w){if(t.parentNode!==n)n.appendChild(t);d.querySelector('.hero').classList.remove('has-tools');}}"
+  + "[].forEach.call(t.querySelectorAll('.prefs>*,.tools>*'),function(e){if(e.offsetWidth)l=Math.min(l,e.getBoundingClientRect().left);});w=tr+8<=l;}"   // .prefs est en display:contents : ses menus sont mesurés un par un
+  + "if(!w){if(t.parentNode!==n)n.appendChild(t);d.querySelector('.hero').classList.remove('has-tools');}"
+  + "n.parentNode.classList.toggle('rows2',!w&&!matchMedia('(max-width: 1220px)').matches);fit();}"   // 14/12 : pas la place dans l'en-tête : les outils sous les onglets, jamais dessus
+  // comme fitHeader d'app.js : sur un petit téléphone, « Connexion » se serre puis le texte du logo rétrécit (12 px au moins)
+  + "function fit(){var c=d.body.classList,a=d.querySelector('.nav-brand');c.remove('hdr-tight','hdr-tight2');if(!a)return;a.style.fontSize=a.style.letterSpacing='';if(!a.offsetWidth)return;"
+  + "var o=function(){var l=[].filter.call(t.children,function(e){return e.offsetWidth;}).pop();return !!l&&(Math.max(l.getBoundingClientRect().right,t.getBoundingClientRect().right)>n.getBoundingClientRect().right+.5||a.getBoundingClientRect().right+4>t.getBoundingClientRect().left);};"
+  + "if(!o())return;c.add('hdr-tight');for(var z=parseFloat(getComputedStyle(a).fontSize)||17;o()&&z>12;){z=Math.max(12,z-.5);a.style.fontSize=z+'px';a.style.letterSpacing='0';}if(o())c.add('hdr-tight2');}"
   + "var g=function(i){return d.getElementById(i);},ln=g('lang'),re=g('region'),rs=g('rs'),q=g('q'),pb=g('prefs-btn'),sb=g('search-btn'),sx=g('search-x');"
   + "var st=LS('rs');if(st&&rs.querySelector('option[value=\"'+st+'\"]'))rs.value=st;var sr=d.querySelector('form.wl-sf [name=r]:checked');if(sr)re.value=sr.value;"
   + "function sum(){g('prefs-sum').textContent=[ln,re,rs].map(function(s){return s.selectedOptions[0]?s.selectedOptions[0].textContent:'';}).join(' · ');}sum();"
@@ -294,6 +299,8 @@ export const CHROME_JS = "(function(){var d=document,t=d.querySelector('.nav .to
   + "place();addEventListener('resize',place);d.fonts&&d.fonts.ready.then(place);})();";
 
 
+// sans JavaScript (14/12) : réglages et recherche ne marchent pas et passaient sur les onglets ; ils sont cachés, « Se connecter » et « Télécharger » restent
+const NO_JS = '<noscript><style>.nav .tools :is(.prefs-btn,.prefs,.search-btn,.search){display:none!important}</style></noscript>';
 export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {}) {
   const c = CH[lang] || CH.en, fr = lang === 'fr';
   const tabs = TABS.map(([href, id, k], i) => `<a href="${esc(abs(base, href))}"${k === active ? ' aria-current="page"' : ''}>${ico(id)}<span>${esc(c.tabs[i])}</span></a>`).join('');
@@ -324,6 +331,7 @@ export function siteHeader({ lang = 'en', alt = '', base = '', active = '' } = {
   </div>
 </header>
 ${SPRITE}
+${NO_JS}
 <nav class="nav" aria-label="Navigation">
   <div class="wrap">
     <a class="nav-brand" href="${esc(base)}/" aria-label="Dropamine"><img src="${esc(base)}/Dropamine-Logo.png" width="28" height="28" alt="" decoding="async"><span>Dropamine</span></a>
