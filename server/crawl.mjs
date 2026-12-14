@@ -548,6 +548,11 @@ export function goneChar(db, key, today = dayOf()) {
   indexChar(db, key);
 }
 // ménage quotidien : rien de plus vieux que 30 jours
+// 14/12 : un « gain sur 7 jours » n'est recalculé qu'à la relecture ; une fiche plus lue depuis plus de 7 jours gardait le sien (1 164 fiches
+// le 9/12). Remis à 0 au ménage (la relecture le recalcule). Choix dans deux index seuls (chars_new, chars_g7), sans ouvrir les fiches
+const OLD_GAINS = 'SELECT rowid AS id FROM chars INDEXED BY chars_new WHERE fetched < ? AND +rowid IN (SELECT rowid FROM chars INDEXED BY chars_g7 WHERE region = ? AND rs = ? AND g7 > 0)';
+const oldGains = (db, today) => ['eu', 'us', 'tw'].flatMap(r => [0, ...RULESETS].flatMap(rs => db.prepare(OLD_GAINS).all(today - 7, r, rs).map(x => x.id)));
+const clearGains = db => { const key = db.prepare('UPDATE chars SET g1 = 0, g7 = 0 WHERE rowid = ? RETURNING key'), sk = db.prepare('UPDATE sk SET g1 = 0, g7 = 0 WHERE key = ?'); return id => sk.run(key.get(id).key); };
 export function purgeOld(db, today = dayOf()) {
   const cut = today - CRAWL.KEEP_DAYS;
   db.prepare('DELETE FROM hist WHERE d < ?').run(cut);
@@ -556,6 +561,7 @@ export function purgeOld(db, today = dayOf()) {
   db.prepare('UPDATE chars SET gone = 0 WHERE gone > 0 AND next_at <= ?').run(today);   // introuvables : retentés après 30 jours
   db.prepare('DELETE FROM sk WHERE key IN (SELECT key FROM chars WHERE data IS NULL)').run();
   db.prepare('UPDATE chars SET rs = NULL, g1 = NULL, g7 = NULL, hk = NULL, prof = NULL WHERE data IS NULL AND rs IS NOT NULL').run();
+  oldGains(db, today).forEach(clearGains(db));
 }
 
 // 02/12 (soir) : même ménage que purgeOld, par tranches (le fil rend la main toutes les SLICE_MS). purgeOld d'un bloc figeait le fil
@@ -585,6 +591,8 @@ export async function purgeOldSliced(db, today = dayOf(), { slicer, page = 500, 
     const delSk = db.prepare('DELETE FROM sk WHERE key = ?');
     for (;;) { const keys = pg.all(cut, page).map(r => r.key); if (!keys.length) break;
       await tx(keys, k => { up.run(today, k); delSk.run(k); }, 'purge : fiches'); n.expired += keys.length; await slicer.tick('purge : fiches (lecture)'); } }
+  // 3 bis. gains de plus de 7 jours
+  { const ids = oldGains(db, today); await slicer.tick('purge : vieux gains (lecture)'); if (ids.length) await tx(ids, clearGains(db), 'purge : vieux gains'); n.gains = ids.length; }
   // 4. introuvables : retentés après 30 jours (chars_due)
   { const pg = db.prepare('SELECT key FROM chars WHERE gone > 0 AND next_at <= ? LIMIT ?'), up = db.prepare('UPDATE chars SET gone = 0 WHERE key = ?');
     for (;;) { const keys = pg.all(today, page).map(r => r.key); if (!keys.length) break;

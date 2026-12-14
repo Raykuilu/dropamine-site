@@ -62,3 +62,13 @@ test('relevé : ménage sauté s\'il a eu lieu il y a moins de 5 h, 30 min aprè
   assert.match(cr, /metaAge\(db, 'purgeAt'\); if \(age != null && age < PURGE_MIN_MS\)/);
   assert.match(cr, /setTimeout\(\(\) => \{ if \(!stopped\) purgeJob\(\); \}, 30 \* 60e3\)/);
 });
+
+test('vieux gains : remis à 0 quand la dernière lecture a plus de 7 jours, recalculés à la relecture (14/12)', async () => {
+  const lire = (db, k, level, d) => saveChar(db, crawlPlayer('eu', k, api(k, { level, ruleset: { id: 1 } })), d), g = (db, k) => [db.prepare('SELECT g7 FROM chars WHERE key = ?').get('eu/' + k).g7, db.prepare('SELECT max(g7) m FROM sk WHERE key = ?').get('eu/' + k).m];
+  for (const purge of [db => purgeOld(db, 120), db => purgeOldSliced(db, 120, { slicer: makeSlicer(), page: 7 })]) {
+    const db = openCrawlDb(':memory:');
+    for (const [k, d] of [['vieux-x', 112], ['limite-x', 113]]) { lire(db, k, 50, d - 3); lire(db, k, 54, d); assert.deepEqual(g(db, k), [4, 4]); }
+    await purge(db); assert.deepEqual(g(db, 'vieux-x'), [0, 0]); assert.deepEqual(g(db, 'limite-x'), [4, 4], '7 jours pile : gardé');
+    lire(db, 'vieux-x', 57, 120); assert.deepEqual(g(db, 'vieux-x'), [3, 3], 'relu : nouveau gain');
+  }
+});
