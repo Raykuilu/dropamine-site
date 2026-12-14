@@ -32,6 +32,7 @@ namespace DropamineClient
         // état, à lire sous le verrou
         public bool Searched { get; private set; }
         public string Folder { get { return flavors.Count > 0 ? flavors[0] : null; } }
+        public List<string> Folders { get { return flavors; } }   // remplacée, jamais modifiée
         public int Files { get { return files.Count; } }
         public bool Old { get { return files.Exists(delegate(Watched w) { return w.Old; }); } }
         public bool Bad { get { return files.Exists(delegate(Watched w) { return w.Bad; }); } }

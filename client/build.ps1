@@ -8,27 +8,25 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 New-Item -ItemType Directory -Force $obj | Out-Null
 Add-Type -AssemblyName System.Drawing
 
-# polices compressées (dans l'exe)
-function Compress-File($from, $to) {
-  $b = [IO.File]::ReadAllBytes($from); $o = [IO.File]::Create($to)
-  $z = New-Object IO.Compression.GZipStream($o, [IO.Compression.CompressionLevel]::Optimal); $z.Write($b, 0, $b.Length); $z.Dispose(); $o.Dispose()
+# polices du site (fonts\SOURCES.md) : ressources WPF, une par assemblage
+Add-Type -AssemblyName WindowsBase
+function Write-Fonts($assembly) {
+  $w = New-Object Resources.ResourceWriter("$obj\$assembly.g.resources")
+  foreach ($f in Get-ChildItem "$root\fonts\*.ttf") { $w.AddResource('fonts/' + $f.Name.ToLower(), (New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes($f.FullName)))) }
+  $w.Close(); "/res:$obj\$assembly.g.resources,$assembly.g.resources"
 }
-$fonts = Join-Path $repo 'server\vendor\fonts'
-Compress-File "$fonts\CormorantSC-SemiBold.ttf" "$obj\caps.ttf.gz"
-Compress-File "$fonts\CormorantGaramond-Bold.ttf" "$obj\head.ttf.gz"
+$fonts = Join-Path $root 'fonts'
 
-# icône : la goutte du site, en plusieurs tailles (images PNG dans un .ico)
-$src = [Drawing.Image]::FromFile("$repo\site\icons\icon-512.png")
-$sizes = 16, 20, 24, 32, 48, 64, 256; $imgs = @()
+# icône : la goutte détourée, fond transparent, cadrée au plus juste ; images PNG dans un .ico
+$src = [Drawing.Image]::FromFile("$repo\site\Dropamine-Logo.png")
+$sizes = 16, 20, 24, 32, 48, 64, 128, 256; $imgs = @(); $edge = New-Object Drawing.Imaging.ImageAttributes; $edge.SetWrapMode('TileFlipXY')
 foreach ($s in $sizes) {
   $bmp = New-Object Drawing.Bitmap($s, $s); $g = [Drawing.Graphics]::FromImage($bmp)
   $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
-  $g.DrawImage($src, (New-Object Drawing.Rectangle(0, 0, $s, $s))); $g.Dispose()
+  $g.DrawImage($src, (New-Object Drawing.Rectangle(0, 0, $s, $s)), 5, 1, 502, 502, 'Pixel', $edge); $g.Dispose()
   $m = New-Object IO.MemoryStream; $bmp.Save($m, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); $imgs += , $m.ToArray()
 }
-$src.Dispose()
 # goutte détourée de l'en-tête
-$src = [Drawing.Image]::FromFile("$repo\site\Dropamine-Logo.png")
 $bmp = New-Object Drawing.Bitmap(160, 160); $g = [Drawing.Graphics]::FromImage($bmp); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
 $g.DrawImage($src, (New-Object Drawing.Rectangle(0, 0, 160, 160))); $g.Dispose(); $src.Dispose(); $bmp.Save("$obj\drop.png", [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
 $ico = New-Object IO.BinaryWriter([IO.File]::Create("$obj\app.ico"))
@@ -41,18 +39,19 @@ foreach ($b in $imgs) { $ico.Write($b) }
 $ico.Close()
 
 $common = @('/nologo', '/codepage:65001', '/optimize+', '/warn:4', '/warnaserror+', '/platform:anycpu', '/utf8output',
-  '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Security.dll', '/r:System.IO.Compression.dll',
+  '/r:System.dll', '/r:System.Core.dll', '/r:System.IO.Compression.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Security.dll', "/lib:$(Split-Path $csc)\WPF", '/r:WindowsBase.dll', '/r:PresentationCore.dll', '/r:PresentationFramework.dll', '/r:System.Xaml.dll', '/r:UIAutomationProvider.dll',
   # types de Windows 10 (version Store) : fournis par Windows
   '/r:System.Runtime.dll', '/r:System.Runtime.WindowsRuntime.dll', '/r:System.Threading.Tasks.dll', "/r:$env:WINDIR\System32\WinMetadata\Windows.ApplicationModel.winmd", "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd",
-  "/res:$obj\caps.ttf.gz,caps.ttf.gz", "/res:$obj\head.ttf.gz,head.ttf.gz", "/res:$obj\app.ico,app.ico", "/res:$obj\drop.png,drop.png",
+  "/res:$root\src\Look.xaml,Look.xaml", "/res:$obj\app.ico,app.ico", "/res:$obj\drop.png,drop.png",
   "/res:$repo\LICENSE,LICENSE", "/res:$fonts\OFL.txt,OFL.txt", "/win32icon:$obj\app.ico", "/win32manifest:$root\app.manifest")
 $exe = Join-Path $dist 'DropamineClient.exe'
-& $csc @common /target:winexe "/out:$exe" "$root\src\*.cs"
+& $csc @common (Write-Fonts 'DropamineClient') /target:winexe "/out:$exe" "$root\src\*.cs"
 if ($LASTEXITCODE) { throw 'compilation' }
 '{0}  {1} octets  sha256 {2}' -f $exe, (Get-Item $exe).Length, (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 
 if ($Test) {
-  & $csc @common /target:exe /main:DropamineClient.Tests "/out:$dist\tests.exe" "$root\src\*.cs" "$root\test\Tests.cs"
+  & $csc @common (Write-Fonts 'tests') /target:exe /main:DropamineClient.Tests "/out:$dist\tests.exe" "$root\src\*.cs" "$root\test\Tests.cs" "$root\test\AddonTests.cs"; if ($LASTEXITCODE) { throw 'compilation des essais' }
+  & $csc /nologo /optimize+ /target:winexe "/out:$dist\faux-jeu.exe" "$root\test\FauxJeu.cs"
   if ($LASTEXITCODE) { throw 'compilation des essais' }
   node "$root\test\run.mjs" "$dist\tests.exe"
   if ($LASTEXITCODE) { throw 'essais' }

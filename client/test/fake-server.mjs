@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { parseHiscoresLine } from '../../server/lib.mjs';
 
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const SURNAME = 'Valfroide';   // le jeu n'écrit que le prénom : le nom vient du site
 const sha = s => createHash('sha256').update(s).digest('hex');
 
 export function fakeServer({ approve = false, notMine = [], optout = [] } = {}) {
@@ -19,7 +20,29 @@ export function fakeServer({ approve = false, notMine = [], optout = [] } = {}) 
   const srv = createServer(async (req, res) => {
     let raw = ''; for await (const c of req) raw += c;
     let body = {}; try { body = JSON.parse(raw || '{}'); } catch { /* corps illisible */ }
-    const path = req.url, send = (status, o, h = {}) => { log.push({ path, status, at: Date.now(), line: body.line, version: req.headers['x-dropamine-client'] }); res.writeHead(status, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(o)); };
+    const path = req.url, send = (status, o, h = {}) => { log.push({ path, method: req.method, status, auth: !!req.headers.authorization, at: Date.now(), line: body.line, version: req.headers['x-dropamine-client'] }); res.writeHead(status, { 'content-type': 'application/json', ...h }); res.end(JSON.stringify(o)); };
+    // fiche publique et recherche (comme api.dropamine.app) ; inconnue tant que rien n'est reçu
+    if (path.startsWith('/hs/char?k=')) {
+      const q = new URL(path, 'http://x').searchParams, k = q.get('k'), l = last.get(k); if (!l) return send(404, { error: 'inconnu' });
+      const p = parseHiscoresLine(l.line); return send(200, { key: k, name: p.name, surname: SURNAME, level: p.level, guild: 'Les Élus d’Azeroth' });
+    }
+    if (path.startsWith('/hs/search?q=')) {
+      const q = new URL(path, 'http://x').searchParams.get('q'), one = { key: `eu/${q.toLowerCase()}-${SURNAME.toLowerCase()}`, region: 'eu', name: q, surname: SURNAME, classId: 8, guild: 'Les Élus d’Azeroth' };
+      return send(200, { results: [{ ...one, key: 'eu/autre-classe', classId: 1 }, { ...one, key: 'eu/autre-guilde', guild: 'Autre' }, one, { ...one, guild: null, level: 59 }, ...(t.twins ? [{ ...one, key: 'eu/jumeau' }] : [])] });
+    }
+    // GitHub : dernière version de l'addon et son zip (zip = { version, data, mode })
+    if (path === '/repos/Raykuilu/Dropamine/releases/latest') {
+      const z = t.zip; if (!z) return send(404, { message: 'Not Found' }); const name = `Dropamine-v${z.version}.zip`;
+      return send(200, { tag_name: 'v' + z.version, draft: false, prerelease: false, assets: [{ name: 'release.json', size: 1 }, { name, size: z.data.length + (z.mode === 'petit' ? -5 : z.mode === 'grand' ? 5 : 0), digest: 'sha256:' + (z.mode === 'hash' ? sha('autre') : sha(z.data)) }] });
+    }
+    if (path.startsWith('/Raykuilu/Dropamine/releases/download/')) {
+      const { data, mode } = t.zip; if (mode === '404') return send(404, {}); if (mode === 'ailleurs') return send(302, {}, { location: 'http://exemple.invalid/x.zip' });
+      return send(302, {}, { location: '/fichiers/addon.zip' });   // comme GitHub : le fichier est sur un autre serveur
+    }
+    if (path === '/fichiers/addon.zip') {
+      const { data, mode } = t.zip; log.push({ path, method: 'GET', auth: !!req.headers.authorization, version: req.headers['x-dropamine-client'] }); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': data.length });
+      if (mode !== 'coupe') return res.end(data); res.write(data.subarray(0, data.length >> 1)); return setTimeout(() => res.destroy(), 50);
+    }
     const f = t.fail.findIndex(x => x.path === path); if (f >= 0) { const [x] = t.fail.splice(f, 1); return send(x.status, x.body ?? {}, x.headers); }
     if (!t.open) return send(404, { error: 'introuvable' });
     if (path === '/client/config') return req.method === 'GET' ? send(200, { minVersion: '0.1.0', latestVersion: '0.1.0', downloadUrl: 'https://dropamine.app/', uploadEveryMin: 10, pause: false, message: null, visibleInMin: t.visible, ...t.config }) : send(405, { error: 'méthode' });
@@ -51,7 +74,7 @@ export function fakeServer({ approve = false, notMine = [], optout = [] } = {}) 
       const p = parseHiscoresLine(body.line); if (p.error) return send(400, { error: p.error });
       if (p.level < 10) return send(400, { error: 'level' });
       if (t.notMine.includes(p.name)) return send(400, { error: 'not-yours' });
-      const k = p.region + '/' + p.name.toLowerCase(), old = last.get(k), now = Date.now();
+      const k = p.region + '/' + p.name.toLowerCase() + '-' + SURNAME.toLowerCase(), old = last.get(k), now = Date.now();
       if (t.optout.includes(p.name)) return send(400, { error: 'optout' });
       if (old && useful(old.line) === useful(body.line)) return send(200, { key: k, same: true });
       if (old && now - old.at < t.gap) { const s = Math.ceil((t.gap - now + old.at) / 1e3); return send(429, { error: 'rate', retryAfter: s }, { 'retry-after': String(s) }); }

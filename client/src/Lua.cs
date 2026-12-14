@@ -1,6 +1,6 @@
 // Lecture de Dropamine.lua (SavedVariables) : DONNÉES seulement, jamais exécutées. Tout est lu en octets, car une chaîne Lua
 // est une suite d'octets (\195\169 = « é ») ; le décodage UTF-8 se fait une seule fois, à la fin de chaque chaîne gardée.
-// Seule la table DropamineDB.export est construite ; le reste du fichier est parcouru sans être gardé.
+// Seules DropamineDB.export et la classe de chaque personnage (chars[clé].sheet, pour l'icône) sont gardées ; le reste est parcouru sans être gardé.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,7 +18,9 @@ namespace DropamineClient
         public string Account;   // dossier du compte WoW : reste sur ce PC
         public string Name;
         public string Region;
+        public string Guild;
         public int Level;
+        public string Class;     // "MAGE"… ou null : montrée sur ce PC, absente de la ligne envoyée
         public string Line;
         public long At;
         string hash; public string Hash { get { return hash ?? (hash = Exports.UsefulHash(Line)); } }   // empreinte sans l’heure d’export
@@ -36,7 +38,39 @@ namespace DropamineClient
         // contenu de DropamineDB.export (clé → champs), ou null si la table n'existe pas (addon trop ancien)
         public static Dictionary<string, object> ReadExport(byte[] data)
         {
-            return new LuaReader(data).Whole();
+            return ReadExport(data, null);
+        }
+
+        public static Dictionary<string, object> ReadExport(byte[] data, Dictionary<string, string> classes)
+        {
+            LuaReader r = new LuaReader(data); r.classes = classes; return r.Whole();
+        }
+        Dictionary<string, string> classes;
+
+        // chars = { ["clé"] = { sheet = { class = …, classFile = "MAGE" }, … } } : la classe seulement
+        void Chars()
+        {
+            i++;
+            for (; ; )
+            {
+                Blank();
+                if (Peek() == '}') { i++; return; }
+                string who = Key(2); Blank();
+                if (Peek() != '{') Value(false, 2);
+                else
+                {
+                    i++;
+                    for (; ; )
+                    {
+                        Blank();
+                        if (Peek() == '}') { i++; break; }
+                        bool sheet = Key(3) == "sheet"; Dictionary<string, object> t = Value(sheet, 3) as Dictionary<string, object>;
+                        if (sheet && t != null && who != null) classes[who] = Exports.ClassCode(t);
+                        Blank(); if (Peek() == ',') i++;
+                    }
+                }
+                Blank(); if (Peek() == ',') i++;
+            }
         }
 
         Dictionary<string, object> Whole()
@@ -65,6 +99,7 @@ namespace DropamineClient
                 Blank();
                 if (Peek() == '}') { i++; return export; }
                 string key = Key(1);
+                if (key == "chars" && classes != null) { Blank(); if (Peek() == '{') { Chars(); Blank(); if (Peek() == ',') i++; continue; } }
                 object v = Value(key == "export", 1);
                 if (key == "export") export = v as Dictionary<string, object>;
                 Blank(); if (Peek() == ',') i++;
@@ -243,7 +278,7 @@ namespace DropamineClient
         // null = pas de table export (addon trop ancien)
         public static List<ExportLine> FromFile(byte[] data, string account)
         {
-            Dictionary<string, object> ex = LuaReader.ReadExport(data);
+            Dictionary<string, string> classes = new Dictionary<string, string>(); Dictionary<string, object> ex = LuaReader.ReadExport(data, classes);
             if (ex == null) return null;
             List<ExportLine> list = new List<ExportLine>();
             foreach (KeyValuePair<string, object> kv in ex)
@@ -260,14 +295,25 @@ namespace DropamineClient
                 e.At = t.TryGetValue("at", out at) && at is double ? (long)(double)at : 0;
                 // la ligne fait foi pour ce qui est montré : c'est elle qui part
                 e.Name = Field(line, "n");
-                e.Region = (Field(line, "r") ?? "").ToLowerInvariant();
+                e.Region = (Field(line, "r") ?? "").ToLowerInvariant(); e.Guild = Field(line, "g");
                 int lv;
                 e.Level = int.TryParse(Field(line, "l"), NumberStyles.None, CultureInfo.InvariantCulture, out lv) ? lv : 0;
                 e.Problem = Check(line, e);
+                string cls; e.Class = classes.TryGetValue(kv.Key, out cls) ? cls : null;
                 if (string.IsNullOrEmpty(e.Name)) e.Name = Text(t, "name") ?? kv.Key;
                 list.Add(e);
             }
             return list;
+        }
+
+        // comme ns.ClassCode de l'addon : code du jeu, sinon nom enregistré (anglais ou français)
+        static readonly string[][] Classes = { new[] { "WARRIOR", "Warrior", "Guerrier", "Guerrière" }, new[] { "PALADIN", "Paladin", "Paladine" }, new[] { "HUNTER", "Hunter", "Chasseur", "Chasseresse" },
+            new[] { "ROGUE", "Rogue", "Voleur", "Voleuse" }, new[] { "PRIEST", "Priest", "Prêtre", "Prêtresse" }, new[] { "SHAMAN", "Shaman", "Chaman", "Chamane" }, new[] { "MAGE", "Mage" },
+            new[] { "WARLOCK", "Warlock", "Démoniste" }, new[] { "DRUID", "Druid", "Druide", "Druidesse" } };
+        public static string ClassCode(Dictionary<string, object> sheet)
+        {
+            foreach (string k in new string[] { "classFile", "class" }) { string v = Text(sheet, k); if (v != null) foreach (string[] c in Classes) if (Array.IndexOf(c, v) >= 0) return c[0]; }
+            return null;
         }
 
         static string Check(string line, ExportLine e)

@@ -11,13 +11,14 @@ namespace DropamineClient
 
     public class SendQueue
     {
-        readonly string file;
+        readonly string file; readonly bool keep;   // keep : gardée sur le disque ; faux en mode essai
         readonly Dictionary<string, QueueItem> items = new Dictionary<string, QueueItem>();
         bool changed;
 
-        public SendQueue(string dir)
+        public SendQueue(string dir) : this(dir, true) { }
+        public SendQueue(string dir, bool onDisk)
         {
-            file = Path.Combine(dir, "queue.json");
+            file = Path.Combine(dir, "queue.json"); keep = onDisk; if (!keep) return;
             JsonObject o = null;
             try { if (File.Exists(file)) o = Json.Parse(File.ReadAllText(file, Encoding.UTF8)); }
             catch (IOException) { }
@@ -48,7 +49,7 @@ namespace DropamineClient
 
         public void Save()
         {
-            if (!changed) return;
+            if (!changed || !keep) return;
             changed = false;
             JsonObject o = new JsonObject();
             foreach (QueueItem q in items.Values)

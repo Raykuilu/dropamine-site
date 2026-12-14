@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace DropamineClient
 {
-    public class SentInfo { public string Hash; public DateTime At, Next; public string Error; }   // Next : pas avant (demandé par le site)
+    public class SentInfo { public string Key, Full; public DateTime Asked; public string Hash; public DateTime At, Next; public string Error; }   // Next : pas avant (demandé par le site) ; Key : sa fiche sur le site, « eu/prenom-nom » (le jeu n'écrit que le prénom) ; Full : « Prénom Nom », lu sur sa fiche ; Asked : quand
 
     public class Settings
     {
@@ -20,15 +20,22 @@ namespace DropamineClient
 
         public readonly string Dir;
         public readonly bool Test;        // essai : jamais le registre de Windows
-        public string Lang;               // "fr" ou "en"
+        public bool Trial;                // --essai : rien n'est écrit, la vraie clé n'est même pas lue
+        public DateTime TrialAt;          // UTC : dernier envoi simulé
+        public static string First(System.Globalization.CultureInfo windows) { string l = windows.TwoLetterISOLanguageName; return Texts.Known(l) ? l : "en"; }   // première ouverture : la langue de Windows
+        public string Lang;               // une des langues de Texts.Langs
+        // numéro du texte « Ce qui est envoyé » : + 1 quand il change de sens, et l'accord est redemandé. 2 (0.3.1) : cadeaux de Noël.
+        public const int ConsentText = 2;
         public bool Consent;
         public bool Paused;
         public bool TrayTold;             // « l'appli reste près de l'horloge » : dit une fois
+        public string AddonBy;            // qui met l'addon à jour si un gestionnaire est présent : "app", "autre", null = à demander
         public string Folder;             // dossier _forever_ choisi à la main
         public string Battletag;
         public string Token;
         public DateTime LastSent;         // UTC
         public string LastName;
+        public int LastCount;             // personnages partis ensemble, la dernière fois
         public DateTime VisibleAt;        // UTC : dernier envoi sans doute visible sur le site à partir de là
         public int VisibleMin;
         public readonly HashSet<string> Shared = new HashSet<string>();
@@ -44,19 +51,21 @@ namespace DropamineClient
         }
         string FilePath { get { return Path.Combine(Dir, "settings.json"); } }
 
-        public static Settings Load(string dir, bool test)
+        public static Settings Load(string dir, bool test) { return Load(dir, test, false); }
+        public static Settings Load(string dir, bool test, bool trial)
         {
-            Settings s = new Settings(dir, test);
-            s.Lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr" ? "fr" : "en";
+            Settings s = new Settings(dir, test); s.Trial = trial;
+            s.Lang = First(System.Globalization.CultureInfo.CurrentUICulture);
+            if (trial) { s.Consent = true; s.Token = "essai"; }   // montre les personnages même si ce PC n'est pas encore relié
             JsonObject o = null;
             try { if (File.Exists(s.FilePath)) o = Json.Parse(File.ReadAllText(s.FilePath, Encoding.UTF8)); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             if (o == null) return s;
-            if (o.Str("lang") == "fr" || o.Str("lang") == "en") s.Lang = o.Str("lang");
-            s.Consent = o.Bool("consent"); s.Paused = o.Bool("paused"); s.TrayTold = o.Bool("trayTold");
+            if (Texts.Known(o.Str("lang"))) s.Lang = o.Str("lang");
+            s.Consent = trial || o.Bool("consent") && o.Num("consentText", 1) >= ConsentText; s.Paused = o.Bool("paused"); s.TrayTold = o.Bool("trayTold"); s.AddonBy = o.Str("addonBy") == "app" || o.Str("addonBy") == "autre" ? o.Str("addonBy") : null; s.LastCount = (int)Math.Max(0, Math.Min(99, o.Num("lastCount", 0)));
             s.Folder = o.Str("folder"); s.Battletag = o.Str("battletag");
-            s.Token = Unprotect(o.Str("key"));
+            if (!trial) s.Token = Unprotect(o.Str("key"));
             s.LastSent = Date(o.Num("lastSent", 0)); s.LastName = o.Str("lastName"); s.VisibleAt = Date(o.Num("visibleAt", 0)); s.VisibleMin = (int)Math.Max(0, Math.Min(1440, o.Num("visibleMin", 0)));
             s.testAutostart = test && o.Bool("autostart");
             if (o.List("shared") != null) foreach (object x in o.List("shared")) if (x is string) s.Shared.Add((string)x);
@@ -64,7 +73,7 @@ namespace DropamineClient
                 foreach (KeyValuePair<string, object> kv in o.Obj("sent"))
                 {
                     JsonObject v = kv.Value as JsonObject; if (v == null) continue;
-                    SentInfo i = new SentInfo(); i.Hash = v.Str("h"); i.At = Date(v.Num("at", 0)); i.Error = v.Str("e"); i.Next = Date(v.Num("next", 0));
+                    SentInfo i = new SentInfo(); i.Hash = v.Str("h"); i.At = Date(v.Num("at", 0)); i.Error = v.Str("e"); i.Next = Date(v.Num("next", 0)); i.Key = Names.Good(v.Str("k")); i.Full = v.Str("full"); i.Asked = Date(v.Num("asked", 0));
                     s.Sent[kv.Key] = i;
                 }
             return s;
@@ -73,17 +82,18 @@ namespace DropamineClient
         // écriture par fichier temporaire : une coupure ne laisse jamais un fichier à moitié écrit
         public void Save()
         {
+            if (Trial) return;
             lock (this)
             {
                 JsonObject o = new JsonObject();
-                o["lang"] = Lang; o["consent"] = Consent; o["paused"] = Paused; o["trayTold"] = TrayTold;
+                o["lang"] = Lang; o["consent"] = Consent; if (Consent) o["consentText"] = ConsentText; o["paused"] = Paused; o["trayTold"] = TrayTold; o["addonBy"] = AddonBy; o["lastCount"] = LastCount;
                 o["folder"] = Folder; o["battletag"] = Battletag; o["key"] = Protect(Token);
                 o["lastSent"] = Secs(LastSent); o["lastName"] = LastName; o["visibleAt"] = Secs(VisibleAt); o["visibleMin"] = VisibleMin;
                 if (Test) o["autostart"] = testAutostart;
                 o["shared"] = new List<string>(Shared);
                 JsonObject m = new JsonObject();
                 foreach (KeyValuePair<string, SentInfo> kv in Sent)
-                { JsonObject v = new JsonObject(); v["h"] = kv.Value.Hash; v["at"] = Secs(kv.Value.At); v["e"] = kv.Value.Error; v["next"] = Secs(kv.Value.Next); m[kv.Key] = v; }
+                { JsonObject v = new JsonObject(); v["h"] = kv.Value.Hash; v["at"] = Secs(kv.Value.At); v["e"] = kv.Value.Error; v["next"] = Secs(kv.Value.Next); v["k"] = kv.Value.Key; v["full"] = kv.Value.Full; v["asked"] = Secs(kv.Value.Asked); m[kv.Key] = v; }
                 o["sent"] = m;
                 WriteWhole(FilePath, Json.Write(o));
             }
@@ -124,7 +134,7 @@ namespace DropamineClient
         {
             get
             {
-                if (Test) return testAutostart;
+                if (Test || Trial) return testAutostart;
                 if (Package.Store) return Package.StartupOn;
                 try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) is string; }
                 catch (System.Security.SecurityException) { return false; }
@@ -133,7 +143,7 @@ namespace DropamineClient
             }
             set
             {
-                if (Test) { testAutostart = value; Save(); return; }
+                if (Test || Trial) { testAutostart = value; Save(); return; }
                 if (Package.Store) return;   // par Package.SetStartup, jamais le registre
                 try
                 {
@@ -146,7 +156,7 @@ namespace DropamineClient
             }
         }
         // l'exe a été déplacé : la ligne de démarrage suit
-        public void RefreshAutostart() { if (!Test && !Package.Store && Autostart) Autostart = true; }
+        public void RefreshAutostart() { if (!Test && !Trial && !Package.Store && Autostart) Autostart = true; }
 
         public static string Hash(string line)
         {
