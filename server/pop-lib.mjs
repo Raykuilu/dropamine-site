@@ -6,7 +6,7 @@
 // - type de royaume : celui de la fiche lue (rs), sinon celui de la guilde (prs), sinon 0 (« inconnu ») : Forever n'a pas
 //   de royaume dans la clé ni dans l'appel de la liste de guilde, le type vient d'un membre lu ;
 // - calcul en lecture (fil des statistiques, regroupement SQLite lu en flux : quelques milliers de lignes), écriture par le relevé.
-import { groupSliced, rowsSliced, cmpSql, maxSql } from './read-slices.mjs';
+import { groupSliced, rowsSliced, cmpSql } from './read-slices.mjs';
 export const POP_DAYS = 30, POP_HISTORY = 90, POP_MIN_LEVEL = 10;
 export function openPop(db) {
   for (const sql of ['ALTER TABLE chars ADD COLUMN seen_at INTEGER', 'ALTER TABLE guilds ADD COLUMN n60 INTEGER']) { try { db.exec(sql); } catch { /* déjà là */ } }
@@ -87,16 +87,36 @@ export function popFactionsByRs(db, region) {
 export const CLASS_WORDS = { 1: ['warrior', 'guerrier'], 2: ['paladin'], 3: ['hunter', 'chasseur'], 4: ['rogue', 'voleur'], 5: ['priest', 'pretre'],
   7: ['shaman', 'chaman'], 8: ['mage'], 9: ['warlock', 'demoniste'], 11: ['druid', 'druide'] };
 const WORD_CLASS = Object.fromEntries(Object.entries(CLASS_WORDS).flatMap(([c, ws]) => ws.map(w => [w, +c])));
+// orthographe affichée : la plus portée (14/12 ; avant : MAX(surname), donc « Förëvër » devant « Forever » dès un seul porteur) ; à égalité,
+// la première dans l'ordre de SQLite (la forme sans accent). Groupe : n porteurs, s l'orthographe, v le compte par orthographe, créé
+// seulement quand il y en a plusieurs (rare) : presque pas de mémoire en plus, aucune lecture de plus.
+const spellAdd = (o, s, n) => {
+  if (o.v) o.v.set(s, (o.v.get(s) ?? 0) + n); else if (s !== o.s) o.v = new Map([[o.s, o.n], [s, n]]);
+  o.n += n;
+};
+const spellMerge = (o, p) => { if (p.v) for (const [s, n] of p.v) spellAdd(o, s, n); else spellAdd(o, p.s, p.n); };
+const spellCopy = o => ({ n: o.n, s: o.s, v: o.v ? new Map(o.v) : null });
+const spellBest = o => {
+  if (!o.v) return o.s;
+  let best = null, bn = 0;
+  for (const [s, n] of o.v) if (s != null && (n > bn || (n === bn && cmpSql(s, best) < 0))) { best = s; bn = n; }
+  return best;
+};
 export function surnameStats(db, region, { top = 20, days = POP_DAYS, today } = {}) {
   const day = today ?? Math.floor(Date.now() / 864e5);
   const live = 'gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?)', reg = region === ALL ? '' : ' AND region = ?', ra = region === ALL ? [] : [region];
   // 08/12 : par tranches de rowid, fusionnées dans l'ordre du GROUP BY (read-slices.mjs) : mêmes noms gardés, ex æquo compris
   const la = [...ra, POP_MIN_LEVEL, day - days, day - days];
-  const byRs = groupSliced(db, `SELECT COALESCE(rs, prs, 0) AS rs, sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
-      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2`, la, { group: ['rs', 'sf'], sum: ['n'], max: ['surname'] });
-  // tous les types ensemble (rs = 'all') : une passe de plus, regroupée par nom seulement
-  const bySf = groupSliced(db, `SELECT sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars NOT INDEXED
-      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1`, la, { group: ['sf'], sum: ['n'], max: ['surname'] });
+  const rows = groupSliced(db, `SELECT COALESCE(rs, prs, 0) AS rs, sf, surname, COUNT(*) AS n FROM chars NOT INDEXED
+      WHERE {R} AND sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2, 3`, la, { group: ['rs', 'sf', 'surname'], sum: ['n'] });
+  // groupes (rs, sf), puis (sf) tous types ensemble (rs = 'all'), dans l'ordre du GROUP BY de SQLite
+  const groups = keys => {
+    const m = new Map();
+    for (const r of rows) { const k = JSON.stringify(keys.map(c => r[c])), o = m.get(k); if (o) spellAdd(o, r.surname, r.n); else m.set(k, { rs: r.rs, sf: r.sf, n: r.n, s: r.surname, v: null }); }
+    return [...m.values()].sort((x, y) => { for (const c of keys) { const d = cmpSql(x[c], y[c]); if (d) return d; } return 0; })
+      .map(o => ({ rs: o.rs, sf: o.sf, surname: spellBest(o), n: o.n }));
+  };
+  const byRs = groups(['rs', 'sf']), bySf = groups(['sf']);
   return { tops: surnameTops(byRs, bySf, top), classWords: classWords(db, region, day, days) };
 }
 // tops des noms de famille : groupes (rs, sf) puis (sf), chacun trié comme le GROUP BY de SQLite (l'ordre départage les ex æquo du dernier rang)
@@ -139,7 +159,7 @@ export function popScan(db, day, { regions = ['eu', 'us', ALL], top = 20, days =
     if (r.sf == null || r.sf === '' || r.level < POP_MIN_LEVEL) continue;
     let R = reg.get(r.region); if (!R) reg.set(r.region, R = new Map());
     let M = R.get(r.rs); if (!M) R.set(r.rs, M = new Map());
-    const s = M.get(r.sf); if (s) { s.n++; s.s = maxSql(s.s, r.surname); } else M.set(r.sf, { n: 1, s: r.surname });
+    const s = M.get(r.sf); if (s) spellAdd(s, r.surname, 1); else M.set(r.sf, { n: 1, s: r.surname, v: null });
   }
   const rows = [...pop.values()].sort((x, y) => { for (let i = 0; i < 6; i++) { const d = cmpSql(x.g[i], y.g[i]); if (d) return d; } return 0; }).map(o => [...o.g, o.n]);
   pop.clear();
@@ -148,10 +168,10 @@ export function popScan(db, day, { regions = ['eu', 'us', ALL], top = 20, days =
   const topsOf = R => {
     const byRs = [], bySf = new Map();
     for (const [rs, M] of [...(R?.entries() ?? [])].sort(cmpK)) for (const [sf, o] of [...M.entries()].sort(cmpK)) {
-      byRs.push({ rs, sf, surname: o.s, n: o.n });
-      const t = bySf.get(sf); if (t) { t.n += o.n; t.surname = maxSql(t.surname, o.s); } else bySf.set(sf, { sf, surname: o.s, n: o.n });
+      byRs.push({ rs, sf, surname: spellBest(o), n: o.n });
+      const t = bySf.get(sf); if (t) spellMerge(t, o); else bySf.set(sf, spellCopy(o));
     }
-    return surnameTops(byRs, [...bySf.values()].sort((x, y) => cmpSql(x.sf, y.sf)), top);
+    return surnameTops(byRs, [...bySf].sort(cmpK).map(([sf, o]) => ({ sf, surname: spellBest(o), n: o.n })), top);
   };
   const surnames = {};
   for (const rg of regions) if (rg !== ALL) surnames[rg] = { tops: topsOf(reg.get(rg)), classWords: classWords(db, rg, day, days) };
@@ -159,7 +179,7 @@ export function popScan(db, day, { regions = ['eu', 'us', ALL], top = 20, days =
     let W = null;   // toutes les régions fusionnées dans la première (déjà servie, plus lue)
     for (const R of reg.values()) {
       if (!W) { W = R; continue; }
-      for (const [rs, M] of R) { let D = W.get(rs); if (!D) { W.set(rs, M); continue; } for (const [sf, o] of M) { const t = D.get(sf); if (t) { t.n += o.n; t.s = maxSql(t.s, o.s); } else D.set(sf, o); } }
+      for (const [rs, M] of R) { let D = W.get(rs); if (!D) { W.set(rs, M); continue; } for (const [sf, o] of M) { const t = D.get(sf); if (t) spellMerge(t, o); else D.set(sf, o); } }
       R.clear();
     }
     surnames[ALL] = { tops: topsOf(W), classWords: classWords(db, ALL, day, days) };

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openCrawlDb, addChars, saveChar, goneChar } from './crawl.mjs';
-import { popRows, popApply, popView, popFactionsByRs, surnameStats, levelStats, POP_DAYS } from './pop-lib.mjs';
+import { openPop, ALL, popScan, popRows, popApply, popView, popFactionsByRs, surnameStats, levelStats, POP_DAYS } from './pop-lib.mjs';
 import { detailExtras, weaponSkills, timeTo60 } from './detail-lib.mjs';
 import { codexOf } from './codex-lib.mjs';
 
@@ -179,4 +179,22 @@ test('Codex « Monde » (01/12) : r=all et rs=all par sommes (population, guilde
   const src = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-build.mjs', import.meta.url), 'utf8');
   assert.match(src, /const reg = url\.searchParams\.get\('r'\) === 'all' \? 'all' : regionOf\(url\), rs = rsq === '0' \? 0 : rsq === 'all' \? 'all' : rsParam\(url\)/);
   assert.match(sw, /by\[ALL\] = \{ \.\.\.computeStats\(world, ALL\)/); assert.match(sw, /codex\[ALL\] = \{ pop:/);
+});
+
+// 14/12 : le top affichait « Förëvër, Måge, Löck » : MAX(surname) prenait la forme accentuée dès un seul porteur
+test('noms de famille : orthographe la plus portée, par type, pour tous les types et pour le Monde', () => {
+  const db = openCrawlDb(':memory:'), today = 20800; openPop(db);
+  const ins = db.prepare("INSERT INTO chars (key, region, slug, level, rs, gone, sf, surname, seen_at) VALUES (?, ?, 'x', 60, ?, 0, ?, ?, ?)");
+  let i = 0; const add = (region, rs, sf, surname, n) => { while (n--) ins.run(`${region}/p${i++}`, region, rs, sf, surname, today); };
+  add('eu', 1, 'forever', 'Förëvër', 1); add('eu', 1, 'forever', 'Forever', 2);
+  add('eu', 2, 'forever', 'Förëvër', 2); add('eu', 2, 'forever', 'Forever', 1);   // la forme accentuée gagne quand elle est la plus portée
+  add('us', 1, 'forever', 'Förëvër', 4);
+  add('eu', 1, 'lock', 'Löck', 1); add('eu', 1, 'lock', 'Lock', 1);   // à égalité : sans accent
+  const scan = popScan(db, today, { regions: ['eu', 'us', ALL] }).surnames;
+  for (const [r, s] of [['eu', scan.eu], ['us', scan.us], [ALL, scan[ALL]], ...['eu', 'us', ALL].map(r => [r, surnameStats(db, r, { today })])]) {
+    const want = { eu: { 1: 'Forever', 2: 'Förëvër', [ALL]: 'Forever' }, us: { 1: 'Förëvër', [ALL]: 'Förëvër' }, [ALL]: { 1: 'Förëvër', 2: 'Förëvër', [ALL]: 'Förëvër' } }[r];
+    const n = { eu: { 1: 3, 2: 3, [ALL]: 6 }, us: { 1: 4, [ALL]: 4 }, [ALL]: { 1: 7, 2: 3, [ALL]: 10 } }[r];
+    for (const rs of Object.keys(want)) assert.deepEqual(s.tops[rs][0], { surname: want[rs], n: n[rs] }, `${r} ${rs}`);
+    if (r !== 'us') assert.deepEqual(s.tops[ALL][1], { surname: 'Lock', n: 2 });
+  }
 });

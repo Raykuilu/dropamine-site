@@ -48,13 +48,15 @@ test('population du jour : mêmes lignes, même ordre que la requête d’avant'
 
 test('noms de famille : mêmes tops (ex æquo compris) et mêmes classes en nom', () => {
   const db = sample(), d = TODAY;
-  // calcul d'avant (copie de surnameStats avant le 08/12, une seule lecture par requête)
+  // calcul de référence en SQL pur, une seule lecture par requête ; orthographe affichée : la plus portée, puis la première (14/12)
+  const ref = (cols, from) => `SELECT * FROM (SELECT ${cols}, surname, SUM(c) OVER (PARTITION BY ${cols}) AS n, ROW_NUMBER() OVER (PARTITION BY ${cols} ORDER BY c DESC, surname) AS k
+      FROM (SELECT ${cols}, surname, COUNT(*) AS c FROM (SELECT COALESCE(rs, prs, 0) AS rs, sf, surname FROM chars ${from}) GROUP BY ${cols}, surname)) WHERE k = 1 ORDER BY ${cols}`;
   const oldStats = region => {
     const tops = {}, top = 3;
     const keep = (rs, sf, surname, n) => { const t = tops[rs] ??= []; if (t.length < top || n > t[t.length - 1].n) { t.push({ surname, n }); t.sort((a, b) => b.n - a.n || (a.surname < b.surname ? -1 : 1)); if (t.length > top) t.pop(); } };
     const live = 'gone = 0 AND level >= ? AND (seen_at IS NULL OR seen_at >= ? OR fetched >= ?)', reg = region === ALL ? '' : ' AND region = ?', ra = region === ALL ? [] : [region];
-    for (const r of db.prepare(`SELECT COALESCE(rs, prs, 0) AS rs, sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars WHERE sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1, 2`).iterate(...ra, POP_MIN_LEVEL, d - POP_DAYS, d - POP_DAYS)) keep(r.rs, r.sf, r.surname, r.n);
-    for (const r of db.prepare(`SELECT sf, MAX(surname) AS surname, COUNT(*) AS n FROM chars WHERE sf IS NOT NULL AND sf != ''${reg} AND ${live} GROUP BY 1`).iterate(...ra, POP_MIN_LEVEL, d - POP_DAYS, d - POP_DAYS)) keep(ALL, r.sf, r.surname, r.n);
+    for (const r of db.prepare(ref('rs, sf', `WHERE sf IS NOT NULL AND sf != ''${reg} AND ${live}`)).iterate(...ra, POP_MIN_LEVEL, d - POP_DAYS, d - POP_DAYS)) keep(r.rs, r.sf, r.surname, r.n);
+    for (const r of db.prepare(ref('sf', `WHERE sf IS NOT NULL AND sf != ''${reg} AND ${live}`)).iterate(...ra, POP_MIN_LEVEL, d - POP_DAYS, d - POP_DAYS)) keep(ALL, r.sf, r.surname, r.n);
     return tops;
   };
   for (const region of ['eu', 'us', ALL]) {
@@ -103,6 +105,6 @@ test('tranches : chaque requête lit une plage de rowid (aucune lecture de toute
   db.prepare = sql => { if (/rowid >= \? AND rowid < \?/.test(sql)) seen.push(prep('EXPLAIN QUERY PLAN ' + sql).all(...Array((sql.replace(/'[^']*'/g, '').match(/\?/g) ?? []).length).fill(1)).map(r => r.detail).join(' | ')); return prep(sql); };
   groupSliced(db, 'SELECT region, COUNT(*) AS n FROM chars NOT INDEXED WHERE {R} AND gone = 0 GROUP BY 1', [], { group: ['region'], sum: ['n'] });
   popRows(db, TODAY); surnameStats(db, 'eu', { today: TODAY }); pendingCompute(db, true);
-  assert.ok(seen.length >= 5);
+  assert.ok(seen.length >= 4);
   for (const p of seen) assert.match(p, /SEARCH chars USING INTEGER PRIMARY KEY \(rowid>\? AND rowid<\?\)/, p);
 });
