@@ -57,3 +57,6 @@ site/img/og-raids.v
 site/raids/guild/
 site/fr/raids/guild/
 site/img/rg/
+
+# Dropamine Client (14/12) : exe et essais compilés par client/build.ps1
+client/dist/

@@ -1,0 +1,29 @@
+// Lance les essais de l'appli contre le faux serveur : node client/test/run.mjs client/dist/tests.exe [dossier de captures]
+// tests.exe pilote l'appli et demande au serveur de changer de comportement par des lignes « @… » sur sa sortie.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fakeServer } from './fake-server.mjs';
+
+const [exe, shots] = process.argv.slice(2);
+const s = fakeServer({ notMine: ['Pasmoi'] }), url = await s.listen(0), port = s.srv.address().port, dir = mkdtempSync(join(shots ? process.env.PUBLIC : tmpdir(), shots ? 'Jeux-' : 'dropamine-client-essai-'));   // captures : pas de nom d'utilisateur dans le chemin montré
+const p = spawn(exe, shots ? ['shots', url, dir, shots] : ['all', url, dir], { stdio: ['pipe', 'pipe', 'inherit'] });
+const CMD = {
+  approve: async () => { for (const code of s.codes.keys()) await fetch(url + '/client/approve', { method: 'POST', headers: { cookie: 'session=essai' }, body: JSON.stringify({ code }) }); },
+  revoke: () => s.clients.clear(),
+  fail: (path, status, n) => { for (let i = 0; i < +(n ?? 1); i++) s.fail.push({ path, status: +status, body: {} }); },
+  set: (k, v) => { s[k] = +v; },
+  forget: () => s.last.clear(),
+  count: path => s.log.filter(x => x.path === path).length,
+  clients: () => s.clients.size,
+  lastline: () => { const x = s.log.filter(x => x.line).at(-1); return Buffer.from(x?.line ?? '').toString('base64'); },
+  down: () => new Promise(r => { s.srv.close(r); s.srv.closeAllConnections(); }),
+  up: () => s.listen(port),
+};
+createInterface({ input: p.stdout }).on('line', async l => {
+  if (!l.startsWith('@')) return console.log(l);
+  const [c, ...a] = l.slice(1).split(' '); p.stdin.write((await CMD[c](...a) ?? 'ok') + '\n');
+});
+p.on('exit', code => { try { s.close(); } catch { /* déjà fermé */ } rmSync(dir, { recursive: true, force: true }); process.exit(code ?? 1); });
