@@ -3327,6 +3327,8 @@ body:has(#ge){overflow-x:clip}.ge-bg{position:absolute;z-index:-1;top:-124px;lef
 /* lisible sur photo claire, ciel de la Horde compris : voile doux derrière le nom et derrière les chiffres */
 @media(min-width:701px){.ge :is(.ge-h,.ge-n){position:relative}.ge :is(.ge-h,.ge-n):before{content:"";position:absolute;z-index:-1;inset:-46px -80px -30px -150px;background:radial-gradient(closest-side,rgba(11,8,6,.82) 40%,rgba(11,8,6,.5) 68%,transparent);pointer-events:none}.ge .ge-n:before{inset:-46px -110px -40px -70px;background:radial-gradient(closest-side,rgba(11,8,6,.5) 45%,transparent)}}
 @media(min-width:701px) and (max-width:1420px){.ge .ge-n:before{right:-20px}}
+/* plus large que le 16/9 (14/12, user) : exactement le rendu de 1920, ses bords se fondent dans la page */
+@media(min-width:1921px){.ge-bg{width:1920px;-webkit-mask:linear-gradient(transparent,#000 22%,#000 89%,transparent),linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent);-webkit-mask-composite:source-in;mask:linear-gradient(transparent,#000 22%,#000 89%,transparent) intersect,linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent)}}
 .ge0{height:236px}.ge0 .ge-bg{height:380px}.ge0 .ge-ph{top:-70px}   /* un seul membre : pas de photo de groupe */
 @media(max-width:1180px){.ge-ph{width:800px;top:82px}.ge-n{gap:20px}.ge-n li{max-width:112px}}
 @media(min-width:701px) and (max-width:900px){.ge h2{font-size:var(--fs-40)}.ge-s{font-size:var(--fs-16)}.ge-ph{width:760px;top:100px}.ge-n{display:grid;grid-template-columns:auto auto;gap:6px 20px}.ge-n li{max-width:none}}
