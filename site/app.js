@@ -1695,7 +1695,7 @@ const Home2 = (() => {
     const x = fact(); if (mode() === 'guest') rows();   // Noël dans la ligne d'actu : pas une deuxième fois dans la liste
     const o = x.o.d ? { n: t(x.o.n), d: new Date(x.o.d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }
       : Object.fromEntries(Object.entries(x.o).map(([k, v]) => [k, typeof v === 'number' ? fmt(v) : esc(v)]));
-    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="?p=${x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}${x.view !== 'noel' && mode() === 'me' && noelOk() ? `<a href="?p=noel" data-view-link="noel">${t('xnTitle')}</a>` : ''}`;   // connecté : pas de liste « Tout le reste », le lien reste ici
+    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="${x.view === 'noel' ? noelPath() : '?p=' + x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}${x.view !== 'noel' && mode() === 'me' && noelOk() ? `<a href="${noelPath()}" data-view-link="noel">${t('xnTitle')}</a>` : ''}`;   // connecté : pas de liste « Tout le reste », le lien reste ici
     els.forEach(el => { if (el._h !== html) { el._h = html; el.innerHTML = html; } });
   }
 
@@ -1714,7 +1714,7 @@ const Home2 = (() => {
     ['#week', '#live', '.bridge'].forEach(s => back($(s)));
     box.innerHTML = L.map(([v, n, d, r]) => { const c = `<span class="h2-n">${esc(n)}</span><span class="h2-d">${d}</span><small>${r}</small>`;
       return v[0] === '+' ? `<details class="h2-row" data-h2x="${v.slice(1)}"${open.has(v.slice(1)) ? ' open' : ''}><summary>${c}</summary><div class="h2-b"></div></details>`
-        : `<a class="h2-row" href="${v[0] === '/' ? v : '?p=' + v}"${v[0] === '/' ? '' : ` data-view-link="${v}"`}>${c}</a>`; }).join('');
+        : `<a class="h2-row" href="${v[0] === '/' ? v : v === 'noel' ? noelPath() : '?p=' + v}"${v[0] === '/' ? '' : ` data-view-link="${v}"`}>${c}</a>`; }).join('');
     $$('details', box).forEach(d => d.addEventListener('toggle', () => { const k = d.dataset.h2x; if (d.open === open.has(k)) return; d.open ? open.add(k) : open.delete(k); if (state.view === 'home') renderHome(); }));
     slots();
   }
@@ -6708,7 +6708,7 @@ function setMeta() {
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rank' && state.skill !== 'score') q.set('s', state.skill);
   if (state.rs && ['rank', 'guild', 'stats'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
-  const url = 'https://dropamine.app/' + (q.toString() ? '?' + q : ''), r = state.region.toUpperCase();
+  const url = 'https://dropamine.app' + (state.view === 'noel' ? noelPath() : '/' + (q.toString() ? '?' + q : '')), r = state.region.toUpperCase();
   const h2 = $('#' + state.view + '-panel h2')?.textContent.trim(), sub = $('#' + state.view + '-panel h2 + p')?.textContent.trim();
   // setMeta peut repasser sans nouveau rendu : la région déjà ajoutée au titre est d'abord retirée
   let title = document.title.replace(/ · Forever [A-Z]{2}(?= · Dropamine$|$)/, ''), desc = META0;
@@ -7452,14 +7452,12 @@ Object.assign(I18N, {
   xnBoss: ["This time, you’re the boss.", "Cette fois, c’est toi le boss."],
   xnH: ["What if you thought of someone you don’t know?", "Et si tu pensais à quelqu’un que tu ne connais pas ?"],
   xnP1: ["During Winter Veil, give a hand to a stranger of your faction: resources that help them level a profession, dropped in the mailbox.", "Pendant le Voile d’hiver, donne un coup de main à un inconnu de ta faction : des ressources qui l’aident à monter son métier, glissées dans une boîte aux lettres."],
-  xnP2: ["Showing yourself is up to you: the box is never ticked in advance. If you tick it, other Dropamine users see your name, level, professions and number of gifts, and the elves are listed by name.", "Te montrer aux autres est ton choix : la case n’est jamais cochée d’avance. Si tu la coches, les autres Dropamine voient ton nom, ton niveau, tes métiers et ton nombre de cadeaux. Les lutins sont affichés par leur nom."],
+  xnP2: ["Showing yourself is up to you: the box is never ticked in advance. If you tick it, other Dropamine users see your name, level, professions and number of gifts, plus the name and gifts of your other characters that gave some. The elves are listed by name.", "Te montrer aux autres est ton choix : la case n’est jamais cochée d’avance. Si tu la coches, les autres Dropamine voient ton nom, ton niveau, tes métiers et ton nombre de cadeaux, ainsi que le nom et les cadeaux de tes autres personnages qui en ont offert. Les lutins sont affichés par leur nom."],
   xnGo: ["Get the addon", "Installer l’addon"],
   xnDates: ["From 15 December to 2 January", "Du 15 décembre au 2 janvier"],
   xnFrom: ["From", "De"],
   xnFromV: ["the player’s name", "le nom du joueur"],
   xnObj: ["Subject", "Objet"],
-  xnSubj: ["Merry Christmas!", "Joyeux Noël !"],
-  xnBody: ["Merry Christmas from a player of your faction. Happy Winter Veil!", "Joyeux Noël, de la part d’un joueur de ta faction. Bonne fête !"],
   xnGift: ["for your First Aid", "pour ton Secourisme"],
   xnHow: ["Your turn", "À ton tour"],
   xnS1: ["The addon introduces someone", "L’addon te présente quelqu’un"],
@@ -7477,8 +7475,21 @@ Object.assign(I18N, {
   xnNote: ["These are the levels where the item can still earn skill points.", "Ce sont les niveaux où l’objet peut encore faire gagner des points."],
   xnEnd: ["On 25 December, the game hands out its own gifts", "Le 25 décembre, le jeu offre les siens"],
   xnEndP: ["Winter Veil on Forever runs from 15 December to 2 January.", "Le Voile d’hiver dure du 15 décembre au 2 janvier sur Forever."],
+  xnFaq: ["Questions and answers", "Questions et réponses"],
+  xnQ1: ["I got a letter from a secret stranger, what is it?", "J’ai reçu une lettre d’un inconnu, « Merry Christmas! » : c’est quoi ?"],
+  xnA1: ["A player of your faction sent it to you for Winter Veil. The mail shows their name. It is an event between players, not a Blizzard one, and you owe nothing in return.", "Un joueur de ta faction te l’a envoyée pour le Voile d’hiver. Le courrier montre son nom. C’est un événement entre joueurs, pas un événement de Blizzard, et tu ne dois rien en retour."],
+  xnQ2: ["How do I take part?", "Comment participer ?"],
+  xnA2: ["Mail a useful resource to a player of your faction. The Dropamine addon can suggest someone and an idea; you click Send yourself.", "Envoie par courrier une ressource utile à un joueur de ta faction. L’addon Dropamine peut te proposer quelqu’un et une idée ; c’est toi qui cliques sur Envoyer."],
+  xnQ3: ["When does it take place?", "C’est quand ?"],
+  xnA3: ["From 15 December 2026 to 2 January 2027, during Winter Veil on WoW Forever.", "Du 15 décembre 2026 au 2 janvier 2027, pendant le Voile d’hiver sur WoW Forever."],
+  xnQ4: ["Do I need the addon to receive a gift?", "Faut-il l’addon pour recevoir un cadeau ?"],
+  xnA4: ["No. It comes by the game’s mail, like any other letter. Each gift is another player’s choice, so nobody is sure to get one.", "Non. Il arrive par le courrier du jeu, comme toute autre lettre. Chaque cadeau est le choix d’un autre joueur : personne n’est sûr d’en recevoir un."],
   xnTrial: ["The Christmas tab comes with version 3.22 of the addon, currently in testing. Without it, a mailbox is all you need.", "L’onglet Noël arrive avec la version 3.22 de l’addon, en essai en ce moment. Sans lui, une boîte aux lettres suffit."],
 });
+// la lettre de l'addon (Noel.lua) : en anglais pour tout le monde, mot pour mot, sur le site aussi
+const NOEL_MAIL = ["Merry Christmas!", "Merry Christmas from a player of your faction! Here are some materials to help you level up your professions.", "Happy Winter Veil! Pass it on: be someone's secret stranger too!"];
+// la même page lisible sans JavaScript (scripts/noel-pages.mjs) : adresse de référence pour les moteurs ; elle reste en ligne après le 2 janvier
+const noelPath = () => LANG === 'fr' ? '/fr/illustre-inconnu/' : '/secret-stranger/';
 const Noel = (() => {
   let gifts = null, load = null, bad = false, cur = 129;
   const get = () => load ??= fetch('data/noel.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { gifts = j; bad = false; }).catch(() => { bad = true; load = null; });
@@ -7492,13 +7503,14 @@ const Noel = (() => {
       <div class="xn-r" role="tabpanel" id="xn-give" aria-labelledby="xn-t${cur}" tabindex="0"><div class="xn-rh"><h3>${t('xnGive')}</h3><span>${t('xnLvl')}</span></div><ul>${rows()}</ul></div></div>
       <p class="xn-note">${t('xnNote')}</p>`;
   const letter = () => { const g = gifts?.p.find(x => x[0] === 129)[1].find(x => x[0] === 2592);   // étoffe de laine, pour le Secourisme
-    return `<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd>${t('xnSubj')}</dd></dl>
-      <p class="xn-word">${t('xnBody')}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
+    return `<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd lang="en-GB">${esc(NOEL_MAIL[0])}</dd></dl>
+      <p class="xn-word" lang="en-GB">${esc(NOEL_MAIL[1])}<br><br>${esc(NOEL_MAIL[2])}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
   const html = () => `<div class="xn xsC">
     <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
       <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
     <section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
     <section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnBoxP')}</p>${box()}</section>
+    <section class="xn-how xn-faq"><div><h2>${t('xnFaq')}</h2></div><div>${[1, 2, 3, 4].map(i => `<h3>${t('xnQ' + i)}</h3><p>${t('xnA' + i)}</p>`).join('')}</div></section>
     <section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="?p=get" data-view-link="get">${t('xnGo')}</a>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section></div>`;
   function render() {
     const el = $('#noel-panel'); if (!el) return;

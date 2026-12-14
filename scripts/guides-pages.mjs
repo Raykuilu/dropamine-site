@@ -10,6 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { siteHeader, siteFooter, siteTabbar } from './site-chrome.mjs';
 import { ME_JS } from './wrapped-pages.mjs';
+import { writeNoel } from './noel-pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'https://dropamine.app';
@@ -192,7 +193,9 @@ export async function writeGuides(root = ROOT) {
   const guides = loadGuides(join(root, 'docs', 'guides'));
   for (const [p, html] of Object.entries(guideFiles(guides))) { const f = join(root, 'site', p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); }
   const last = guides.map(g => g.en.data_date).sort().at(-1);
-  return guideUrls(guides).map(loc => ({ loc, lastmod: last }));
+  // page de Noël lisible sans JavaScript (14/12) : écrite et ajoutée au plan du site ici, sans toucher au relevé
+  let noel = []; try { noel = writeNoel(root); } catch (err) { console.warn(`· page de Noël : ${err.message}`); }
+  return [...guideUrls(guides).map(loc => ({ loc, lastmod: last })), ...noel];
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
