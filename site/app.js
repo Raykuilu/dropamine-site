@@ -2941,7 +2941,7 @@ const Refresh = (() => {
     const msg = st.s === 'busy' ? t('rfBusy', { n: st.retry ? Math.ceil(st.retry) : 60 }) : st.s === 'full' ? t('rfFull') : st.s === 'unavailable' ? t('rfOff') : st.s === 'error' ? t('rfErr') : '';
     return `<button ${base}>${ico}<span>${t(mode === 'find' ? 'rfFind' : 'rfGo')}</span></button>${msg ? `<span class="rf-msg" role="status">${msg}</span>` : ''}`;
   }
-  return { go, button, peek };
+  return { go, button, peek, eta: etaTxt };
 })();
 document.addEventListener('click', e => { const b = e.target.closest('[data-refresh]'); if (b && !b.disabled) { e.preventDefault(); Refresh.go(b.dataset.refresh); } });   // un clic : nouvel essai automatique compris
 const triesT = n => n === 1 ? t('huTry1') : t('huTries', { n: fmt(n) });   // 1 essai, 2 essais
@@ -3299,10 +3299,12 @@ const HsImage = (() => {
 })();
 
 // Photo de guilde (14/12, user : « les 20 meilleurs », vrais décors) : faite toute seule avec les meilleurs scores de la guilde, au clic seulement.
-// Portrait 3D inconnu : ouvrir la fiche (/hs/char) le fait lire par le serveur ; on attend 40 s au plus, puis le membre suivant prend la place.
-const GPH_OPEN = false;   // visible par tous ; sinon admins seulement
+// Portraits manquants : lus par le serveur dans la même file que « Rafraîchir » (14/12, user), une seule demande par guilde
+// (POST puis GET /hs/guildphoto?k=) ; position et attente affichées. La demande reste en file si on ferme la fenêtre.
+// File pleine, limite atteinte ou serveur muet : la photo se fait avec les portraits déjà connus.
+const GPH_OPEN = true;   // visible par tous ; sinon admins seulement
 const GuildPhoto = (() => {
-  const TOP = 20, SPARE = 5, WAIT = 40e3, POLL = 5e3;
+  const TOP = 20, SPARE = 5, POLL = 4e3, MAX = 15 * 60e3;
   let dlg, G = null, run = 0;
   const on = () => GPH_OPEN || !!Bnet.admin?.();
   const val = p => [typeof p.score === 'number' ? p.score : -1, p.total || 0];
@@ -3323,8 +3325,21 @@ const GuildPhoto = (() => {
       if (cp) navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })]).then(() => { cp.textContent = t('hsCopied'); setTimeout(() => { cp.textContent = t('hsCopy'); }, 1800); }).catch(() => { cp.textContent = t('hsNoCopy'); });
     });
   }
-  const sheet = (k, nc) => fetch(`${API}/hs/char?k=${encodeURIComponent(k)}${nc ? '&nc=' + Date.now() : ''}`, { ...(nc ? { cache: 'no-store' } : {}), ...tmo(10e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
-  async function ask(L, nc) { const q = [...L], one = async () => { for (let p; (p = q.shift());) { const f = await sheet(pkey(p), nc); if (f?.render) p.render = f.render; } }; await Promise.all([one(), one(), one(), one()]); }
+  const call = (k, method) => fetch(`${API}/hs/guildphoto?k=${encodeURIComponent(k)}`, { method, cache: 'no-store', ...tmo(15e3) }).then(r => r.json()).catch(() => null);
+  // portraits rendus par la file, ou null (refus, coupure, plus de MAX) ; say : où en est la demande
+  async function queue(k, live, say) {
+    let j = await call(k, 'POST'), miss = 0, again = false;
+    for (const t0 = Date.now(); live() && Date.now() - t0 < MAX;) {
+      if (j?.state === 'done') return j.renders || [];
+      if (j?.state === 'queued') say(t('rfQueued', { p: j.pos ? ord(j.pos) : '…', e: Refresh.eta(j.eta) }));
+      else if (j?.state === 'running') say(t('gphWait', { a: j.done ?? 0, b: j.total ?? TOP }));
+      else if (j?.state === 'idle' && !again) { again = true; j = await call(k, 'POST'); continue; }   // serveur redémarré pendant l'attente : remise en file, une fois
+      else if (j || ++miss > 3) return null;   // refus dit tel quel ; sans réponse : 3 essais de plus
+      await new Promise(r => setTimeout(r, POLL));
+      if (live() && !document.hidden) j = await call(k, 'GET');
+    }
+    return null;
+  }
   async function open() {
     if (!G || !on() || !window.DropShare?.guildPhoto) return;
     if (!dlg) build();
@@ -3332,14 +3347,13 @@ const GuildPhoto = (() => {
     dlg.innerHTML = `<button class="cx" type="button" aria-label="${t('close')}">×</button><canvas width="1920" height="1080" role="img" aria-label="${esc(t('gphBtn'))} · ${esc(gd.name)}" hidden></canvas><p class="gph-w ld-slow" role="status"><i></i><span></span></p>
       <div class="cact" hidden><button type="button" class="dl">${t('hsDl')}</button><button type="button" class="sh" hidden>${t('share')}</button><button type="button" class="cp">${t('hsCopy')}</button></div>`;
     dlg.showModal();
-    const L = best(gd.players), top = L.slice(0, TOP + SPARE), say = (a, b) => { if (live()) $('.gph-w span', dlg).textContent = t('gphWait', { a, b }); };
-    const miss = () => top.filter(p => !p.render), got = () => say(top.length - miss().length, top.length);
-    got(); await ask(miss(), false); got();
-    for (const t0 = Date.now(); live() && miss().length && Date.now() - t0 < WAIT;) { await new Promise(r => setTimeout(r, POLL)); if (!live()) return; await ask(miss(), true); got(); }
+    const say = x => { if (live()) $('.gph-w span', dlg).textContent = x; };
+    say(t('rfSend'));
+    const got = await queue(gd.key, live, say);
     if (!live()) return;
-    const pick = [...top.filter(p => p.render), ...L.slice(TOP + SPARE).filter(p => p.render)].slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
+    const full = got?.length > 1, pick = (full ? got : best(gd.players).map(p => p.render).filter(Boolean)).slice(0, TOP + SPARE);   // quelques remplaçants : des rendus de Blizzard sont cassés
     await document.fonts.ready;
-    const cv = document.createElement('canvas'), n = pick.length ? await DropShare.guildPhoto(cv, { name: gd.name, max: TOP, sub: n => t('gphSub', { n }), faction: gd.faction, renders: pick.map(p => p.render) }) : 0;
+    const cv = document.createElement('canvas'), n = pick.length ? await DropShare.guildPhoto(cv, { name: gd.name, max: TOP, sub: n => t(full ? 'gphSub' : 'membersN', { n }), faction: gd.faction, renders: pick }) : 0;
     if (!live()) return;
     if (!n) { $('.gph-w', dlg).innerHTML = `<span>${t('gphNone')}</span>`; return; }
     const out = $('canvas', dlg); out.getContext('2d').drawImage(cv, 0, 0); out.hidden = false; $('.gph-w', dlg).remove(); $('.cact', dlg).hidden = false;
@@ -4632,7 +4646,7 @@ function renderGuild() {
     $('#guild-panel').innerHTML = `
       <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''}</p>
         <h2>${esc(g.name)}</h2>
-        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
+        <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ key: gk, name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
