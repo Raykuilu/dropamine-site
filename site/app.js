@@ -7121,7 +7121,7 @@ const RGuild = (() => {
 const NOEL_OPEN = false;    // page visible par tous ; sinon admins seulement (un visiteur arrive sur l'accueil)
 const NOEL_TRIAL = true;    // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
 Object.assign(I18N, {
-  xnTitle: ["Stranger’s Gift", "Le Cadeau d’un inconnu"],   // nom de l’événement (user, 14/12)
+  xnTitle: ["Secret Stranger", "L’Illustre Inconnu"],   // nom de l’événement (user, 14/12 au soir)
   xnBoss: ["This time, you’re the boss.", "Cette fois, c’est toi le boss."],
   xnH: ["Someone you don’t know thought of you", "Quelqu’un que tu ne connais pas a pensé à toi"],
   xnP1: ["During Winter Veil, strangers of the same faction send each other gifts: something that helps another player level a profession, dropped in the mailbox.", "Pendant le Voile d’hiver, on s’envoie des cadeaux entre inconnus de la même faction. Un objet qui aide un autre joueur à monter son métier, glissé dans une boîte aux lettres."],
