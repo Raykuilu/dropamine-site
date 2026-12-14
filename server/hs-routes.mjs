@@ -146,7 +146,7 @@ const fillRenders = () => {
 let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) : la dernière liste lue si le registre ne répond pas en 1 s
 const hiddenNow = async () => { if (!hiddenKeys) return null; const h = await within(Promise.resolve().then(hiddenKeys), 1e3, null).catch(() => null); if (h) hiddenLast = h; return hiddenLast; };
 // les meilleurs d'une guilde, gardés 5 min (PHOTO_TTL) ; relus tout de suite si l'un d'eux vient d'être retiré du site, ou si la photo a fini après (since)
-const photoTops = new Map(), PHOTO_TTL = 5 * 60e3, PHOTO_KEEP = 500;
+const PHOTO_SHOW = 20, photoTops = new Map(), PHOTO_TTL = 5 * 60e3, PHOTO_KEEP = 500;
 function photoTop(crawl, k, hid, since) {
   const c = photoTops.get(k), now = Date.now();
   if (c && now - c.at < PHOTO_TTL && c.at > since && !c.t?.some(x => hid.has(x.key))) return c.p;
@@ -196,15 +196,26 @@ return async function crawlRoute(req, res, url) {
     const crawl = getCrawl(), k = String(url.searchParams.get('k') || '').toLowerCase(), done = (code, body) => { send(res, code, body, { ...cors, 'Cache-Control': 'no-store' }); return true; };
     if (!crawl) return done(503, { state: 'unavailable' });
     if (!GUILD_KEY.test(k)) return done(400, { state: 'notfound', error: 'clé' });
-    const faces = t => { const has = (t ?? []).filter(x => x.render); return { renders: has.map(x => x.render), bodies: has.map(x => x.body) }; };   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
+    // known / expected : « x/y personnages découverts », 20 au plus. Un personnage sans image chez Blizzard (lu, rien reçu) sort du nombre attendu
+    const faces = t => { const has = (t ?? []).filter(x => x.render), todo = (t ?? []).filter(x => x.missing && !x.render).length; return { known: Math.min(PHOTO_SHOW, has.length), expected: Math.min(PHOTO_SHOW, has.length + todo), renders: has.map(x => x.render), bodies: has.map(x => x.body) }; };   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
     try {
       const hid = await hiddenNow(); if (!hid) throw new Error('retraits inconnus');
       // GET (affichée à chaque visite d'une page de guilde) : les portraits déjà connus, quel que soit l'état ; missing : portraits jamais lus.
       // Relevé muet : l'état passe pour « idle », les portraits (fil de lecture) sont rendus quand même
+      // en cours : relu au plus toutes les 3 s, pour que le compteur avance ; filtre : retiré pendant une lecture en cours
+      const seen = async r => (await photoTop(crawl, k, hid, r.state === 'running' ? Date.now() - 3e3 : r.at ? Date.parse(r.at) : 0))?.filter(x => !hid.has(x.key));
       if (req.method === 'GET') {
         const r = await within(crawl.call('guildPhotoStatus', k), 2e3, null).catch(() => null) ?? { state: 'idle' };
         if (r.state === 'unavailable') return done(503, r);
-        const t = (await photoTop(crawl, k, hid, r.at ? Date.parse(r.at) : 0))?.filter(x => !hid.has(x.key));   // retiré pendant une lecture en cours
+        const t = await seen(r);
+        return done(200, { ...r, ...faces(t), missing: (t ?? []).filter(x => x.missing && !x.render).length });
+      }
+      // auto=1 (ouverture de la page) : après les joueurs, droits à part ; toujours 200 avec les portraits connus, sauf réglage coupé
+      if (url.searchParams.get('auto') === '1') {
+        let t = await seen({}); if (!t) return done(200, { state: 'notfound' });
+        const need = t.filter(x => x.missing && !x.render).map(x => x.key), r = await crawl.call('guildPhotoAuto', k, clientIp(req), need);
+        if (r.state === 'unavailable') return done(503, r);
+        if (need.length && r.state !== 'queued') t = await seen(r);
         return done(200, { ...r, ...faces(t), missing: (t ?? []).filter(x => x.missing && !x.render).length });
       }
       const t = await photoTop(crawl, k, hid, Infinity); if (!t) return done(200, { state: 'notfound' });

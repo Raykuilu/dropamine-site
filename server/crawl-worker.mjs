@@ -73,6 +73,7 @@ const API = {
   refreshStatus: k => crawl.refreshStatus(k),
   guildTop: (k, hidden) => crawl.guildTop(k, hidden),   // sans fil de lecture seulement
   guildPhoto: (k, owner, missing) => crawl.guildPhoto(k, owner, missing),   // 14/12 : photo de guilde (guild-photo.mjs)
+  guildPhotoAuto: (k, owner, missing) => crawl.guildPhotoAuto(k, owner, missing),   // à l'ouverture de la page de guilde
   guildPhotoStatus: k => crawl.guildPhotoStatus(k),
   queueStatus: () => crawl.queueStatus(),
   queueControl: o => crawl.queueControl(o),
