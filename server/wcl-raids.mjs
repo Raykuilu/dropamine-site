@@ -21,6 +21,9 @@ export const WCL = {
   // 14/12 : Warcraft Logs refuse la page 26 (« The maximum allowed page is 25 ») ; une période plus longue est coupée en deux.
   // La liste n'est PAS triée par heure de début (vérifié) : reprendre au plus ancien rapport vu en sauterait. endTime filtre l'heure de début.
   PAGE_CAP: 25,
+  // Seconde limite, de courte durée (« no database points remaining », vue après ~130 pages d'affilée) : tranches de 2 h d'heure de début,
+  // de la plus ancienne à la plus récente, et l'avancée de chaque zone est gardée tranche par tranche (un arrêt ne refait pas tout)
+  SPAN_MS: 2 * 3600e3,
   BATCH: 10,                                   // rapports dont on lit les combats par requête (alias GraphQL)
   READ_MAX: 1000,                              // rapports lus par passe au plus (le quota arrête avant)
   SEEN_MAX: 20000,                             // rapports déjà lus gardés (code → fin), les plus récents
@@ -131,7 +134,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
   // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
   // seen : code → fin du rapport déjà lu ; todo : rapports à lire [{ code, zone, end }] (sur disque : rien perdu au redémarrage)
-  const st = { zones: null, zonesAt: 0, firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, at: null, rate: null, rateAt: 0, err: null, running: false };
+  const st = { zones: null, zonesAt: 0, firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
   const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); } };
   const freshRate = () => (st.rate && now() - st.rateAt <= (Number(st.rate.pointsResetIn) > 0 ? st.rate.pointsResetIn * 1000 : 3600e3) ? st.rate : null);
   try {
@@ -140,12 +143,13 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (s?.firsts) for (const k0 of s.firsts) { const k = { ...k0, e: wclGameId(k0.e) }; const id = killKey(k), prev = st.firsts.get(id); if (!prev || k.t < prev.t) st.firsts.set(id, k); }
     if (Array.isArray(s?.zones)) st.zones = s.zones.map(z => ({ ...z, encounters: (z.encounters ?? []).map(x => ({ ...x, e: wclGameId(x.e) })) }));
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
+    if (s?.zoneAt && typeof s.zoneAt === 'object') for (const [z, v] of Object.entries(s.zoneAt)) if (Number.isFinite(v)) st.zoneAt[z] = v;
     if (Array.isArray(s?.seen)) st.seen = new Map(s.seen.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1])));
     if (Array.isArray(s?.todo)) st.todo = s.todo.filter(x => typeof x?.code === 'string' && Number.isInteger(x.zone) && Number.isFinite(x.end));
     if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
   async function run() {
     if (st.running) return { skipped: 'en cours' };
     st.running = true;
@@ -160,14 +164,14 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
         if (!st.zones.length) { st.err = 'zones de raid introuvables'; log('Warcraft Logs : aucune zone de raid Forever reconnue', 'warn'); return { zones: 0 }; }
       }
       // 1) liste légère (≈ 1 point la page) : rapports nouveaux ou qui ont grandi depuis leur dernière lecture → file todo
-      const start = Math.max(WCL.SINCE, (st.lastRun || 0) - WCL.OVERLAP_MS);
       let listed = 0, pages = 0, stopped = null;
       const queued = new Set(st.todo.map(x => x.code)), listedCodes = new Set();
       let listErr = null;
       for (const z of st.zones) {
-        // périodes à lister, la plus récente d'abord ; une période de plus de PAGE_CAP pages est coupée en deux (heures de début)
+        // tranches à lister, la plus ancienne d'abord ; une tranche de plus de PAGE_CAP pages est coupée en deux (heures de début)
         try {
-          const spans = [[start, t0]];
+          const spans = [];   // pile : la plus ancienne en dernier
+          for (let a = Math.max(WCL.SINCE, (st.zoneAt[z.zone] ?? st.lastRun ?? 0) - WCL.OVERLAP_MS); a < t0; a += WCL.SPAN_MS) spans.unshift([a, Math.min(t0, a + WCL.SPAN_MS)]);
           let n = 0;
           while (spans.length && !stopped) {
             const [from, to] = spans.pop();
@@ -184,11 +188,11 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
                 if (st.seen.get(x.code) === x.endTime || queued.has(x.code)) continue;
                 st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
               }
-              if (!r?.has_more_pages) break;
+              if (!r?.has_more_pages) { st.zoneAt[z.zone] = Math.max(st.zoneAt[z.zone] ?? 0, to); break; }
               if (r.last_page > WCL.PAGE_CAP || page >= WCL.PAGE_CAP) {
                 if (to - from < 60e3) { stopped = 'pages'; break; }   // plus de 2 500 rapports en une minute : jamais de boucle sans fin
                 const mid = Math.floor((from + to) / 2);
-                spans.push([from, mid], [mid, to]);
+                spans.push([mid, to], [from, mid]);
                 break;
               }
             }
@@ -207,38 +211,44 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       st.todo.sort((a, b) => a.end - b.end);   // 10/12 décision CHEF : les plus ANCIENS d'abord (course aux premiers kills juste au plus tôt)
       let read = 0, added = 0, refused = 0;
       const encsOf = new Map(st.zones.map(z => [z.zone, new Set(z.encounters.map(x => x.e))]));
-      while (st.todo.length && read < WCL.READ_MAX) {
-        if (!underBudget(freshRate())) { stopped ??= 'quota'; break; }
-        const batch = st.todo.slice(0, WCL.BATCH);
-        // 10/12 03:50 : un rapport privé (« You do not have permission to view this report ») faisait échouer tout le lot et toute la passe,
-        // à chaque passe → lot en échec relu rapport par rapport ; un rapport refusé est noté vu et sauté
-        let reps;
-        try {
-          const d = await client.gql(qFights(batch.map(x => x.code)));
-          setRate(d.rateLimitData);
-          reps = batch.map((x, i) => d[`r${i}`]?.report ?? null);
-        } catch (err) {
-          if (!/permission|not exist|no report/i.test(String(err?.message))) throw err;
-          reps = [];
-          for (const x of batch) {
-            try { const d1 = await client.gql(qFights([x.code])); setRate(d1.rateLimitData); reps.push(d1.r0?.report ?? null); }
-            catch (e1) { if (!/permission|not exist|no report/i.test(String(e1?.message))) throw e1; reps.push(null); refused++; }
+      let readErr = null;
+      try {
+        while (st.todo.length && read < WCL.READ_MAX) {
+          if (!underBudget(freshRate())) { stopped ??= 'quota'; break; }
+          const batch = st.todo.slice(0, WCL.BATCH);
+          // 10/12 03:50 : un rapport privé (« You do not have permission to view this report ») faisait échouer tout le lot et toute la passe,
+          // à chaque passe → lot en échec relu rapport par rapport ; un rapport refusé est noté vu et sauté
+          let reps;
+          try {
+            const d = await client.gql(qFights(batch.map(x => x.code)));
+            setRate(d.rateLimitData);
+            reps = batch.map((x, i) => d[`r${i}`]?.report ?? null);
+          } catch (err) {
+            if (!/permission|not exist|no report/i.test(String(err?.message))) throw err;
+            reps = [];
+            for (const x of batch) {
+              try { const d1 = await client.gql(qFights([x.code])); setRate(d1.rateLimitData); reps.push(d1.r0?.report ?? null); }
+              catch (e1) { if (!/permission|not exist|no report/i.test(String(e1?.message))) throw e1; reps.push(null); refused++; }
+            }
           }
+          batch.forEach((x, i) => {
+            const rep = reps[i];
+            const encs = encsOf.get(x.zone);
+            if (rep) added += mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null));
+            st.seen.set(x.code, x.end);
+            if (rep) trackActive(st.active, x.code, x.zone, Number.isFinite(rep.endTime) ? rep.endTime : x.end, now());
+          });
+          st.todo.splice(0, batch.length);
+          read += batch.length;
         }
-        batch.forEach((x, i) => {
-          const rep = reps[i];
-          const encs = encsOf.get(x.zone);
-          if (rep) added += mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null));
-          st.seen.set(x.code, x.end);
-          if (rep) trackActive(st.active, x.code, x.zone, Number.isFinite(rep.endTime) ? rep.endTime : x.end, now());
-        });
-        st.todo.splice(0, batch.length);
-        read += batch.length;
+      } catch (err) {   // limite ou panne pendant la lecture : ce qui est lu est gardé, la file reprend à la passe suivante
+        readErr = String(err?.message ?? err).slice(0, 200); stopped ??= 'lecture';
+        log('Warcraft Logs (lecture) : ' + readErr, 'warn');
       }
       // rapports oubliés après SEEN_TTL (fenêtre de 12 h largement couverte)
       if (st.seen.size > WCL.SEEN_MAX) { const keep = [...st.seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, WCL.SEEN_MAX); st.seen = new Map(keep); }
-      if (!listErr) st.at = new Date(now()).toISOString();   // l'heure affichée reste celle de la dernière liste complète ou au quota
-      st.err = listErr;
+      st.err = listErr ?? readErr;
+      if (!st.err || read) st.at = new Date(now()).toISOString();   // passe en échec sans rien lire : l'heure affichée ne bouge pas
       persist();
       const rl = st.rate;
       log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s), ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);

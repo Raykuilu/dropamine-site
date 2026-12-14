@@ -78,7 +78,7 @@ test('wcl : une passe complète (jeton, zones, pages) puis état persistant sans
   const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 'secret-test', fetchImpl: f, now: () => T0 }), now: () => T0, save: s => { saved = s; }, log: m => logs.push(m) });
   const r = await tr.run();
   assert.equal(r.stopped, null);
-  assert.equal(r.pages, 4);
+  assert.equal(r.pages, 22 * 4, 'première passe : 44 h depuis SINCE = 22 tranches de 2 h, 4 pages chacune');
   assert.equal(calls.filter(c => c.url.endsWith('/oauth/token')).length, 1, 'jeton demandé une seule fois');
   assert.equal(tr.killsFor('eu').length, 2);
   assert.equal(tr.killsFor('us').length, 1);
@@ -365,5 +365,26 @@ test('wcl : liste refusée → la file est lue quand même, fenêtre non avancé
     load: () => ({ at: 'avant', lastRun: T0 - 3600e3, todo: [{ code: 'x1', zone: 2003, end: 5 }] }), save: s => { saved = s; } });
   const r = await tr.run();
   assert.equal(r.stopped, 'liste'); assert.deepEqual(w.read, ['x1']);
-  assert.equal(saved.lastRun, T0 - 3600e3); assert.equal(saved.at, 'avant'); assert.match(tr.info().err, /maximum allowed page/);
+  assert.equal(saved.lastRun, T0 - 3600e3); assert.deepEqual(saved.zoneAt, {}); assert.match(tr.info().err, /maximum allowed page/);
+});
+test('wcl : limite de courte durée pendant la liste → l avancée est gardée, la passe suivante finit, rien de perdu', async () => {
+  const w = bigWcl({ total: 60 }); let left = 5, t = T0, saved = null;   // 60 rapports répartis : 1 par 10 min
+  const f = async (url, opt) => {
+    const q = opt.body.includes('reports(zoneID') ? JSON.parse(opt.body).variables : null;
+    if (q && left-- <= 0) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'no database points remaining' }] }) };
+    return w.f(url, opt);
+  };
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'i', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load: () => ({ lastRun: T0 - 10 * 3600e3 }), save: s => { saved = s; } });
+  const r1 = await tr.run();
+  assert.equal(r1.stopped, 'liste'); assert.equal(saved.zoneAt[2001], T0 - 4 * 3600e3, 'cinq tranches de 2 h faites, depuis −14 h');
+  left = 1000; t += 720e3;
+  const r2 = await tr.run();
+  assert.equal(r2.stopped, null); assert.equal(saved.lastRun, t); assert.equal(saved.zoneAt[2003], t); assert.equal(w.read.length, 60);
+});
+test('wcl : limite pendant la lecture des combats → file et kills gardés', async () => {
+  const w = bigWcl({ total: 30 }); let saved = null, n = 0;
+  const f = async (url, opt) => (opt.body.includes('r0:') && ++n > 1 ? { ok: true, status: 200, json: async () => ({ errors: [{ message: 'no database points remaining' }] }) } : w.f(url, opt));
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'i', clientSecret: 's', fetchImpl: f, now: () => T0 }), now: () => T0, load: () => ({ lastRun: T0 - 3600e3 }), save: s => { saved = s; } });
+  const r = await tr.run();
+  assert.equal(r.read, 10); assert.equal(saved.todo.length, 20); assert.equal(r.stopped, 'lecture'); assert.match(tr.info().err, /database points/);
 });
