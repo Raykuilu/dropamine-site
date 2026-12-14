@@ -675,7 +675,7 @@ function tieDigits(vals, fmtD, base) {
 }
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
-const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'about', 'raids'];   // raids : ouverte à tous (02/12)
+const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'app', 'about', 'raids'];   // raids : ouverte à tous (02/12)
 VIEWS.push('rguild');   // page guilde de la course aux raids (09/12, admins seulement jusqu'à validation)
 
 // loading : hiscores.json pas encore arrivé (la goutte de chargement s'affiche au lieu d'une liste vide)
@@ -5611,6 +5611,8 @@ Object.assign(I18N, {
   pcDlT: ['Dropamine Client', 'Dropamine Client'],
   pcDlP: ['A small Windows app that sends your Dropamine.lua to the site for you, after each session. Changes show up within about an hour.', 'Une petite appli Windows qui envoie ton Dropamine.lua au site à ta place, après chaque session. Les changements apparaissent en une heure environ.'],
   pcDl: ['Download for Windows', 'Télécharger pour Windows'],
+  pcUp: ['Update my sheet', 'Mettre ma fiche à jour'], pcAuto: ['Automatic', 'Automatique'], pcHand: ['By hand', 'À la main'], pcGet: ['Get the Windows app', 'Obtenir l’appli Windows'], pcAdd: ['Link another PC', 'Relier un autre PC'],
+  pcHandP: ['Choose your Dropamine.lua file, or paste your line.', 'Choisis ton fichier Dropamine.lua, ou colle ta ligne.'], pcMore: ['Where is the file? Other ways', 'Où est le fichier ? Autres façons'],
   pcSmart: ['Not signed by Microsoft yet: Windows may show a warning. Choose More info, then Run anyway.', 'Pas encore signée par Microsoft : Windows peut afficher un avertissement. Choisis Informations complémentaires, puis Exécuter quand même.'],
   fsAlt: ['Direct sync works in Chrome and Edge on a computer. Here, paste your /drop hiscores line.', 'La synchronisation directe marche dans Chrome et Edge sur ordinateur. Ici, colle ta ligne /drop hiscores.'],
   fsOk: ['{n} characters synced: {c}.', '{n} personnages synchronisés : {c}.'], fsOk1: ['1 character synced: {c}.', '1 personnage synchronisé : {c}.'], fsFail: ['Not sent: {c}.', 'Non envoyé : {c}.'],
@@ -5645,6 +5647,10 @@ Object.assign(I18N, {
 const BNET_RET = new URLSearchParams(location.search).get('bnet');
 // Dropamine Client (14/12) : ?p=join&link=ABCD-EFGH, ouvert par l'appli. Le code est gardé 10 min dans l'onglet, le temps de passer par Battle.net.
 const CLIENT_DL = 'https://github.com/Raykuilu/dropamine-site/releases/download/client-v0.1.0/DropamineClient.exe';
+const CLIENT_OPEN = false;   // logiciel visible par tous ; sinon admins seulement
+const appPage = ok => document.querySelectorAll('[data-appdl]').forEach(x => {
+  if (!ok) return; x.href = CLIENT_DL; x.removeAttribute('aria-disabled'); x.textContent = x.closest('[lang]')?.lang === 'fr' ? 'Télécharger pour Windows' : 'Download for Windows'; x.closest('div').querySelector('[data-appwarn]').hidden = false;
+});
 const PcLink = (() => {
   const KEY = 'dropLink', RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/; let code = '', msg = '', busy = false, list = null;
   try {
@@ -5662,9 +5668,13 @@ const PcLink = (() => {
   const ask = me => code ? `<section class="pcl" aria-labelledby="pcl-t"><h3 id="pcl-t">${t('pcT')}</h3><p class="pcl-code">${esc(code)}</p><p>${t(me ? 'pcP' : 'pcLogin')}</p>
       ${me ? `<p class="note">${t('pcWarn')}</p><div class="pcl-a"><button type="button" class="btn gold" data-pc="yes"${busy ? ' disabled' : ''}>${t('pcYes')}</button><button type="button" class="btn ghost" data-pc="no">${t('pcNo')}</button></div>` : ''}</section>` : '';
   const note = () => msg ? `<p class="msg pcl-msg" role="status">${t(msg)}</p>` : '';
-  const pcs = me => !list ? '' : (me.admin ? `<div class="paste pcl-dl"><h3>${t('pcDlT')}</h3><p>${t('pcDlP')}</p><a class="btn gold" href="${CLIENT_DL}">${t('pcDl')}</a><p class="note">${t('pcSmart')}</p></div>` : '')
-    + (list.length ? `<div class="paste pcl-list"><h3>${t('pcList')}</h3>${list.map(x => `<div class="pcl-pc"><span><b>${esc(x.name || 'PC')}</b><small>${[x.createdAt && t('pcSince', { d: day(x.createdAt) }), x.lastAt && t('pcLast', { d: day(x.lastAt) })].filter(Boolean).join(' · ')}</small></span><button type="button" class="btn ghost" data-pc="cut" data-id="${esc(x.id)}">${t('pcCut')}</button></div>`).join('')}</div>` : '');
-  function put(b, me) { b.insertAdjacentHTML('afterbegin', ask(me) + note()); if (me) b.insertAdjacentHTML('beforeend', pcs(me)); }
+  const on = me => !!list && (CLIENT_OPEN || !!me?.admin);
+  const rows = () => (list || []).map(x => `<div class="pcl-pc"><span><b>${esc(x.name || 'PC')}</b><small>${[x.createdAt && t('pcSince', { d: day(x.createdAt) }), x.lastAt && t('pcLast', { d: day(x.lastAt) })].filter(Boolean).join(' · ')}</small></span><button type="button" class="btn ghost" data-pc="cut" data-id="${esc(x.id)}">${t('pcCut')}</button></div>`).join('');
+  // compte : automatique (appli) ou à la main (fichier, ligne collée)
+  const ways = (paste, open) => `<div class="paste"><h3>${t('pcUp')}</h3><div class="pcl-2">
+      <div class="card pcl-auto"><h4>${t('pcAuto')}</h4><p>${t('pcDlP')}</p>${rows()}<p class="pcl-go"><a class="btn ${list.length ? 'ghost' : 'gold'}" href="?p=app" data-view-link="app">${t(list.length ? 'pcAdd' : 'pcGet')}</a></p></div>
+      <div class="card"><h4>${t('pcHand')}</h4><p>${t('pcHandP')}</p><details class="pcl-more"${open ? ' open' : ''}><summary>${t('pcMore')}</summary>${paste}</details></div></div></div>`;
+  function put(b, me) { b.insertAdjacentHTML('afterbegin', ask(me) + note()); if (me && !on(me) && list?.length) b.insertAdjacentHTML('beforeend', `<div class="paste"><h3>${t('pcList')}</h3>${rows()}</div>`); }
   document.addEventListener('click', async e => {
     const x = e.target.closest('[data-pc]'); if (!x || busy) return; const act = x.dataset.pc;
     if (act === 'no') { forget(); msg = ''; return Bnet.redraw(); }
@@ -5677,7 +5687,7 @@ const PcLink = (() => {
     } catch { msg = 'pcErr'; }
     busy = false; Bnet.redraw();
   });
-  return { put, load };
+  return { put, load, on, ways };
 })();
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // connexion lancée il y a moins de 10 min (sinon oubliée) : clic « Sign in » retenu (loginPending)
@@ -5733,6 +5743,7 @@ const Bnet = (() => {
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
       document.documentElement.classList.toggle('lx', !!me?.admin);
       document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
+      appPage(CLIENT_OPEN || !!me?.admin);
       Xmas.show(!!me?.admin);   // Noël : admins d'abord ; pour tous : Xmas.show(true) au chargement
       document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
@@ -5774,7 +5785,8 @@ const Bnet = (() => {
         : me.noList ? `<div class="msg bn-nolist">${noListHtml(me.noListKept)}</div>`
         : `<p class="msg">${t(me.charsBlocked ? 'bnBlocked' : 'bnNone')}</p>`}
       ${msg ? `<p class="msg">${msg}</p>` : ''}
-      ${chars.length ? `<div class="paste"><h3>${t('upTitle')}</h3>${fsyncHtml()}<p>${esc(t('upPitch')).replace('/drop hiscores', '<code>/drop hiscores</code>')}</p>
+      ${chars.length && PcLink.on(me) ? PcLink.ways(`${fsyncHtml()}<textarea id="hsline" spellcheck="false" placeholder="${t('upPh')}"></textarea><button class="btn gold" data-bn="upload">${t('upSend')}</button>${upMsg ? `<p class="msg">${upMsg}</p>` : ''}`, !!(fsMsg || upMsg))
+        : chars.length ? `<div class="paste"><h3>${t('upTitle')}</h3>${fsyncHtml()}<p>${esc(t('upPitch')).replace('/drop hiscores', '<code>/drop hiscores</code>')}</p>
         <textarea id="hsline" spellcheck="false" placeholder="${t('upPh')}"></textarea>
         <button class="btn gold" data-bn="upload">${t('upSend')}</button>${upMsg ? `<p class="msg">${upMsg}</p>` : ''}</div>` : ''}
       ${me.admin ? `<div class="paste scout"><h3>Scout</h3><p>${t('scPitch')}</p>
@@ -5982,6 +5994,8 @@ const SEO_VIEW = {
     ['Rejoins les hiscores de WoW Forever {r} : connecte-toi avec Battle.net, coche tes personnages et Dropamine les classe d’après l’armurerie.', ' Retrait libre.']],
   privacy: [['Dropamine privacy policy: what the WoW Forever hiscores read from the Blizzard armory, what the addon sends, how long it is kept', ' and how to opt out.', '.'],
     ['Confidentialité de Dropamine : ce que les hiscores de WoW Forever lisent sur l’armurerie Blizzard, ce que l’addon envoie', ' et comment se retirer.', '.']],
+  app: [['Dropamine Client for Windows: a free app that sends your WoW Forever character sheet to the hiscores after each session', ', with the characters you choose.', '.'],
+    ['Dropamine Client pour Windows : une appli gratuite qui envoie ta fiche WoW Forever aux hiscores après chaque session', ', pour les personnages que tu choisis.', '.']],
   about: [['About Dropamine: a fan-made WoW Forever addon and hiscores site, Old School RuneScape style, free and open source', ', not affiliated with Blizzard.', '.'],
     ['À propos de Dropamine : un addon et un site de hiscores pour WoW Forever faits par un joueur, façon Old School RuneScape', ', gratuits et open source.', ', gratuits.']],
 };
@@ -6003,7 +6017,7 @@ const SEO_SKILL = {
 };
 const SEO_TITLE = { guilds: ['Guild hiscores', 'Classement des guildes'] };
 // vues sans région (même page pour l'Europe et l'Amérique) : adresse canonique sans &r=
-const SEO_NOREGION = ['news', 'get', 'privacy', 'about'];
+const SEO_NOREGION = ['news', 'get', 'privacy', 'about', 'app'];
 function seoFit(parts) {
   let d = parts[0];
   for (const f of parts.slice(1)) { if (d.length >= 140) break; if ((d + f).length <= 160) d += f; }
@@ -6758,7 +6772,7 @@ const RGuild = (() => {
 function renderRaids() { Raids.render(); }
 
 const RENDER = { rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about' };
+const TITLES = { rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view === 'rguild' ? 'raids' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)

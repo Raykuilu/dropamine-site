@@ -36,7 +36,7 @@ export function groupOf(pg) {
 }
 // vues du site (index.html, VIEWS d'app.js) → groupes
 const VIEW = { home: ['home'], rank: ['rank'], char: ['char'], guild: ['guilds', 'guild'], runs: ['runs'], news: ['news'], stats: ['codex'],
-  get: ['get'], join: ['join'], privacy: ['privacy'], about: ['about'], raids: ['raids'] };
+  get: ['get'], join: ['join'], privacy: ['privacy'], about: ['about'], app: ['app'], raids: ['raids'] };
 // déclarations racines d'app.js : la page qu'elles dessinent (l'appelant, render/go, n'est pas suivi)
 const ROOT = {
   renderHome: ['home'], renderDash: ['home'], renderDashNow: ['home'], dash2: ['home'], renderLive: ['home'], liveFeed: ['home'], renderWeek: ['home'],

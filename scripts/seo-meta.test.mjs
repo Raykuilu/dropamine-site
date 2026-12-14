@@ -27,7 +27,7 @@ const SK = [{ id: 'score', l: i18n('scoreT') }, { id: 'total', l: i18n('total') 
   ...[['hk', 'hk'], ['kd', 'kd'], ['duels', 'duelsWonT'], ['hpk', 'hpkT'], ['pvprank', 'pvpRank']].map(([id, k]) => ({ id, group: 'pvp', l: i18n(k) })),
   ...STAT_KEYS.map(k => ({ id: k, group: 'stat', l: i18n(k) })),
   ...[['clog', 'dbLog'], ['ach', 'dbAch'], ['played', 'played'], ['rsession', 'recSession'], ['rday', 'recDay'], ['rhour', 'recHour'], ['rcombo', 'recCombo']].map(([id, k]) => ({ id, group: 'book', l: i18n(k) }))];
-const VIEWS = ['home', 'guilds', 'raids', 'runs', 'news', 'get', 'join', 'privacy', 'about'];
+const VIEWS = ['home', 'guilds', 'raids', 'runs', 'news', 'get', 'join', 'privacy', 'about', 'app'];
 // une entrée par adresse canonique (les vues sans région n'en ont qu'une) et par langue
 const pages = [];
 for (const li of [0, 1]) for (const R of ['EU', 'US']) {
@@ -58,7 +58,7 @@ test('deux vues n\'ont jamais la même description (ni le même titre de classem
 
 test('vues US : la région dans le titre et la description ; pages sans région : adresse sans &r=', () => {
   for (const p of pages.filter(p => p.R === 'US')) { assert.match(p.desc, /\bUS\b/, p.k); assert.match(p.title, /\bUS\b/, p.k); }
-  assert.deepEqual(SEO_NOREGION, ['news', 'get', 'privacy', 'about']);
+  assert.deepEqual(SEO_NOREGION, ['news', 'get', 'privacy', 'about', 'app']);
   assert.match(app, /if \(state\.region !== 'eu' && !SEO_NOREGION\.includes\(state\.view\)\) q\.set\('r', state\.region\);/);
   assert.match(app, /const m = seoMeta\(state\.view === 'guild' \? 'guilds' : state\.view, r, sk, li,/);
 });
