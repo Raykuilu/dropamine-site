@@ -1588,7 +1588,6 @@ Object.assign(I18N, {
   h2nWeek: ['<b>This week, together:</b> {x} profession points out of {t}.', '<b>Cette semaine, tous ensemble :</b> {x} points de métier sur {t}.'],
   h2nStat: ['<b>{x} characters read</b> on WoW Forever, each with a profile and a rank.', '<b>{x} personnages lus</b> sur WoW Forever, chacun avec sa fiche et son rang.'],
   h2nBase: ['<b>WoW Forever in one place:</b> profiles, ranks and guilds.', '<b>WoW Forever au même endroit :</b> les fiches, les rangs, les guildes.'],
-  h2lNoel: ['The Christmas page', 'La page de Noël'],
   h2lRaids: ['Follow the raids', 'Suivre les raids'],
   h2lWeek: ['See the Hiscores', 'Voir les classements'],
   h2lCodex: ['Open the Codex', 'Ouvrir le Codex'],
@@ -1628,7 +1627,7 @@ Object.assign(I18N, {
   h2gFind: ['See the guilds', 'Voir les guildes'],
 });
 // événements du jeu : premier et dernier jour, au calendrier du joueur
-const EVENTS = [{ from: '2026-12-15', to: '2027-01-02', n: 'h2nVeil', view: 'noel', go: 'h2lNoel' }];
+const EVENTS = [{ from: '2026-12-15', to: '2027-01-02', n: 'h2nVeil', view: 'noel', go: 'xnTitle' }];
 // Ligne d'actu : UNE phrase vraie, choisie par ces règles, dans cet ordre, sur des données déjà lues (aucune requête de plus).
 // f : raids (Raids.facts) { n, tot, up, last } ; week : défi commun { common, goal } ; stat : /hs/status. Rend { k, o, l, view }.
 function homeNews(now, f, week, stat) {
@@ -7097,7 +7096,8 @@ const RGuild = (() => {
 const NOEL_OPEN = false;    // page visible par tous ; sinon admins seulement (un visiteur arrive sur l'accueil)
 const NOEL_TRIAL = true;    // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
 Object.assign(I18N, {
-  xnTitle: ["Christmas", "Noël"],
+  xnTitle: ["Stranger’s Gift", "Le Cadeau d’un inconnu"],   // nom de l’événement (user, 14/12)
+  xnBoss: ["This time, you’re the boss.", "Cette fois, c’est toi le boss."],
   xnH: ["Someone you don’t know thought of you", "Quelqu’un que tu ne connais pas a pensé à toi"],
   xnP1: ["During Winter Veil, strangers of the same faction send each other gifts: something that helps another player level a profession, dropped in the mailbox.", "Pendant le Voile d’hiver, on s’envoie des cadeaux entre inconnus de la même faction. Un objet qui aide un autre joueur à monter son métier, glissé dans une boîte aux lettres."],
   xnP2: ["No sign-up. Nobody knows when one will arrive.", "Personne ne s’inscrit. Personne ne sait quand ça tombe."],
@@ -7142,10 +7142,10 @@ const Noel = (() => {
   const letter = () => { const g = gifts?.p.find(x => x[0] === 129)[1].find(x => x[0] === 2592);   // étoffe de laine, pour le Secourisme
     return `<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd>${t('xnSubj')}</dd></dl>
       <p class="xn-word">${t('xnBody')}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
-  const html = () => `<div class="xn">
-    <section class="xn-top"><div><h1>${t('xnH')}</h1><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
-      <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>${letter()}</section>
-    <section class="xn-how"><h2>${t('xnHow')}</h2><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
+  const html = () => `<div class="xn xsC">
+    <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}.</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
+      <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
+    <section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
     <section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnBoxP')}</p>${box()}</section>
     <section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="?p=get" data-view-link="get">${t('xnGo')}</a>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section></div>`;
   function render() {

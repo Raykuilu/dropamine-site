@@ -28,7 +28,7 @@ test('phrase « 3.22 en essai » : une seule constante', () => {
 });
 
 test('textes : toutes les clés dans les 7 langues, mêmes variables', () => {
-  const keys = [...mod.matchAll(/^ {2}(xn\w+): \[/gm)].map(m => m[1]); assert.equal(keys.length, 29);
+  const keys = [...mod.matchAll(/^ {2}(xn\w+): \[/gm)].map(m => m[1]); assert.equal(keys.length, 30);
   for (const l of LANGS.slice(2)) { const ui = JSON.parse(read(`data/i18n/${l}.json`)).ui;
     for (const k of keys) assert.ok(ui[k]?.trim(), `${l} ${k}`);
     assert.match(ui.xnRange, /\{a\}.*\{b\}/, l); }

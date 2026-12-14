@@ -3212,6 +3212,21 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 @media(max-width:480px){:lang(de) .xn-tabs,:lang(ru) .xn-tabs{grid-template-columns:minmax(0,1fr)}}   /* noms de métier longs : jamais coupés en deux */
 @media(max-width:380px){.xn-tabs button{gap:8px;padding:7px 4px 7px 12px}.xn-pi{width:26px;height:26px}}
 
+/* Sapin de la page Noël, version C (GRAPHIC DESIGNER, choisi par le user) : devant les remparts des nains, fondu dans le noir.
+   Deux images superposées, éteinte et allumée : l'interrupteur de la guirlande (.xmas.off) efface la seconde. */
+body:has(#noel.on){overflow-x:clip}
+.xn-lead{font-family:var(--num);font-weight:600;font-size:var(--fs-28);line-height:1.2;color:var(--gold);text-wrap:balance}.xn-how>div{display:grid;gap:10px;align-content:start}
+.xs-sc{pointer-events:none;user-select:none}.xs-sc img{display:block}.xs{-webkit-mask:linear-gradient(#000 91%,transparent);mask:linear-gradient(#000 91%,transparent)}.xs img{width:100%;height:100%}.xs .xs-on{position:absolute;inset:0;transition:opacity .9s ease}
+body:has(.xmas.off) .xs-on{opacity:0}@media(prefers-reduced-motion:reduce){.xs .xs-on{transition:none}}
+.xsC .xn-top{position:relative;isolation:isolate;display:block;min-height:580px;margin-top:-22px;padding-bottom:30px}.xsC .xn-top>div:first-child{max-width:590px;padding-top:22px}
+.xsC .xs-sc{position:absolute;z-index:-1;left:50%;top:-120px;width:100vw;height:800px;transform:translateX(-50%);overflow:hidden}
+.xsC .xs-bg{position:absolute;left:calc(50% - 420px);top:-100px;width:1290px;max-width:none;height:auto;-webkit-mask:linear-gradient(90deg,transparent 37%,#000 60%,#000 78%,transparent 99%),linear-gradient(transparent 12%,#000 40%,#000 80%,transparent 98%);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent 37%,#000 60%,#000 78%,transparent 99%) intersect,linear-gradient(transparent 12%,#000 40%,#000 80%,transparent 98%);opacity:.8}
+.xsC .xs{position:absolute;left:calc(50% - 10px);top:88px;width:480px;aspect-ratio:2.4/2.62}
+.xsC .xn-mail{position:absolute;right:0;bottom:20px;width:350px;box-sizing:border-box;margin:0;padding:22px 24px 20px;transform:rotate(1.6deg)}.xsC .xn-mail .xn-word{padding:14px 0 16px}
+@media(max-width:1180px) and (min-width:901px){.xsC .xn-top{min-height:640px}.xsC .xn-top>div:first-child{max-width:46%}.xsC .xn-mail{width:310px}.xsC .xs{left:calc(50% - 60px);width:430px;top:130px}}
+@media(max-width:900px){.xsC .xn-top{min-height:0;margin-top:0;display:grid;padding-bottom:376px}.xsC .xn-top>div:first-child{padding-top:0}.xsC .xn-mail{position:relative;right:auto;bottom:auto;width:auto;max-width:520px;margin:0 6px;padding:22px 20px;transform:rotate(.6deg)}.xsC .xn-mail .xn-word{padding:26px 0 28px}
+  .xsC .xs-sc{top:auto;bottom:0;width:100vw;height:430px;-webkit-mask:linear-gradient(#000 86%,transparent);mask:linear-gradient(#000 86%,transparent)}.xsC .xs-bg{left:-210px;top:-28px;width:860px;-webkit-mask:linear-gradient(transparent 8%,#000 36%,#000 78%,transparent 97%);mask:linear-gradient(transparent 8%,#000 36%,#000 78%,transparent 97%)}.xsC .xs{left:50%;top:104px;width:300px;transform:translateX(-50%)}}
+@media(min-width:701px) and (max-width:900px){.xsC .xs-bg{left:-40px;width:calc(100% + 80px)}}
 /* ---------- Accueil 2 (HOME2_OPEN, module Home2) : la photo de guilde en pleine largeur, le personnage en grand, le reste en liste ---------- */
 html:not(.h2) #h2v{display:none}
 html.h2 #home:not(.logged)>*:not(#h2v):not(#dash):not(#raidtop){display:none}
