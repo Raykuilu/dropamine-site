@@ -293,6 +293,9 @@
   // Pas de g.filter : Safari ne le connaît pas. Renvoie le nombre de personnages dessinés.
   const GPH_ROWS = n => n <= 5 ? [[n, .9, 985]] : n <= 12 ? [[Math.ceil(n / 2), .7, 890], [Math.floor(n / 2), .78, 988]]
     : [[Math.ceil(n * .4), .61, 838], [Math.ceil((n - Math.ceil(n * .4)) * .56), .66, 912], [0, .71, 990]];
+  // le relief des décors (14/12, user : « décaler les rangs en fonction de la pente ») : la rue de Hurlevent monte vers la droite,
+  // le décor orc est une butte. Hauteur des pieds en X pour un rang de base donnée (1080 de haut), plus marquée au fond.
+  const gphGround = (al, X, base) => { const d = Math.max(0, Math.min(1, (1000 - base) / 160)), u = (X - 960) / 960; return al ? base - u * (12 + 24 * d) : base - 10 * d + u * u * (14 + 24 * d); };
   // rendus cassés chez Blizzard (tête seule, corps coupé en deux) : trop petits, ou une bande vide au milieu du corps
   function wholeBody(o) {
     const d = o.getContext('2d').getImageData(0, 0, o.width, o.height).data; let gap = 0, worst = 0;
@@ -320,13 +323,18 @@
     cv.width = PW; cv.height = PH; g = cv.getContext('2d');
     g.fillStyle = al ? '#14100f' : '#250a02'; g.fillRect(0, 0, PW, PH);
     if (bg) {
-      const h = bg.width * PH / PW; g.drawImage(bg, 0, al ? 215 : 400, bg.width, h, 0, 0, PW, PH);   // horizon du décor vers y 700 : tout le groupe a les pieds sur le sol
+      const k = bg.width / 2400, [sx, sy, sw] = al ? [600, 540, 1800] : [0, 400, 2400]; g.drawImage(bg, sx * k, sy * k, sw * k, sw * k * PH / PW, 0, 0, PW, PH);   // Hurlevent : sans les tonneaux ni le bassin, toute la rue est libre
       g.globalCompositeOperation = 'color-dodge'; g.fillStyle = al ? '#44444c' : '#281c16'; g.fillRect(0, 0, PW, PH); g.globalCompositeOperation = 'source-over';   // les décors d'armurerie sont sombres
     }
-    // sol : plein et éclairé, fondu dans le décor à l'horizon
-    g.fillStyle = al ? grad(0, 690, 0, PH, [[0, '#4a443c00'], [.22, '#4a443c88'], [1, '#2a2622cc']]) : grad(0, 690, 0, PH, [[0, '#4c1c0c00'], [.16, '#5a2412f2'], [1, '#35140aff']]); g.fillRect(0, 690, PW, PH - 690);
-    g.save(); g.beginPath(); g.rect(0, 735, PW, PH); g.clip(); g.translate(PW / 2, 890); g.scale(1, .2); radial(0, 0, 1000, al ? '#8f8676' : '#a2512c', .6); g.restore();
-    seed = 11; for (let i = 0; i < 900; i++) { const y = 745 + rnd() ** 1.4 * 330, w = (y - 700) / 5 * (.3 + rnd()); g.fillStyle = rnd() < .6 ? '#00000016' : '#ffd9a80c'; g.fillRect(rnd() * PW, y, w, 1 + (y - 720) / 130); }
+    // sol : la rue du décor, juste éclairée (Alliance) ; la butte prolongée vers l'avant, sa crête reste visible (Horde)
+    if (al) { g.fillStyle = grad(0, 760, 0, PH, [[0, '#6a625400'], [.35, '#6a625488'], [1, '#4a443ce0']]); g.fillRect(0, 760, PW, PH - 760); }
+    else {
+      g.save(); g.shadowColor = '#4c1c0c'; g.shadowBlur = 26; g.fillStyle = grad(0, 770, 0, PH, [[0, '#4e1f0eb0'], [.2, '#5a2412f4'], [1, '#35140aff']]);
+      g.beginPath(); g.moveTo(-40, 822); g.bezierCurveTo(300, 780, 520, 792, 700, 782); g.bezierCurveTo(880, 806, 1060, 806, 1250, 782); g.bezierCurveTo(1480, 776, 1700, 792, 1960, 822); g.lineTo(1960, 1120); g.lineTo(-40, 1120); g.fill(); g.restore();
+    }
+    g.save(); g.beginPath(); g.rect(0, 800, PW, PH); g.clip(); g.translate(PW / 2, 900); g.rotate(al ? -.03 : 0); g.scale(1, .16); radial(0, 0, 1000, al ? '#8f8676' : '#a2512c', al ? .62 : .6); g.restore();
+    if (al) { seed = 5; for (let y = 850, k = 0; y < PH + 30; k++) { const h = 9 + (y - 840) * .1; for (let x = -rnd() * 90; x < PW; ) { const w = h * (2.6 + rnd() * 1.8); g.globalAlpha = Math.min(1, (y - 845) / 60); g.fillStyle = ['#0000001f', '#ffe9c40f', '#00000012', '#ffe9c407'][Math.floor(rnd() * 4)]; g.beginPath(); g.ellipse(x + w / 2, gphGround(true, x, y), w * .47, h * .42, -.03, 0, 7); g.fill(); x += w; } y += h * .86; } g.globalAlpha = 1; }
+    seed = 11; for (let i = 0; i < (al ? 0 : 900); i++) { const y = 815 + rnd() ** 1.4 * 260, w = (y - 760) / 4 * (.3 + rnd()), x = rnd() * PW; g.fillStyle = rnd() < .6 ? '#00000016' : '#ffd9a80c'; g.fillRect(x, gphGround(al, x, y), w, 1 + (y - 780) / 110); }
     figs = figs.sort((p, q) => p.i - q.i).slice(0, max).sort((p, q) => q.h - p.h || p.i - q.i);   // les mieux classés, puis par taille
     sub = figs.length > 1 ? sub(figs.length) : '';
     const rows = GPH_ROWS(figs.length); let at = 0;
@@ -335,11 +343,11 @@
       L = L.reduce((m, x, i) => (i % 2 ? [...m, x] : [x, ...m]), []);   // le plus grand au milieu du rang
       const gap = Math.min(300, (r === rows.length - 1 ? 1500 : 1640) / L.length), dark = (rows.length - 1 - r) * .13, off = figs.length > 5 && figs.length <= 12 && L.length % 2 === rows[1][0] % 2 ? (r ? -gap / 4 : gap / 4) : 0;   // deux rangs alignés : décalés, pour voir ceux de derrière
       L.forEach((x, i) => {
-        const X = PW / 2 + (i - (L.length - 1) / 2) * gap + off, w = x.w * s0, h = x.h * s0, q = x.o.getContext('2d');
+        const X = PW / 2 + (i - (L.length - 1) / 2) * gap + off, w = x.w * s0, h = x.h * s0, q = x.o.getContext('2d'), Y = gphGround(al, X, base), tilt = Math.atan((gphGround(al, X + 50, base) - gphGround(al, X - 50, base)) / 100);
         if (dark) { q.globalCompositeOperation = 'source-atop'; q.fillStyle = (al ? 'rgba(22,24,36,' : 'rgba(44,14,4,') + dark + ')'; q.fillRect(0, 0, x.o.width, x.o.height); }
         // ombre portée large, puis ombre de contact serrée sous les pieds
-        g.save(); g.translate(X, base - 5); g.scale(1, .16); radial(0, 0, 330 * s0, '#000000', .8); radial(0, 0, 170 * s0, '#000000', .95); g.restore();
-        g.drawImage(x.o, X - x.cx * s0, base - x.foot * s0, w, h); x.o.width = 0;
+        g.save(); g.translate(X, Y - 10); g.rotate(tilt); g.scale(1, .18); radial(0, 0, 330 * s0, '#000000', .8); radial(0, 0, 170 * s0, '#000000', .95); g.restore();
+        g.drawImage(x.o, X - x.cx * s0, Y - x.foot * s0, w, h); x.o.width = 0;
       });
     });
     g.fillStyle = grad(0, 900, 0, PH, [[0, '#00000000'], [1, '#000000d9']]); g.fillRect(0, 900, PW, PH - 900);
