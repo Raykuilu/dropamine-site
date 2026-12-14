@@ -120,7 +120,7 @@
       },
       {
         "id": "firstaid",
-        "rank": 253
+        "rank": 257
       },
       {
         "id": "riding",
@@ -129,7 +129,7 @@
     ],
     "version": "3.22.0",
     "at": "2026-12-14",
-    "played": 1511131,
+    "played": 1512766,
     "lc": "frFR",
     "equipped": [
       "maces2h"
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 180,
+      "sessions": 182,
       "goalsHit": 5,
-      "playtime": 398123
+      "playtime": 399622
     },
     "hunt": [
       {
