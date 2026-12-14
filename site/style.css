@@ -3299,6 +3299,34 @@ html.h2 #home :is(.wk-head h2,.a2-raid h2,.h2-sy h3,.lv-feed h3,.lv-side h3,.lv-
   .h2-wk{display:block}#week:not(.open)>:not(.h2-wk){display:none}#week.open>.h2-wk ul,#week.open>.wk-head h2{display:none}.h2-wk h2{margin:0 0 8px;font-family:var(--num);font-weight:600;font-size:var(--fs-28);color:var(--gold)}.h2-wk ul{list-style:none;margin:0;padding:0}.h2-wk li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 14px;padding:9px 0;border-bottom:1px solid var(--line-2);font-size:var(--fs-16)}.h2-wk li b{font-weight:500}.h2-wk li span{color:var(--muted)}
   .h2-mp{min-height:330px}.h2-sy{padding:14px 16px}.h2-syl h3{flex-basis:100%}.h2-syl .btn{flex:1 1 auto;white-space:nowrap}}
 
+/* ==== En-tête de la page de guilde, choix A (14/12, user) : la photo en grand, nom et chiffres dans le ciel (GuildHead) ==== */
+.ge{position:relative;height:420px;margin:0 0 12px;color:var(--cream);font-family:var(--serif)}.ge :is(p,h2,ul){margin:0;padding:0}.ge :is(p,ul,a,span){box-sizing:border-box}
+.ge h2{font-family:var(--num);font-weight:600;font-size:var(--fs-60);line-height:1.04;letter-spacing:0;font-variant-caps:normal;text-transform:none;color:var(--cream);text-wrap:balance;overflow-wrap:anywhere;text-shadow:0 1px 3px rgba(0,0,0,.85),0 2px 18px rgba(0,0,0,.7)}
+.ge :is(.ge-s,.ge-n,.ge-ar,.ge-w){text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.9),0 0 16px rgba(0,0,0,.75)}
+.ge-s{font-size:var(--fs-20);line-height:1.4}.ge-s i{display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:var(--alliance);vertical-align:.1em}.ge-s i.h{background:var(--horde)}
+.ge-s b,.ge-n b{font-family:var(--num);font-weight:700;color:var(--gold);font-variant-numeric:lining-nums tabular-nums}
+.ge-t{display:flex;justify-content:space-between;align-items:flex-start;gap:32px}.ge-h{min-width:0}.ge-n{flex:none;display:flex;gap:34px;padding-top:6px!important;list-style:none;text-align:right}.ge-n li{display:grid;align-content:start;font-size:var(--fs-16);line-height:1.25}.ge-n b{font-size:var(--fs-28);line-height:1.15;color:var(--cream)}
+.ge-a{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:44px;font-size:var(--fs-16)}.ge-w{text-align:right;font-variant-numeric:lining-nums tabular-nums}
+.ge-ar{display:inline-flex;align-items:center;min-height:44px;color:#d9c7a3;text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(217,199,163,.45)}.ge-ar:hover{color:var(--gold)}.ge-ar span+span{display:none}
+.ge-dl{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 20px;border:0;border-radius:999px;background:rgba(14,10,7,.82);color:var(--gold);font:500 var(--fs-16) var(--serif);box-shadow:inset 0 0 0 1px rgba(232,200,138,.45);cursor:pointer}.ge-dl:hover{background:rgba(30,22,14,.92)}.ge-dl:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.ge-dl[disabled]{opacity:.6;cursor:progress}
+.ge-bg{position:absolute;z-index:-1;top:-124px;left:50%;width:100vw;height:566px;transform:translateX(-50%);overflow:hidden;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 22%,#000 89%,transparent);mask:linear-gradient(transparent,#000 22%,#000 89%,transparent)}
+.ge-bg:after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(11,8,6,.55) 22%,rgba(11,8,6,.3) 34%,transparent 43%)}
+.ge-fl{position:absolute;left:0;top:-12%;width:100%;max-width:none;height:auto;filter:blur(16px) brightness(.5) saturate(.8)}
+.ge-ph{position:absolute;left:50%;top:42px;width:1000px;aspect-ratio:16/9;transform:translateX(-50%);-webkit-mask:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent),linear-gradient(transparent,#000 22%);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 13%,#000 87%,transparent) intersect,linear-gradient(transparent,#000 22%)}
+.ge-ph>*{position:absolute;left:0;top:0;display:block;width:100%;max-width:none;height:auto}.ge [hidden]{display:none}
+/* lisible sur photo claire, ciel de la Horde compris : voile doux derrière le nom et derrière les chiffres */
+@media(min-width:701px){.ge :is(.ge-h,.ge-n){position:relative}.ge :is(.ge-h,.ge-n):before{content:"";position:absolute;z-index:-1;inset:-46px -80px -30px -150px;background:radial-gradient(closest-side,rgba(11,8,6,.82) 40%,rgba(11,8,6,.5) 68%,transparent);pointer-events:none}.ge .ge-n:before{inset:-46px -110px -40px -70px;background:radial-gradient(closest-side,rgba(11,8,6,.5) 45%,transparent)}}
+@media(min-width:701px) and (max-width:1420px){.ge .ge-n:before{right:-20px}}
+.ge0{height:236px}.ge0 .ge-bg{height:380px}.ge0 .ge-ph{top:-70px}   /* un seul membre : pas de photo de groupe */
+@media(max-width:1180px){.ge-ph{width:800px;top:82px}.ge-n{gap:20px}.ge-n li{max-width:112px}}
+@media(min-width:701px) and (max-width:900px){.ge h2{font-size:var(--fs-40)}.ge-s{font-size:var(--fs-16)}.ge-ph{width:760px;top:100px}.ge-n{display:grid;grid-template-columns:auto auto;gap:6px 20px}.ge-n li{max-width:none}}
+@media(max-width:700px){.ge,.ge0{display:grid;grid-template:auto auto 236px auto auto/minmax(0,1fr);gap:10px;height:auto}.ge :is(.ge-t,.ge-h){display:contents}.ge h2{grid-row:1;font-size:var(--fs-40)}.ge-s{grid-row:2;margin-top:-6px!important;font-size:var(--fs-16)}
+  .ge-bg{grid-area:3/1;top:-10px;height:246px;-webkit-mask:linear-gradient(transparent,#000 10%,#000 88%,transparent);mask:linear-gradient(transparent,#000 10%,#000 88%,transparent)}.ge-bg:after,.ge-fl{display:none}.ge-ph{left:-32%;top:-92px;width:164%;transform:none;-webkit-mask:none;mask:none}
+  .ge-a{grid-row:4;position:static;flex-direction:row-reverse;height:44px;gap:10px;line-height:1.2}.ge-w{text-align:left}.ge-ar span{display:none}.ge-ar span+span{display:inline}
+  .ge-n{grid-row:5;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:8px;padding:0!important;text-align:left}.ge-n li{max-width:none;font-size:var(--fs-14);line-height:1.15}html[lang=ru] .ge-n{gap:6px}.ge0{grid-template-rows:auto auto 140px auto auto}.ge0 .ge-bg{height:150px}.ge0 .ge-ph{top:-150px}}
+@media(max-width:430px){html[lang=ru] .ge-n li{font-size:var(--fs-12)}}
+#ge+#guild-panel{padding-top:16px}
+
 /* ==== Échelle typo (html.ts) : générée par classify.mjs depuis le relevé des tailles calculées, admins d'abord ==== */
 /* rôles : titre de page (h1), titre de section (h2), titre de carte ou d'élément (h3), texte courant (body), étiquettes, boutons et pastilles
    (label), note secondaire (note, comme .snote). Rapport 1,25 entre niveaux : 16 · 20 · 25 · 32 · 40 ; mobile : 16 · 20 · 24 · 28 · 34.
@@ -4332,6 +4360,12 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media(max-width:760px){.h2-fb{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media(max-width:760px){.h2-mo{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media(max-width:760px){.h2-wk li{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
+.ge-n li{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.ge-a{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+@media(min-width:701px) and (max-width:900px){.ge-s{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
+@media(max-width:700px){.ge-s{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
+@media(max-width:700px){.ge-n li{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}}
+@media(max-width:430px){html[lang=ru] .ge-n li{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}}
 .appl-w{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .appl-s li:before{font-family:var(--serif);font-weight:500;font-style:normal}
 .appl-f{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}

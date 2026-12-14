@@ -45,6 +45,7 @@ const I18N = {
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
   viewT: ['Display', 'Affichage'], viewList: ['List', 'Liste'], viewGrid: ['Grid, as in the addon', "Grille, comme dans l'addon"],
   share: ['Share', 'Partager'], close: ['Close', 'Fermer'],
+  geLvl: ['average level', 'niveau moyen'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
   gphBtn: ['Guild photo', 'Photo de guilde'], gphWait: ['Gathering the guild… {a} / {b}', 'La guilde se rassemble… {a} / {b}'], gphNone: ['No 3D portrait is available for this guild yet. Try again in a few minutes.', 'Aucun portrait 3D n’est encore disponible pour cette guilde. Réessaie dans quelques minutes.'], gphSub: ['Top {n} members · Overall score', 'Les {n} meilleurs membres · Score global'],
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
@@ -3587,7 +3588,7 @@ const GuildPhoto = (() => {
       if (cp) navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })]).then(() => { cp.textContent = t('hsCopied'); setTimeout(() => { cp.textContent = t('hsCopy'); }, 1800); }).catch(() => { cp.textContent = t('hsNoCopy'); });
     });
   }
-  const call = (k, method) => fetch(`${API}/hs/guildphoto?k=${encodeURIComponent(k)}`, { method, cache: 'no-store', ...tmo(15e3) }).then(r => r.json()).catch(() => null);
+  const call = (k, method, more = '') => fetch(`${API}/hs/guildphoto?k=${encodeURIComponent(k)}${more}`, { method, cache: 'no-store', ...tmo(15e3) }).then(r => r.json()).catch(() => null);
   // portraits rendus par la file, ou null (refus, coupure, plus de MAX) ; say : où en est la demande
   async function queue(k, live, say) {
     let j = await call(k, 'POST'), miss = 0, again = false;
@@ -3625,7 +3626,129 @@ const GuildPhoto = (() => {
     try { $('.sh', dlg).hidden = !(navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] }) && matchMedia('(pointer:coarse)').matches); } catch { /* pas de partage de fichier */ }
   }
   document.addEventListener('click', e => { if (e.target.closest('[data-gph]')) open(); });
-  return { set, btn, openFor: g => { set(g); open(); } };
+  return { set, btn, best, call, openFor: g => { set(g); open(); } };
+})();
+
+/* ---------- Images gardées sur l'appareil (Cache Storage) ---------- */
+// Réutilisable : get(clé) → { blob, sig } ou null ; put(clé, blob, sig). Au-delà de MAX, la plus ancienne part. Navigation privée ou stockage plein : rien n'est gardé, sans erreur.
+const PhotoBox = (() => {
+  const BOX = 'dropShots', MAX = 8, url = k => '/shot/' + encodeURIComponent(k);
+  const list = () => { try { return JSON.parse(localStorage.getItem(BOX) || '{}') || {}; } catch { return {}; } };
+  const save = m => { try { localStorage.setItem(BOX, JSON.stringify(m)); } catch { /* stockage plein */ } };
+  async function get(k) {
+    const m = list()[k]; if (!m) return null;
+    try { const r = await (await caches.open(BOX)).match(url(k)); return r ? { blob: await r.blob(), sig: m.sig } : null; } catch { return null; }
+  }
+  async function put(k, blob, sig) {
+    try {
+      const c = await caches.open(BOX); await c.put(url(k), new Response(blob, { headers: { 'content-type': blob.type } }));
+      const m = { ...list(), [k]: { sig, at: Date.now() } };
+      for (const old of Object.keys(m).sort((a, b) => m[b].at - m[a].at).slice(MAX)) { delete m[old]; await c.delete(url(old)); }
+      save(m);
+    } catch { /* rien de gardé */ }
+  }
+  return { get, put };
+})();
+
+/* ---------- En-tête de la page de guilde, choix A (14/12, user) : la photo en grand, le nom et les chiffres dans le ciel ---------- */
+// La page d'abord, la photo ensuite : décor vide tout de suite, silhouettes par race, puis les vrais personnages à mesure que le serveur les trouve
+// (GET /hs/guildphoto, qui ne lance rien ; POST …&auto=1 seulement s'il en manque). Aucune hauteur ne change entre ces étapes. La photo finie reste sur
+// l'appareil ; elle n'est refaite que si un portrait a changé. Serveur muet : les portraits déjà dans la page, sinon le décor seul.
+const GH_OPEN = false;   // admins seulement pour l'instant ; les visiteurs gardent l'en-tête et le bouton actuels
+const GuildHead = (() => {
+  const TOP = 20, POLL = 4e3, MAX = 15 * 60e3, VER = 1, FADE = 600, small = matchMedia('(max-width:700px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+  // silhouettes : mesures à l'échelle du moteur de la photo (largeur, hauteur, milieu du corps, pieds)
+  const SIL = { '1M': [290.7, 613.5, 140.1, 611.2], '1F': [209.6, 575.6, 115.2, 574.6], '2M': [478.2, 707.8, 235.4, 703.5], '2F': [246.3, 585, 127.1, 582.7], '3M': [313.7, 456.1, 156.9, 454.6], '3F': [205.1, 429.7, 89.2, 429.5], '4M': [266.3, 673.8, 131.4, 673.8], '4F': [212.7, 630.7, 94.2, 630], '5M': [271.8, 554.7, 127, 551.3], '5F': [210.4, 563.8, 104.4, 560.6], '6M': [559, 736.2, 281.8, 734.4], '6F': [360.6, 678.8, 189.9, 678.3], '7M': [265.4, 349.6, 136.7, 348.1], '7F': [233.2, 361.1, 113.7, 359.8], '8M': [408.3, 701.2, 179, 689], '8F': [204, 672.7, 98.3, 670.5], '95M': [259.2, 614.7, 116.4, 612.5], '95F': [199.9, 597.7, 109.3, 587.6], '96M': [290.7, 658.8, 152.6, 657.5], '96F': [204.3, 597.7, 106.6, 587.6], inconnue: [274.2, 601.5, 137.1, 601.5] };
+  const DL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>';
+  const on = () => GH_OPEN || !!Bnet.admin?.(), el = () => $('#ge'), sleep = ms => new Promise(r => setTimeout(r, ms));
+  const bodyOf = p => (p.raceId ? p.raceId + (p.gender === 'FEMALE' ? 'F' : 'M') : 'inconnue');
+  const who = u => u?.match(/\/character\/[^?]*\/(\d+)-/)?.[1] || u;   // un portrait relu change d'adresse, pas de numéro
+  let cur = null, run = 0, chain = Promise.resolve();
+  const imgs = {};
+  const sil = b => imgs[b] ??= new Promise(r => { const i = new Image(), [w, h, cx, foot] = SIL[b]; i.onload = () => r({ img: i, w, h, cx, foot }); i.onerror = () => r(null); i.src = `/img/gph/race/race-${b}.webp`; });
+  const sils = async L => Object.fromEntries((await Promise.all([...new Set([...L.map(x => x.body), 'inconnue'])].filter(b => SIL[b]).map(async b => [b, await sil(b)]))).filter(x => x[1]));
+
+  const words = G => `<div class="ge-h"><h2>${esc(G.name)}</h2><p class="ge-s">${G.faction ? `<i class="${G.faction === 'HORDE' ? 'h' : ''}"></i>${G.faction === 'HORDE' ? 'Horde' : 'Alliance'}` : ''}${G.faction && G.rank ? ' · ' : ''}${G.rank ? t('geRank', { r: ord(G.rank), s: esc(rsLabel(G.rs)), g: esc(state.region.toUpperCase()) }) : ''}${G.total != null ? `<br>${capF(t('gTotalOf'))} <b>${fmt(G.total)}</b>` : ''}</p></div>
+    <ul class="ge-n">${G.kpis.map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>`;
+  // G : { key, name, slug, faction, rank, rs, total, kpis, players } ; sans players : la liste des membres arrive encore
+  function show(G) {
+    const sig = [G.key, LANG, small.matches].join(); let s = el();
+    if (!s || cur?.sig !== sig) {
+      hide(); cur = { sig, state: '', faction: undefined };
+      $('#guild-panel').insertAdjacentHTML('beforebegin', `<section class="ge" id="ge"><div class="ge-bg" aria-hidden="true"><img class="ge-fl" alt="" decoding="async" hidden><div class="ge-ph"><img class="ge-d" alt="" width="1600" height="825" decoding="async" hidden></div></div><div class="ge-t"></div>
+        <div class="ge-a"><a class="ge-ar" href="${armUrl('guild', state.region, G.slug)}" target="_blank" rel="noopener noreferrer"><span>${t('armLink')}</span><span>${t('geArm')}</span></a><span class="ge-w" role="status"></span></div></section>`);
+      s = el(); s.addEventListener('click', e => { if (e.target.closest('.ge-dl')) save(); });
+    }
+    cur.G = G; $('.ge-t', s).innerHTML = words(G); s.classList.toggle('ge0', !!G.players && G.players.length < 2);
+    if (G.faction && G.faction !== cur.faction) { cur.faction = G.faction; for (const i of $$('.ge-fl,.ge-d', s)) { i.src = `/img/gph/decor-${G.faction === 'HORDE' ? 'horde' : 'alliance'}.webp`; i.hidden = false; } }
+    if (G.players?.length > 1 && G.faction && !cur.state && window.DropShare?.guildPhoto) { cur.state = 'run'; const me = ++run, c = cur; paint(me, c).catch(() => {}).finally(() => { if (c.state === 'run') c.state = ''; }); }
+  }
+  function hide() { run++; cur = null; el()?.remove(); }
+  const say = h => { const w = $('#ge .ge-w'); if (w && w.innerHTML !== h) w.innerHTML = h; };
+  // la nouvelle image par-dessus l'ancienne, en fondu : rien ne saute
+  function put(node) {
+    const b = $('#ge .ge-ph'), old = [...b.querySelectorAll('.ge-p')]; node.classList.add('ge-p'); b.append(node);
+    const clean = () => old.forEach(o => { if (o.src) URL.revokeObjectURL(o.src); o.remove(); });
+    if (calm.matches || !node.animate) clean(); else node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, easing: 'ease' }).finished.then(clean, clean);
+  }
+  // une photo à la fois : le moteur ne sait pas en dessiner deux ensemble
+  const draw = (G, renders, opt, live) => chain = chain.catch(() => {}).then(async () => {
+    if (!live()) return null;
+    const cv = document.createElement('canvas'), n = await DropShare.guildPhoto(cv, { name: '', sub: () => '', faction: G.faction, renders, max: TOP, light: true, ...opt });
+    return n > 1 && live() ? cv : null;
+  });
+  async function paint(me, c) {
+    const G = c.G, tel = small.matches, id = G.key + (tel ? '|tel' : ''), live = () => me === run && !!el() && state.view === 'guild';
+    await new Promise(r => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 1500 }) : setTimeout(r, 300)));
+    let kept = await PhotoBox.get(id), had = null; if (!live()) return;
+    try { had = JSON.parse(kept.sig); } catch { /* rien de gardé, ou illisible */ } if (had?.v !== VER) kept = null;   // faite par une version d'avant : refaite
+    if (kept) { const i = new Image(); i.src = URL.createObjectURL(kept.blob); await i.decode().catch(() => {}); if (!live()) return; i.alt = ''; put(i); ready(c, had.all); }   // la photo gardée et son bouton tout de suite ; la suite ne fait que la mettre à jour
+    // une place par membre, dans l'ordre du score : elle ne change plus ensuite
+    const L = GuildPhoto.best(G.players).slice(0, TOP).map(p => ({ id: who(p.render), mine: p.render, body: bodyOf(p), src: '' })); let extra = [];
+    const fill = j => { extra = []; (j.renders || []).forEach((src, i) => {
+      const n = who(src), body = j.bodies?.[i] || 'inconnue', s = L.find(x => x.src && who(x.src) === n) || L.find(x => x.id === n) || L.find(x => !x.src && !x.id && x.body === body) || L.find(x => !x.src && !x.id && x.body === 'inconnue') || L.find(x => !x.src && !x.id);
+      if (s) { s.src = src; s.id = n; } else extra.push({ src, body }); }); };
+    const ok = j => typeof j?.known === 'number', miss = j => ok(j) && (j.known < j.expected || j.missing > 0);
+    const step = async bare => { const S = await sils(L), cv = await draw(G, L.map(x => ({ src: bare ? '' : x.src, body: x.body })), { sils: S, text: 'none', tel }, live); if (cv) put(cv); };
+    const count = j => say(t('geSeen', { a: fmt(Math.min(j.known, j.expected)), b: fmt(j.expected) }));
+    let j = await GuildPhoto.call(G.key, 'GET'); if (!live()) return;
+    if (ok(j)) { L.length = Math.min(L.length, j.expected); fill(j); if (j.expected < 2) return none(c); }
+    if (!kept) { if (miss(j)) count(j); else if (ok(j)) say(t('geWait')); await step(true); if (!live()) return; }
+    if (miss(j)) {
+      let seen = 0, bad = 0, asked = 0;
+      for (const t0 = Date.now(); Date.now() - t0 < MAX;) {
+        if (j.known > seen && !kept) { if (j.known < j.expected) await step(false); if (!live()) return; count(j); }
+        seen = j.known;
+        if (seen >= j.expected || ['done', 'limit', 'paused', 'notfound'].includes(j.state)) break;   // complet dès que tous sont connus : sans attendre les remplaçants
+        if (j.state === 'idle') { if (asked++ > 1) break; const p = await GuildPhoto.call(G.key, 'POST', '&auto=1'); if (!live()) return; if (!p || p.error || ['limit', 'paused', 'notfound'].includes(p.state)) break; }   // remis en file une fois si le serveur a redémarré
+        await sleep(POLL); if (!live()) return; if (document.hidden) continue;
+        const n = await GuildPhoto.call(G.key, 'GET'); if (!live()) return;
+        if (ok(n)) { bad = 0; j = n; fill(j); } else if (++bad > 3) break;
+      }
+    } else if (!ok(j)) L.forEach(x => { x.src = x.mine || ''; });   // serveur muet : les portraits que la page connaît déjà
+    const all = [...L, ...extra].filter(x => x.src).map(x => ({ src: x.src, body: x.body })), sig = JSON.stringify({ v: VER, all });
+    if (kept && !ok(j)) c.state = 'end';
+    else if (all.length > 1) {
+      if (kept?.sig !== sig) {
+        const cv = await draw(G, all, { text: 'none', tel }, live); if (!live()) return;
+        if (cv) { put(cv); const b = document.createElement('canvas'); b.width = 1600; b.height = 900; b.getContext('2d').drawImage(cv, 0, 0, 1600, 900); b.toBlob(x => x && PhotoBox.put(id, x, sig), 'image/jpeg', .85); } else if (!kept) return none(c);
+      }
+      ready(c, all); c.state = 'end';
+    } else if (!kept) none(c); else c.state = 'end';
+  }
+  const ready = (c, all) => { c.photo = all; say(`<button type="button" class="ge-dl">${DL}<span>${t('geDl')}</span></button>`); };
+  // pas de photo : les silhouettes s'effacent, le décor reste, à la même hauteur
+  function none(c) { c.state = 'end'; say(''); $$('#ge .ge-p').forEach(o => { if (calm.matches || !o.animate) return o.remove(); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, fill: 'forwards' }).finished.then(() => o.remove(), () => o.remove()); }); }
+  // le fichier : la photo seule, signée dropamine.app, en 1920×1080
+  async function save() {
+    const c = cur, b = $('#ge .ge-dl'); if (!c?.photo || b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true');
+    try {
+      const cv = await draw(c.G, c.photo, { text: 'sign' }, () => cur === c), blob = cv && await new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
+      if (blob) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.download = `dropamine-${c.G.slug}.jpg`; a.href = u; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1e4); }
+    } finally { b.disabled = false; b.removeAttribute('aria-busy'); }
+  }
+  small.addEventListener?.('change', () => { if (cur?.G && el()) show(cur.G); });   // téléphone tourné : la photo du nouveau format
+  return { on, show, hide };
 })();
 
 // Portrait 3D à la demande (03/12, user) : à l'ouverture du Wrapped ou de l'image Hiscores (une action de l'utilisateur, jamais en masse
@@ -4796,7 +4919,13 @@ function guildPreHead(gk) {
     <h2>${esc(x.name && x.name !== x.slug ? x.name : state.g)}</h2>${fac || tot != null ? `<p class="rk-sub">${fac}${fac && tot != null ? ' · ' : ''}${tot != null ? `${t('gTotalOf')} <b>${fmt(tot)}</b>` : ''}</p>` : ''}
     ${n || x.l60 ? `<div class="rk-kpis">${n ? kpi(fmt(n), t('gKnown')) : ''}${x.l60 ? kpi(fmt(x.l60), t('stLvl60')) : ''}</div>` : ''}</section>`;
 }
+// la même ligne de liste, pour le grand en-tête (GuildHead) : les places sont prises tout de suite, les chiffres arrivent ensuite
+function guildPreData(gk) {
+  const hit = Hs.find((x, l) => x.key === gk && l.m === 'total') || Hs.find(x => x.key === gk), x = hit?.row || {}, n = v => (typeof v === 'number' ? fmt(v) : '…');
+  return { key: gk, slug: state.g, name: x.name || state.g.split('-').map(capF).join(' '), faction: x.faction || null, rank: hit?.list.m === 'total' ? x.r : 0, rs: hit?.list.rs || state.rs, total: x.total ?? null, kpis: [[n(x.members ?? x.n), t('gKnown')], [n(x.l60), t('stLvl60')], ['…', t('geLvl')], ['…', t('stHk')]] };
+}
 function renderGuild() {
+  if (DATA.loading || DATA.failed || !state.g) GuildHead.hide();
   if (DATA.loading) { $('#guild-panel').innerHTML = pageSkel('guild'); return; }
   if (DATA.failed) { $('#guild-panel').innerHTML = failed(); return; }
   if (!state.g) return renderGuildList();
@@ -4804,7 +4933,8 @@ function renderGuild() {
   const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, known = Hs.peek(gpath);
   if (!known) {
     // /hs/guild peut mettre 30 s (03/12) : l'en-tête connu par la liste tout de suite, les membres ensuite ; « indisponible » après 2 essais
-    const panel = $('#guild-panel'), head = guildPreHead(gk), here = () => state.view === 'guild' && state.g === gk.split('/')[1];
+    const panel = $('#guild-panel'), big = GuildHead.on(), head = big ? '' : guildPreHead(gk), here = () => state.view === 'guild' && state.g === gk.split('/')[1];
+    if (big) GuildHead.show(guildPreData(gk)); else GuildHead.hide();
     panel.innerHTML = head + pageSkel('guild');
     slowNote(panel);
     Hs.get(gpath).then(j => { remember(j.players); if (here()) { renderGuild(); animate($('#guild')); } })
@@ -4913,11 +5043,16 @@ function renderGuild() {
     }
     const facDot = faction ? `<i class="cdot" style="background:${faction === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${faction === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
     const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
-    $('#guild-panel').innerHTML = `
+    const big = GuildHead.on();
+    if (big) GuildHead.show({ key: gk, name: g.name, slug: g.slug, faction: faction || known.faction || null, rank, rs: known.rs || state.rs, total: g.total, players: members,   // seulement les membres lus : les seuls que le serveur peut photographier
+     
+      kpis: [[fmt(everyone.length), t('gKnown')], [fmt(n60), t('stLvl60')], [avgLvl ? fmt(Math.round(avgLvl)) : '—', t('geLvl')], [fmt(hk), t('stHk')]] });
+    else GuildHead.hide();
+    $('#guild-panel').innerHTML = `${big ? '' : `
       <section class="rk-band gpv-head"><p class="rk-eye">${t('tab.guild')} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(known.rs || state.rs))}${rank ? ' · ' + ord(rank) : ''}</p>
         <h2>${esc(g.name)}</h2>
         <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ key: gk, name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
-        <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>
+        <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>`}
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
   }
