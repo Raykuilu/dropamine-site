@@ -3273,6 +3273,10 @@ a.h2-row,.h2-row>summary{display:grid;grid-template-columns:minmax(0,280px) minm
 .h2-rw{position:absolute;inset:0 -16px 0 -120px;overflow-x:clip}
 .h2-rd{position:absolute;left:calc(50% + 52px);bottom:-118px;height:800px;width:auto;max-width:none;transform:translateX(-50%);pointer-events:none;clip-path:inset(0 18% 0 18%)}.h2-av{display:none}.h2-mp.no{display:grid;place-items:center;min-height:240px}.h2-mp.no:before{display:none}.h2-mp.no .h2-av{display:block;width:160px;height:160px;border-radius:50%;border:2px solid var(--rim);object-fit:cover}
 .h2-mine{--ph:min(51.5625vw,660px,80vh)}
+/* écrans larges (14/12, user) : la photo s'arrête de grandir avant de couper les têtes ; le décor flou remplit les côtés */
+@media(min-width:1181px){.h2-mine{--ph:min(51.5625vw,max(660px,62vh),80vh)}
+  .h2-pic img{--pw:min(100vw,var(--ph)*2.2);left:calc(50% - var(--pw)/2);right:auto;width:var(--pw);--e:min(10%,(100vw - var(--pw))*.5);-webkit-mask:linear-gradient(90deg,transparent,#000 var(--e),#000 calc(100% - var(--e)),transparent);mask:linear-gradient(90deg,transparent,#000 var(--e),#000 calc(100% - var(--e)),transparent)}}
+@media(min-width:1441px){.h2-pic:before{content:"";position:absolute;inset:-40px;background:url(/img/gph/decor-alliance.webp) 50% 88%/cover;filter:blur(14px) brightness(.8) saturate(.9)}.h2-pic.hd:before{background-image:url(/img/gph/decor-horde.webp)}}
 /* photo déjà faite : le bouton en bas à droite, jamais sur les visages du fond */
 @media(min-width:1181px){.h2-mine .h2-in:has([data-h2g].ghost){bottom:30px;grid-template-rows:auto auto 1fr}.h2-mine .h2-in>[data-h2g].ghost{align-self:end;justify-self:end;background:rgba(14,10,7,.82)}}.h2-nw+.a2-h2{margin-top:22px}html.h2 #home.logged>#wrban{display:none}
 /* titres des blocs d'avant, au style du nouvel accueil */

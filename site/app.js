@@ -1765,7 +1765,7 @@ const Home2 = (() => {
   }
   function photo(p, md) {
     queueMicrotask(news);   // le tableau de bord se redessine seul : sa ligne d'actu avec lui
-    const g = p.guild, sec = (img, txt) => `<section class="h2-ph h2-mine"><div class="h2-pic">${img}</div><div class="h2-in">${txt}</div></section>`;
+    const g = p.guild, sec = (img, txt) => `<section class="h2-ph h2-mine"><div class="h2-pic${p.faction === 'HORDE' ? ' hd' : ''}">${img}</div><div class="h2-in">${txt}</div></section>`;
     if (!g) return sec(decor(p), `<h2>${t('h2gNoT')}</h2><p>${t('h2gNoP')}</p><a class="btn ghost" href="?p=guild" data-view-link="guild">${t('h2gFind')}</a>`);
     const k = `${p.region || 'eu'}/${g.slug}`, m = meta(), mine = m?.k === k, r = md?.guild?.scoreRank, ready = mine && shot?.k === k, ex = !mine && k === EX;
     if (mine && !ready) load(k);

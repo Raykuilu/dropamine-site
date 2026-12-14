@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=');
-const WIDTHS = (arg('widths') || '360,390,768,900,1024,1100,1180,1200,1280,1306,1366,1440,1600,1920').split(',').map(Number);
+const WIDTHS = (arg('widths') || '360,390,768,900,1024,1100,1180,1200,1280,1306,1366,1440,1600,1920,2560,3440').split(',').map(Number);
 const PROD = arg('api') || 'https://api.dropamine.app';
 const OUT = join(tmpdir(), 'dropamine-check-layout');
 // fichier Dropamine.lua de test (personnage du faux compte connecté) pour les pages sync-file et sync-drop
