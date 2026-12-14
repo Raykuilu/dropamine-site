@@ -5601,7 +5601,7 @@ Object.assign(I18N, {
   // logiciel Dropamine Client (14/12) : relier un PC au compte
   pcT: ['Link this PC?', 'Relier ce PC ?'],
   pcP: ['Check that Dropamine Client shows the same code. It will then be able to send your Dropamine.lua updates to the site, and nothing else.', 'Vérifie que Dropamine Client affiche le même code. Il pourra ensuite envoyer les mises à jour de ton Dropamine.lua au site, et rien d’autre.'],
-  pcWarn: ['If someone sent you this link, do not accept.', 'Si quelqu’un t’a envoyé ce lien, refuse.'],
+  pcWarn: ['Refuse if you did not start the app yourself on this PC, or if someone sent you this link.', 'Refuse si tu n’as pas lancé l’appli toi-même sur ce PC, ou si quelqu’un t’a envoyé ce lien.'],
   pcLogin: ['Log in with Battle.net first, then come back here to confirm.', 'Connecte-toi d’abord avec Battle.net, puis confirme ici.'],
   pcYes: ['Link this PC', 'Relier ce PC'], pcNo: ['Refuse', 'Refuser'],
   pcOk: ['PC linked. You can go back to Dropamine Client.', 'PC relié. Tu peux revenir dans Dropamine Client.'],
@@ -5609,7 +5609,7 @@ Object.assign(I18N, {
   pcErr: ['The server did not answer. Try again in a moment.', 'Le serveur n’a pas répondu. Réessaie dans un instant.'],
   pcList: ['Linked PCs', 'PC reliés'], pcSince: ['linked on {d}', 'relié le {d}'], pcLast: ['last update {d}', 'dernier envoi {d}'], pcCut: ['Unlink', 'Délier'],
   pcDlT: ['Dropamine Client', 'Dropamine Client'],
-  pcDlP: ['A small Windows app that sends your Dropamine.lua to the site for you, after each session.', 'Une petite appli Windows qui envoie ton Dropamine.lua au site à ta place, après chaque session.'],
+  pcDlP: ['A small Windows app that sends your Dropamine.lua to the site for you, after each session. Changes show up within about an hour.', 'Une petite appli Windows qui envoie ton Dropamine.lua au site à ta place, après chaque session. Les changements apparaissent en une heure environ.'],
   pcDl: ['Download for Windows', 'Télécharger pour Windows'],
   pcSmart: ['Not signed by Microsoft yet: Windows may show a warning. Choose More info, then Run anyway.', 'Pas encore signée par Microsoft : Windows peut afficher un avertissement. Choisis Informations complémentaires, puis Exécuter quand même.'],
   fsAlt: ['Direct sync works in Chrome and Edge on a computer. Here, paste your /drop hiscores line.', 'La synchronisation directe marche dans Chrome et Edge sur ordinateur. Ici, colle ta ligne /drop hiscores.'],
