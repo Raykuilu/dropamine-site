@@ -127,16 +127,16 @@
         "rank": 0
       }
     ],
-    "version": "3.21.0",
+    "version": "3.22.0",
     "at": "2026-12-14",
-    "played": 1431043,
+    "played": 1509599,
     "lc": "frFR",
     "equipped": [
-      "unarmed"
+      "maces2h"
     ],
     "collection": {
       "x": 18,
-      "y": 1751,
+      "y": 1769,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 176,
+      "sessions": 178,
       "goalsHit": 5,
-      "playtime": 396004
+      "playtime": 396951
     },
     "hunt": [
       {
