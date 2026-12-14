@@ -127,9 +127,9 @@
         "rank": 0
       }
     ],
-    "version": "3.22.1",
+    "version": "3.22.2",
     "at": "2026-12-14",
-    "played": 1516857,
+    "played": 1521938,
     "lc": "frFR",
     "equipped": [
       "unarmed"
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 184,
+      "sessions": 186,
       "goalsHit": 5,
-      "playtime": 402777
+      "playtime": 402794
     },
     "hunt": [
       {
