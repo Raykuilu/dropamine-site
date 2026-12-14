@@ -3412,6 +3412,21 @@ body:has(#pe){overflow-x:clip;isolation:isolate}#pe+#char-panel{padding-top:20px
 /* la même page lisible sans JavaScript (scripts/noel-pages.mjs) : titre comme sur ?p=noel, tableau jamais coupé */
 .gd .xn h1{margin:0;font-family:var(--num);font-weight:600;font-size:var(--fs-60);line-height:1.06;letter-spacing:0;color:var(--cream)}.gd .xn .gd-t td{white-space:normal;font-size:var(--fs-16);line-height:1.5}
 @media(max-width:700px){.gd .xn h1{font-size:var(--fs-40)}.gd .xn .gd-t tr{display:grid}.gd .xn .gd-t thead{display:none}.gd .xn .gd-t tbody th{border:0;padding-bottom:0}.gd .xn .gd-t td{padding-top:2px}}
+/* podiums de la semaine (accueil) et des raids (14/12) : même principe, à toutes les largeurs car ils restent sur trois colonnes au téléphone.
+   Semaine : le portrait perd ce que le cadre perd ; raids, sans portrait : écarts plus petits */
+.wk-pod{--s:16px;--pa:64px;align-items:stretch;gap:3px 8px}
+.wk-p,.wk-p.r1,.wk-p.r2,.wk-p.r3,.wk-p.none{display:grid;grid-row:1/5;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);min-height:0}
+.wk-p:nth-child(1){--pa:48px;margin-top:var(--s)}.wk-p:nth-child(3){--pa:32px;margin-top:calc(2*var(--s))}
+.wk-p .wk-rk{grid-area:1/1;align-self:end;justify-self:center;margin:0 0 calc(var(--pa) + 8px);pointer-events:none}
+.wk-p .wk-who{grid-area:1/1/5/2;display:grid;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);justify-items:center}.wk-p .wk-who>span{display:contents}
+.wk-p .wk-who .ava,.wk-p.r1 .wk-who .ava{grid-row:1;align-self:end;width:var(--pa);height:var(--pa);margin-bottom:2px}
+.wk-p .wk-who b{grid-row:2;align-self:end}.wk-p .wk-who small{grid-row:3;align-self:start}.wk-p .wk-who i{grid-row:4;align-self:start;margin:2px 0 0}
+@media (max-width:420px){.wk-pod{--s:10px;--pa:48px}.wk-p:nth-child(1){--pa:38px}.wk-p:nth-child(3){--pa:28px}}
+.rb-pod{--s:12px;align-items:stretch;row-gap:4px}
+.rb-pod li,.rb-pod li.p1{display:grid;grid-row:1/5;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);justify-items:center;padding-block:14px}
+.rb-pod li:nth-child(1):not(.p1){margin-top:var(--s)}.rb-pod li:nth-child(3){margin-top:calc(2*var(--s))}
+.rb-pod .rb-pn{grid-row:1;align-self:end}.rb-pod b{grid-row:2;align-self:end}.rb-pod .rb-pm{grid-row:3;align-self:start}.rb-pod em{grid-row:4;align-self:end}
+@media (max-width:760px){.rb-pod{--s:8px}.rb-pod li,.rb-pod li.p1{padding-block:12px}}
 /* ==== Échelle typo (html.ts) : générée par classify.mjs depuis le relevé des tailles calculées, admins d'abord ==== */
 /* rôles : titre de page (h1), titre de section (h2), titre de carte ou d'élément (h3), texte courant (body), étiquettes, boutons et pastilles
    (label), note secondaire (note, comme .snote). Rapport 1,25 entre niveaux : 16 · 20 · 25 · 32 · 40 ; mobile : 16 · 20 · 24 · 28 · 34.
