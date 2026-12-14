@@ -3226,9 +3226,8 @@ body.hdr-tight2 .nav-brand{gap:6px}body.hdr-tight2 .nav-brand img{width:28px;hei
 .xm-line{transition:opacity .6s ease,visibility .6s}.xmas.off .xm-line{opacity:0;visibility:hidden}
 .xmas{transition:height .35s ease}.xmas.off{height:8px}.xmas.off .xm-btn{top:12px}   /* éteinte : plus rien, l'interrupteur se range dans le blanc sous l'en-tête */
 body:has(>.xm-snow){isolation:isolate}   /* la neige passe au-dessus du fond de la page, derrière tout le reste */
-.xm-snow{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;z-index:-1}
+.xm-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
 .xm-snow i{position:absolute;top:-8px;border-radius:50%;background:#f4efe6;opacity:0;animation:xmFall linear infinite;will-change:transform,opacity}
-.xm-snow.still i{animation-play-state:paused}
 @keyframes xmFall{0%{transform:translate3d(0,0,0);opacity:0}8%{opacity:var(--o)}50%{transform:translate3d(var(--dx),calc(var(--h)*.5),0)}85%{opacity:var(--o)}100%{transform:translate3d(0,var(--h),0);opacity:0}}
 .xm-btn{position:absolute;right:max(10px,env(safe-area-inset-right));top:16px;pointer-events:auto;display:grid;grid-template-columns:34px 34px;align-items:center;justify-items:center;height:34px;padding:3px;box-sizing:border-box;cursor:pointer;border-radius:12px;background:rgba(18,13,8,.94);border:1px solid #3a2c1a;box-shadow:0 6px 18px rgba(0,0,0,.5);color:#8d7a58}
 .xm-btn::after{content:"";position:absolute;inset:-6px}
