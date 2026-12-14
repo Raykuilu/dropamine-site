@@ -3434,10 +3434,34 @@ const CharHead = (() => {
     const live = () => c === cur && !!el(), sil = async () => {
       const body = GuildHead.SIL[GuildHead.bodyOf(x)] ? GuildHead.bodyOf(x) : 'inconnue', i = await load(`/img/gph/race/race-${body}.webp`), [w, h, cx, f] = GuildHead.SIL[body];
       if (i && live() && !c.real) put(i, { l: 0, r: 1, t: 0, b: 1, f: f / h, cx: cx / w }, true, x); };
-    if (!x.render) return sil();
+    if (!x.render) { sil(); return chase(c, x); }
     const late = setTimeout(sil, 600), i = await load(x.render + (x.render.includes('?') ? '&' : '?') + 'cors=1'), B = i && boxOf(i);   // même adresse que share.js : une seule lecture
     clearTimeout(late); if (!live()) return;
-    if (B) { c.real = true; put(i, B, false, x); } else sil();
+    if (B) { c.real = true; put(i, B, false, x); } else { sil(); if (!i) chase(c, x); }
+  }
+  // Portrait manquant (14/12) : Blizzard n'est lu qu'à l'ouverture de la fiche, et l'image répond 403 tant qu'elle n'est pas fabriquée. On redemande 4 fois
+  // en une minute, de plus en plus espacé, puis le portrait remplace la silhouette. GET /hs/char ne fait alors que relire la base du serveur (fiche déjà
+  // notée « vue » aujourd'hui : aucun appel Blizzard de plus). Arrêt : onglet caché, autre page, relevé en pause, ou portrait lu et absent.
+  const STEPS = [4, 9, 17, 28];   // secondes d'attente avant chaque essai
+  const noMedia = x => !x.render && x.mediaAt && Date.now() / 864e5 - x.mediaAt < 7;
+  async function chase(c, x) {
+    if (c.chase) return; c.chase = true;
+    if (document.hidden) await new Promise(r => document.addEventListener('visibilitychange', r, { once: true }));   // ouverte dans un onglet en arrière-plan : on commence quand elle est regardée
+    const stop = () => { if (document.hidden) c.stop = true; }, live = () => c === cur && !c.stop && !c.real && state.view === 'char' && !!el();
+    document.addEventListener('visibilitychange', stop);
+    try {
+      for (const n of STEPS) {
+        await new Promise(r => setTimeout(r, n * 1e3)); if (!live() || noMedia(x)) return;
+        if (!x.render) {
+          const halt = Pause.halted(); if (halt) return; if (halt == null) continue;   // état du relevé pas encore connu : on ne demande rien
+          const p = await fetch(`${API}/hs/char?k=${encodeURIComponent(c.k)}`, { cache: 'no-store', ...tmo(8e3) }).then(r => r.ok ? r.json() : null).catch(() => null);
+          if (!live()) return; if (!p?.render) { if (p && noMedia(p)) return; continue; }
+          Object.assign(x, { render: p.render, avatar: p.avatar, inset: p.inset, mediaAt: p.mediaAt }); c.src = x.render;   // « Partager » et l'image Hiscores le trouvent aussi
+        }
+        const i = await load(x.render + (x.render.includes('?') ? '&' : '?') + 'cors=1'); if (!live()) return;
+        if (i) { const B = boxOf(i); if (B) { c.real = true; put(i, B, false, x); } return; }
+      }
+    } finally { document.removeEventListener('visibilitychange', stop); }
   }
   function show(x, full = false) {
     used = true; const k = pkey(x), fresh = cur?.k !== k || !el();
@@ -7628,7 +7652,10 @@ const Pause = (() => {
     fetch(API + '/hs/status', { cache: 'no-store', ...tmo(6e3) }).then(r => r.ok ? r.json() : null).catch(() => null)
       .then(j => { if (j) { st = j; keep(j); } at = Date.now(); pend = false; paint(); });
   }
-  return { check, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
+  // le relevé lit-il en ce moment ? null tant que /hs/status n'a pas répondu sur cette page (le souvenir gardé ne suffit pas)
+  const halted = () => { if (!at || !st) return null; const b = st.blizzard || {};
+    return st.rate === 0 || !!(b.blocked || b.open || b.tokenPaused || b.pause || st.queue?.paused?.length) || Date.parse(st.tokenPausedUntil || 0) > Date.now() || !(at - Date.parse(st.lastReadAt) < 10 * 60e3); };
+  return { check, halted, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
 const PANEL = { noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;

@@ -34,3 +34,15 @@ test('en-tête personnage : un décor par race, en deux formats, et un recadrage
 test('en-tête personnage et page de guilde : le décor reste visible sans neige ni animation', () => {
   for (const id of ['ge', 'pe']) assert.ok(css.includes(`body:has(#${id}){overflow-x:clip;isolation:isolate}`), id);
 });
+
+test('portrait manquant : 4 essais de plus en plus espacés en une minute, arrêtés par l\'onglet caché, une autre page ou un relevé en pause', () => {
+  const steps = JSON.parse(mod.match(/const STEPS = (\[[^\]]+\])/)[1]);
+  assert.ok(steps.length <= 4 && steps.reduce((a, b) => a + b) <= 60 && steps.every((n, i) => !i || n > steps[i - 1]), String(steps));
+  const c = mod.slice(mod.indexOf('async function chase'), mod.indexOf('function show('));
+  for (const x of ['document.hidden', "state.view === 'char'", 'c === cur', 'Pause.halted()', 'noMedia(x)', 'c.chase']) assert.ok(c.includes(x), x);
+  assert.ok(!/POST|refresh/.test(c), 'jamais de relecture demandée');
+  const src = app.match(/const halted = \(\) => \{[\s\S]*?\n    return [^\n]+\};/)[0], halted = (st, at = Date.now()) => new Function('st', 'at', src + ' return halted();')(st, at);
+  const ok = { rate: 5, blizzard: { blocked: false, open: false, tokenPaused: false, pause: null }, queue: { paused: [] }, tokenPausedUntil: null, lastReadAt: new Date().toISOString() };
+  assert.equal(halted(ok), false); assert.equal(halted(ok, 0), null); assert.equal(halted(null), null);
+  for (const x of [{ rate: 0 }, { blizzard: { blocked: true } }, { blizzard: { tokenPaused: true } }, { queue: { paused: ['eu'] } }, { tokenPausedUntil: new Date(Date.now() + 6e4).toISOString() }, { lastReadAt: new Date(Date.now() - 30 * 60e3).toISOString() }, { lastReadAt: null }]) assert.equal(halted({ ...ok, ...x }), true, JSON.stringify(x));
+});
