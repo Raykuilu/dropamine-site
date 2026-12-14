@@ -1749,7 +1749,7 @@ const Home2 = (() => {
   async function keep(g, cv) {
     if (!on() || !Bnet.mine().some(x => x.guild && `${x.region || 'eu'}/${x.guild.slug}` === g.key)) return;
     try {
-      const o = document.createElement('canvas'); o.width = 1600; o.height = 825; o.getContext('2d').drawImage(cv, 0, 0, 1920, 990, 0, 0, 1600, 825);   // sans le nom ni le logo : la page les écrit
+      const o = document.createElement('canvas'); o.width = 1600; o.height = 825; o.getContext('2d').drawImage(cv, 44, 0, 1832, 945, 0, 0, 1600, 825);   // jusqu'aux pieds, sans le nom ni le logo : la page les écrit, et le groupe reste plus bas qu'eux
       const b = await new Promise(r => o.toBlob(r, 'image/jpeg', .82));
       await (await caches.open(BOX)).put(FILE, new Response(b, { headers: { 'content-type': 'image/jpeg' } }));
       localStorage.setItem(BOX, JSON.stringify({ k: g.key, at: Date.now() })); if (shot) URL.revokeObjectURL(shot.u); shot = { k: g.key, u: URL.createObjectURL(b) };
@@ -1774,7 +1774,7 @@ const Home2 = (() => {
       <p>${[r ? t('dashGuildRank', { r: ord(r), n: fmt(md.guild.scored ?? md.guild.members) }) : '', mine ? t('h2gOn', { d: new Date(m.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : ex ? '' : t('h2gNot')].filter(Boolean).join('<br>')}</p>
       <button type="button" class="btn ${mine || ex ? 'ghost' : 'gold'}" data-h2g="${esc(k)}" data-n="${esc(g.name)}" data-f="${esc(p.faction || '')}">${t(mine || ex ? 'h2gRe' : 'h2gMake')}</button>`);
   }
-  const take = (k, name, faction) => GuildPhoto.openFor({ key: k, name, slug: k.split('/')[1], faction, players: [], load: () => Hs.get(`/hs/guild?k=${encodeURIComponent(k)}&full=1`).then(j => j.members || []).catch(() => []) });
+  const take = (k, name, faction) => GuildPhoto.openFor({ key: k, name, slug: k.split('/')[1], faction, players: [], load: () => Hs.get(`/hs/guild?k=${encodeURIComponent(k)}&full=1`).then(j => (j.players?.length ? j.players : j.members || [])).catch(() => []) });   // players : les seuls à porter un portrait
 
   // ---------- recherche de guilde (visiteur) : les deux types de royaume de la région ----------
   const inp = $('#h2-g'), list = $('#h2-gl'), msg = $('#h2-gm'); let hits = [], hl = -1, tm = 0, seq = 0;

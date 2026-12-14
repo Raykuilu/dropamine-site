@@ -3272,7 +3272,9 @@ a.h2-row,.h2-row>summary{display:grid;grid-template-columns:minmax(0,280px) minm
 .h2-mp{position:relative;align-self:stretch;min-height:560px;background:radial-gradient(50% 42% at 50% 50%,rgba(196,154,92,.2),transparent 100%)}.h2-mp:before{content:"";position:absolute;left:20%;right:20%;bottom:0;height:40px;background:radial-gradient(50% 50% at 50% 50%,rgba(0,0,0,.8),transparent)}
 .h2-rw{position:absolute;inset:0 -16px 0 -120px;overflow-x:clip}
 .h2-rd{position:absolute;left:calc(50% + 52px);bottom:-118px;height:800px;width:auto;max-width:none;transform:translateX(-50%);pointer-events:none;clip-path:inset(0 18% 0 18%)}.h2-av{display:none}.h2-mp.no{display:grid;place-items:center;min-height:240px}.h2-mp.no:before{display:none}.h2-mp.no .h2-av{display:block;width:160px;height:160px;border-radius:50%;border:2px solid var(--rim);object-fit:cover}
-.h2-mine{--ph:min(51.5625vw,660px,80vh)}.h2-nw+.a2-h2{margin-top:22px}html.h2 #home.logged>#wrban{display:none}
+.h2-mine{--ph:min(51.5625vw,660px,80vh)}
+/* photo déjà faite : le bouton en bas à droite, jamais sur les visages du fond */
+@media(min-width:1181px){.h2-mine .h2-in:has([data-h2g].ghost){bottom:30px;grid-template-rows:auto auto 1fr}.h2-mine .h2-in>[data-h2g].ghost{align-self:end;justify-self:end;background:rgba(14,10,7,.82)}}.h2-nw+.a2-h2{margin-top:22px}html.h2 #home.logged>#wrban{display:none}
 /* titres des blocs d'avant, au style du nouvel accueil */
 html.h2 #home :is(.wk-head h2,.a2-raid h2,.h2-sy h3,.lv-feed h3,.lv-side h3,.lv-h4){font-family:var(--num);font-weight:600;font-variant:normal;letter-spacing:0;text-transform:none;font-size:var(--fs-28);line-height:1.15;color:var(--gold)}html.h2 #home .wk-head h2{font-size:var(--fs-40)}
 /* replis : boutons du téléphone, cachés ailleurs */
