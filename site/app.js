@@ -777,12 +777,28 @@ const Xmas = (() => {
   const IC = p => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
   const SW = '<i class="xm-sel"></i>' + IC('<path d="M12 5c3.7 4.4 5 6.8 5 9a5 5 0 0 1-10 0c0-2.2 1.3-4.6 5-9Z"/><path d="M5 4.5 19 20"/>')
     + IC('<path d="M12 6.5c3.2 3.9 4.3 5.9 4.3 7.8a4.3 4.3 0 0 1-8.6 0c0-1.9 1.1-3.9 4.3-7.8Z" fill="currentColor" fill-opacity=".28"/><path d="M12 1.5v1.7M5.2 4.8l1.2 1.2M18.8 4.8l-1.2 1.2M2.5 12h1.7M19.8 12h1.7"/>');
-  let host = null, btn = null, drops = [], timer = 0, width = 0, on = !reduce;
+  // neige fine, derrière les cadres : un seul écran, sous l'en-tête et au-dessus du menu du bas (jamais sous leurs flous, voir Ribbon), figée dès qu'on descend
+  function flakes() {
+    snow?.remove(); snow = null;
+    if (!host || !on || reduce) return;
+    const top = host.getBoundingClientRect().top + scrollY, h = Math.max(260, innerHeight - top - 90), n = innerWidth < 720 ? 16 : 30;
+    snow = document.createElement('div'); snow.className = 'xm-snow'; snow.setAttribute('aria-hidden', 'true');
+    snow.style.cssText = 'top:' + Math.round(top + 12) + 'px;height:' + Math.round(h) + 'px;--h:' + Math.round(h) + 'px';
+    for (let i = 0; i < n; i++) {
+      const s = 2 + Math.random() * 4, d = 13 + Math.random() * 13;
+      snow.insertAdjacentHTML('beforeend', '<i style="left:' + ((i + Math.random()) / n * 100).toFixed(1) + '%;width:' + s.toFixed(1) + 'px;height:' + s.toFixed(1) + 'px;--dx:' + Math.round(Math.random() * 80 - 40) + 'px;--o:' + (.3 + s / 12).toFixed(2) + ';animation-duration:' + d.toFixed(1) + 's;animation-delay:-' + (Math.random() * d).toFixed(1) + 's"></i>');
+    }
+    document.body.append(snow); still();
+  }
+  const still = () => snow?.classList.toggle('still', scrollY > 40);
+  addEventListener('scroll', still, { passive: true });
+  let host = null, btn = null, snow = null, drops = [], timer = 0, width = 0, on = !reduce;
   try { const v = localStorage.getItem(KEY); if (v) on = v === '1'; } catch { /* réglage de la session seulement */ }
   const other = c => { const l = COLS.filter(x => x !== c); return l[Math.floor(Math.random() * l.length)]; };
   // fil en festons et gouttes tous les GAP px environ ; la place du bouton reste libre à droite
   function build() {
     const w = host.clientWidth; if (!w || w === width) return;
+    if (width) flakes();
     width = w;
     const free = btn.offsetLeft - 10, n = Math.max(3, Math.round(free / (2 * GAP))), span = free / n;
     let wire = 'M0 2', s = '', prev = '';
@@ -804,14 +820,14 @@ const Xmas = (() => {
     for (let i = Math.max(1, Math.round(drops.length / 6)); i > 0; i--) { const g = drops[Math.floor(Math.random() * drops.length)]; g.dataset.c = g.style.color = other(g.dataset.c); }
   }
   function apply() {
-    host.classList.toggle('off', !on);
+    host.classList.toggle('off', !on); flakes();
     btn.setAttribute('aria-checked', String(on));
     clearInterval(timer); timer = on && !reduce ? setInterval(tick, STEP_MS) : 0;
   }
   function label() { if (btn) { btn.setAttribute('aria-label', t('xmLights')); btn.title = t('xmTitle'); } }
   function show(yes) {
     yes = yes && Date.now() < END;
-    if (!yes) { clearInterval(timer); host?.remove(); host = btn = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
+    if (!yes) { clearInterval(timer); host?.remove(); snow?.remove(); host = btn = snow = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
     if (host) return;
     host = document.createElement('div'); host.className = 'xmas';
     host.innerHTML = '<button type="button" role="switch" class="xm-btn">' + SW + '</button>';
