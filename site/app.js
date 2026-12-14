@@ -813,9 +813,10 @@ const Xmas = (() => {
   let cv = null, ctx = null, seg = [], drops = [], last = 0;
   function build() {
     const w = host.clientWidth; if (!w || w === width) return;
+    const end = btn.offsetLeft - 12; if (end < 40) return;   // interrupteur pas encore à sa place (premier rendu) : pas de fil à dessiner, on réessaie au prochain changement de taille
     if (width) flakes();
     width = w;
-    const end = btn.offsetLeft - 12, base = innerWidth < 760 ? 104 : 138, cuts = [-14];
+    const base = innerWidth < 760 ? 104 : 138, cuts = [-14];
     while (cuts.at(-1) < end) cuts.push(cuts.at(-1) + base * (.78 + .44 * rnd(cuts.length, 31)));
     const k = (end + 14) / (cuts.at(-1) + 14), xs = cuts.map(v => -14 + (v + 14) * k);
     seg = xs.slice(1).map((b, i) => ({ a: xs[i], b, sag: (b - xs[i]) * (.085 + .05 * rnd(i, 33)), p: rnd(i, 35) }));
