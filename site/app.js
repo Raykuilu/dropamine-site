@@ -928,7 +928,7 @@ function slowNote(box) {
 const nobody = () => `<div class="empty"><b>${t('nobodyT')}</b>${t('nobody')} <a href="?p=join" data-view-link="join">${t('registerYours')}</a>.</div>`;
 // gain depuis la veille (deux derniers points de l'historique, à un jour d'écart)
 function histDiff(p, a, b) {
-  if (p.complete || !a.s || !b.s) return b.t - a.t;
+  if (!a.s || !b.s) return b.t - a.t;
   return Object.keys(b.s).filter(k => k[0] !== 'w' && a.s[k] != null).reduce((n, k) => n + (b.s[k] - a.s[k]), 0);
 }
 const dayGain = p => { const h = p.history || []; if (h.length < 2) return p.g1 || 0; const a = h[h.length - 2], b = h[h.length - 1];
