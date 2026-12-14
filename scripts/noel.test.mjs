@@ -1,7 +1,7 @@
-// Page Noël (?p=noel) : admins seulement tant que NOEL_OPEN est faux, 8 métiers, 7 langues, ni compteur ni classement
+// Page Noël (?p=noel) : ouverte à tous (14/12 au soir) jusqu’au 2 janvier, 8 métiers, 7 langues, ni compteur ni classement
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const read = p => readFileSync(new URL('../site/' + p, import.meta.url), 'utf8');
 const app = read('app.js'), html = read('index.html'), css = read('style.css'), data = JSON.parse(read('data/noel.json'));
@@ -13,12 +13,13 @@ test('vue branchée : VIEWS, panneau, dessin, titre', () => {
   assert.match(html, /<section class="view" id="noel" aria-label="Christmas"><div class="panel" id="noel-panel"><\/div><\/section>/);
 });
 
-test('admins seulement, retirée avec la guirlande, aucun lien public', () => {
-  assert.match(mod, /const NOEL_OPEN = false;/);
-  assert.match(mod, /if \(!Xmas\.live\(\)\) return home\(\);\s+if \(!NOEL_OPEN\) \{[\s\S]*?if \(!Bnet\.admin\?\.\(\)\) return home\(\);/);
-  assert.match(app, /live: \(\) => Date\.now\(\) < END/);
-  for (const f of ['index.html', 'sitemap.xml']) assert.doesNotMatch(read(f), /p=noel/, f);
-  assert.doesNotMatch(app, /href="[^"]*p=noel/);
+test('ouverte à tous jusqu’au 2 janvier compris, lien depuis l’accueil (visiteur et connecté), minuit sans recharger', () => {
+  assert.match(mod, /const NOEL_OPEN = true;/); assert.match(mod, /const NOEL_TRIAL = false;/);
+  assert.match(mod, /if \(!noelLive\(\)\) return home\(\);\s+if \(!NOEL_OPEN\) \{[\s\S]*?if \(!Bnet\.admin\?\.\(\)\) return home\(\);/);
+  const live = new Function('now', app.match(/const noelLive = \(now = new Date\(\)\) => ([^;]+);/)[1].replace(/^/, 'return '));
+  assert.equal(live(new Date(2026, 11, 14, 23, 59)), true); assert.equal(live(new Date(2027, 0, 2, 23, 59)), true); assert.equal(live(new Date(2027, 0, 3)), false);
+  assert.match(app, /noelOk\(\) && fact\(\)\.view !== 'noel' && \['noel', t\('xnTitle'\)/); assert.match(app, /mode\(\) === 'me' && noelOk\(\) \? `<a href="\?p=noel"/);
+  assert.match(app, /if \(d === today\) return; today = d; if \(state\.view === 'home'\) news\(\);/);
 });
 
 test('phrase « 3.22 en essai » : une seule constante', () => {
@@ -46,4 +47,12 @@ test('clavier et lecteur d’écran : onglets complets, focus visible ; tailles 
   assert.match(css, /\.xn-tabs button:focus-visible/);
   const own = css.slice(css.indexOf('/* ---------- Page Noël'), css.indexOf('/* ==== Échelle typo'));
   for (const m of own.matchAll(/font-size:([^;}]+)/g)) assert.match(m[1], /^var\(--fs-/);
+});
+
+test('textes accordés à l’addon 3.22 : rien d’anonyme, rien de promis, aucun prix, case jamais cochée d’avance ; plus aucun fichier d’essai', () => {
+  const bad = /anonym|anónim|anonim|аноним|\bprice|\bprix\b|\bpreis|\bprecio|\bprezzo|\bpreço|\bцен[аы]|guarant|garanti/i;
+  for (const l of LANGS) { const ui = l === 'en' || l === 'fr' ? null : JSON.parse(read(`data/i18n/${l}.json`)).ui;
+    for (const m of mod.matchAll(/^ {2}(xn\w+): (\[.*\]),/gm)) { const x = ui ? ui[m[1]] : JSON.parse(m[2])[l === 'fr' ? 1 : 0]; assert.doesNotMatch(x, bad, l + ' ' + m[1]); } }
+  assert.match(mod, /jamais cochée d’avance/); assert.match(mod, /Des ressources seulement/); assert.match(mod, /une étoffe ou un ingrédient de cuisine/);
+  assert.ok(!existsSync(new URL('../site/essai', import.meta.url)));
 });

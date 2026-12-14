@@ -1651,6 +1651,8 @@ Object.assign(I18N, {
   h2gFind: ['See the guilds', 'Voir les guildes'],
 });
 // événements du jeu : premier et dernier jour, au calendrier du joueur
+// page Noël et liens vers elle : jusqu'au 2 janvier compris, au calendrier du joueur
+const noelLive = (now = new Date()) => now < new Date(2027, 0, 3);
 const EVENTS = [{ from: '2026-12-15', to: '2027-01-02', n: 'h2nVeil', view: 'noel', go: 'xnTitle' }];
 // Ligne d'actu : UNE phrase vraie, choisie par ces règles, dans cet ordre, sur des données déjà lues (aucune requête de plus).
 // f : raids (Raids.facts) { n, tot, up, last } ; week : défi commun { common, goal } ; stat : /hs/status. Rend { k, o, l, view }.
@@ -1685,7 +1687,7 @@ const Home2 = (() => {
   const MORE = '#home > .intro, #home > .howit, #home > .feature, #home > .also, #home > .startfaq, #home > .trio';
   const pic = src => `<picture><source media="(max-width:700px)" srcset="/img/gph/${src}-m.webp" width="900" height="750"><img src="/img/gph/${src}.webp" alt="" width="1600" height="825" decoding="async"></picture>`;
   const EXPIC = '<picture><source media="(max-width:700px)" srcset="/img/gph/everybody-knows-v4-m.webp" width="900" height="506"><img src="/img/gph/everybody-knows-v4.webp" srcset="/img/gph/everybody-knows-v4.webp 1440w, /img/gph/everybody-knows-v4-l.webp 1920w" sizes="100vw" alt="" width="1440" height="743" decoding="async"></picture>';
-  const noelOk = () => Xmas.live() && (NOEL_OPEN || !!Bnet.admin?.());
+  const noelOk = () => noelLive() && (NOEL_OPEN || !!Bnet.admin?.());
 
   const fact = () => homeNews(new Date(), Raids.facts(), weekAgg(), GSTAT);
   function news() {
@@ -1693,9 +1695,13 @@ const Home2 = (() => {
     const x = fact(); if (mode() === 'guest') rows();   // Noël dans la ligne d'actu : pas une deuxième fois dans la liste
     const o = x.o.d ? { n: t(x.o.n), d: new Date(x.o.d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }
       : Object.fromEntries(Object.entries(x.o).map(([k, v]) => [k, typeof v === 'number' ? fmt(v) : esc(v)]));
-    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="?p=${x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}`;
+    const html = `<p>${t(x.k, o)}</p>${x.view !== 'noel' || noelOk() ? `<a href="?p=${x.view}" data-view-link="${x.view}">${t(x.l)}</a>` : ''}${x.view !== 'noel' && mode() === 'me' && noelOk() ? `<a href="?p=noel" data-view-link="noel">${t('xnTitle')}</a>` : ''}`;   // connecté : pas de liste « Tout le reste », le lien reste ici
     els.forEach(el => { if (el._h !== html) { el._h = html; el.innerHTML = html; } });
   }
+
+  // minuit passé, page restée ouverte : « demain » devient « aujourd'hui » tout seul (et la page Noël se retire après le 2 janvier)
+  let today = new Date().toDateString();
+  setInterval(() => { const d = new Date().toDateString(); if (d === today) return; today = d; if (state.view === 'home') news(); else if (state.view === 'noel' && !noelLive()) render(false); }, 15e3);
 
   // « Tout le reste » : ni les pages du menu, ni ce qui est déjà plus haut ; trois lignes s'ouvrent sur place
   function rows() {
@@ -6650,6 +6656,8 @@ const SEO_VIEW = {
     ['Confidentialité de Dropamine : ce que les hiscores de WoW Forever lisent sur l’armurerie Blizzard, ce que l’addon envoie', ' et comment se retirer.', '.']],
   app: [['Dropamine Client for Windows: a free app that sends your WoW Forever character sheet to the hiscores after each session', ', with the characters you choose.', '.'],
     ['Dropamine Client pour Windows : une appli gratuite qui envoie ta fiche WoW Forever aux hiscores après chaque session', ', pour les personnages que tu choisis.', '.']],
+  noel: [['Secret Stranger, the WoW Forever Winter Veil event by Dropamine: mail useful resources to a stranger of your faction', ', from 15 December to 2 January.', '.'],
+    ['L’Illustre Inconnu, l’événement du Voile d’hiver sur WoW Forever avec Dropamine : offre des ressources utiles à un inconnu', ' de ta faction, jusqu’au 2 janvier.', '.']],
   about: [['About Dropamine: a fan-made WoW Forever addon and hiscores site, Old School RuneScape style, free and open source', ', not affiliated with Blizzard.', '.'],
     ['À propos de Dropamine : un addon et un site de hiscores pour WoW Forever faits par un joueur, façon Old School RuneScape', ', gratuits et open source.', ', gratuits.']],
 };
@@ -6671,7 +6679,7 @@ const SEO_SKILL = {
 };
 const SEO_TITLE = { guilds: ['Guild hiscores', 'Classement des guildes'] };
 // vues sans région (même page pour l'Europe et l'Amérique) : adresse canonique sans &r=
-const SEO_NOREGION = ['news', 'get', 'privacy', 'about', 'app'];
+const SEO_NOREGION = ['news', 'get', 'privacy', 'about', 'app', 'noel'];
 function seoFit(parts) {
   let d = parts[0];
   for (const f of parts.slice(1)) { if (d.length >= 140) break; if ((d + f).length <= 160) d += f; }
@@ -7436,28 +7444,28 @@ const RGuild = (() => {
 /* ---------- Page Noël (14/12) : ?p=noel ----------
    La lettre reçue, les trois gestes pour en envoyer une, puis quoi offrir selon le métier (data/noel.json). Ni compteur, ni classement.
    data/noel.json : { langs, p: [[métier, [[objet, de, à, icône, [nom par langue]]]]] } ; de = premier niveau où une recette s'apprend, à = dernier niveau
-   avant qu'elles soient toutes grises (300 au plus), d'après les recettes de Forever. La page se retire avec la guirlande (Xmas.live). */
-const NOEL_OPEN = false;    // page visible par tous ; sinon admins seulement (un visiteur arrive sur l'accueil)
-const NOEL_TRIAL = true;    // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
+   avant qu'elles soient toutes grises (300 au plus), d'après les recettes de Forever. La page et ses liens se retirent après le 2 janvier (noelLive). */
+const NOEL_OPEN = true;     // page visible par tous (14/12 au soir) ; false : admins seulement (un visiteur arrive sur l'accueil)
+const NOEL_TRIAL = false;   // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
 Object.assign(I18N, {
   xnTitle: ["Secret Stranger", "L’Illustre Inconnu"],   // nom de l’événement (user, 14/12 au soir)
   xnBoss: ["This time, you’re the boss.", "Cette fois, c’est toi le boss."],
-  xnH: ["Someone you don’t know thought of you", "Quelqu’un que tu ne connais pas a pensé à toi"],
-  xnP1: ["During Winter Veil, strangers of the same faction send each other gifts: something that helps another player level a profession, dropped in the mailbox.", "Pendant le Voile d’hiver, on s’envoie des cadeaux entre inconnus de la même faction. Un objet qui aide un autre joueur à monter son métier, glissé dans une boîte aux lettres."],
-  xnP2: ["No sign-up. Nobody knows when one will arrive.", "Personne ne s’inscrit. Personne ne sait quand ça tombe."],
+  xnH: ["What if you thought of someone you don’t know?", "Et si tu pensais à quelqu’un que tu ne connais pas ?"],
+  xnP1: ["During Winter Veil, give a hand to a stranger of your faction: resources that help them level a profession, dropped in the mailbox.", "Pendant le Voile d’hiver, donne un coup de main à un inconnu de ta faction : des ressources qui l’aident à monter son métier, glissées dans une boîte aux lettres."],
+  xnP2: ["Showing yourself is up to you: the box is never ticked in advance. If you tick it, other Dropamine users see your name, level, professions and number of gifts, and the elves are listed by name.", "Te montrer aux autres est ton choix : la case n’est jamais cochée d’avance. Si tu la coches, les autres Dropamine voient ton nom, ton niveau, tes métiers et ton nombre de cadeaux. Les lutins sont affichés par leur nom."],
   xnGo: ["Get the addon", "Installer l’addon"],
   xnDates: ["From 15 December to 2 January", "Du 15 décembre au 2 janvier"],
   xnFrom: ["From", "De"],
-  xnFromV: ["a player of your faction", "un joueur de ta faction"],
+  xnFromV: ["the player’s name", "le nom du joueur"],
   xnObj: ["Subject", "Objet"],
   xnSubj: ["Merry Christmas!", "Joyeux Noël !"],
   xnBody: ["Merry Christmas from a player of your faction. Happy Winter Veil!", "Joyeux Noël, de la part d’un joueur de ta faction. Bonne fête !"],
   xnGift: ["for your First Aid", "pour ton Secourisme"],
-  xnHow: ["Your turn to send one", "À ton tour d’en envoyer un"],
+  xnHow: ["Your turn", "À ton tour"],
   xnS1: ["The addon introduces someone", "L’addon te présente quelqu’un"],
-  xnS1P: ["A player of your faction, with the profession they are leveling. You can always ask for someone else.", "Un joueur de ta faction, avec le métier qu’il est en train de monter. Si tu préfères, demande-lui quelqu’un d’autre."],
+  xnS1P: ["A player of your faction. If they show themselves, you see their professions. If not, the addon suggests cloth or a cooking ingredient. You can always ask for someone else.", "Un joueur de ta faction. S’il se montre, tu vois ses métiers. Sinon, l’addon propose une étoffe ou un ingrédient de cuisine. Tu peux toujours demander quelqu’un d’autre."],
   xnS2: ["You pick the gift", "Tu choisis l’objet"],
-  xnS2P: ["Cloth, bars, leather, herbs: whatever you have too much of and they are missing.", "De l’étoffe, des barres, du cuir, des herbes : ce que tu as en trop et qui lui manque."],
+  xnS2P: ["Resources only: cloth, bars, leather, herbs, raw meat. Whatever you have too much of and they can use.", "Des ressources seulement : étoffe, barres, cuir, plantes, viande crue. Ce que tu as en trop et qui peut lui servir."],
   xnS3: ["You click Send", "Tu cliques sur Envoyer"],
   xnS3P: ["At the mailbox, the name and the Christmas message are already filled in. The addon never sends anything for you, and never any gold.", "À la boîte aux lettres, le nom et le mot de Noël sont déjà écrits. L’addon n’envoie jamais rien à ta place, et jamais de pièces d’or."],
   xnBox: ["What to put in the parcel", "Quoi mettre dans le colis"],
@@ -7487,14 +7495,14 @@ const Noel = (() => {
     return `<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd>${t('xnSubj')}</dd></dl>
       <p class="xn-word">${t('xnBody')}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
   const html = () => `<div class="xn xsC">
-    <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}.</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
+    <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
       <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div></div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
     <section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
     <section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnBoxP')}</p>${box()}</section>
     <section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="?p=get" data-view-link="get">${t('xnGo')}</a>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section></div>`;
   function render() {
     const el = $('#noel-panel'); if (!el) return;
-    if (!Xmas.live()) return home();
+    if (!noelLive()) return home();
     if (!NOEL_OPEN) {
       if (!Bnet.ready?.()) { el.innerHTML = loadingBox(); Bnet.whenReady?.().then(() => { if (state.view === 'noel') render(); }); return; }
       if (!Bnet.admin?.()) return home();

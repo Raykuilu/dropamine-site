@@ -33,7 +33,7 @@ test('actu : boss debout, dernier boss, défi, fiches lues, secours ; jamais de 
 });
 test("ouvert à tous : aucun lien Noël hors de la règle commune", () => {
   assert.match(app, /^const HOME2_OPEN = true;/m);
-  assert.match(app, /const noelOk = \(\) => Xmas\.live\(\) && \(NOEL_OPEN \|\| !!Bnet\.admin\?\.\(\)\);/);
+  assert.match(app, /const noelOk = \(\) => noelLive\(\) && \(NOEL_OPEN \|\| !!Bnet\.admin\?\.\(\)\);/);
   assert.match(css, /html:not\(\.h2\) #h2v\{display:none\}/);
 });
 test('textes : chaque clé utilisée existe dans les 7 langues, blocs fixes compris', () => {
