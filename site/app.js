@@ -3665,7 +3665,7 @@ const PhotoBox = (() => {
 // La page d'abord, la photo ensuite : décor vide tout de suite, silhouettes par race, puis les vrais personnages à mesure que le serveur les trouve
 // (GET /hs/guildphoto, qui ne lance rien ; POST …&auto=1 seulement s'il en manque). Aucune hauteur ne change entre ces étapes. La photo finie reste sur
 // l'appareil ; elle n'est refaite que si un portrait a changé. Serveur muet : les portraits déjà dans la page, sinon le décor seul.
-const GH_OPEN = false;   // admins seulement pour l'instant ; les visiteurs gardent l'en-tête et le bouton actuels
+const GH_OPEN = true;   // ouvert à tous le 14/12 (go de l'user) ; false = admins seulement
 const GuildHead = (() => {
   const TOP = 20, POLL = 4e3, MAX = 15 * 60e3, VER = 1, FADE = 600, small = matchMedia('(max-width:700px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
   // silhouettes : mesures à l'échelle du moteur de la photo (largeur, hauteur, milieu du corps, pieds)
