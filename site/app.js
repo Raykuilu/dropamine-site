@@ -332,6 +332,7 @@ const I18N = {
   wkDone: ["goal reached", "objectif atteint"],
   wkSkillerT: ["Skiller of the week", "Skiller de la semaine"],
   wkSkillT: ["Skill of the week", "Compétence de la semaine"],
+  xmLights: ['Lights', 'Guirlande'], xmTitle: ['Turn the Christmas lights on or off', 'Allumer ou éteindre la guirlande de Noël'],
   wkFighterT: ["Fighter of the week", "Combattant de la semaine"], hkUnit: ['HK', 'VH'],
   wkNoneYet: ["Nobody has gained here yet this week.", "Personne n’a encore progressé ici cette semaine."],
   wkNoneSkill: ["Nobody yet: train it to take the lead.", "Personne pour l’instant : monte-la pour prendre la tête."],
@@ -763,6 +764,61 @@ const Ribbon = (() => {
   };
 })();
 $('.brand-logo').addEventListener('mouseenter', () => Ribbon.swell(.35));
+
+/* ======================================================================
+   Noël (14/12) : bonnet sur la goutte et guirlande sous la navigation, jusqu'au 6 janvier. Admins d'abord (Xmas.show dans Bnet).
+   Épilepsie : fondus lents (3 s), quelques gouttes à la fois, jamais de clignotement ; bouton ON/OFF gardé par le navigateur ;
+   « animations réduites » dans le système : éteinte au départ, et sans fondu si on l'allume.
+   ====================================================================== */
+const Xmas = (() => {
+  const END = Date.UTC(2027, 0, 7), COLS = ['#e0644f', '#739fe6', '#7cc45f'], KEY = 'dropXmas', STEP_MS = 1800, GAP = 44;
+  const HAT = '<svg class="xm-hat" viewBox="0 0 120 92" aria-hidden="true"><path d="M14 70C18 34 44 8 74 8c22 0 34 14 37 34-9-9-17-11-24-9 10 10 14 24 15 37Z" fill="#b3332b"/><path d="M87 33c10 10 14 24 15 37H84c2-13 2-25 3-37Z" fill="#8c241e"/><rect x="6" y="64" width="104" height="22" rx="11" fill="#f4efe6"/><path d="M10 78c20 6 76 6 96 0-2 5-6 8-11 8H17c-4 0-6-4-7-8Z" fill="#cfc8ba"/><circle cx="110" cy="46" r="10" fill="#f4efe6"/></svg>';
+  let host = null, btn = null, drops = [], timer = 0, width = 0, on = !reduce;
+  try { const v = localStorage.getItem(KEY); if (v) on = v === '1'; } catch { /* réglage de la session seulement */ }
+  const other = c => { const l = COLS.filter(x => x !== c); return l[Math.floor(Math.random() * l.length)]; };
+  // fil en festons et gouttes tous les GAP px environ ; la place du bouton reste libre à droite
+  function build() {
+    const w = host.clientWidth; if (!w || w === width) return;
+    width = w;
+    const free = btn.offsetLeft - 10, n = Math.max(3, Math.round(free / (2 * GAP))), span = free / n;
+    let wire = 'M0 2', s = '', prev = '';
+    for (let i = 0; i < n; i++) {
+      const x = i * span; wire += 'Q' + (x + span / 2).toFixed(1) + ' 22 ' + (x + span).toFixed(1) + ' 2';
+      for (const k of [.27, .73]) {
+        const cx = x + span * k, cy = 2 * (1 - k) * (1 - k) + 44 * k * (1 - k) + 2 * k * k;
+        prev = other(prev);
+        s += '<g data-c="' + prev + '" style="color:' + prev + '" transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')"><circle cy="9" r="12"/><path d="M0 0c5 6 6 9 6 12a6 6 0 0 1-12 0c0-3 1-6 6-12Z"/></g>';
+      }
+    }
+    $('svg', host)?.remove();
+    host.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" width="' + free.toFixed(0) + '" height="36"><path class="xm-wire" d="' + wire + '"/>' + s + '</svg>');
+    drops = [...host.querySelectorAll('svg g')];
+  }
+  function tick() {
+    if (document.hidden || scrollY > innerHeight) return;   // hors de vue : rien à redessiner
+    for (let i = Math.max(1, Math.round(drops.length / 6)); i > 0; i--) { const g = drops[Math.floor(Math.random() * drops.length)]; g.dataset.c = g.style.color = other(g.dataset.c); }
+  }
+  function apply() {
+    host.classList.toggle('off', !on);
+    btn.setAttribute('aria-pressed', String(on)); btn.querySelector('b').textContent = on ? 'ON' : 'OFF';
+    clearInterval(timer); timer = on && !reduce ? setInterval(tick, STEP_MS) : 0;
+  }
+  function label() { if (btn) { btn.querySelector('span').textContent = t('xmLights'); btn.title = t('xmTitle'); } }
+  function show(yes) {
+    yes = yes && Date.now() < END;
+    if (!yes) { clearInterval(timer); host?.remove(); host = btn = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
+    if (host) return;
+    host = document.createElement('div'); host.className = 'xmas';
+    host.innerHTML = '<button type="button" class="xm-btn"><span></span> <b></b></button>';
+    $('nav.nav').after(host); btn = $('.xm-btn', host);
+    btn.addEventListener('click', () => { on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* rien */ } apply(); });
+    label(); apply(); build();
+    if (window.ResizeObserver) new ResizeObserver(() => host && build()).observe(host);
+    document.fonts?.ready.then(() => { if (host) { width = 0; build(); } });
+    for (const sel of ['.brand-logo', '.nav-brand']) $(sel)?.insertAdjacentHTML('beforeend', HAT);
+  }
+  return { show, label: () => { label(); if (host) { width = 0; build(); } } };
+})();
 
 /* ---------- Morceaux réutilisés ---------- */
 const full = p => `${esc(p.name)} ${esc(p.surname)}`;
@@ -5576,6 +5632,7 @@ const Bnet = (() => {
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
       document.documentElement.classList.toggle('lx', !!me?.admin);
       document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
+      Xmas.show(!!me?.admin);   // Noël : admins d'abord ; pour tous : Xmas.show(true) au chargement
       document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
       // Blizzard injoignable (charsBlocked, liste vide) : la dernière liste connue de ce compte sur ce navigateur ; inscription et retrait restent fermés
       try {
@@ -6651,6 +6708,7 @@ function fitTabbar() {
 }
 addEventListener('resize', () => fitTabbar());
 document.fonts?.ready.then(() => fitTabbar());
+document.fonts?.addEventListener?.('loadingdone', () => fitTabbar());   // une police arrivée plus tard (14/12, « Classements » collé à 360 px) : remesure
 // Hiscores : sous-onglets « Personnages | Guildes », pour tout le monde. Les adresses ne changent pas : ?p=rank et ?p=guild(&g=…).
 function hsSubTabs() {
   const cur = state.view === 'guild' ? 'guild' : 'rank';
@@ -6929,7 +6987,7 @@ function setLang(l) {
   if (!LANGS.includes(l)) l = 'en';
   LANG = l; document.documentElement.lang = l; document.documentElement.dataset.lang = l;
   try { localStorage.setItem('lang', l); } catch (e) { /* stockage indisponible : le choix vaut pour cette visite */ }
-  loadLang(l).then(() => { if (LANG === l) { render(false); Ribbon.swell(.6); } });
+  loadLang(l).then(() => { if (LANG === l) { render(false); Xmas.label(); Ribbon.swell(.6); } });
 }
 tabs.forEach(b => b.addEventListener('click', () => go(b.dataset.view === 'char' ? { view: 'char', c: Bnet.best() } : { view: b.dataset.view })));
 // barre du bas : chaque entrée, sa page (« Moi » est dans l'en-tête depuis le 03/12)
