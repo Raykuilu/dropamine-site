@@ -336,6 +336,7 @@ const IPMODE_FILE = STATE_DIR + 'client-ip-mode.txt';
 setClientIpHook(m => { const msg = `adresse du client : mode « ${m.mode} » (avant « ${m.was} ») ; ${m.multi} requêtes sur ${m.n} avec plusieurs entrées publiques`; console.warn(msg); let prev = null; try { prev = readFileSync(IPMODE_FILE, 'utf8').trim(); } catch { /* premier démarrage */ } if (prev !== m.mode) { ERRORS.record('warn', 'http', msg); try { writeFileSync(IPMODE_FILE, m.mode); } catch { /* disque */ } } });
 process.on('uncaughtExceptionMonitor', (err, origin) => ERRORS.record('fatal', 'process', err, { origin }));
 // 30/11 : journal des arrêts et de la mémoire (.state/exits.jsonl, .state/mem.json) — raison et mémoire au moment de l'arrêt
+let PHOTO = null;   // 14/12 : dernière photo du carnet de Noël (stats-worker.mjs), dans /hs/status ; null après un redémarrage jusqu'à la suivante
 const STATS_SLOW = [];   // 09/12 : 20 derniers travaux du fil des statistiques au-delà de 2 s (stats-worker.mjs, timed), dans /hs/status
 const EXPORT_PHASES = [];   // 11/12 (P1) : temps par phase des 6 derniers exports (crawl.mjs buildExportGz), dans /hs/status export.phases
 const EXITS = makeExitLog(STATE_DIR), MEM_LIMIT = memLimit(), MEM = { stats: null, reader: null, crawl: null };
@@ -721,7 +722,7 @@ function startCrawlWorker() {
         // 03/12 : render (portrait déjà connu de la fiche, jamais lu chez Blizzard ici) pour le bloc « Derniers Wrapped »
         return { ...wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null, { guildRank: g, guildStats: gs }), render: c.render ?? null };
       }
-      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
+      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
@@ -785,6 +786,7 @@ function startStats() {
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
     else if (m.type === 'mem') MEM.stats = m.heap;
+    else if (m.type === 'photo') PHOTO = m.photo;
     else if (m.type === 'export:prof') { EXPORT_PHASES.push(m.phases); if (EXPORT_PHASES.length > 6) EXPORT_PHASES.shift(); }   // 11/12 (P1) : temps par phase de l'export
     else if (m.type === 'slow') { STATS_SLOW.push({ job: m.job, ms: m.ms, at: new Date(m.at).toISOString() }); if (STATS_SLOW.length > 20) STATS_SLOW.shift(); }   // 09/12 : travaux longs du fil des statistiques
     else if (m.type === 'job' && !STATS_COMPUTE && m.job !== 'counts' && m.job !== 'pop') { /* interrupteur à 0 : gros calculs ignorés ; les comptes et la population passent toujours */ }

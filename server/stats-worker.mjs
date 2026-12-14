@@ -24,6 +24,7 @@ import * as nodeFs from 'node:fs';
 import { makeNdjsonWriter } from './export-ndjson.mjs';
 import { writeRanksGz } from './ranks-export.mjs';
 import { buildScoreDb, dropScorePointer, syncScoreDb } from './score-db.mjs';
+import { photoDue, takePhoto } from './carnet.mjs';
 
 const REGIONS = ['eu', 'us'];
 // 03/12 : stats-cache.json (avant : stats.json, nom aussi écrit par le relevé quotidien de l'admin : le cache était perdu à chaque redémarrage)
@@ -150,6 +151,19 @@ async function ranksTick() {
   } catch (err) { console.warn('ranks.gz :', err.message); } finally { ranksBusy = false; }
 }
 setTimeout(() => { ranksTick(); setInterval(ranksTick, 2 * 60e3).unref?.(); }, workerData.ranksDelay ?? 10 * 60e3).unref?.();
+// 14/12 (carnet de Noël) : photo quotidienne des compteurs, dans son propre fichier (carnet.mjs), par lots ; essayée toutes les 5 min
+// tant que celle du jour manque (redémarrage, échec), entre hh:15 et hh:45 seulement. Coupée avec les gros calculs (statsCompute = 0).
+let photoBusy = false;
+async function photoTick() {
+  if (photoBusy || busy || !COMPUTE) return;
+  const day = photoDue(workerData.stateDir); if (day == null) return;
+  photoBusy = true;
+  try {
+    const r = await timed('photo', () => takePhoto(base(), workerData.stateDir, { day }));
+    if (r) { console.log(`photo du carnet : ${JSON.stringify(r)}`); parentPort.postMessage({ type: 'photo', photo: r }); }
+  } catch (err) { console.warn('photo du carnet :', err.message); } finally { photoBusy = false; }
+}
+setTimeout(() => { photoTick(); setInterval(photoTick, 5 * 60e3).unref?.(); }, workerData.photoDelay ?? 12 * 60e3).unref?.();
 parentPort.on('message', m => {
   if (m?.type === 'config') {
     if ('compute' in m) COMPUTE = m.compute !== false;
