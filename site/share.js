@@ -349,12 +349,12 @@
   }
   const gphPut = (al, rows, r, X, a) => { const b = rows[r][1] + gphStep(a); return { r, X, b, s: rows[r][0] + gphStep(a) * .0006, Y: gphGround(al, X, b) }; };
   // le placement de départ, agrandi jusqu'à ce que le plus haut du fond (ailes comprises) arrive vers le quart haut de l'image
-  function gphHome(figs, al, tel, z = 1) {
+  function gphHome(figs, al, tel, z = 1, sky) {
     const n = figs.length, ord = figs.map((x, i) => i).sort((a, b) => figs[b].tall - figs[a].tall || a - b), R = GPH_ROWS(n), mid = tel ? (GPH_TEL.x0 + GPH_TEL.x1) / 2 : 960, P = []; let at = 0;
     const Ls = R.map(([c]) => { const L = ord.slice(at, c ? at + c : undefined); at += L.length; return L.reduce((m, x, i) => (i % 2 ? [...m, x] : [x, ...m]), []); });
-    const m = z * Math.max(.8, Math.min(1.2, ...Ls.map((L, r) => Math.min(...L.map(i => (R[r][2] - GPH_LIFT - (tel ? 340 : 240)) / (R[r][1] * figs[i].foot))))));
+    const m = z * Math.max(sky ? .4 : .8, Math.min(1.2, ...Ls.map((L, r) => Math.min(...L.map(i => (R[r][2] - GPH_LIFT - (sky ? sky * 1080 : tel ? 340 : 240)) / (R[r][1] * figs[i].foot))))));
     const rows = R.map(([, s, y]) => [s * m, y]);
-    Ls.forEach((L, r) => { const gap = Math.min(300, (r === R.length - 1 ? 1500 : 1640) / L.length) * (tel ? .61 : 1), off = n > 5 && n <= 12 && L.length % 2 === Ls[1].length % 2 ? (r ? -gap / 4 : gap / 4) : 0; L.forEach((x, i) => { P[x] = gphPut(al, rows, r, mid + (i - (L.length - 1) / 2) * gap + off, x); }); });
+    Ls.forEach((L, r) => { const gap = Math.min(300, (r === R.length - 1 ? 1500 : 1640) / L.length) * (tel ? .61 : 1) * (sky ? Math.min(1, m) : 1), off = n > 5 && n <= 12 && L.length % 2 === Ls[1].length % 2 ? (r ? -gap / 4 : gap / 4) : 0; L.forEach((x, i) => { P[x] = gphPut(al, rows, r, mid + (i - (L.length - 1) / 2) * gap + off, x); }); });
     return { P, rows, m };
   }
   // recuit court, graine fixe : les mêmes personnages donnent toujours la même photo. figs : triés par rang dans la guilde
@@ -397,19 +397,19 @@
   }
   const gphRest = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });   // setTimeout traîne dans un onglet caché
   // pendant l'attente, seule la race est connue : le placement de départ
-  const gphSpots = (bodies, al, tel) => { const { P, rows } = bodies.length ? gphHome(bodies.map(b => { const [t, k] = GPH_BODY[b] || [590, 1]; return { tall: t * k, foot: t * k * 1.06 }; }), al, tel) : { P: [], rows: [] }; return { P, rows: rows.length }; };
+  const gphSpots = (bodies, al, tel, sky) => { const { P, rows } = bodies.length ? gphHome(bodies.map(b => { const [t, k] = GPH_BODY[b] || [590, 1]; return { tall: t * k, foot: t * k * 1.06 }; }), al, tel, 1, sky) : { P: [], rows: [] }; return { P, rows: rows.length }; };
   // La photo finale. Dans l'ordre : tous les visages entiers, puis le groupe le plus grand, bustes vus à 85 % en moyenne. On part du placement de
   // départ et on ne déplace que les gênants ; un peu plus petit, puis un rang de plus, seulement s'il le faut. Gardée en mémoire.
   const gphMem = new Map();
-  async function gphPlace(figs, al, tel) {
-    const key = [al, !!tel, ...figs.map(x => x.src)].join('|'); if (gphMem.has(key)) return gphMem.get(key);
-    const o = tel ? GPH_TEL : { x0: 190, x1: 1730 }, H = gphHome(figs, al, tel), n = figs.length; let win = null;
+  async function gphPlace(figs, al, tel, sky) {
+    const key = [al, !!tel, sky, ...figs.map(x => x.src)].join('|'); if (gphMem.has(key)) return gphMem.get(key);
+    const o = tel ? GPH_TEL : { x0: 190, x1: 1730 }, H = gphHome(figs, al, tel, 1, sky), n = figs.length; let win = null;
     const test = async (sets, from, step) => { const w = await gphTry(figs, al, { ...o, sets, from, moves: from ? 6000 : 12000 }), v = gphSeen(figs, w.P); w.step = step; w.ok = v.whole === n && v.bust >= .85; w.val = v.whole + v.bust; if (!win || w.ok || w.val > win.val) win = w; await gphRest(); return w.ok; };
     find: {
-      for (const z of [1, .94, .88]) { const h = gphHome(figs, al, tel, z); if (await test([h.rows], h.P, z)) break find; }
+      for (const z of [1, .94, .88]) { const h = gphHome(figs, al, tel, z, sky); if (await test([h.rows], h.P, z)) break find; }
       if (n > 5) for (const [i, rows] of gphMore(n, Math.min(1.05, H.m) * (tel ? .86 : 1)).entries()) if (await test([rows], null, 'rang ' + i)) break find;
     }
-    win.from = gphSpots(figs.map(x => x.body), al, tel).P; if (gphMem.size > 20) gphMem.clear(); gphMem.set(key, win); return win;
+    win.from = gphSpots(figs.map(x => x.body), al, tel, sky).P; if (gphMem.size > 20) gphMem.clear(); gphMem.set(key, win); return win;
   }
   // rendus cassés chez Blizzard (tête seule, corps coupé en deux) : trop petits, ou une bande vide au milieu du corps
   function wholeBody(o) {
@@ -433,7 +433,8 @@
   // sils : { race: { img, w, h, cx, foot } } (mesures.json). Donné = photo en cours de remplissage : chacun à la place de sa race, une silhouette pour
   // ceux qui n'ont pas encore de portrait. Sans sils = la photo finale, ajustée à l'équipement ; cv.slide = le plus grand déplacement, en pixels.
   // text : 'all' | 'sign' (logo et dropamine.app seulement) | 'none'. light : décor et personnages plus clairs, pas les silhouettes. tel : groupe resserré au milieu.
-  async function guildPhoto(cv, { name, sub, faction, renders, max = 20, sils, text = 'all', light, tel }) {
+  // sky : hauteur où le groupe s'arrête, de 0 (haut) à 1 ; plus bas = groupe plus petit et plus serré. Absent : réglage habituel
+  async function guildPhoto(cv, { name, sub, faction, renders, max = 20, sils, text = 'all', light, tel, sky }) {
     const PW = 1920, PH = 1080, al = faction === 'ALLIANCE'; let figs = [];
     const one = src => new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
     if (sils) renders = renders.slice(0, max); const todo = renders.map((u, i) => [u, i]);
@@ -468,7 +469,7 @@
     figs = figs.sort((p, q) => p.i - q.i).slice(0, max);   // les mieux classés
     sub = text === 'all' && figs.length > 1 ? sub(figs.length) : '';
     if (sils) renders.forEach((u, i) => { const S = sils[u.body] || sils.inconnue; if (S && !figs.some(x => x.i === i)) figs.push({ ...S, sil: S.img, i }); }), figs.sort((p, q) => p.i - q.i);
-    const { P, rows, from } = figs.length ? await (sils ? gphSpots(renders.map(u => u.body), al, tel) : gphPlace(figs, al, tel)) : { P: [], rows: 0 };
+    const { P, rows, from } = figs.length ? await (sils ? gphSpots(renders.map(u => u.body), al, tel, sky) : gphPlace(figs, al, tel, sky)) : { P: [], rows: 0 };
     cv.slide = from ? Math.round(Math.max(...P.map((p, i) => Math.hypot(p.X - from[i].X, p.Y - from[i].Y)))) : 0;
     figs.map((x, i) => [x, P[sils ? x.i : i]]).sort(([, p], [, q]) => p.b - q.b).forEach(([x, { X, Y, b, s: s0, r }]) => {
       const base = b, w = x.w * s0, h = x.h * s0, q = x.o?.getContext('2d'), tilt = Math.atan((gphGround(al, X + 50, base) - gphGround(al, X - 50, base)) / 100), dark = (rows - 1 - r) * (rows > 3 ? .035 : .05);
