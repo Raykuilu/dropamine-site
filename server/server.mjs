@@ -47,7 +47,10 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkS
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
 import { makeUploadLine } from './upload.mjs';
-import { makeClientRoute, makeClientStore, throttleRefresh } from './clients.mjs';
+import { makeClientRoute, makeClientStore } from './clients.mjs';
+import { makeGithubFiles } from './github-files.mjs';
+import { makeFlusher, makeUploadQueue } from './upload-queue.mjs';
+import { CLIENT_DEFAULTS, clientConfig } from './client-config.mjs';
 import { SessionMap, makeAccountChars, within, SESSION_DAYS, adminLoginSession } from './session-store.mjs';
 import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, RSS_GUARD_EVERY } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
@@ -181,25 +184,9 @@ async function accountCharacters(tok, info = {}) {
 const gh = (path, init = {}) => fetch(`https://api.github.com/repos/${CFG.ghRepo}${path}`, {
   signal: AbortSignal.timeout(20e3), ...init, headers: { Authorization: `Bearer ${CFG.ghToken}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'dropamine-api', ...(init.headers || {}) },
 });
-async function readFile(path, fallback) {
-  const res = await gh(`/contents/${path}?ref=main`);
-  if (res.status === 404 && fallback !== undefined) return { data: fallback, sha: undefined };
-  if (!res.ok) throw new Error(`lecture de ${path} (${res.status})`);
-  const j = await res.json();
-  return { data: openStored(path, JSON.parse(Buffer.from(j.content, 'base64').toString('utf8'))), sha: j.sha };
-}
 // données sensibles gardées dans le dépôt public : chiffrées avec une clé tirée du secret du serveur (jamais dans le dépôt)
 const DATA_KEY = createHash('sha256').update('dropamine-data:' + CFG.sessionSecret).digest();
-function openStored(path, data) {
-  if (path === 'data/registry.json') return openRegistry(DATA_KEY, data);
-  if (path === 'data/runs.json' && data?.enc) { const t = openSecret(DATA_KEY, data.enc); return t ? JSON.parse(t) : { runs: [] }; }
-  return data;
-}
-function sealStored(path, data) {
-  if (path === 'data/registry.json') return sealRegistry(DATA_KEY, data);
-  if (path === 'data/runs.json') return { _comment: 'Sauvegarde chiffrée des sorties : seul api.dropamine.app peut la lire.', enc: sealSecret(DATA_KEY, JSON.stringify(data)) };
-  return data;
-}
+const { readFile, updateFile } = makeGithubFiles({ gh, dataKey: DATA_KEY });   // github-files.mjs (commun avec le fil uploads-worker.mjs)
 // registre lu à chaque appel de /me : gardé 3 min en mémoire (une lecture GitHub lente ne ralentit plus la connexion),
 // oublié dès qu'on l'écrit ; une lecture en cours est partagée
 // 01/12 : GitHub lent ou en panne → /me répond en 2,5 s au plus avec le dernier registre lu (lib.makeStaleCache)
@@ -210,21 +197,6 @@ const REG = makeStaleCache(() => readFile('data/registry.json').then(({ data, sh
 const readRegistry = () => REG.get();
 // 02/12 (page Raids) : uploads.json (kills et butin déclarés) gardé 60 s ; GitHub lent → la dernière version lue
 const UPL = makeStaleCache(() => readFile('data/uploads.json', {}).then(({ data }) => data), { ttl: 60e3, wait: 3000 });
-async function writeFile(path, data, sha, message) {
-  const res = await gh(`/contents/${path}`, { method: 'PUT', body: JSON.stringify({
-    message, sha, branch: 'main',
-    content: Buffer.from(JSON.stringify(sealStored(path, data), null, 2) + '\n').toString('base64'),
-    committer: { name: 'dropamine-api', email: '41898282+github-actions[bot]@users.noreply.github.com' },
-  }) });
-  // 409 / 422 : quelqu'un a écrit entre-temps (ou la branche n'est pas encore à jour juste après un commit) ;
-  // 5xx : incident passager chez GitHub. Dans ces cas on relit et on recommence.
-  if (res.status === 409 || res.status === 422 || res.status >= 500) {
-    console.warn(new Date().toISOString(), `écriture de ${path} : ${res.status}, nouvel essai`);
-    return false;
-  }
-  if (!res.ok) throw new Error(`écriture de ${path} (${res.status})`);
-  return true;
-}
 async function deleteHistory(key) {
   const [region, slug] = key.split('/');
   const path = `/contents/data/history/${region}/${encodeURIComponent(slug)}.json`;
@@ -267,19 +239,6 @@ setTimeout(async () => {
     if (runs && !runs.enc) { await runsLoad(); await updateFile('data/runs.json', { runs: [] }, () => ({ registry: RUNS, changed: true }), 'Runs: encrypted backup'); }
   } catch (err) { console.warn('chiffrement du registre :', err.message); }
 }, 20e3).unref();
-// lecture → modification → écriture, recommencée si quelqu'un a écrit entre-temps
-async function updateFile(path, fallback, fn, message) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt) await new Promise(ok => setTimeout(ok, 800 * attempt));   // 0,8 s, 1,6 s, 2,4 s, 3,2 s
-    let got;
-    try { got = await readFile(path, fallback); } catch (err) { if (attempt === 4) throw err; continue; }   // lecture ratée : on réessaie aussi
-    const { data, sha } = got;
-    const r = fn(data);
-    if (!r.changed) return r;
-    if (await writeFile(path, r.registry, sha, message)) return r;
-  }
-  throw new Error(`${path} occupé, réessaie dans un instant`);
-}
 const updateRegistry = async (fn, message) => { try { return await updateFile('data/registry.json', undefined, fn, message); } finally { REG.clear(); } };
 const updateUploads = (fn, message) => updateFile('data/uploads.json', {}, fn, message);
 // ---------------------------------------------------------------- runs : en mémoire, sauvegardés sur le disque du serveur
@@ -837,20 +796,37 @@ const huntShareRoute = makeHuntShareRoute({ getCrawl: () => crawl, send, cors, r
   data: makeHuntData({ siteUrl: CFG.siteUrl, readLocal: name => readFileSync(new URL('../site/data/' + name, import.meta.url), 'utf8') }) });
 const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS, ranksFile: STATE_DIR + 'ranks.gz', ndjsonFile: STATE_DIR + 'all.ndjson.gz', ndjsonMaxAge: () => exportTtl(EXPORT_HOURS ?? EXPORT_PLAN.HOURS), cacheFile: STATE_DIR + 'hs-cache.txt',
   // 03/12 (bloc « Derniers Wrapped ») : liste gardée sur disque ; personnages retirés par leur joueur (optout du registre) exclus
+  extraStatus: () => (FLUSHER && (clientOn() || QUEUE.waiting().pending) ? { client: FLUSHER.status() } : null),   // 14/12 : envois de l'appli, nombres seulement
   charLive: k => STREAMERS.charLive(k, LIVE.watchOf),   // 09/12 : encadré « En live » de la fiche personnage
   latestFile: STATE_DIR + 'wrapped-latest.json', hiddenKeys: async () => { const got = await readRegistry(); return got?.registry ? new Set((got.registry.optout ?? []).map(k => String(k).toLowerCase())) : null; } });   // 03/12 : /hs/ranks.gz ; dernières réponses gardées au redémarrage
 
 // 14/12 : Dropamine Client (clients.mjs) : routes /client/* ; réglage clientOn, 0 par défaut (404 partout)
-let CLIENT_ON = false;
-SETTINGS.get().then(s => { CLIENT_ON = s?.clientOn === 1; }).catch(() => {});
+let CLIENT_SET = {};
+SETTINGS.get().then(s => { CLIENT_SET = s ?? {}; }).catch(() => {});
 const CLIENTS = makeClientStore(STATE_DIR + 'clients.json');
-const clientForget = keys => { try { CLIENTS.forget(keys); } catch (err) { console.warn('clés de l’appli :', err.message); } };
+// lignes reçues de l'appli : base locale, regroupées toutes les 30 min (upload-queue.mjs). Base impossible à ouvrir : l'appli est fermée, le site marche.
+const QUEUE_FILE = STATE_DIR + 'uploads.db';
+const QUEUE = (() => { try { return makeUploadQueue(QUEUE_FILE); } catch (err) { console.warn('lignes de l’appli indisponibles :', err.message); return null; } })();
+const clientOn = () => !!QUEUE && CLIENT_SET.clientOn === 1;
+const guard = (keys, mode, fn, done) => (QUEUE ? QUEUE.guard(keys, mode, fn, done) : fn(u => u));
+// un fil par regroupement, arrêté après 10 min quoi qu'il arrive
+const runFlush = () => new Promise((res, rej) => {
+  const w = new Worker(new URL('./uploads-worker.mjs', import.meta.url), { workerData: { file: QUEUE_FILE, repo: CFG.ghRepo, token: CFG.ghToken, dataKey: DATA_KEY }, resourceLimits: { maxOldGenerationSizeMb: 256 } });
+  const t = setTimeout(() => { w.terminate(); rej(new Error('trop long')); }, 10 * 60e3);
+  w.once('message', m => { clearTimeout(t); m.ok ? res(m.r) : rej(Object.assign(new Error(m.error), { registry: m.registry })); });
+  w.once('error', err => { clearTimeout(t); rej(err); });
+  w.once('exit', () => { clearTimeout(t); rej(new Error('fil arrêté')); });
+});
+const FLUSHER = QUEUE && makeFlusher({ queue: QUEUE, run: runFlush, isOn: clientOn, everyMin: () => CLIENT_SET.clientFlush ?? CLIENT_DEFAULTS.flush, publish: refreshSite, afterRegistry: () => REG.clear() });
+if (QUEUE) {
+  readRegistry().then(got => { if (got?.registry) QUEUE.syncOut(got.registry.optout ?? []); }).catch(() => {});
+  setInterval(() => { try { FLUSHER.tick(); } catch (err) { console.warn('lignes de l’appli :', err.message); } }, 60e3).unref();
+}
 const auditLog = (...a) => AUDIT.log(...a);
-const uploadLine = makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite });
-const clientRoute = makeClientRoute({ store: CLIENTS, isOn: () => CLIENT_ON, session, ownerOf, clientIp, send, cors, log: auditLog, origins: [CFG.siteUrl, CFG.publicUrl],
+const uploadLine = makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite, guard });
+const clientRoute = makeClientRoute({ store: CLIENTS, queue: QUEUE, isOn: clientOn, config: () => clientConfig(CLIENT_SET), count: k => FLUSHER?.count(k), session, ownerOf, clientIp, send, cors, log: auditLog, origins: [CFG.siteUrl, CFG.publicUrl],
   onApprove: (s, owner) => { if (!ACCOUNT_CHARS.get(owner) && s.characters.size) ACCOUNT_CHARS.put(owner, [...s.characters.values()]); },
-  charactersOf: owner => new Map((ACCOUNT_CHARS.get(owner)?.chars ?? []).map(c => [c.key, c])),   // liste relevée à la dernière connexion Battle.net
-  uploadLine: makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite: throttleRefresh(refreshSite) }) });
+  charactersOf: owner => new Map((ACCOUNT_CHARS.get(owner)?.chars ?? []).map(c => [c.key, c])) });   // liste relevée à la dernière connexion Battle.net
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
@@ -1152,8 +1128,8 @@ const server = createServer(async (req, res) => {
         if (!keys.length) return send(res, 400, { error: 'aucun personnage' }, cors);
         const owner = ownerOf(s);
         const r = url.pathname === '/claim'
-          ? await updateRegistry(reg => applyClaim(reg, keys, owner, s.characters), `Hiscores: register ${keys.join(', ')} (Battle.net)`)
-          : await updateRegistry(reg => applyRelease(reg, keys, s.characters), `Hiscores: remove ${keys.join(', ')} (Battle.net)`);
+          ? await guard(keys, 'claim', () => updateRegistry(reg => applyClaim(reg, keys, owner, s.characters), `Hiscores: register ${keys.join(', ')} (Battle.net)`), r => r.done)
+          : await guard(keys, 'out', () => updateRegistry(reg => applyRelease(reg, keys, s.characters), `Hiscores: remove ${keys.join(', ')} (Battle.net)`), r => r.done);   // 14/12 : efface aussi la ligne de l'appli en attente
         if (url.pathname === '/release' && r.done.length) {
           for (const k of r.done) await deleteHistory(k).catch(() => {});
           await updateUploads(u => {
@@ -1162,7 +1138,6 @@ const server = createServer(async (req, res) => {
             return { registry: n, changed };
           }, `Hiscores: remove Dropamine line of ${r.done.join(', ')}`).catch(() => {});
         }
-        if (r.done?.length) clientForget(r.done);
         if (r.done?.length) AUDIT.log(url.pathname === '/claim' ? 'register' : 'unregister', s.battletag, r.done.join(', '));
         if (r.changed) refreshSite();
         return send(res, 200, { done: r.done, refused: r.refused }, cors);
@@ -1170,7 +1145,6 @@ const server = createServer(async (req, res) => {
       if (url.pathname === '/upload' && req.method === 'POST') {
         const r = await uploadLine((await readBody(req, 128e3)).line, { characters: s.characters, get owner() { return ownerOf(s); }, battletag: s.battletag });   // upload.mjs (commun avec l'appli)
         if (r.error) return send(res, 400, { error: r.error }, cors);
-        clientForget([r.key]);   // ligne collée à la main : la prochaine de l'appli sera écrite, même déjà reçue
         return send(res, 200, r, cors);
       }
       // objets recherchés choisis sur le site, pour un personnage du compte connecté
@@ -1178,9 +1152,11 @@ const server = createServer(async (req, res) => {
         const body = await readBody(req), key = String(body.key ?? '').toLowerCase(), c = s.characters.get(key);
         if (!validKey(key) || !c) return send(res, 400, { error: 'not-yours' }, cors);
         if (c.level < 10) return send(res, 400, { error: 'level' }, cors);
-        await updateRegistry(reg => applyClaim(reg, [key], ownerOf(s), s.characters), `Hiscores: register ${key} (Battle.net)`);
         let out = null;
-        const r = await updateUploads(u => (out = applyHuntEdit(u, key, body.items)).error ? { changed: false } : out, `Hiscores: wanted items of ${key} (site)`);
+        const r = await guard([key], 'hunt', async absorb => {   // 14/12 : la liste du site passe après la ligne de l'appli en attente
+          await updateRegistry(reg => applyClaim(reg, [key], ownerOf(s), s.characters), `Hiscores: register ${key} (Battle.net)`);
+          return updateUploads(u => { const w = absorb(u, key); out = applyHuntEdit(w, key, body.items); return out.error ? { changed: false, error: out.error } : w === u ? out : { ...out, changed: true }; }, `Hiscores: wanted items of ${key} (site)`);
+        });
         if (out?.error) return send(res, 400, { error: out.error }, cors);
         AUDIT.log('hunt', s.battletag, `${key} · ${out.hunt?.length ?? 0} objet(s)`);
         if (r.changed) refreshSite();
@@ -1233,7 +1209,7 @@ const server = createServer(async (req, res) => {
           if ('relay' in body) bnet.setOn(out.registry.relay === 1);   // connexion : tout de suite
           if (r.changed) crawlWorker?.postMessage({ type: 'call', id: 0, fn: 'reloadSettings', args: [] });   // relevé : tout de suite aussi
           if ('statsCompute' in body) setStatsCompute(out.registry.statsCompute !== 0);   // interrupteur des calculs du fil des statistiques
-          if ('clientOn' in body) CLIENT_ON = out.registry.clientOn === 1;   // Dropamine Client : routes /client/*
+          CLIENT_SET = out.registry;   // Dropamine Client : routes /client/* et /client/config, tout de suite
           if ('scoreDb' in body) setScoreDb(out.registry.scoreDb !== 0);
           if ('exportHours' in body) setExportHours(out.registry.exportHours);   // 10/12 : intervalle de l'export, tout de suite   // 03/12 : Score global dans un fichier à part (score-db.mjs)
           return send(res, 200, { ok: true, settings: out.registry, changed: !!r.changed }, cors);
@@ -1248,9 +1224,8 @@ const server = createServer(async (req, res) => {
         if (url.pathname === '/admin/hide') {
           const key = String(body.key ?? '').toLowerCase();
           if (!validKey(key)) return send(res, 400, { error: 'key' }, cors);
-          const r = await updateRegistry(reg => applyRelease(reg, [key], new Set([key])), `Hiscores: remove ${key} (admin)`);
+          const r = await guard([key], 'out', () => updateRegistry(reg => applyRelease(reg, [key], new Set([key])), `Hiscores: remove ${key} (admin)`), r => r.done);
           for (const k of r.done ?? []) await deleteHistory(k).catch(() => {});
-          clientForget(r.done ?? []);
           if (r.changed) refreshSite();
           return send(res, 200, { ok: true, done: r.done ?? [] }, cors);
         }

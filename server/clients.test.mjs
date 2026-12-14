@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { applyClaim, applyRelease, applySettings, hsChecksum, keepSiteHunt, matchUpload, mergeCollection, mergeRaid, parseHiscoresLine } from './lib.mjs';
 import { lineHash, makeUploadLine } from './upload.mjs';
-import { CLIENT, makeClientRoute, makeClientStore, newCode, normCode, throttleRefresh } from './clients.mjs';
+import { CLIENT, makeClientRoute, makeClientStore, newCode, normCode } from './clients.mjs';
+import { makeUploadQueue } from './upload-queue.mjs';
+import { clientConfig } from './client-config.mjs';
 import { bucketOf, createLimiter } from './ratelimit.mjs';
 
 const SITE = 'https://dropamine.app', MIN = 60e3, DAY = 864e5;
@@ -17,21 +19,21 @@ function monde({ on = true } = {}) {
     chars: { 'bnet:a': new Map([perso('eu/ray-kuilu', 'Ray'), perso('eu/petit-x', 'Petit', 8)]), 'bnet:b': new Map([perso('eu/autre-y', 'Autre')]) } };
   const up = k => async (fn, message) => { if (W.fail) throw new Error('GitHub 500'); const r = fn(W[k]); if (r.changed) { W[k] = r.registry; W.commits.push(message); } return r; };
   const now = () => W.t, log = (...a) => W.logs.push(a), deps = { updateRegistry: up('reg'), updateUploads: up('upl'), log, refreshSite: () => { W.refresh++; } };
-  const store = makeClientStore(file, { now });
-  const mk = st => makeClientRoute({ store: st, isOn: () => W.on, session: req => (req.headers.cookie ? W.sess : null), ownerOf: s => 'bnet:' + s.bnetId, charactersOf: o => W.chars[o] ?? new Map(), uploadLine: makeUploadLine(deps), clientIp: () => W.ip, cors: {}, origins: [SITE], log, now,
+  const store = makeClientStore(file, { now }); let queue = makeUploadQueue(join(dir, 'uploads.db'), { now }); W.n = {}; W.set = {};
+  const mk = st => makeClientRoute({ store: st, queue, config: () => clientConfig(W.set), count: k => { W.n[k] = (W.n[k] ?? 0) + 1; }, isOn: () => W.on, session: req => (req.headers.cookie ? W.sess : null), ownerOf: s => 'bnet:' + s.bnetId, charactersOf: o => W.chars[o] ?? new Map(), clientIp: () => W.ip, cors: {}, origins: [SITE], log, now,
     send: (res, status, body, h) => Object.assign(res, { status, body, h }) });
   let route = mk(store);
   const go = async (method, path, { body, token, cookie = false, origin } = {}) => { const res = {}, req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...(cookie ? { cookie: 'dsid=x' } : {}), ...(origin ? { origin } : {}) } }); assert.equal(await route(req, res, new URL(path, 'https://api')), true); return res; };
   const A = { bnetId: 'a', battletag: 'Ray#1' }, B = { bnetId: 'b', battletag: 'Autre#2' };
   const site = (path, body, s = A, origin = SITE) => { W.sess = s; return go('POST', path, { body, cookie: true, origin }); };
   const lier = async (s = A, name = 'PC salon') => { const d = (await go('POST', '/client/start', { body: {} })).body; assert.equal((await site('/client/approve', { code: d.code, name }, s)).status, 200); return { ...d, token: (await go('POST', '/client/token', { body: { secret: d.secret } })).body.token }; };
-  return { W, A, B, dir, file, store, deps, go, site, lier, relance: () => { route = mk(makeClientStore(file, { now })); }, end: () => rmSync(dir, { recursive: true, force: true }) };
+  return { W, A, B, dir, file, store, deps, go, site, lier, get queue() { return queue; }, relance: () => { queue.close(); queue = makeUploadQueue(join(dir, 'uploads.db'), { now }); route = mk(makeClientStore(file, { now })); }, end: () => { queue.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 const essai = (nom, fn, opt) => test(nom, async () => { const m = monde(opt); try { await fn(m); } finally { m.end(); } });
 
 essai('éteint : 404 partout, même avec une clé valable ; allumé par le réglage clientOn', async m => {
   const { token } = await m.lier(); m.W.on = false;
-  for (const [a, b] of [['POST', 'start'], ['POST', 'approve'], ['GET', 'list'], ['POST', 'revoke'], ['POST', 'token'], ['POST', 'upload'], ['POST', 'logout']]) assert.equal((await m.go(a, '/client/' + b, { token, body: a === 'POST' ? {} : undefined })).status, 404, b);
+  for (const [a, b] of [['POST', 'start'], ['POST', 'approve'], ['GET', 'config'], ['GET', 'list'], ['POST', 'revoke'], ['POST', 'token'], ['POST', 'upload'], ['POST', 'logout']]) assert.equal((await m.go(a, '/client/' + b, { token, body: a === 'POST' ? {} : undefined })).status, 404, b);
   m.W.on = true; assert.equal((await m.go('POST', '/client/autre', { body: {} })).status, 404); assert.equal((await m.go('GET', '/client/start')).status, 405);
   assert.equal(applySettings({}, { clientOn: 1 }).registry.clientOn, 1); assert.ok(applySettings({}, { clientOn: 2 }).error);
 });
@@ -87,52 +89,50 @@ essai('personnage d’un autre compte, trop petit, ligne abîmée ou trop longue
   const { token } = await m.lier(), up = async line => { const r = await m.go('POST', '/client/upload', { token, body: { line } }); return [r.status, r.body.error]; };
   assert.deepEqual(await up(ligne({ n: 'Autre' })), [400, 'not-yours']); assert.deepEqual(await up(ligne({ n: 'Petit', l: 8, w: '43=10' })), [400, 'level']);
   assert.deepEqual(await up(ligne().replace('l=60', 'l=59')), [400, 'checksum']); assert.deepEqual(await up('x'.repeat(CLIENT.LINE_MAX + 1)), [400, 'format']); assert.deepEqual(await up(undefined), [400, 'format']);
-  assert.deepEqual(m.W.commits, []);
+  assert.equal(m.queue.waiting().pending, 0); assert.equal(m.W.n.refused, 3, 'ligne illisible (format) non comptée');
 });
-essai('envoi : inscrit et écrit ; identique (même à une autre heure) : aucune écriture ; 10 min entre deux ; registre pas réécrit', async m => {
-  const { token } = await m.lier(), up = o => m.go('POST', '/client/upload', { token, body: { line: ligne(o) } });
-  let r = await up(); assert.deepEqual([r.status, r.body], [200, { key: 'eu/ray-kuilu', weapons: 300, count: 1 }]);
-  assert.equal(m.W.commits.length, 2); assert.ok(m.W.commits.every(c => c.endsWith('[skip ci]'))); assert.equal(m.W.reg.owners['eu/ray-kuilu'], 'bnet:a');
-  r = await up({ t: 99999 }); assert.deepEqual([r.status, r.body], [200, { key: 'eu/ray-kuilu', same: true }]); assert.equal(m.W.commits.length, 2);
+essai('envoi : gardé sur le disque et répondu sans GitHub ; identique (même à une autre heure) : rien ; 10 min entre deux', async m => {
+  const { token } = await m.lier(), up = o => m.go('POST', '/client/upload', { token, body: { line: ligne(o) } }); m.W.fail = true;
+  let r = await up(); assert.deepEqual([r.status, r.body], [200, { key: 'eu/ray-kuilu', weapons: 300, count: 1, pending: true, visibleInMin: 60 }]);
+  assert.deepEqual([m.W.commits, m.W.refresh, m.queue.waiting().pending], [[], 0, 1]);
+  r = await up({ t: 99999 }); assert.deepEqual([r.status, r.body], [200, { key: 'eu/ray-kuilu', same: true }]);
   m.relance(); assert.equal((await up()).body.same, true, 'gardé au redémarrage');
   r = await up({ d: 301 }); assert.deepEqual([r.status, r.body, r.h['Retry-After']], [429, { error: 'rate', retryAfter: 600 }, '600']);
-  m.W.t += 10 * MIN; assert.equal((await up({ d: 301 })).status, 200); assert.equal(m.W.commits.length, 3, 'ligne seulement');
+  m.W.t += 10 * MIN; assert.equal((await up({ d: 301 })).status, 200); assert.equal(m.queue.waiting().pending, 1, 'une ligne par personnage'); assert.deepEqual(m.W.n, { received: 2, same: 2 });
 });
-essai('retiré du site : jamais réinscrit par l’appli ; réinscrit par le joueur : la même ligne est de nouveau écrite', async m => {
-  const { token } = await m.lier(), up = () => m.go('POST', '/client/upload', { token, body: { line: ligne() } }); await up();
-  m.W.reg = applyRelease(m.W.reg, ['eu/ray-kuilu'], new Set(['eu/ray-kuilu'])).registry; m.W.upl = {}; m.store.forget(['eu/ray-kuilu']);
-  const r = await up(); assert.deepEqual([r.status, r.body.error], [400, 'optout']); assert.deepEqual([m.W.reg.optout, m.W.upl], [['eu/ray-kuilu'], {}]);
-  m.W.reg = applyClaim(m.W.reg, ['eu/ray-kuilu'], 'bnet:a', m.W.chars['bnet:a']).registry; m.store.forget(['eu/ray-kuilu']);
-  assert.equal((await up()).status, 200); assert.ok(m.W.upl['eu/ray-kuilu']);
+essai('retiré du site : refusé tout de suite ; réinscrit par le joueur : la même ligne est de nouveau acceptée', async m => {
+  const { token } = await m.lier(), up = () => m.go('POST', '/client/upload', { token, body: { line: ligne() } }), k = ['eu/ray-kuilu']; await up();
+  await m.queue.guard(k, 'out', async () => ({ done: k }), r => r.done); assert.equal(m.queue.waiting().pending, 0, 'la ligne en attente disparaît');
+  const r = await up(); assert.deepEqual([r.status, r.body.error], [400, 'optout']); m.relance(); assert.equal((await up()).body.error, 'optout');
+  await m.queue.guard(k, 'claim', async () => ({ done: k }), r => r.done); assert.deepEqual([(await up()).status, m.queue.waiting().pending], [200, 1]);
 });
-essai('échec GitHub : erreur, ligne pas notée comme reçue, nouvel essai possible ; deux envois en même temps : un seul écrit', async m => {
-  const { token } = await m.lier(), up = o => m.go('POST', '/client/upload', { token, body: { line: ligne(o) } });
-  m.W.fail = true; await assert.rejects(up()); m.W.fail = false; assert.equal((await up()).status, 200);
-  m.W.t += 10 * MIN; const n = m.W.commits.length, rs = await Promise.all([up({ d: 290 }), up({ d: 291 })]);
-  assert.deepEqual(rs.map(r => r.status).sort(), [200, 429]); assert.equal(m.W.commits.length, n + 1);
+essai('configuration : sans clé, 60 s de cache, valeurs par défaut puis réglages d’admin vérifiés', async m => {
+  let r = await m.go('GET', '/client/config'); assert.equal(r.h['Cache-Control'], 'public, max-age=60');
+  assert.deepEqual(r.body, { minVersion: '0.1.0', latestVersion: '0.1.0', downloadUrl: 'https://dropamine.app/', uploadEveryMin: 10, pause: false, message: null, visibleInMin: 60 });
+  m.W.set = applySettings({}, { clientMin: '0.2.0', clientLatest: '0.3.1', clientUrl: 'https://github.com/Raykuilu/dropamine-site/releases', clientEvery: 30, clientPause: 1, clientMsgFr: 'Pause', clientVisible: 90 }).registry;
+  assert.deepEqual((await m.go('GET', '/client/config')).body, { minVersion: '0.2.0', latestVersion: '0.3.1', downloadUrl: 'https://github.com/Raykuilu/dropamine-site/releases', uploadEveryMin: 30, pause: true, message: { fr: 'Pause', en: 'Pause' }, visibleInMin: 90 });
+  assert.equal(clientConfig(applySettings(m.W.set, { clientMsgFr: '', clientPause: 0 }).registry).message, null);
+  for (const [k, v] of [['clientUrl', 'https://evil.example/x'], ['clientUrl', 'http://dropamine.app/'], ['clientUrl', 'https://dropamine.app@evil.example/'], ['clientUrl', 'https://github.com/Raykuilu/dropamine-site-faux'], ['clientUrl', 'https://github.com/autre/x'], ['clientMin', '1'], ['clientMin', 3], ['clientMsgFr', 'x'.repeat(301)], ['clientMsgEn', '<b>'], ['clientEvery', 5], ['clientFlush', 1]]) assert.equal(applySettings({}, { [k]: v }).error, k, k + ' ' + v);
 });
-essai('limites : codes par adresse, essais par compte, plafond horaire commun, compteur d’adresse à part', async m => {
+essai('limites : codes par adresse, essais par compte, plus de plafond commun, compteur d’adresse à part', async m => {
   for (let i = 0; i < CLIENT.START_IP; i++) assert.equal((await m.go('POST', '/client/start', { body: {} })).status, 200);
   const r = await m.go('POST', '/client/start', { body: {} }); assert.deepEqual([r.status, r.body.error], [429, 'rate']); m.W.ip = '2.2.2.2'; assert.equal((await m.go('POST', '/client/start', { body: {} })).status, 200);
   for (let i = 0; i < CLIENT.APPROVE_TRIES; i++) assert.equal((await m.site('/client/approve', { code: 'AAAA-AAAA' })).status, 404); assert.equal((await m.site('/client/approve', { code: 'AAAA-AAAA' })).status, 429);
-  m.W.t += 10 * MIN; const { token } = await m.lier(); m.W.chars['bnet:a'] = new Map(Array.from({ length: CLIENT.HOUR_MAX + 1 }, (_, i) => perso(`eu/p${i}-x`, `P${i}`)));
-  for (let i = 0; i < CLIENT.HOUR_MAX; i++) assert.equal((await m.go('POST', '/client/upload', { token, body: { line: ligne({ n: `P${i}` }) } })).status, 200);
-  const z = { token, body: { line: ligne({ n: `P${CLIENT.HOUR_MAX}` }) } }, x = await m.go('POST', '/client/upload', z); assert.deepEqual([x.status, x.body.retryAfter], [429, 3600]); m.W.t += 60 * MIN; assert.equal((await m.go('POST', '/client/upload', z)).status, 200);
+  m.W.t += 10 * MIN; const { token } = await m.lier(); m.W.chars['bnet:a'] = new Map(Array.from({ length: 300 }, (_, i) => perso(`eu/p${i}-x`, `P${i}`)));
+  for (let i = 0; i < 300; i++) assert.equal((await m.go('POST', '/client/upload', { token, body: { line: ligne({ n: `P${i}` }) } })).status, 200);
   assert.deepEqual(bucketOf('/client/token', 'POST'), { bucket: 'c', max: 60 }); const L = createLimiter(); for (let i = 0; i < 60; i++) assert.equal(L.hit('a', '/client/token', 'POST').limited, false); assert.equal(L.hit('a', '/client/token', 'POST').limited, true); assert.equal(L.hit('a', '/upload', 'POST').limited, false);
 });
 essai('rien de secret : ni clé, ni secret, ni code dans le fichier, les journaux ou les réponses suivantes ; 10 PC au plus', async m => {
   const d = await m.lier(); await m.go('POST', '/client/upload', { token: d.token, body: { line: ligne() } });
-  const all = readFileSync(m.file, 'utf8') + JSON.stringify(m.W.logs) + JSON.stringify((await m.go('GET', '/client/list', { cookie: true })).body) + m.W.commits.join();
+  const all = readFileSync(m.file, 'utf8') + readFileSync(join(m.dir, 'uploads.db'), 'latin1') + readFileSync(join(m.dir, 'uploads.db-wal'), 'latin1') + JSON.stringify(m.W.logs) + JSON.stringify((await m.go('GET', '/client/list', { cookie: true })).body) + m.W.commits.join();
   for (const x of [d.token, d.secret, d.code]) assert.ok(!all.includes(x)); assert.deepEqual(Object.keys((await m.go('GET', '/client/list', { cookie: true })).body.clients[0]), ['id', 'name', 'createdAt', 'lastAt']);
   for (let i = 0; i < 10; i++) { m.W.t += 10 * MIN; await m.lier(m.A, 'PC ' + i); }
   assert.equal(m.store.list('bnet:a').length, 10); assert.equal((await m.go('POST', '/client/upload', { token: d.token, body: { line: ligne() } })).status, 401, 'le plus ancien est délié');
 });
-test('fichier des clés abîmé : mis de côté, le serveur démarre ; codes et relance du site', () => {
+test('fichier des clés ou des lignes abîmé : mis de côté, le serveur démarre ; codes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'client-')), f = join(dir, 'clients.json');
-  try { writeFileSync(f, '{oups'); assert.deepEqual(makeClientStore(f).list('x'), []); assert.ok(existsSync(f + '.illisible')); } finally { rmSync(dir, { recursive: true, force: true }); }
+  try { writeFileSync(f, '{oups'); assert.deepEqual(makeClientStore(f).list('x'), []); assert.ok(existsSync(f + '.illisible')); const b = join(dir, 'uploads.db'); writeFileSync(b, 'oups'.repeat(2000)); const q = makeUploadQueue(b); assert.equal(q.waiting().pending, 0); q.close(); assert.ok(existsSync(b + '.illisible')); } finally { rmSync(dir, { recursive: true, force: true }); }
   assert.equal(new Set(Array.from({ length: 200 }, newCode)).size, 200); assert.equal(normCode('abc'), null);
-  let t = 0, n = 0, later = null; const r = throttleRefresh(() => n++, 100, { now: () => t, setTimer: (f, ms) => { later = [f, ms]; } });
-  r(); t = 40; r(); r(); assert.deepEqual([n, later[1]], [1, 60]);
 });
 // /upload : même résultat, mêmes écritures, mêmes messages que l'ancien code de server.mjs (recopié ici tel quel, avant le 14/12)
 test('/upload inchangé : comparé à l’ancien code, y compris retrait annulé, collections et raids additionnés', async () => {

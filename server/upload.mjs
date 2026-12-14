@@ -1,7 +1,4 @@
-// Envoi d'une ligne d'export de l'addon (14/12 : sorti de server.mjs, commun à POST /upload et à l'appli, POST /client/upload).
-// - uploadLine : le chemin du site, inchangé (inscription, ligne, journal, mise à jour du site) ;
-// - options de l'appli (auto) : un personnage retiré du site n'est jamais réinscrit, le registre n'est pas réécrit s'il est déjà à ce
-//   compte, et les commits portent [skip ci] : chaque commit lance sinon une publication qui annule celle en cours.
+// Ligne d'export de l'addon (14/12 : sorti de server.mjs, commun à POST /upload et à l'appli, POST /client/upload).
 import { createHash } from 'node:crypto';
 import { applyClaim, keepSiteHunt, matchUpload, mergeCollection, mergeRaid, parseHiscoresLine } from './lib.mjs';
 
@@ -25,22 +22,17 @@ export function mergeEntry(uploads, key, entry) {
   const old = uploads[key], e = keepSiteHunt(entry, old), col = mergeCollection(e.collection, old?.collection), raid = mergeRaid(e.raid, old?.raid);
   return { registry: { ...uploads, [key]: { ...e, ...(col ? { collection: col } : {}), ...(raid ? { raid } : {}) } }, changed: true };
 }
-// → { error } ou { key, weapons, count }
-export function makeUploadLine({ updateRegistry, updateUploads, log, refreshSite }) {
-  return async function uploadLine(line, { characters, owner, battletag, auto = false, read = readLine(line, characters) }) {
-    if (read.error) return { error: read.error };
-    const { p, c } = read, ci = auto ? ' [skip ci]' : '';
-    const r = await updateRegistry(reg => {
-      if (auto) {
-        const has = (list, k) => (list ?? []).some(x => String(x).toLowerCase() === k);
-        if (has(reg.optout, c.key)) return { registry: reg, changed: false, error: 'optout' };
-        if (has(reg.characters, c.key) && reg.owners?.[c.key] === owner) return { registry: reg, changed: false };
-      }
-      return applyClaim(reg, [c.key], owner, characters);
-    }, `Hiscores: register ${c.key} (Battle.net)${ci}`);
-    if (r?.error) return { error: r.error };
-    await updateUploads(u => mergeEntry(u, c.key, entryOf(p)), `Hiscores: Dropamine line for ${c.key}${ci}`);
-    log('upload', battletag, c.key + (auto ? ' (appli)' : ''));
+// POST /upload du site : inscription, ligne, journal, mise à jour du site → { error } ou { key, weapons, count }
+// guard (upload-queue.mjs) : reprend d'abord ce que l'appli a envoyé et qui attend encore pour ce personnage
+export function makeUploadLine({ updateRegistry, updateUploads, log, refreshSite, guard = (keys, mode, fn) => fn(u => u) }) {
+  return async function uploadLine(line, { characters, owner, battletag }) {
+    const read = readLine(line, characters); if (read.error) return { error: read.error };
+    const { p, c } = read;
+    await guard([c.key], 'line', async absorb => {
+      await updateRegistry(reg => applyClaim(reg, [c.key], owner, characters), `Hiscores: register ${c.key} (Battle.net)`);
+      await updateUploads(u => mergeEntry(absorb(u, c.key), c.key, entryOf(p)), `Hiscores: Dropamine line for ${c.key}`);
+    });
+    log('upload', battletag, c.key);
     refreshSite();
     return { key: c.key, weapons: p.weapons, count: p.weaponList.length };
   };

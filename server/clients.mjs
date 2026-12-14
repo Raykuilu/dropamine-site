@@ -7,11 +7,11 @@
 // - Tant que le réglage clientOn vaut 0 : 404 sur toutes les routes, les clés gardées ne servent à rien.
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { lineHash, readLine } from './upload.mjs';
+import { entryOf, lineHash, readLine } from './upload.mjs';
 import { readBody } from './ratelimit.mjs';
 
 export const CLIENT = { CODE_MS: 10 * 60e3, EVERY_S: 3, DAYS: 180, PER_ACCOUNT: 10, PENDING_MAX: 5000, START_IP: 10, APPROVE_TRIES: 10, WINDOW_MS: 10 * 60e3,
-  CHAR_MS: 10 * 60e3, HOUR_MAX: 120, LINE_MAX: 128000, REFRESH_MS: 30 * 60e3, BUSY_S: 30 };
+  CHAR_MS: 10 * 60e3, LINE_MAX: 128000 };
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // sans I, L, O, 0, 1
 const sha = v => createHash('sha256').update(String(v)).digest('base64url');
 export const newCode = () => { const s = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''); return `${s.slice(0, 4)}-${s.slice(4)}`; };
@@ -24,10 +24,10 @@ function windowLimit(max, ms, now) {
   return k => { const t = now(); if (m.size > 5000) for (const [x, e] of m) if (t - e.t >= ms) m.delete(x); let e = m.get(k); if (!e || t - e.t >= ms) m.set(k, e = { t, n: 0 }); return ++e.n <= max; };
 }
 
-// clés et dernières lignes reçues. clients : [{ id, hash, owner, battletag, name, createdAt, lastAt, exp }] ; lines : { personnage: { h, at } }
+// clés : [{ id, hash, owner, battletag, name, createdAt, lastAt, exp }]
 export function makeClientStore(file, { now = Date.now } = {}) {
-  let data = { clients: [], lines: {} };
-  try { const j = JSON.parse(readFileSync(file, 'utf8')); data = { clients: j.clients ?? [], lines: j.lines ?? {} }; }
+  let data = { clients: [] };
+  try { const j = JSON.parse(readFileSync(file, 'utf8')); data = { clients: j.clients ?? [] }; }
   catch (err) { if (err.code !== 'ENOENT') { try { renameSync(file, file + '.illisible'); } catch { /* disque */ } console.warn('clés de l’appli : fichier illisible, mis de côté (les PC devront être reliés de nouveau)'); } }
   // écriture d'abord, mémoire ensuite : une clé révoquée l'est aussi après un redémarrage, sinon l'appel échoue
   const commit = next => { writeFileSync(file + '.tmp', JSON.stringify(next), { mode: 0o600 }); renameSync(file + '.tmp', file); data = next; };
@@ -44,30 +44,18 @@ export function makeClientStore(file, { now = Date.now } = {}) {
     byToken: token => { if (!/^[A-Za-z0-9_-]{43}$/.test(String(token ?? ''))) return null; const h = sha(token); return data.clients.find(c => c.hash === h && alive(c)) ?? null; },
     list: owner => data.clients.filter(c => c.owner === owner && alive(c)).map(({ id, name, createdAt, lastAt }) => ({ id, name, createdAt, lastAt })),
     remove(id, owner) { const left = data.clients.filter(c => !(c.id === id && c.owner === owner)); if (left.length === data.clients.length) return false; commit({ ...data, clients: left }); return true; },
-    // usage : date et validité prolongée ; écrit au plus une fois par heure hors envoi (line)
-    used(id, line = null) {
-      const t = now(), c = data.clients.find(x => x.id === id); if (!c && !line) return;
-      if (c && !line && c.lastAt && t - c.lastAt < 3600e3) return;
-      commit({ clients: data.clients.map(x => (x.id === id ? { ...x, lastAt: t, exp: t + CLIENT.DAYS * 864e5 } : x)), lines: line ? { ...data.lines, [line.key]: { h: line.h, at: t } } : data.lines });
+    // usage : date et validité prolongée, écrites au plus une fois par heure
+    used(id) {
+      const t = now(), c = data.clients.find(x => x.id === id); if (!c || (c.lastAt && t - c.lastAt < 3600e3)) return;
+      commit({ clients: data.clients.map(x => (x.id === id ? { ...x, lastAt: t, exp: t + CLIENT.DAYS * 864e5 } : x)) });
     },
-    lineOf: key => (Object.hasOwn(data.lines, key) ? data.lines[key] : null),
-    // personnage retiré du site ou ligne collée à la main : la prochaine ligne de l'appli doit être écrite, même identique
-    forget(keys) { const lines = { ...data.lines }; let n = 0; for (const k of keys) if (Object.hasOwn(lines, k)) { delete lines[k]; n++; } if (n) commit({ ...data, lines }); },
   };
 }
 
-// refresh borné : au plus un par REFRESH_MS ; les demandes entre-temps en préparent un seul, à la fin du délai
-export function throttleRefresh(fn, ms = CLIENT.REFRESH_MS, { now = Date.now, setTimer = setTimeout } = {}) {
-  let last = -Infinity, timer = null;
-  const run = () => { timer = null; last = now(); fn(); };
-  return () => { if (timer) return; const left = last + ms - now(); if (left <= 0) return run(); timer = setTimer(run, left); timer?.unref?.(); };
-}
-
-const ROUTES = { '/client/start': 'POST', '/client/approve': 'POST', '/client/list': 'GET', '/client/revoke': 'POST', '/client/token': 'POST', '/client/upload': 'POST', '/client/logout': 'POST' };
-export function makeClientRoute({ store, isOn, session, ownerOf, charactersOf, uploadLine, clientIp, send, cors, origins, onApprove = () => {}, log = () => {}, now = Date.now }) {
+const ROUTES = { '/client/config': 'GET', '/client/start': 'POST', '/client/approve': 'POST', '/client/list': 'GET', '/client/revoke': 'POST', '/client/token': 'POST', '/client/upload': 'POST', '/client/logout': 'POST' };
+export function makeClientRoute({ store, queue, isOn, config, count = () => {}, session, ownerOf, charactersOf, clientIp, send, cors, origins, onApprove = () => {}, log = () => {}, now = Date.now }) {
   const pending = new Map();   // empreinte du secret → { code, exp, approved: { owner, battletag, name } | null }
   const startOk = windowLimit(CLIENT.START_IP, CLIENT.WINDOW_MS, now), tryOk = windowLimit(CLIENT.APPROVE_TRIES, CLIENT.WINDOW_MS, now);
-  const busy = new Set(); let writes = [];   // personnages en cours d'écriture ; heures des envois écrits (tous les PC)
   const prune = () => { const t = now(); for (const [k, p] of pending) if (p.exp <= t) pending.delete(k); };
   const bearer = req => store.byToken(/^Bearer ([A-Za-z0-9_-]{43})$/.exec(String(req.headers.authorization ?? ''))?.[1]);
   const ns = { ...cors, 'Cache-Control': 'no-store' };
@@ -78,6 +66,8 @@ export function makeClientRoute({ store, isOn, session, ownerOf, charactersOf, u
     const rate = s => done(429, { error: 'rate', retryAfter: s }, { 'Retry-After': String(s) });
     if (!isOn() || !Object.hasOwn(ROUTES, p)) return done(404, { error: 'introuvable' });
     if (req.method !== ROUTES[p]) return done(405, { error: 'méthode' });
+
+    if (p === '/client/config') return done(200, config(), { 'Cache-Control': 'public, max-age=60' });
 
     // ---- routes du site : cookie de session ; écritures : Origin du site obligatoire
     if (p === '/client/approve' || p === '/client/list' || p === '/client/revoke') {
@@ -124,20 +114,15 @@ export function makeClientRoute({ store, isOn, session, ownerOf, charactersOf, u
     const line = (await readBody(req, CLIENT.LINE_MAX * 2))?.line;
     if (typeof line !== 'string' || line.length > CLIENT.LINE_MAX) return done(400, { error: 'format' });
     if (!store.byToken(/^Bearer (.+)$/.exec(req.headers.authorization)[1])) return done(401, { error: 'token' });   // révoquée pendant la lecture du corps
+    const no = e => { count('refused'); return done(400, { error: e }); };
     const characters = charactersOf(c.owner), read = readLine(line, characters);
-    if (read.error) return done(400, { error: read.error });
-    const key = read.c.key, h = lineHash(read.p), last = store.lineOf(key), t = now();
-    if (last?.h === h) { store.used(c.id); return done(200, { key, same: true }); }
-    if (busy.has(key)) return rate(CLIENT.BUSY_S);
+    if (read.error) return no(read.error);
+    const key = read.c.key; if (queue.isOut(key)) return no('optout');   // retiré du site : jamais réinscrit tout seul
+    const h = lineHash(read.p), last = queue.lineOf(key), t = now();
+    if (last?.h === h) { store.used(c.id); count('same'); return done(200, { key, same: true }); }
     if (last && t - last.at < CLIENT.CHAR_MS) return rate(Math.ceil((last.at + CLIENT.CHAR_MS - t) / 1e3));
-    writes = writes.filter(x => t - x < 3600e3);
-    if (writes.length >= CLIENT.HOUR_MAX) return rate(Math.ceil((writes[0] + 3600e3 - t) / 1e3));
-    busy.add(key); writes.push(t);   // réservé avant l'écriture ; un échec GitHub compte dans le plafond horaire (il protège GitHub)
-    try {
-      const r = await uploadLine(line, { characters, owner: c.owner, battletag: c.battletag, auto: true, read });
-      if (r.error) return done(400, { error: r.error });
-      store.used(c.id, { key, h });
-      return done(200, r);
-    } finally { busy.delete(key); }
+    queue.put({ key, h, owner: c.owner, entry: entryOf(read.p, t) });   // gardée sur le disque avant de répondre ; GitHub plus tard (upload-queue.mjs)
+    count('received'); store.used(c.id); log('upload', c.battletag, key + ' (appli)');
+    return done(200, { key, weapons: read.p.weapons, count: read.p.weaponList.length, pending: true, visibleInMin: config().visibleInMin });
   };
 }

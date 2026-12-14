@@ -83,7 +83,7 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, now = Date.now
 export const PENDING_MAX_PAGE = 200;
 export const HS_PARAMS = new Set(['r', 'rs', 'skill', 'k', 'cls', 'fac', 'pg', 'per', 'sort', 'est', 'low', 'm', 'q', 'full', 'n', 'ranks']);
 export const hsKey = url => url.pathname + '?' + [...url.searchParams].filter(([k]) => HS_PARAMS.has(k)).sort().map(([k, v]) => k + '=' + String(v).slice(0, 80)).join('&');
-export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, ndjsonFile = null, ndjsonMaxAge = () => 0, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null }) {
+export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, ndjsonFile = null, ndjsonMaxAge = () => 0, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null, extraStatus = () => null }) {
   let lastStatus = null;
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
@@ -193,8 +193,9 @@ return async function crawlRoute(req, res, url) {
     if (p === '/hs/status') {
       const fresh = crawl.call('status').then(st => { if (st) lastStatus = { st, at: Date.now() }; return st; });
       const st = await within(fresh, statusWaitMs, null);
-      if (st) sendPublic(req, res, publicStatus(st), 30);
-      else if (lastStatus) sendPublic(req, res, { ...publicStatus(lastStatus.st), stale: true, staleAt: new Date(lastStatus.at).toISOString() }, 5);
+      const extra = (() => { try { return extraStatus(); } catch { return null; } })();
+      if (st) sendPublic(req, res, { ...publicStatus(st), ...extra }, 30);
+      else if (lastStatus) sendPublic(req, res, { ...publicStatus(lastStatus.st), ...extra, stale: true, staleAt: new Date(lastStatus.at).toISOString() }, 5);
       else send(res, 503, { error: 'relevé occupé, réessayer dans un instant' }, { ...cors, 'Cache-Control': 'no-store' });
     }
     else if (p === '/hs/feed') { const f = await crawl.call('feed', Math.max(0, Math.floor(+url.searchParams.get('since') || 0))); sendPublic(req, res, { ...f, status: publicStatus(f?.status) }, 0); }
