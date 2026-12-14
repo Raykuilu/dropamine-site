@@ -20,7 +20,7 @@ function monde({ on = true } = {}) {
   const up = k => async (fn, message) => { if (W.fail) throw new Error('GitHub 500'); const r = fn(W[k]); if (r.changed) { W[k] = r.registry; W.commits.push(message); } return r; };
   const now = () => W.t, log = (...a) => W.logs.push(a), deps = { updateRegistry: up('reg'), updateUploads: up('upl'), log, refreshSite: () => { W.refresh++; } };
   const store = makeClientStore(file, { now }); let queue = makeUploadQueue(join(dir, 'uploads.db'), { now }); W.n = {}; W.set = {};
-  const mk = st => makeClientRoute({ store: st, queue, config: () => clientConfig(W.set), count: k => { W.n[k] = (W.n[k] ?? 0) + 1; }, isOn: () => W.on, session: req => (req.headers.cookie ? W.sess : null), ownerOf: s => 'bnet:' + s.bnetId, charactersOf: o => W.chars[o] ?? new Map(), clientIp: () => W.ip, cors: {}, origins: [SITE], log, now,
+  const mk = st => makeClientRoute({ noel: { take: (c, p) => W.noel?.(c, p) }, store: st, queue, config: () => clientConfig(W.set), count: k => { W.n[k] = (W.n[k] ?? 0) + 1; }, isOn: () => W.on, session: req => (req.headers.cookie ? W.sess : null), ownerOf: s => 'bnet:' + s.bnetId, charactersOf: o => W.chars[o] ?? new Map(), clientIp: () => W.ip, cors: {}, origins: [SITE], log, now,
     send: (res, status, body, h) => Object.assign(res, { status, body, h }) });
   let route = mk(store);
   const go = async (method, path, { body, token, cookie = false, origin } = {}) => { const res = {}, req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...(cookie ? { cookie: 'dsid=x' } : {}), ...(origin ? { origin } : {}) } }); assert.equal(await route(req, res, new URL(path, 'https://api')), true); return res; };
@@ -156,4 +156,8 @@ test('/upload inchangé : comparé à l’ancien code, y compris retrait annulé
     assert.deepEqual(a.W.upl['eu/ray-kuilu'].collection.items, [10, 11, 99]); assert.deepEqual([a.W.upl['eu/ray-kuilu'].hunt, a.W.upl['eu/ray-kuilu'].weapons], [[1, 2], 300]);
     assert.notEqual(lineHash(parseHiscoresLine(ligne())), lineHash(parseHiscoresLine(ligne({ d: 1 }))));
   } finally { a.end(); b.end(); }
+});
+essai('cadeaux de Noël : pris en compte même si la ligne n’a pas d’autre progrès', async m => {
+  const { token } = await m.lier(), vus = []; m.W.noel = (c, p) => vus.push([c.key, p.noel]); const up = o => m.go('POST', '/client/upload', { token, body: { line: ligne(o) } });
+  assert.equal((await up({ nl: '1~1' })).status, 200); assert.equal((await up({ nl: '2~2' })).body.same, true); assert.deepEqual(vus, [['eu/ray-kuilu', { g: 1, d: 1 }], ['eu/ray-kuilu', { g: 2, d: 2 }]]);
 });

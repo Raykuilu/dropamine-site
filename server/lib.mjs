@@ -2,6 +2,7 @@
 import { createCipheriv, createDecipheriv, randomBytes as rnd } from 'node:crypto';
 import { setDefaultResultOrder, getDefaultResultOrder } from 'node:dns';
 import { setDefaultAutoSelectFamily, getDefaultAutoSelectFamily } from 'node:net';
+import { parseNl } from './noel.mjs';
 import { checkTwitchSettings } from './twitch-live.mjs';
 import { checkClientSettings } from './client-config.mjs';
 import { statSync, readFileSync as readFileSyncFs, promises as fsp } from 'node:fs';
@@ -154,7 +155,8 @@ export function parseScoutLine(line) {
 export const SETTINGS_RANGE = { newPerRun: [0, 500], maxPreviews: [0, 50000], crawlRate: [0, 9], autoResume: [0, 1], resumeRate: [0, 9], relay: [0, 1], discoveryRate: [0, 3], dayCap: [0, 720000], directFallback: [0, 1], statsCompute: [0, 1], scoreDb: [0, 1],
   // 02/12 (file unique) : scheduler 0/1 ; parts de p1, p2, p3 en % ; tailles maximales ; « Rafraîchir » : par adresse et par jour, délai par personnage (h)
   scheduler: [0, 1], queueP1: [1, 100], queueP2: [1, 100], queueP3: [1, 100], queueMaxP1: [10, 10000], queueMaxP2: [100, 50000], queueMaxP3: [50, 5000], refreshIpDay: [1, 500], refreshHours: [1, 168], raidWatchDay: [0, 200000], dataZ: [0, 1], walWorker: [0, 1], writeDiff: [0, 1], exportHours: [1, 6], clientOn: [0, 1], clientPause: [0, 1], clientEvery: [10, 1440], clientVisible: [5, 1440], clientFlush: [10, 1440], guildPhoto: [0, 1],
-  guildPhotoAuto: [0, 50000], guildPhotoAutoIp: [1, 1000] };   // photo de guilde automatique : appels par jour pour tous (0 = coupée), guildes par adresse et par jour   // 14/12 : clientOn = routes /client/* du Dropamine Client (0 = fermées, défaut)   // 10/12 : exportHours = reconstruction de /hs/all.gz toutes les N h (2 par défaut)   // 09/12 : walWorker = recopie du WAL par un fil à part (1) ou par le fil du relevé (0, défaut) ; writeDiff = écritures du relevé par différence (1, défaut) ou ancien chemin (0) ; les deux réglables à chaud   // dataZ (03/12) : fiches écrites compressées (zdata.mjs), 0 par défaut   // statsCompute (30/11) : calculs lourds dans le fil des statistiques (1, défaut) ou dans le relevé (0)   // directFallback (30/11) : secours en sortie directe si le relais est injoignable (1 par défaut, 0 = coupé)   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut) ; discoveryRate : voie découverte du relevé, appels / s (2 par défaut, 0 = coupée) ; dayCap : plafond d'appels par jour UTC (600 000 par défaut et au plus)
+  guildPhotoAuto: [0, 50000], guildPhotoAutoIp: [1, 1000],
+  noelGifts: [0, 1] };   // photo de guilde automatique : appels par jour pour tous (0 = coupée), guildes par adresse et par jour   // 14/12 : clientOn = routes /client/* du Dropamine Client (0 = fermées, défaut)   // 10/12 : exportHours = reconstruction de /hs/all.gz toutes les N h (2 par défaut)   // 09/12 : walWorker = recopie du WAL par un fil à part (1) ou par le fil du relevé (0, défaut) ; writeDiff = écritures du relevé par différence (1, défaut) ou ancien chemin (0) ; les deux réglables à chaud   // dataZ (03/12) : fiches écrites compressées (zdata.mjs), 0 par défaut   // statsCompute (30/11) : calculs lourds dans le fil des statistiques (1, défaut) ou dans le relevé (0)   // directFallback (30/11) : secours en sortie directe si le relais est injoignable (1 par défaut, 0 = coupé)   // crawlRate : appels Blizzard / s du relevé serveur (0 = arrêté) ; autoResume : reprise seule après la pause (1 par défaut, 0 = coupée) ; resumeRate : rythme visé par la reprise (0 = le dernier rythme non nul) ; relay : appels Blizzard par le relais (1) ou en direct (0, défaut) ; discoveryRate : voie découverte du relevé, appels / s (2 par défaut, 0 = coupée) ; dayCap : plafond d'appels par jour UTC (600 000 par défaut et au plus)
 export function applySettings(cur, body) {
   const out = { ...(cur ?? {}) };
   for (const [k, [lo, hi]] of Object.entries(SETTINGS_RANGE)) {
@@ -308,6 +310,7 @@ export function parseHiscoresLine(raw) {
     lc: /^[a-z]{2}[A-Z]{2}$/.test(f.lc ?? '') ? f.lc : null,
     // Dropamine 3.16.5+ : mêlée comptée par l'addon (eq=maces2h ; canne à pêche en main : dernière mêlée portée avant la canne)
     equipped: /^[a-z0-9]{2,16}$/.test(f.eq ?? '') ? [f.eq] : null,
+    noel: parseNl(f.nl),   // 14/12 : cadeaux de Noël (noel.mjs), jamais écrits avec la ligne sur GitHub
     ...extras(f) };
 }
 // À quel personnage du compte connecté appartient la ligne ? (même région, même prénom ; niveau pour départager)

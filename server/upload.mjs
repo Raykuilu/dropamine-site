@@ -24,7 +24,7 @@ export function mergeEntry(uploads, key, entry) {
 }
 // POST /upload du site : inscription, ligne, journal, mise à jour du site → { error } ou { key, weapons, count }
 // guard (upload-queue.mjs) : reprend d'abord ce que l'appli a envoyé et qui attend encore pour ce personnage
-export function makeUploadLine({ updateRegistry, updateUploads, log, refreshSite, guard = (keys, mode, fn) => fn(u => u) }) {
+export function makeUploadLine({ updateRegistry, updateUploads, log, refreshSite, guard = (keys, mode, fn) => fn(u => u), noel = null }) {
   return async function uploadLine(line, { characters, owner, battletag }) {
     const read = readLine(line, characters); if (read.error) return { error: read.error };
     const { p, c } = read;
@@ -32,6 +32,7 @@ export function makeUploadLine({ updateRegistry, updateUploads, log, refreshSite
       await updateRegistry(reg => applyClaim(reg, [c.key], owner, characters), `Hiscores: register ${c.key} (Battle.net)`);
       await updateUploads(u => mergeEntry(absorb(u, c.key), c.key, entryOf(p)), `Hiscores: Dropamine line for ${c.key}`);
     });
+    noel?.take(c, p);
     log('upload', battletag, c.key);
     refreshSite();
     return { key: c.key, weapons: p.weapons, count: p.weaponList.length };

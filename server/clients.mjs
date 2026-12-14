@@ -53,7 +53,7 @@ export function makeClientStore(file, { now = Date.now } = {}) {
 }
 
 const ROUTES = { '/client/config': 'GET', '/client/start': 'POST', '/client/approve': 'POST', '/client/list': 'GET', '/client/revoke': 'POST', '/client/token': 'POST', '/client/upload': 'POST', '/client/logout': 'POST' };
-export function makeClientRoute({ store, queue, isOn, config, count = () => {}, session, ownerOf, charactersOf, clientIp, send, cors, origins, onApprove = () => {}, log = () => {}, now = Date.now }) {
+export function makeClientRoute({ store, queue, isOn, config, count = () => {}, session, ownerOf, charactersOf, clientIp, send, cors, origins, onApprove = () => {}, log = () => {}, now = Date.now, noel = null }) {
   const pending = new Map();   // empreinte du secret → { code, exp, approved: { owner, battletag, name } | null }
   const startOk = windowLimit(CLIENT.START_IP, CLIENT.WINDOW_MS, now), tryOk = windowLimit(CLIENT.APPROVE_TRIES, CLIENT.WINDOW_MS, now);
   const prune = () => { const t = now(); for (const [k, p] of pending) if (p.exp <= t) pending.delete(k); };
@@ -118,6 +118,7 @@ export function makeClientRoute({ store, queue, isOn, config, count = () => {}, 
     const characters = charactersOf(c.owner), read = readLine(line, characters);
     if (read.error) return no(read.error);
     const key = read.c.key; if (queue.isOut(key)) return no('optout');   // retiré du site : jamais réinscrit tout seul
+    noel?.take(read.c, read.p);   // avant « même ligne » : un cadeau de plus sans autre progrès compte aussi
     const h = lineHash(read.p), last = queue.lineOf(key), t = now();
     if (last?.h === h) { store.used(c.id); count('same'); return done(200, { key, same: true }); }
     if (last && t - last.at < CLIENT.CHAR_MS) return rate(Math.ceil((last.at + CLIENT.CHAR_MS - t) / 1e3));

@@ -33,6 +33,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
 import { guildRace } from './raid-guild.mjs';
+import { makeNoel } from './noel.mjs';
 import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
 import { makeTwitchClient, makeTwitchLive, thumbExists, TWITCH } from './twitch-live.mjs';
@@ -828,8 +829,11 @@ if (QUEUE) {
   setInterval(() => { try { FLUSHER.tick(); } catch (err) { console.warn('lignes de l’appli :', err.message); } }, 60e3).unref();
 }
 const auditLog = (...a) => AUDIT.log(...a);
-const uploadLine = makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite, guard });
-const clientRoute = makeClientRoute({ store: CLIENTS, queue: QUEUE, isOn: clientOn, config: () => clientConfig(CLIENT_SET), count: k => FLUSHER?.count(k), session, ownerOf, clientIp, send, cors, log: auditLog, origins: [CFG.siteUrl, CFG.publicUrl],
+// 14/12 : compteur de cadeaux et lutins de Noël (noel.mjs) ; réglage noelGifts, 0 = coupé
+const NOEL_GIFTS = makeNoel({ file: STATE_DIR + 'noel.db', isOn: () => CLIENT_SET.noelGifts !== 0, brief: keys => readOrCrawl('charsBrief', keys),
+  hidden: async () => { const got = await within(readRegistry(), 4e3, null); return got?.registry ? new Set((got.registry.optout ?? []).map(k => String(k).toLowerCase())) : null; } });
+const uploadLine = makeUploadLine({ updateRegistry, updateUploads, log: auditLog, refreshSite, guard, noel: NOEL_GIFTS });
+const clientRoute = makeClientRoute({ noel: NOEL_GIFTS, store: CLIENTS, queue: QUEUE, isOn: clientOn, config: () => clientConfig(CLIENT_SET), count: k => FLUSHER?.count(k), session, ownerOf, clientIp, send, cors, log: auditLog, origins: [CFG.siteUrl, CFG.publicUrl],
   onApprove: (s, owner) => { if (!ACCOUNT_CHARS.get(owner) && s.characters.size) ACCOUNT_CHARS.put(owner, [...s.characters.values()]); },
   charactersOf: owner => new Map((ACCOUNT_CHARS.get(owner)?.chars ?? []).map(c => [c.key, c])) });   // liste relevée à la dernière connexion Battle.net
 
@@ -884,6 +888,7 @@ const server = createServer(async (req, res) => {
     }
     // 08/12 (page Raids, option B) : lives Twitch de WoW Forever { live: [{ login, name, title, viewers, thumb, guild? }], at, mode }
     if (url.pathname === '/hs/live' && req.method === 'GET') return send(res, 200, LIVE.view(), { ...cors, 'Cache-Control': 'public, max-age=60' });
+    if (url.pathname === '/hs/noel' && req.method === 'GET') { const r = await NOEL_GIFTS.view(); return send(res, r.status, r.body, { ...cors, 'Cache-Control': r.status === 200 ? 'public, max-age=60' : 'no-store' }); }
     if (await ogRoute(req, res, url)) return;
     if (await huntShareRoute(req, res, url)) return;
     if (await crawlRoute(req, res, url)) return;
@@ -1136,6 +1141,7 @@ const server = createServer(async (req, res) => {
           ? await guard(keys, 'claim', () => updateRegistry(reg => applyClaim(reg, keys, owner, s.characters), `Hiscores: register ${keys.join(', ')} (Battle.net)`), r => r.done)
           : await guard(keys, 'out', () => updateRegistry(reg => applyRelease(reg, keys, s.characters), `Hiscores: remove ${keys.join(', ')} (Battle.net)`), r => r.done);   // 14/12 : efface aussi la ligne de l'appli en attente
         if (url.pathname === '/release' && r.done.length) {
+          NOEL_GIFTS.forget(r.done);
           for (const k of r.done) await deleteHistory(k).catch(() => {});
           await updateUploads(u => {
             const n = { ...u }; let changed = false;
