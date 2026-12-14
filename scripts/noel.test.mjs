@@ -15,7 +15,7 @@ test('vue branchée : VIEWS, panneau, dessin, titre', () => {
 });
 
 test('ouverte à tous jusqu’au 2 janvier compris, lien depuis l’accueil (visiteur et connecté), minuit sans recharger', () => {
-  assert.match(mod, /const NOEL_OPEN = true;/); assert.match(mod, /const NOEL_TRIAL = true;/);   // false le jour de la sortie de la 3.22
+  assert.match(mod, /const NOEL_OPEN = true;/); assert.match(mod, /const NOEL_TRIAL = false;/);
   assert.match(mod, /if \(!noelLive\(\)\) return home\(\);\s+if \(!NOEL_OPEN\) \{[\s\S]*?if \(!Bnet\.admin\?\.\(\)\) return home\(\);/);
   const live = new Function('now', app.match(/const noelLive = \(now = new Date\(\)\) => ([^;]+);/)[1].replace(/^/, 'return '));
   assert.equal(live(new Date(2026, 11, 14, 23, 59)), true); assert.equal(live(new Date(2027, 0, 2, 23, 59)), true); assert.equal(live(new Date(2027, 0, 3)), false);

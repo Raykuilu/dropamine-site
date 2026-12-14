@@ -7446,7 +7446,7 @@ const RGuild = (() => {
    data/noel.json : { langs, p: [[métier, [[objet, de, à, icône, [nom par langue]]]]] } ; de = premier niveau où une recette s'apprend, à = dernier niveau
    avant qu'elles soient toutes grises (300 au plus), d'après les recettes de Forever. La page et ses liens se retirent après le 2 janvier (noelLive). */
 const NOEL_OPEN = true;     // page visible par tous (14/12 au soir) ; false : admins seulement (un visiteur arrive sur l'accueil)
-const NOEL_TRIAL = true;   // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
+const NOEL_TRIAL = false;   // phrase « la 3.22 est en essai » ; false à la sortie de la 3.22
 Object.assign(I18N, {
   xnTitle: ["Secret Stranger", "L’Illustre Inconnu"],   // nom de l’événement (user, 14/12 au soir)
   xnBoss: ["This time, you’re the boss.", "Cette fois, c’est toi le boss."],
