@@ -14,7 +14,7 @@ test('/me 401 : plus de compte, dropMe effacé (pas de repli « hors ligne »)',
   const L0 = app.indexOf('  async function load() {'), load = app.slice(L0, app.indexOf('  function draw() {', L0));
   assert.match(load, /me = r\.ok \? await r\.json\(\) : null;/);
   assert.match(load, /saveMe\(me\);/);
-  assert.match(app, /const saveMe = m => \{ try \{ if \(!m\) localStorage\.removeItem\('dropMe'\);/);
+  assert.match(app, /const saveMe = m => \{ try \{ if \(!m\) \{ localStorage\.removeItem\('dropMe'\); localStorage\.removeItem\('dropMeDash'\); \}/);
   // le repli sur le compte gardé n'existe que pour un serveur muet (exception), jamais pour une réponse 401
   assert.match(load, /\} catch \{ me = lastMe\(\); msg = t\('apiSlow'\); \}/);
 });

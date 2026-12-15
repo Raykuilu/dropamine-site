@@ -424,7 +424,7 @@ const I18N = {
   updated: ['Hiscores updated {d}.', 'Hiscores mis à jour le {d}.'], meta: ['Version {v} · free · open source (MIT) · 7 languages', 'Version {v} · gratuit · open source (MIT) · 7 langues'],
   loading: ['Loading…', 'Chargement…'],
   oopsT: ['Something went wrong', 'Un souci d’affichage'], oopsD: ['This part of the page could not be shown. Try again; the rest of the site still works.', 'Cette partie de la page n’a pas pu s’afficher. Réessaie ; le reste du site fonctionne.'],
-  srvT: ['Server unavailable', 'Serveur indisponible'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
+  srvT: ['Server unavailable', 'Serveur indisponible'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
   readingT: ['Reading in progress…', 'Lecture en cours…'], readingD: ['Not read from the armory yet. Try again in a few minutes.', 'Pas encore relevé dans l’armurerie. Réessaie dans quelques minutes.'],
   metaChar: ['Skills, progress and rank on the Dropamine Hiscores for WoW Forever {r}, checked against the official armory.', "Compétences, progression et rang sur les Hiscores Dropamine de WoW Forever {r}, vérifiés sur l'armurerie officielle."],
   metaGuild: ['{n}: members, levels and progress of the week on the Dropamine Hiscores for WoW Forever {r}.', '{n} : membres, niveaux et progression de la semaine sur les Hiscores Dropamine de WoW Forever {r}.'],
@@ -460,8 +460,20 @@ function loadDetail(p) {
   const stat = () => fetch(`data/c/${encodeURIComponent(p.region || 'eu')}/${encodeURIComponent(p.slug)}.json?v=${encodeURIComponent(DATA.updated || '')}`, tmo(10e3)).then(r => r.ok ? r.json() : null);
   // le cache garde la FICHE, pas l'objet joueur : si l'index complet remplace DATA pendant la lecture, le nouvel objet
   // reçoit aussi la fiche et _full (sinon le tableau de bord se redessinait sans fin et l'accueil connecté disparaissait)
-  if (!DETAIL.has(k)) DETAIL.set(k, Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).catch(() => null).then(d => d?.key === k ? d : stat()).catch(() => null));
+  // 15/12 (« version cachée en cas de bug ») : 3 s pour l'API ; au-delà, la fiche statique (data/c/…, relevé du jour) est montrée tout de
+  // suite et la réponse de l'API, si elle finit par venir, la remplace (fusion dans le même objet, puis la page est redessinée)
+  if (!DETAIL.has(k)) {
+    const api = Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).catch(() => null).then(d => d?.key === k ? d : null);
+    DETAIL.set(k, Promise.race([api, new Promise(r => setTimeout(r, 3e3, 'late'))]).then(d => d !== 'late' ? d || stat()
+      : stat().catch(() => null).then(st => { if (st?.key !== k) return api.then(a => a || stat()); api.then(a => a && lateChar(k, a)); return st; })).catch(() => null));
+  }
   return DETAIL.get(k).then(d => { if (!p._full && d && d.key === k) Object.assign(p, d); p._full = true; return p; });   // fiche introuvable : on montre ce que l'index sait
+}
+// réponse de l'API arrivée après la fiche statique : versée dans les objets déjà montrés, puis la page en cours est redessinée
+function lateChar(k, a) {
+  DETAIL.set(k, Promise.resolve(a));
+  for (const p of DATA.players) if (pkey(p) === k) Object.assign(p, a, { _full: true });
+  if ((state.view === 'char' && state.c === k) || state.view === 'home') render(false);
 }
 // Accueil léger : data/home.json (inscrits, joueurs qui ont bougé, top 5, totaux) suffit à l'accueil ;
 // l'index complet (data/hiscores.json) n'est chargé qu'une fois, en ouvrant une autre page, en cherchant ou une fois connecté.
@@ -1299,25 +1311,36 @@ function startCard(me) {
 // ---------- Accueil personnel (connecté) : tout ce qui sert au quotidien, en un coup d'œil ----------
 // Une seule requête pour tous les personnages du compte (/hs/me-dash) : fiche et historique, gains, rangs, guilde.
 // Plus jamais l'index complet (24 Mo) à la connexion.
-let MEDASH = null, medashLoad = null;
+let MEDASH = null, medashLoad = null, MEDASH_AT = 0;
+// 15/12 (user : « site fonctionnel à tous les niveaux, rapide et version cachée en cas de bug ») : la dernière réponse de /hs/me-dash
+// est gardée sur ce navigateur (par liste de personnages, 7 jours) ; l'accueil se dessine aussitôt avec elle, puis la réponse neuve
+// la remplace. API lente ou en panne : la copie reste, avec « données de hh:mm » (MEDASH_AT) ; jamais de squelette sans fin.
+const MEDASH_C = 'dropMeDash';
+const medashCached = k => { try { const c = JSON.parse(localStorage.getItem(MEDASH_C) || 'null'); return c?.k === k && c.chars && Date.now() - c.at < 7 * 864e5 ? c : null; } catch { return null; } };
 function loadMeDash(force) {
   const keys = (Bnet.keys?.() || []).slice(0, 10);
   if (!keys.length) return Promise.resolve(null);
   if (medashLoad && !force) return medashLoad;
-  return medashLoad = Hs.get('/hs/me-dash?k=' + keys.map(encodeURIComponent).join(',')).then(j => {
-    MEDASH = j.chars || {};
+  const ck = keys.join(','), c = !MEDASH && medashCached(ck);
+  if (c) { MEDASH = c.chars; MEDASH_AT = c.at; MEDASH_ERR = false; keepMe(); }
+  const req = medashLoad = Hs.get('/hs/me-dash?k=' + keys.map(encodeURIComponent).join(',')).then(j => {
+    MEDASH = j.chars || {}; MEDASH_AT = 0;
+    try { const x = JSON.stringify({ k: ck, at: Date.now(), chars: MEDASH }); if (x.length < 2e6) localStorage.setItem(MEDASH_C, x); } catch { /* plein : pas de copie */ }
     const got = Object.values(MEDASH).filter(Boolean);
     keepMe();
     // sans choix du joueur : le type de royaume de son meilleur personnage
     if (!rsStored() && !new URLSearchParams(location.search).get('rs')) { const b = got.sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0]; if (b?.rs && b.rs !== state.rs) { state.rs = b.rs; rsSelect(); } }
     MEDASH_ERR = false;
     return MEDASH;
-  }).catch(() => { MEDASH_ERR = true; medashLoad = null; return (MEDASH = MEDASH || {}); });   // serveur muet : message, et un nouvel essai possible
+  }).catch(() => { MEDASH_ERR = !MEDASH_AT; medashLoad = null; return (MEDASH = MEDASH || {}); });   // serveur muet : message (sauf copie gardée), et un nouvel essai possible
+  if (!c) return req;
+  req.then(() => { if (!MEDASH_AT && state.view === 'home') renderDash(); });   // copie dessinée tout de suite, la neuve la remplace
+  return Promise.resolve(MEDASH);
 }
 // DATA remplacé (home.json ou l'index complet arrivé après /hs/me-dash, connexion lente) : les personnages du compte y sont remis,
 // sinon le membre voyait « Bien démarrer » à la place de son personnage (14/12)
 function keepMe() { remember(Object.values(MEDASH || {}).filter(Boolean).map(c => Object.assign(c.p, { g1: c.g1, g7: c.g7 }))); }
-let MEDASH_ERR = false, dashN = 0, dashT = 0, DASH_WAIT = null;
+let MEDASH_ERR = false, dashN = 0, dashT = 0, DASH_WAIT = null, DASH_LATE = false;
 // Tableau de bord protégé : une erreur de dessin ne doit jamais laisser l'accueil vide (la classe « logged » masque
 // l'accueil public) ; on montre un message et l'accueil public reste visible. Garde-fou contre un redessin en boucle.
 function renderDash() {
@@ -1339,7 +1362,7 @@ const oops = (what, k = 'oopsD') => `<div class="empty oops" role="alert"><b>${t
 const notRead = (what = '') => `<div class="empty oops" role="status"><b>${t('readingT')}</b>${t('readingD')}${what ? `<button class="btn ghost" type="button" data-retry="${esc(what)}">${t('retry')}</button>` : ''}</div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-retry]'); if (!b) return;
-  if (b.dataset.retry === 'dash') { MEDASH = null; medashLoad = null; MEDASH_ERR = false; dashN = 0; }
+  if (b.dataset.retry === 'dash') { MEDASH = null; medashLoad = null; MEDASH_ERR = false; MEDASH_AT = 0; dashN = 0; }
   if (b.dataset.retry.startsWith('char:')) { const k = b.dataset.retry.slice(5); SERVER_CHARS.delete(k); SERVER_FAIL.delete(k); }
   render(false);
 });
@@ -1482,13 +1505,16 @@ function renderDashNow(box) {
     // 04/12 : l'accueil n'est caché qu'avec au moins un personnage affiché sur le site (inscrit ou en aperçu) ; connecté sans personnage
     // (session sans liste, compte neuf) : « Bien démarrer » au-dessus de la présentation, qui reste visible
     const hide = !!(Bnet.acct?.() || []).length;
-    if (Bnet.logged?.() && !MEDASH && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.toggle('logged', hide); box.innerHTML = pageSkel('dash', 4); loadMeDash().then(() => { if (state.view === 'home') { renderDash(); animate($('#dash')); } }); return true; }
+    // 15/12 : 3 s au plus ici aussi ; ensuite « le serveur est lent » et la suite de l'accueil, redessiné quand /hs/me-dash arrive
+    if (Bnet.logged?.() && !MEDASH && !DASH_LATE && (Bnet.keys?.() || []).length) { box.hidden = false; $('#home').classList.toggle('logged', hide); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash', 4);
+      if (!DASH_WAIT) { const all = DASH_WAIT = loadMeDash().then(() => { DASH_WAIT = null; DASH_LATE = false; if (state.view === 'home') { renderDash(); animate($('#dash')); } }); setTimeout(() => { if (DASH_WAIT === all) { DASH_LATE = true; if (state.view === 'home') renderDash(); } }, 3e3); }
+      return true; }
     if (Bnet.logged?.()) {
       // compte connecté sans personnage affichable : serveur muet, ou personnages pas encore relevés → on le dit
       const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && acc.every(c => !MEDASH[c.key]);
       box.hidden = false; $('#home').classList.toggle('logged', hide);
       box.innerHTML = Bnet.noList?.() ? `<div class="empty oops bn-nolist" role="status">${noListHtml(false)}</div>` + startCard(me) : Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
-        : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : '') + startCard(me); return true;
+        : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : !MEDASH && DASH_LATE ? `<p class="snote dash-old" role="status">${t('dashSlow')}</p>` : '') + startCard(me); return true;
     }
     if (SK_ON && !Bnet.ready?.() && Bnet.hint?.()) { box.hidden = false; $('#home').classList.add('logged'); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash'); return true; }
     box.hidden = true; return false;
@@ -1500,10 +1526,12 @@ function renderDashNow(box) {
   // premier dessin : la fiche lue (API) et le tableau de bord du compte (/hs/me-dash), squelette en attendant. Sinon la carte montrait
   // le total de l'index (1 753 figé, niveau 36) puis le vrai (1 506), et grandissait quand arrivaient les autres persos, le score et la courbe (03/12, user)
   const dashWait = Bnet.logged?.() && !MEDASH && !MEDASH_ERR && (Bnet.keys?.() || []).length;
-  if (p && (!p._full || dashWait)) {
+  // 15/12 : 3 s d'attente au plus ; ensuite le tableau se dessine avec ce qu'on sait (index, copie gardée) et se redessine à l'arrivée
+  if (p && (!p._full || dashWait) && !DASH_LATE) {
     if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash');
     // une seule attente à la fois : chaque redessin en ajoutait une, et toutes redessinaient ensemble à l'arrivée (« renderDash en boucle »)
-    DASH_WAIT ??= Promise.all([loadDetail(p), dashWait ? loadMeDash() : null]).then(() => { DASH_WAIT = null; if (state.view === 'home') renderDash(); });
+    if (!DASH_WAIT) { const all = DASH_WAIT = Promise.all([loadDetail(p), dashWait ? loadMeDash() : null]).then(() => { DASH_WAIT = null; DASH_LATE = false; if (state.view === 'home') renderDash(); });
+      setTimeout(() => { if (DASH_WAIT === all) { DASH_LATE = true; if (state.view === 'home') renderDash(); } }, 3e3); }
     return true;
   }
   const md = MEDASH?.[pkey(p)] || null;
@@ -1584,7 +1612,8 @@ function renderDashNow(box) {
     // accueil 2.0 (02/12, maquette validée par le user) : ouvert à tous le 03/12 (« oui open ») ; l'ancien tableau de bord
     // (band, cartes ci-dessus) n'est plus dessiné
     void band, verCard, huntCard, colCard, stepCard, start, runsCard;
-    box.innerHTML = chooser + dash2(p, { md, d7, h30, g30, guildCard, sync: syncCard(p, myRuns), LT, mineKeys, R, sc });
+    const old = MEDASH_AT ? `<p class="snote dash-old" role="status">${t('dashOld', { h: new Date(MEDASH_AT).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })}</p>` : '';
+    box.innerHTML = chooser + dash2(p, { md, d7, h30, g30, guildCard, sync: syncCard(p, myRuns), LT, mineKeys, R, sc }) + old;
     return true;
   }
 }
@@ -3448,14 +3477,22 @@ const CharHead = (() => {
     const old = [...c.children]; c.append(n); const clean = () => old.forEach(o => o.remove());
     if (calm.matches || SHOT || !n.animate) clean(); else { n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, easing: 'ease' }); for (const o of old) o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }); setTimeout(clean, 360); }
   }
+  // 15/12 (user : « garde une image en cache au lieu de ça ») : adresse du dernier portrait affiché, par personnage (60 au plus) ;
+  // l'image elle-même reste dans le cache du navigateur (même adresse). Montrée aussitôt, remplacée sans saut par la neuve.
+  const PICS = 'dropPics', pics = () => { try { return JSON.parse(localStorage.getItem(PICS) || '{}') || {}; } catch { return {}; } };
+  const keepPic = (k, u) => { try { const m = pics(); if (m[k] === u) return; delete m[k]; m[k] = u; const ks = Object.keys(m); for (const o of ks.slice(0, Math.max(0, ks.length - 60))) delete m[o]; localStorage.setItem(PICS, JSON.stringify(m)); } catch { /* plein */ } };
+  const picOf = k => pics()[k] || '';
   async function figure(c, x) {
     const live = () => c === cur && !!el(), sil = async () => {
       const body = GuildHead.SIL[GuildHead.bodyOf(x)] ? GuildHead.bodyOf(x) : 'inconnue', i = await load(`/img/gph/race/race-${body}.webp`), [w, h, cx, f] = GuildHead.SIL[body];
       if (i && live() && !c.real) put(i, { l: 0, r: 1, t: 0, b: 1, f: f / h, cx: cx / w }, true, x); };
-    if (!x.render) { sil(); return chase(c, x); }
-    const late = setTimeout(sil, 600), i = await load(x.render + (x.render.includes('?') ? '&' : '?') + 'cors=1'), B = i && boxOf(i);   // même adresse que share.js : une seule lecture
+    const kept = picOf(c.k), url = u => u + (u.includes('?') ? '&' : '?') + 'cors=1';
+    if (!x.render && !kept) { sil(); return chase(c, x); }
+    const late = setTimeout(sil, 600);
+    let i = x.render ? await load(url(x.render)) : null, B = i && boxOf(i), used = x.render;   // même adresse que share.js : une seule lecture
+    if (!B && kept && kept !== x.render) { i = await load(url(kept)); B = i && boxOf(i); used = kept; }   // portrait neuf absent ou pas encore fabriqué : le dernier vu
     clearTimeout(late); if (!live()) return;
-    if (B) { c.real = true; put(i, B, false, x); } else { sil(); if (!i) chase(c, x); }
+    if (B) { c.real = !x.render || used === x.render; put(i, B, false, x); keepPic(c.k, used); if (!c.real) chase(c, x); } else { sil(); if (!i) chase(c, x); }
   }
   // Portrait manquant (14/12) : Blizzard n'est lu qu'à l'ouverture de la fiche, et l'image répond 403 tant qu'elle n'est pas fabriquée. On redemande 4 fois
   // en une minute, de plus en plus espacé, puis le portrait remplace la silhouette. GET /hs/char ne fait alors que relire la base du serveur (fiche déjà
@@ -3477,7 +3514,7 @@ const CharHead = (() => {
           Object.assign(x, { render: p.render, avatar: p.avatar, inset: p.inset, mediaAt: p.mediaAt }); c.src = x.render;   // « Partager » et l'image Hiscores le trouvent aussi
         }
         const i = await load(x.render + (x.render.includes('?') ? '&' : '?') + 'cors=1'); if (!live()) return;
-        if (i) { const B = boxOf(i); if (B) { c.real = true; put(i, B, false, x); } return; }
+        if (i) { const B = boxOf(i); if (B) { c.real = true; put(i, B, false, x); keepPic(c.k, x.render); } return; }
       }
     } finally { document.removeEventListener('visibilitychange', stop); }
   }
@@ -3487,7 +3524,7 @@ const CharHead = (() => {
     const s = el(), bg = bgOf(x); s.classList.toggle('est', full && !x.complete); s.toggleAttribute('aria-busy', !full);
     $('.pe-x', s).innerHTML = words(x, full);
     if (bg && bg !== cur.bg) { cur.bg = bg; s.style.setProperty('--mx', MX[bg] + 'px'); $('.pe-bg', s).innerHTML = `<picture><source media="(max-width:900px)" srcset="/img/pe/${bg}-m.webp"><img src="/img/pe/${bg}.webp" alt="" width="1920" height="566" decoding="async"></picture>`; }
-    const src = x.render || '-'; if ((full || x.render) && cur.src !== src) { cur.src = src; cur.real = false; figure(cur, x); }
+    const src = x.render || (picOf(k) ? 'kept' : '-'); if ((full || x.render || src === 'kept') && cur.src !== src) { cur.src = src; cur.real = false; figure(cur, x); }
   }
   function hide() { cur = null; open = false; el()?.remove(); }
   return { on, show, hide, start: () => { used = false; }, end: () => { if (!used) hide(); } };
@@ -6392,7 +6429,7 @@ const Bnet = (() => {
   }
   // dernier compte connu (battletag et personnages, comme dropChars) : si le serveur ne répond pas, le site reste « connecté »
   // en lecture seule (accueil, ligne YOU, étapes, pas de bouton S'inscrire) ; un vrai « non connecté » (401) l'efface
-  const saveMe = m => { try { if (!m) localStorage.removeItem('dropMe'); else { let c = m.characters || []; if (!c.length) { const o = JSON.parse(localStorage.getItem('dropMe') || 'null'); if (o?.bt === (m.battletag || '') && o.c?.length) c = o.c; } localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c })); }   /* connecté, même liste vide (Blizzard bloqué) : /wrapped/ voit le compte ; la dernière liste reste */ } catch (e) { /* rien */ } };
+  const saveMe = m => { try { if (!m) { localStorage.removeItem('dropMe'); localStorage.removeItem('dropMeDash'); } else { let c = m.characters || []; if (!c.length) { const o = JSON.parse(localStorage.getItem('dropMe') || 'null'); if (o?.bt === (m.battletag || '') && o.c?.length) c = o.c; } localStorage.setItem('dropMe', JSON.stringify({ at: Date.now(), bt: m.battletag || '', c })); }   /* connecté, même liste vide (Blizzard bloqué) : /wrapped/ voit le compte ; la dernière liste reste */ } catch (e) { /* rien */ } };
   const lastMe = () => { try { const k = JSON.parse(localStorage.getItem('dropMe') || 'null'); return k?.c?.length && Date.now() - k.at < 30 * 864e5 ? { battletag: k.bt, characters: k.c, offline: true } : null; } catch (e) { return null; } };
   // compte : 10 s au plus ; serveur lent ou en erreur (pas un simple « non connecté ») → on le dit, sans bloquer le site
   // 429 (trop de demandes depuis cette adresse) : ce n'est ni « non connecté » ni « serveur muet » ; on attend le Retry-After

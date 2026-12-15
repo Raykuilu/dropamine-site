@@ -34,9 +34,10 @@ test('fiche : la barre « Mes personnages » vient du compte (pas seulement des 
 test('accueil connecté : premier dessin quand la fiche (API) et /hs/me-dash sont là, squelette à la même place et à la même hauteur', () => {
   const d = body('renderDashNow');
   assert.match(d, /const dashWait = Bnet\.logged\?\.\(\) && !MEDASH && !MEDASH_ERR && \(Bnet\.keys\?\.\(\) \|\| \[\]\)\.length;/);
-  assert.match(d, /if \(p && \(!p\._full \|\| dashWait\)\) \{/);
-  assert.match(d, /DASH_WAIT \?\?= Promise\.all\(\[loadDetail\(p\), dashWait \? loadMeDash\(\) : null\]\)\.then\(\(\) => \{ DASH_WAIT = null;/);   // une seule attente (sinon « renderDash en boucle »)
-  assert.ok(d.indexOf('dashWait)) {') < d.indexOf('dash2('), 'aucun dessin de la carte avant');
+  assert.match(d, /if \(p && \(!p\._full \|\| dashWait\) && !DASH_LATE\) \{/);   // 15/12 : 3 s au plus, puis dessin avec ce qu'on sait
+  assert.match(d, /if \(!DASH_WAIT\) \{ const all = DASH_WAIT = Promise\.all\(\[loadDetail\(p\), dashWait \? loadMeDash\(\) : null\]\)\.then\(\(\) => \{ DASH_WAIT = null; DASH_LATE = false;/);   // une seule attente (sinon « renderDash en boucle »)
+  assert.match(d, /setTimeout\(\(\) => \{ if \(DASH_WAIT === all\) \{ DASH_LATE = true; if \(state\.view === 'home'\) renderDash\(\); \} \}, 3e3\);/);
+  assert.ok(d.indexOf('&& !DASH_LATE) {') < d.indexOf('dash2('), 'aucun dessin de la carte avant');
   assert.match(app, /dash: \(\) => Home2\.on\(\) \? dashChipsSk\(\) \+ skWrap\('pk-dash', .*Home2\.skel\(\)\) : dashChipsSk\(\) \+ skWrap\('pk-dash'/);
   assert.match(app, /const dashChipsSk = \(\) => \{ const acc = Bnet\.acct\?\.\(\) \|\| \[\]; return acc\.length > 1 \?/);
   assert.match(css, /\.pk-dash \.a2-hero\{min-height:566px\}@media \(max-width:760px\)\{\.pk-dash \.a2-hero\{min-height:740px\}\}/);
@@ -78,4 +79,16 @@ test('« 1 point avant le maximum » : singulier dans les 7 langues, trois forme
   assert.deepEqual(['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'].map(l => say(l, 1)), ['1 point to the maximum', '1 point avant le maximum', '1 Punkt bis zum Maximum', '1 punto para el máximo', '1 punto al massimo', '1 ponto até o máximo', '1 очко до максимума']);
   assert.deepEqual(['en', 'fr', 'de', 'es', 'it', 'pt', 'ru'].map(l => say(l, 7)), ['7 points to the maximum', '7 points avant le maximum', '7 Punkte bis zum Maximum', '7 puntos para el máximo', '7 punti al massimo', '7 pontos até o máximo', '7 очков до максимума']);
   assert.equal(say('ru', 3), '3 очка до максимума');
+});
+
+// 15/12 (user : « site fonctionnel à tous les niveaux, rapide et version cachée en cas de bug », « garde une image en cache »)
+test('API lente ou en panne : copie de /hs/me-dash, fiche statique après 3 s, dernier portrait vu ; jamais de squelette sans fin', () => {
+  assert.match(app, /const medashCached = k => \{ try \{ const c = JSON\.parse\(localStorage\.getItem\(MEDASH_C\) \|\| 'null'\); return c\?\.k === k && c\.chars && Date\.now\(\) - c\.at < 7 \* 864e5 \? c : null;/);
+  assert.match(app, /if \(c\) \{ MEDASH = c\.chars; MEDASH_AT = c\.at; MEDASH_ERR = false; keepMe\(\); \}/); assert.match(app, /if \(x\.length < 2e6\) localStorage\.setItem\(MEDASH_C, x\)/);
+  assert.match(app, /\.catch\(\(\) => \{ MEDASH_ERR = !MEDASH_AT;/); assert.match(app, /if \(!c\) return req;\r?\n  req\.then\(\(\) => \{ if \(!MEDASH_AT && state\.view === 'home'\) renderDash\(\); \}\);[^\n]*\r?\n  return Promise\.resolve\(MEDASH\);/);
+  assert.match(app, /const old = MEDASH_AT \? `<p class="snote dash-old" role="status">\$\{t\('dashOld'/);
+  assert.match(app, /Promise\.race\(\[api, new Promise\(r => setTimeout\(r, 3e3, 'late'\)\)\]\)/); assert.match(app, /api\.then\(a => a && lateChar\(k, a\)\)/);
+  assert.match(app, /const keepPic = \(k, u\) =>[^\n]*ks\.length - 60/); assert.match(app, /if \(!x\.render && !kept\) \{ sil\(\); return chase\(c, x\); \}/);
+  assert.match(app, /if \(Bnet\.logged\?\.\(\) && !MEDASH && !DASH_LATE && \(Bnet\.keys/); assert.match(app, /!MEDASH && DASH_LATE \? `<p class="snote dash-old" role="status">\$\{t\('dashSlow'\)\}/);
+  assert.match(app, /if \(!B && kept && kept !== x\.render\) \{ i = await load\(url\(kept\)\);/);
 });
