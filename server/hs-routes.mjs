@@ -20,10 +20,14 @@ export const STATUS_WAIT_MS = 5e3;
 // - jamais vue : on attend le calcul, comme avant.
 // Mémoire : plafond par groupe (octets du texte et du gzip gardés), les moins récemment servies sortent d'abord. Au plus ≈ 70 Mo.
 export const SWR_WAIT_MS = 1500;
-export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char: 16e6, medash: 8e6, other: 16e6 };
+export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char: 16e6, medash: 8e6, heavy: 4e6, other: 12e6 };   // 15/12 : marks, movers, compare, pending sortis de « other »
 // 15/12 (CHEF : accueil connecté en squelette, « infinite loading ») : la fiche et l'accueil connecté servent leur dernière réponse
 // au bout de 0,5 s (et non 1,5 s) quand le calcul tarde ; elles sont gardées sur disque, donc servies aussi juste après un redémarrage.
 export const HS_WAITS = { char: 500, medash: 500 };
+// 15/12 (prod, DEV PERF : /hs/marks et /hs/me-dash en 503 au bout de 30 s, même après le redémarrage) : une réponse jamais vue (ni en
+// mémoire ni sur disque) n'est plus attendue jusqu'au délai du fil : au bout de HS_FIRST_MS, { pending: true, retryIn } (no-store), le
+// calcul continue une seule fois par clé et sert l'appel suivant. Groupe « heavy » (marks, movers, compare, pending) gardé sur disque.
+export const HS_FIRST_MS = 2000;
 // 15/12 (DEV PERF : fiche avec rangs au p95 de 32 s sous charge) : les rangs d'une fiche attendus 1,5 s au plus ; au-delà, la fiche part
 // avec les derniers rangs connus de ce personnage (ou sans rangs : le site les remplace par « — »), et le calcul continue pour la suivante.
 // 15/12 (DEV PERF : file « accueil » jamais vidée) : des rangs calculés il y a moins de 10 min sont servis sans relancer de calcul.
@@ -48,7 +52,7 @@ export function makeRanksBound({ wait = RANKS_WAIT_MS, keep = RANKS_KEEP, fresh 
 // 03/12 (CHEF : « Données indisponibles » sur ?p=guild après le redémarrage) : sans réponse connue, le premier visiteur attendait le calcul
 // complet (7 à 13 s pour les guildes). Les groupes PERSIST sont recopiés dans `file` (toutes les 10 min, s'il y a du neuf) et relus au
 // démarrage, avec leur heure d'origine : périmées, elles sont servies après `wait` pendant que la réponse fraîche se calcule.
-export const HS_PERSIST = ['rank', 'guilds', 'guild', 'char', 'medash'], HS_PERSIST_MAX_MS = 24 * 3600e3;
+export const HS_PERSIST = ['rank', 'guilds', 'guild', 'char', 'medash', 'heavy'], HS_PERSIST_MAX_MS = 24 * 3600e3;
 export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAITS, now = Date.now, file = null, persist = HS_PERSIST, maxAge = HS_PERSIST_MAX_MS } = {}) {
   const groups = new Map();
   let dirty = false;
@@ -62,7 +66,7 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
     for (const [k, e] of G.map) { if (G.bytes <= G.cap || G.map.size <= 1) break; G.map.delete(k); G.bytes -= e.size; }
   }
   return {
-    get(group, key, ttl, fn) {
+    get(group, key, ttl, fn, first = null) {
       const G = grp(group), e = G.map.get(key);
       if (e && now() - e.at < ttl * 1000) { G.map.delete(key); G.map.set(key, e); return Promise.resolve(e.val); }
       let p = G.pending.get(key);
@@ -70,7 +74,10 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
         p = Promise.resolve().then(fn).then(body => { const v = pack(body); store(G, key, v); return v; });
         G.pending.set(key, p); p.then(() => G.pending.delete(key), () => G.pending.delete(key));
       }
-      if (!e) return p;
+      if (!e) {
+        if (!first) return p;
+        return Promise.race([p, new Promise(r => { const t = setTimeout(r, first.ms ?? HS_FIRST_MS, { ...pack(first.body), pending: true }); t.unref?.(); })]);
+      }
       G.map.delete(key); G.map.set(key, e);   // servie : reste parmi les récentes
       return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, waits[group] ?? wait, e.val); t.unref?.(); })]);
     },
@@ -133,7 +140,7 @@ const etagOf = text => '"' + createHash('sha1').update(text).digest('base64url')
 // cache des réponses du relevé (classements, guildes, recherche, fiches…) : voir makeHsCache
 const HS = makeHsCache({ file: cacheFile });
 if (cacheFile) { try { const n = HS.load(); if (n) console.log(`cache des réponses : ${n} relues du disque`); } catch (err) { console.warn('cache des réponses :', err.message); } setInterval(() => HS.save().catch(err => console.warn('cache des réponses :', err.message)), 10 * 60e3).unref?.(); }
-const hsCached = (key, ttl, fn, group = 'other') => HS.get(group, key, ttl, fn);
+const hsCached = (key, ttl, fn, group = 'other', first = null) => HS.get(group, key, ttl, fn, first);
 // 03/12 (bloc « Derniers Wrapped ») : derniers Wrapped consultés (wrapped-latest.mjs), relus au démarrage, réécrits toutes les 10 min
 const LATEST = makeWrappedLatest({ file: latestFile, now });
 // 03/12 (compteur de Wrapped) : personnages différents servis (wrapped-latest-count.json à côté) ; départ : le fichier, plus les clés de la bande
@@ -190,14 +197,16 @@ function photoTop(crawl, k, hid, since) {
   return e.p;
 }
 const GUILD_KEY = /^(eu|us|tw)\/[\p{L}\p{N}' -]{1,60}$/u;
-const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char', '/hs/me-dash': 'medash' })[path] ?? 'other';
+const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char', '/hs/me-dash': 'medash', '/hs/marks': 'heavy', '/hs/movers': 'heavy', '/hs/compare': 'heavy', '/hs/pending': 'heavy' })[path] ?? 'other';
 const intParam = (url, k, def, min, max) => { const v = Math.floor(+url.searchParams.get(k)); return url.searchParams.has(k) && Number.isFinite(v) && v >= min ? Math.min(v, max) : def; };
 const rsParam = url => { const v = +url.searchParams.get('rs'); return [1, 2, 3, 15].includes(v) ? v : null; };
 const facParam = url => { const f = url.searchParams.get('fac'); return f === 'ALLIANCE' || f === 'HORDE' ? f : null; };
 const SKILL_RE = /^(score|total|level|defense|hk|kd|duels|hpk|pvprank|killingBlows|kills|quests|dungeons|flights|clog|ach|played|rsession|rday|rhour|rcombo|w[a-z0-9]{2,12}|p\d{2,4})$/;
 // browser : durée de cache du navigateur (BROWSER_TTL) ; sans elle, au plus 120 s comme avant. ttl : cache interne (HS_CACHE), inchangé
+const FIRST = { medash: { body: { pending: true, retryIn: 2000 } }, heavy: { body: { pending: true, retryIn: 5000 } } };
 async function sendHs(req, res, url, ttl, fn, browser = 0) {
-  const r = await hsCached(hsKey(url), ttl, fn, groupOf(url.pathname));
+  const g = groupOf(url.pathname), r = await hsCached(hsKey(url), ttl, fn, g, FIRST[g]);
+  if (r.pending) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(r.text); }
   sendPublic(req, res, r.body, browser || Math.min(ttl, 120), r, browser);
 }
 const lookups = { hour: 0, n: 0, by: new Map() };   // quotas de la recherche directe chez Blizzard

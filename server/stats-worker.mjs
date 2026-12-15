@@ -135,7 +135,7 @@ const scoreJob = () => {
   try { const f = buildScoreDb(workerData.stateDir, r); syncScoreDb(base(), { force: true }); console.log(`Score : ${f.file}, ${f.n} personnages en ${f.ms} ms`); return { scoreFile: f.file, n: f.n, ms: f.ms }; }
   catch (err) { console.warn('Score (fichier à part) :', err.message); return r; }
 };
-const jobScores = () => { job('scores', scoreJob); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
+const jobScores = () => { scoreLast = Date.now(); job('scores', scoreJob); job('pending', () => { const c = pendingCompute(base(), pendingAll); pendingAll = false; return c; }); };
 const jobPop = () => job('pop', () => { const day = dayOf(), { rows, surnames } = popScan(base(), day, { regions: [...REGIONS, ALL] }); POPX = { at: Date.now(), surnames }; return { day, rows }; });
 setTimeout(() => { jobCounts(); setInterval(jobCounts, JOBS.counts).unref?.(); }, 20e3).unref?.();
 setTimeout(() => { jobPop(); setInterval(jobPop, JOBS.pop).unref?.(); }, 4 * 60e3).unref?.();
@@ -144,6 +144,13 @@ setTimeout(() => { jobPop(); setInterval(jobPop, JOBS.pop).unref?.(); }, 4 * 60e
 // relevé) a plus de SLOTS.STALE_MS : serveur resté éteint, ou fil arrêté. Absent (premier démarrage) : on attend le créneau.
 const jobRanks = () => { jobGuilds(); jobScores(); };
 setTimeout(() => { const age = metaAge(base(), 'ranksAt'); if (age != null && age > SLOTS.STALE_MS) jobRanks(); onSlots(jobRanks, SLOTS.RANKS_AT_MS); }, 150e3).unref?.();
+// 15/12 (user : « overall a disparu » ; fiches lues après le créneau de 06:50 sans Score global jusqu'à 12:50, et le fil, arrêté par la garde
+// pendant « stats », ratait parfois le créneau) : Score global seul, 3 min après le démarrage (avant pop et les grands chiffres) puis
+// toutes les SCORE_EVERY ; jamais deux fois à moins de SCORE_EVERY / 2 (créneau de 6 h compris).
+export const SCORE_EVERY = 2 * 3600e3;
+let scoreLast = 0;
+const jobScoresSoon = () => { if (Date.now() - scoreLast < SCORE_EVERY / 2) return; scoreLast = Date.now(); jobScores(); };
+setTimeout(() => { jobScoresSoon(); setInterval(jobScoresSoon, SCORE_EVERY).unref?.(); }, workerData.scoreDelay ?? 3 * 60e3).unref?.();
 // 03/12 (GO du user) : /hs/ranks.gz, écrit ici quand le relevé a fini d'écrire un nouveau classement (meta ranksAt changée) ; jamais au
 // démarrage si le fichier correspond déjà (ranks.gz.at) ; coupé avec les gros calculs (statsCompute = 0). Vérifié toutes les 2 min.
 const RANKS_FILE = join(workerData.stateDir, 'ranks.gz'), RANKS_AT = RANKS_FILE + '.at';

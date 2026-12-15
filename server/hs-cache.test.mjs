@@ -93,3 +93,27 @@ test('fiche et accueil connecté : la dernière réponse en 0,5 s, gardée sur d
   await C2.get('char', 'k', 0, async () => null);   // retrait : plus de fiche
   assert.equal((await C2.get('char', 'k', 0, async () => null)).body, null);
 });
+
+// 15/12 (prod : marks et me-dash en 503 au bout de 30 s) : réponse jamais vue → { pending: true } au bout du délai, calcul continué une fois
+test('première réponse lente : pending au bout du délai, le calcul continue et sert la suivante', async () => {
+  const c = makeHsCache();
+  let n = 0, done; const slow = () => { n++; return new Promise(r => { done = r; }); };
+  const a = await c.get('heavy', 'k', 600, slow, { ms: 20, body: { pending: true, retryIn: 5000 } });
+  assert.equal(a.pending, true); assert.deepEqual(JSON.parse(a.text), { pending: true, retryIn: 5000 });
+  const b = await c.get('heavy', 'k', 600, slow, { ms: 20, body: { pending: true } });
+  assert.equal(b.pending, true); assert.equal(n, 1, 'un seul calcul par clé');
+  done({ skills: { x: 1 } }); await new Promise(r => setTimeout(r, 5));
+  const d = await c.get('heavy', 'k', 600, slow, { ms: 20, body: { pending: true } });
+  assert.equal(d.pending, undefined); assert.deepEqual(d.body, { skills: { x: 1 } }); assert.equal(n, 1);
+  // sans first : on attend le calcul, comme avant
+  const e = await c.get('other', 'z', 60, () => new Promise(r => setTimeout(r, 40, { ok: 1 })));
+  assert.deepEqual(e.body, { ok: 1 });
+});
+test('routes lourdes : groupe heavy gardé sur disque, pending sans cache', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { HS_PERSIST } = await import('./hs-routes.mjs');
+  assert.ok(HS_PERSIST.includes('heavy') && HS_PERSIST.includes('medash'));
+  const s = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(s, /'\/hs\/marks': 'heavy', '\/hs\/movers': 'heavy', '\/hs\/compare': 'heavy', '\/hs\/pending': 'heavy'/);
+  assert.match(s, /if \(r\.pending\) \{ res\.writeHead\(200, \{ \.\.\.cors, 'Content-Type': 'application\/json; charset=utf-8', 'Cache-Control': 'no-store' \}\)/);
+});

@@ -140,3 +140,11 @@ test('tâche tuée deux fois de suite par la garde (15/12) : sautée une fois au
   assert.match(srv, /workerData: \{ stateDir: STATE_DIR, publicUrl: CFG\.publicUrl, skip: JOB_MEM\.skipNext\(\) \}/);
   assert.match(sw, /if \(skipOnce\('stats'\)\) return;/); assert.match(sw, /if \(skipOnce\(name\)\) return;/);
 });
+
+// 15/12 (« overall a disparu ») : Score global seul 3 min après le démarrage puis toutes les 2 h
+test('Score global : passe seule au démarrage puis toutes les 2 h', async () => {
+  const s = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(s, /export const SCORE_EVERY = 2 \* 3600e3;/);
+  assert.match(s, /setTimeout\(\(\) => \{ jobScoresSoon\(\); setInterval\(jobScoresSoon, SCORE_EVERY\)\.unref\?\.\(\); \}, workerData\.scoreDelay \?\? 3 \* 60e3\)/);
+  assert.match(s, /const jobScores = \(\) => \{ scoreLast = Date\.now\(\);/);
+});
