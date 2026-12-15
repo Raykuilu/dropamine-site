@@ -47,7 +47,7 @@ test('branché : recherche, classements, guildes, guilde, fiches passent par le 
   const r = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
   assert.match(r, /p === '\/hs\/search'\) await sendHs\(/);
   assert.match(r, /hsCached\('\/hs\/rank\?' \+ regionOf\(url\)/); assert.match(r, /hsCached\('\/hs\/guild\?' \+ k, 300/); assert.match(r, /hsCached\('\/hs\/char\?' \+ k/);
-  assert.match(r, /const r = await hsCached\(hsKey\(url\), ttl, fn, groupOf\(url\.pathname\)\);/, 'classements et guildes (sendHs ; 03/12 : clé des seuls paramètres connus)');
+  assert.match(r, /const g = groupOf\(url\.pathname\), r = await hsCached\(hsKey\(url\), ttl, fn, g, FIRST\[g\]\);/, 'classements et guildes (sendHs ; 03/12 : clé des seuls paramètres connus)');
   assert.match(r, /if \(r\?\.body\) crawl\.call\('seen', k\)/, 'fiche vue : toujours notée');
 });
 
