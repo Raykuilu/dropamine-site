@@ -4014,6 +4014,8 @@ const GuildHead = (() => {
   // 15/12 : liste « Photo » (contrat DEV SERVEUR : /hs/guildphoto?set=top:<stat>, réponse avec set et reason) ; admins d'abord ;
   // cachée tant que le serveur ne renvoie pas « set » (il l'ignorerait) ; roster et kills attendront /hs/guildlogs
   const PSETS = ['score', 'total', 'level', 'hk', 'kd', 'ach', 'clog', 'played'];
+  // 15/12 (DEV SERVEUR, en ligne 14:16 UTC) : reason toujours présent ; seuls ceux-ci arrêtent la découverte ; « auto » la continue
+  const STOP = ['complete', 'limit', 'paused', 'nodata', 'click'];
   let pick = { k: '', v: '' };   // choix gardé pour la guilde ouverte seulement (pas dans l'adresse)
   const setOf = () => { const v = cur?.G?.key === pick.k ? pick.v : ''; return PSETS.some(x => 'top:' + x === v) ? v : 'top:score'; };
   const pickHtml = () => `<label class="ge-pk" hidden><span>${t('gePick')}</span><select data-gph>${PSETS.map(x => `<option value="top:${x}"${'top:' + x === setOf() ? ' selected' : ''}>${esc(t('gePickTop', { s: skillById(x).label() }))}</option>`).join('')}</select></label>`;
@@ -4086,7 +4088,7 @@ const GuildHead = (() => {
       for (const t0 = Date.now(); Date.now() - t0 < MAX;) {
         if (j.known > seen) { last = Date.now(); if (!kept || part) { if (j.known < j.expected) await step(false); if (!live()) return; count(j); } }
         seen = j.known;
-        if (seen >= j.expected || ['done', 'limit', 'paused', 'notfound'].includes(j.state) || j.reason) break;
+        if (seen >= j.expected || ['done', 'limit', 'paused', 'notfound'].includes(j.state) || STOP.includes(j.reason)) break;   // reason « auto » : la lecture reste à lancer (POST auto=1)
         if (Date.now() - last > STALL) { c.stall = true; break; }   // 20 s sans nouveau personnage : on s'arrête, sans tourner pour rien   // complet dès que tous sont connus : sans attendre les remplaçants
         if (j.state === 'idle') { if (asked++ > 1) break; const p = await GuildPhoto.call(G.key, 'POST', q || '&auto=1'); /* auto=1 : top:score seulement (contrat) */ if (!live()) return; if (!p || p.error || ['limit', 'paused', 'notfound'].includes(p.state)) break; }   // remis en file une fois si le serveur a redémarré
         await sleep(POLL); if (!live()) return; if (document.hidden) continue;

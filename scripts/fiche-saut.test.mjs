@@ -142,7 +142,7 @@ test('API muette : guilde dessinée tout de suite (index, liste des classements)
 // 15/12 (user : « un loader qui montre que ça charge, pour que les gens ne rechargent pas la page ») : photo de guilde en cours
 test('photo de guilde : anneau N/20 et « inutile de recharger », arrêt après 20 s sans nouveau ou reason, texte honnête, photo partielle gardée', () => {
   assert.match(app, /STALL = 20e3/); assert.match(app, /if \(Date\.now\(\) - last > STALL\) \{ c\.stall = true; break; \}/);
-  assert.match(app, /\['done', 'limit', 'paused', 'notfound'\]\.includes\(j\.state\) \|\| j\.reason\) break;/);
+  assert.match(app, /\['done', 'limit', 'paused', 'notfound'\]\.includes\(j\.state\) \|\| STOP\.includes\(j\.reason\)\) break;/);   // 15/12 : reason « auto » continue (photo-liste.test.mjs)
   assert.match(app, /<span class="ge-prog" style="--p:/); assert.match(app, /geNoReload: \['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'\]/);
   assert.match(app, /geStop: \['\{a\} of \{b\} found for now · the rest will appear on a later visit'/);
   assert.match(app, /el\(\)\?\.classList\.remove\('ge-busy'\);\r?\n    if \(miss\(j\)\) c\.note = stopNote\(j\);/);

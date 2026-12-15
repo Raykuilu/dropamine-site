@@ -28,3 +28,9 @@ test('serveur : set= seulement hors top:score ; auto=1 seulement pour top:score 
   assert.match(gh, /if \(j\?\.set && Bnet\.admin\?\.\(\)\) \{ const pk = \$\('#ge \.ge-pk'\); if \(pk\) pk\.hidden = false; \}/);
   assert.match(gh, /id = G\.key \+ \(tel \? '\|tel' : ''\) \+ \(q \? '\|' \+ set : ''\)/, 'photo gardée à part pour chaque choix');
 });
+
+test('reason (DEV SERVEUR, 15/12) : « auto » continue la découverte (POST auto=1) ; complete, limit, paused, nodata, click l\'arrêtent', () => {
+  assert.match(gh, /const STOP = \['complete', 'limit', 'paused', 'nodata', 'click'\];/);
+  assert.match(gh, /\|\| STOP\.includes\(j\.reason\)\) break;/);
+  assert.doesNotMatch(gh, /\|\| j\.reason\) break;/, 'tout reason arrêtait la photo : plus rien ne se complétait');
+});
