@@ -24,6 +24,25 @@ export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char
 // 15/12 (CHEF : accueil connecté en squelette, « infinite loading ») : la fiche et l'accueil connecté servent leur dernière réponse
 // au bout de 0,5 s (et non 1,5 s) quand le calcul tarde ; elles sont gardées sur disque, donc servies aussi juste après un redémarrage.
 export const HS_WAITS = { char: 500, medash: 500 };
+// 15/12 (DEV PERF : fiche avec rangs au p95 de 32 s sous charge) : les rangs d'une fiche attendus 1,5 s au plus ; au-delà, la fiche part
+// avec les derniers rangs connus de ce personnage (ou sans rangs : le site les remplace par « — »), et le calcul continue pour la suivante.
+export const RANKS_WAIT_MS = 1500, RANKS_KEEP = 5000;
+export function makeRanksBound({ wait = RANKS_WAIT_MS, keep = RANKS_KEEP } = {}) {
+  const last = new Map(), pending = new Map();
+  return {
+    async get(k, fn) {
+      let p = pending.get(k);
+      if (!p) {
+        p = Promise.resolve().then(fn).then(r => { last.delete(k); last.set(k, r); if (last.size > keep) last.delete(last.keys().next().value); return r; });
+        pending.set(k, p); p.then(() => pending.delete(k), () => pending.delete(k));
+      }
+      let t; const late = new Promise(r => { t = setTimeout(r, wait, undefined); t.unref?.(); });
+      const r = await Promise.race([p.catch(() => undefined), late]); clearTimeout(t);
+      return r !== undefined ? { r, fresh: true } : { r: last.get(k) ?? null, fresh: false };
+    },
+    forget: k => last.delete(k),
+  };
+}
 // 03/12 (CHEF : « Données indisponibles » sur ?p=guild après le redémarrage) : sans réponse connue, le premier visiteur attendait le calcul
 // complet (7 à 13 s pour les guildes). Les groupes PERSIST sont recopiés dans `file` (toutes les 10 min, s'il y a du neuf) et relus au
 // démarrage, avec leur heure d'origine : périmées, elles sont servies après `wait` pendant que la réponse fraîche se calcule.
@@ -183,8 +202,10 @@ const lookups = { hour: 0, n: 0, by: new Map() };   // quotas de la recherche di
 const regionOf = url => REGIONS.includes(url.searchParams.get('r')) ? url.searchParams.get('r') : 'eu';
 // 15/12 (CHEF) : fiches et accueils connectés gardés (mémoire et disque) d'un personnage retiré ou délié, effacés au moment même.
 // Clés : /hs/char?<clé>[&ranks=1] et /hs/me-dash?k=<clé>,<clé>… ; une liste coupée à 80 caractères est effacée aussi (prudence).
+const RANKS = makeRanksBound();
 async function forgetChars(keys) {
   const ks = new Set(keys.map(k => String(k).toLowerCase()));
+  for (const k of ks) RANKS.forget(k);
   const n = HS.forget(['char', 'medash', 'other'], key => (key.startsWith('/hs/char?') || key.startsWith('/hs/me-dash?')) && (({ keys: l, cut }) => cut || l.some(k => ks.has(k)))(keysOfCached(key)));
   if (n) await HS.save(true).catch(err => console.warn('cache des réponses :', err.message));
   return n;
@@ -378,7 +399,11 @@ return Object.assign(async function crawlRoute(req, res, url) {
       // 03/12 : ttl 0 : toujours relue (fraîche dès que le fil de lecture répond en 1,5 s), la dernière servie sinon
       const r = validKey(k) ? await hsCached('/hs/char?' + k + (ranks ? '&ranks=1' : ''), 0, async () => {
         const c = await crawl.call('char', k);
-        if (c && ranks) { c.ranks = await crawl.call('ranks', k); c.scoreParts = await crawl.call('scoreParts', k); }   // + détail du Score global   // rang dans chaque classement, dans son type
+        if (c && ranks) {   // 15/12 : rangs et détail du Score attendus 1,5 s au plus (RANKS_WAIT_MS)
+          const g = await RANKS.get(k, async () => ({ ranks: await crawl.call('ranks', k), scoreParts: await crawl.call('scoreParts', k) }));
+          if (g.r) { c.ranks = g.r.ranks; c.scoreParts = g.r.scoreParts; }
+          if (!g.fresh) c.ranksLate = true;
+        }   // + détail du Score global   // rang dans chaque classement, dans son type
         return c;
       }, 'char') : null;
       if (r?.body) crawl.call('seen', k).catch(() => {});   // 30/11 : fiche vue sur le site → relue chaque jour (sans attendre)
