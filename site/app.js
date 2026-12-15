@@ -424,7 +424,7 @@ const I18N = {
   updated: ['Hiscores updated {d}.', 'Hiscores mis à jour le {d}.'], meta: ['Version {v} · free · open source (MIT) · 7 languages', 'Version {v} · gratuit · open source (MIT) · 7 langues'],
   loading: ['Loading…', 'Chargement…'],
   oopsT: ['Something went wrong', 'Un souci d’affichage'], oopsD: ['This part of the page could not be shown. Try again; the rest of the site still works.', 'Cette partie de la page n’a pas pu s’afficher. Réessaie ; le reste du site fonctionne.'],
-  srvT: ['Server unavailable', 'Serveur indisponible'], cxWait: ['The Codex is computed on the server, which is slow to answer: the page will show up by itself as soon as it does.', 'Le Codex se calcule sur le serveur, qui tarde à répondre : la page s’affichera toute seule dès qu’il répond.'], staleAt: ['Data from {h}', 'Données de {h}'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
+  srvT: ['Server unavailable', 'Serveur indisponible'], cxWait: ['The Codex is computed on the server, which is slow to answer: the page will show up by itself as soon as it does.', 'Le Codex se calcule sur le serveur, qui tarde à répondre : la page s’affichera toute seule dès qu’il répond.'], staleAt: ['Data from {h}', 'Données de {h}'], dashPend: ['Your characters are being computed: they will show up here by themselves.', 'Tes personnages sont en cours de calcul : ils s’afficheront ici tout seuls.'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
   readingT: ['Reading in progress…', 'Lecture en cours…'], readingD: ['Not read from the armory yet. Try again in a few minutes.', 'Pas encore relevé dans l’armurerie. Réessaie dans quelques minutes.'],
   metaChar: ['Skills, progress and rank on the Dropamine Hiscores for WoW Forever {r}, checked against the official armory.', "Compétences, progression et rang sur les Hiscores Dropamine de WoW Forever {r}, vérifiés sur l'armurerie officielle."],
   metaGuild: ['{n}: members, levels and progress of the week on the Dropamine Hiscores for WoW Forever {r}.', '{n} : membres, niveaux et progression de la semaine sur les Hiscores Dropamine de WoW Forever {r}.'],
@@ -1350,7 +1350,16 @@ function startCard(me) {
 // ---------- Accueil personnel (connecté) : tout ce qui sert au quotidien, en un coup d'œil ----------
 // Une seule requête pour tous les personnages du compte (/hs/me-dash) : fiche et historique, gains, rangs, guilde.
 // Plus jamais l'index complet (24 Mo) à la connexion.
-let MEDASH = null, medashLoad = null, MEDASH_AT = 0;
+let MEDASH = null, medashLoad = null, MEDASH_AT = 0, MEDASH_TRY = 0, MEDASH_SINCE = 0, MEDASH_T = 0, MEDASH_PEND = false;
+// calcul en cours côté serveur : nouvelle demande après max(retryIn, 2 s / 4 s / 8 s…), pendant 1 min au plus ; onglet caché : au retour
+function medashRetry(ms) {
+  clearTimeout(MEDASH_T); MEDASH_SINCE ||= Date.now(); if (Date.now() - MEDASH_SINCE > 60e3) return;
+  const d = Math.max(Math.min(+ms || 0, 30e3), [2e3, 4e3, 8e3][Math.min(MEDASH_TRY++, 2)]);
+  MEDASH_T = setTimeout(function again() {
+    if (document.hidden) return document.addEventListener('visibilitychange', again, { once: true });
+    loadMeDash(true).then(() => { if (state.view === 'home') renderDash(); });
+  }, d);
+}
 // 15/12 (user : « site fonctionnel à tous les niveaux, rapide et version cachée en cas de bug ») : la dernière réponse de /hs/me-dash
 // est gardée sur ce navigateur (par liste de personnages, 7 jours) ; l'accueil se dessine aussitôt avec elle, puis la réponse neuve
 // la remplace. API lente ou en panne : la copie reste, avec « données de hh:mm » (MEDASH_AT) ; jamais de squelette sans fin.
@@ -1362,8 +1371,12 @@ function loadMeDash(force) {
   if (medashLoad && !force) return medashLoad;
   const ck = keys.join(','), c = !MEDASH && medashCached(ck);
   if (c) { MEDASH = c.chars; MEDASH_AT = c.at; MEDASH_ERR = false; keepMe(); }
-  const req = medashLoad = Hs.get('/hs/me-dash?k=' + keys.map(encodeURIComponent).join(',')).then(j => {
-    MEDASH = j.chars || {}; MEDASH_AT = 0;
+  const req = medashLoad = Hs.get('/hs/me-dash?k=' + keys.map(encodeURIComponent).join(','), force ? 0 : undefined).then(j => {
+    // 15/12 (contrat DEV SERVEUR) : pending: true tant qu'un personnage est en calcul ; dans chars, objet = prêt, null = introuvable,
+    // clé absente = en calcul → on garde ce qu'on en savait (copie, réponse d'avant) et on redemande (retryIn, puis 2, 4, 8 s, 1 min au plus)
+    const prev = MEDASH || {}, fresh = j.chars || {};
+    MEDASH = j.pending ? { ...Object.fromEntries(keys.filter(k => !(k in fresh) && prev[k]).map(k => [k, prev[k]])), ...fresh } : fresh; MEDASH_AT = 0;
+    MEDASH_PEND = j.pending === true; if (MEDASH_PEND) medashRetry(j.retryIn); else { MEDASH_TRY = 0; MEDASH_SINCE = 0; }
     try { const x = JSON.stringify({ k: ck, at: Date.now(), chars: MEDASH }); if (x.length < 2e6) localStorage.setItem(MEDASH_C, x); } catch { /* plein : pas de copie */ }
     const got = Object.values(MEDASH).filter(Boolean);
     keepMe();
@@ -1371,7 +1384,8 @@ function loadMeDash(force) {
     if (!rsStored() && !new URLSearchParams(location.search).get('rs')) { const b = got.sort((a, b) => (b.p.total || 0) - (a.p.total || 0))[0]; if (b?.rs && b.rs !== state.rs) { state.rs = b.rs; rsSelect(); } }
     MEDASH_ERR = false;
     return MEDASH;
-  }).catch(() => { MEDASH_ERR = !MEDASH_AT; medashLoad = null; return (MEDASH = MEDASH || {}); });   // serveur muet : message (sauf copie gardée), et un nouvel essai possible
+  }).catch(() => { if (MEDASH_PEND) { medashLoad = null; medashRetry(); return MEDASH; }   // relance en cours : un échec n'efface rien, on redemande
+    MEDASH_ERR = !MEDASH_AT; medashLoad = null; return (MEDASH = MEDASH || {}); });   // serveur muet : message (sauf copie gardée), et un nouvel essai possible
   if (!c) return req;
   req.then(() => { if (!MEDASH_AT && state.view === 'home') renderDash(); });   // copie dessinée tout de suite, la neuve la remplace
   return Promise.resolve(MEDASH);
@@ -1552,10 +1566,10 @@ function renderDashNow(box) {
       return true; }
     if (Bnet.logged?.()) {
       // compte connecté sans personnage affichable : serveur muet, ou personnages pas encore relevés → on le dit
-      const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && acc.every(c => !MEDASH[c.key]);
+      const acc = Bnet.chars?.() || [], none = acc.length && MEDASH && !MEDASH_PEND && acc.every(c => !MEDASH[c.key]);
       box.hidden = false; $('#home').classList.toggle('logged', hide);
       box.innerHTML = Bnet.noList?.() ? `<div class="empty oops bn-nolist" role="status">${noListHtml(false)}</div>` + startCard(me) : Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
-        : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : !MEDASH && DASH_LATE ? `<p class="snote dash-old" role="status">${t('dashSlow')}</p>` : '') + startCard(me); return true;
+        : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : MEDASH_PEND && acc.every(c => !MEDASH[c.key]) ? `<p class="snote dash-old" role="status">${t('dashPend')}</p>` : !MEDASH && DASH_LATE ? `<p class="snote dash-old" role="status">${t('dashSlow')}</p>` : '') + startCard(me); return true;
     }
     if (SK_ON && !Bnet.ready?.() && Bnet.hint?.() && performance.now() < 4e3) { box.hidden = false; $('#home').classList.add('logged'); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash'); return true; }
     box.hidden = true; return false;

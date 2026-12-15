@@ -85,7 +85,7 @@ test('« 1 point avant le maximum » : singulier dans les 7 langues, trois forme
 test('API lente ou en panne : copie de /hs/me-dash, fiche statique après 3 s, dernier portrait vu ; jamais de squelette sans fin', () => {
   assert.match(app, /const medashCached = k => \{ try \{ const c = JSON\.parse\(localStorage\.getItem\(MEDASH_C\) \|\| 'null'\); return c\?\.k === k && c\.chars && Date\.now\(\) - c\.at < 7 \* 864e5 \? c : null;/);
   assert.match(app, /if \(c\) \{ MEDASH = c\.chars; MEDASH_AT = c\.at; MEDASH_ERR = false; keepMe\(\); \}/); assert.match(app, /if \(x\.length < 2e6\) localStorage\.setItem\(MEDASH_C, x\)/);
-  assert.match(app, /\.catch\(\(\) => \{ MEDASH_ERR = !MEDASH_AT;/); assert.match(app, /if \(!c\) return req;\r?\n  req\.then\(\(\) => \{ if \(!MEDASH_AT && state\.view === 'home'\) renderDash\(\); \}\);[^\n]*\r?\n  return Promise\.resolve\(MEDASH\);/);
+  assert.match(app, /\.catch\(\(\) => \{ if \(MEDASH_PEND\) \{[^\n]*\r?\n    MEDASH_ERR = !MEDASH_AT;/); assert.match(app, /if \(!c\) return req;\r?\n  req\.then\(\(\) => \{ if \(!MEDASH_AT && state\.view === 'home'\) renderDash\(\); \}\);[^\n]*\r?\n  return Promise\.resolve\(MEDASH\);/);
   assert.match(app, /const old = MEDASH_AT \? `<p class="snote dash-old" role="status">\$\{t\('dashOld'/);
   assert.match(app, /Promise\.race\(\[api, new Promise\(r => setTimeout\(r, 3e3, 'late'\)\)\]\)/); assert.match(app, /api\.then\(a => a && lateChar\(k, a\)\)/);
   assert.match(app, /const keepPic = \(k, u\) =>[^\n]*ks\.length - 60/); assert.match(app, /if \(!x\.render && !kept\) \{ sil\(\); return chase\(c, x\); \}/);
@@ -153,4 +153,14 @@ test('photo de guilde : anneau N/20 et « inutile de recharger », arrêt après
 // 15/12 (check-layout : « colonnes déséquilibrées · vide de 111 px sous la carte » a2-col) : sans carte de guilde, plus de fil sur deux rangées
 test('accueil 2 : une carte sur deux rangées seulement si ses deux voisines existent (fil : collection + guilde ; raid : prochaine étape + sorties)', () => {
   assert.match(css, /\.a2-h2:not\(:has\(>\.a2-guild\)\)>\.a2-feed,\.a2-h2:not\(:has\(>\.a2-col\)\)>\.a2-feed,\.a2-h2:not\(:has\(>\.a2-runs\)\)>\.a2-raid,\.a2-h2:not\(:has\(>\.a2-nextt\)\)>\.a2-raid\{grid-row:auto\}/);
+});
+
+// 15/12 (contrat DEV SERVEUR, lot b) : /hs/me-dash { chars, pending: true, retryIn } tant qu'un personnage est en calcul
+test('me-dash pending : clés absentes gardées de la copie, relance max(retryIn, 2/4/8 s) pendant 1 min, message « en cours de calcul »', () => {
+  assert.match(app, /MEDASH = j\.pending \? \{ \.\.\.Object\.fromEntries\(keys\.filter\(k => !\(k in fresh\) && prev\[k\]\)\.map\(k => \[k, prev\[k\]\]\)\), \.\.\.fresh \} : fresh;/);
+  assert.match(app, /MEDASH_PEND = j\.pending === true; if \(MEDASH_PEND\) medashRetry\(j\.retryIn\);/);
+  assert.match(app, /Math\.max\(Math\.min\(\+ms \|\| 0, 30e3\), \[2e3, 4e3, 8e3\]\[Math\.min\(MEDASH_TRY\+\+, 2\)\]\)/);
+  assert.match(app, /if \(Date\.now\(\) - MEDASH_SINCE > 60e3\) return;/);
+  assert.match(app, /none = acc\.length && MEDASH && !MEDASH_PEND && acc\.every/);
+  assert.match(app, /dashPend: \['Your characters are being computed/);
 });
