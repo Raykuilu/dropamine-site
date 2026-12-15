@@ -53,6 +53,13 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
       G.map.delete(key); G.map.set(key, e);   // servie : reste parmi les récentes
       return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, waits[group] ?? wait, e.val); t.unref?.(); })]);
     },
+    // 15/12 (CHEF) : retrait d'un joueur ou personnage délié : ses réponses gardées sortent tout de suite (mémoire ; disque au save suivant, forcé par l'appelant)
+    forget(names, test) {
+      let n = 0;
+      for (const name of names) { const G = groups.get(name); if (!G) continue; for (const [k, e] of G.map) if (test(k)) { G.map.delete(k); G.bytes -= e.size; n++; } }
+      if (n) dirty = true;
+      return n;
+    },
     stats: () => Object.fromEntries([...groups].map(([k, G]) => [k, { n: G.map.size, mo: Math.round(G.bytes / 1e5) / 10, pending: G.pending.size }])),
     // une ligne par réponse : groupe, clé, heure, texte JSON (sans saut de ligne) ; fichier temporaire puis renommage
     async save(force = false) {
@@ -86,6 +93,8 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
 export const PENDING_MAX_PAGE = 200;
 export const HS_PARAMS = new Set(['r', 'rs', 'skill', 'k', 'cls', 'fac', 'pg', 'per', 'sort', 'est', 'low', 'm', 'q', 'full', 'n', 'ranks']);
 export const hsKey = url => url.pathname + '?' + [...url.searchParams].filter(([k]) => HS_PARAMS.has(k)).sort().map(([k, v]) => k + '=' + String(v).slice(0, 80)).join('&');
+// 15/12 (CHEF) : clés de personnage d'une réponse gardée : /hs/char?<clé>[&ranks=1] et /hs/me-dash?k=<clé>,<clé>… (cut : liste coupée à 80 caractères)
+export const keysOfCached = key => { const v = key.slice(key.indexOf('?') + 1).replace(/^k=/, '').split('&')[0]; return { keys: v.split(','), cut: v.length >= 80 }; };
 export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, ndjsonFile = null, ndjsonMaxAge = () => 0, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null, extraStatus = () => null }) {
   let lastStatus = null;
 const REGIONS = regions;
@@ -172,7 +181,15 @@ async function sendHs(req, res, url, ttl, fn, browser = 0) {
 }
 const lookups = { hour: 0, n: 0, by: new Map() };   // quotas de la recherche directe chez Blizzard
 const regionOf = url => REGIONS.includes(url.searchParams.get('r')) ? url.searchParams.get('r') : 'eu';
-return async function crawlRoute(req, res, url) {
+// 15/12 (CHEF) : fiches et accueils connectés gardés (mémoire et disque) d'un personnage retiré ou délié, effacés au moment même.
+// Clés : /hs/char?<clé>[&ranks=1] et /hs/me-dash?k=<clé>,<clé>… ; une liste coupée à 80 caractères est effacée aussi (prudence).
+async function forgetChars(keys) {
+  const ks = new Set(keys.map(k => String(k).toLowerCase()));
+  const n = HS.forget(['char', 'medash', 'other'], key => (key.startsWith('/hs/char?') || key.startsWith('/hs/me-dash?')) && (({ keys: l, cut }) => cut || l.some(k => ks.has(k)))(keysOfCached(key)));
+  if (n) await HS.save(true).catch(err => console.warn('cache des réponses :', err.message));
+  return n;
+}
+return Object.assign(async function crawlRoute(req, res, url) {
   // 02/12 (bouton « Rafraîchir », ouvert à tous) : POST /hs/refresh?k=<région>/<nom>-<nom de famille>
   if (url.pathname === '/hs/refresh' && req.method === 'POST') {
     const crawl = getCrawl();
@@ -389,7 +406,7 @@ return async function crawlRoute(req, res, url) {
     else send(res, 404, { error: 'inconnu' }, cors);
   } catch (err) { send(res, 503, { error: 'relevé indisponible' }, cors); }
   return true;
-}
+}, { forget: forgetChars });
 }
 
 // état public du relevé : sans le relais (adresse, sortie), visible seulement dans l'admin (/admin/health)

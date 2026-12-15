@@ -827,7 +827,13 @@ const CLIENTS = makeClientStore(STATE_DIR + 'clients.json');
 const QUEUE_FILE = STATE_DIR + 'uploads.db';
 const QUEUE = (() => { try { return makeUploadQueue(QUEUE_FILE); } catch (err) { console.warn('lignes de l’appli indisponibles :', err.message); return null; } })();
 const clientOn = () => !!QUEUE && CLIENT_SET.clientOn === 1;
-const guard = (keys, mode, fn, done) => (QUEUE ? QUEUE.guard(keys, mode, fn, done) : fn(u => u));
+const guardQ = (keys, mode, fn, done) => (QUEUE ? QUEUE.guard(keys, mode, fn, done) : fn(u => u));
+// 15/12 (CHEF) : retrait ou personnage délié → sa fiche et ses accueils connectés gardés sont effacés tout de suite (mémoire et disque)
+const guard = async (keys, mode, fn, done) => {
+  const r = await guardQ(keys, mode, fn, done);
+  if (mode === 'out' && r?.done?.length) await crawlRoute.forget(r.done).catch(err => console.warn('oubli des fiches gardées :', err.message));
+  return r;
+};
 // un fil par regroupement, arrêté après 10 min quoi qu'il arrive
 const runFlush = () => new Promise((res, rej) => {
   const w = new Worker(new URL('./uploads-worker.mjs', import.meta.url), { workerData: { file: QUEUE_FILE, repo: CFG.ghRepo, token: CFG.ghToken, dataKey: DATA_KEY }, resourceLimits: { maxOldGenerationSizeMb: 256 } });
@@ -839,6 +845,8 @@ const runFlush = () => new Promise((res, rej) => {
 const FLUSHER = QUEUE && makeFlusher({ queue: QUEUE, run: runFlush, isOn: clientOn, everyMin: () => CLIENT_SET.clientFlush ?? CLIENT_DEFAULTS.flush, publish: refreshSite, afterRegistry: () => REG.clear() });
 if (QUEUE) {
   readRegistry().then(got => { if (got?.registry) QUEUE.syncOut(got.registry.optout ?? []); }).catch(() => {});
+  // 15/12 : au démarrage, aucune fiche gardée sur disque d'un personnage retiré (retrait fait pendant l'arrêt ou par un autre chemin)
+  readRegistry().then(got => got?.registry && crawlRoute.forget(got.registry.optout ?? [])).catch(() => {});
   setInterval(() => { try { FLUSHER.tick(); } catch (err) { console.warn('lignes de l’appli :', err.message); } }, 60e3).unref();
 }
 const auditLog = (...a) => AUDIT.log(...a);
