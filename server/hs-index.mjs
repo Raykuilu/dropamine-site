@@ -456,6 +456,19 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
     rows: rows.map((r, i) => rowOut(db, r, est ? { v: r.v } : { r: rankAt(r, i), v: r.v, ...(by ? {} : atOut({ at: r.sat, pre: r.spre })) })).filter(Boolean) };
 }
 // rang d'un personnage dans ses classements (tous si skills est absent), dans son type de royaume
+// 15/12 (DEV PERF : 291 ms sur ~400 pour une fiche à 18 compétences) : le nombre de classés par (région, type, compétence) est le même
+// pour toutes les fiches ; gardé 10 min par base, pour que les rangs d'une fiche ne recomptent plus tout le classement.
+export const OF_TTL_MS = 10 * 60e3;
+const ofCache = new WeakMap();
+function countOf(db, T, region, rs, sk, now = Date.now()) {
+  let m = ofCache.get(db); if (!m) ofCache.set(db, m = new Map());
+  const k = T + '|' + region + '|' + rs + '|' + sk, e = m.get(k);
+  if (e && now - e.at < OF_TTL_MS) return e.n;
+  const n = st(db, `SELECT COUNT(*) AS n FROM ${T} WHERE region = ? AND rs = ? AND skill = ?`).get(region, rs, sk).n;
+  if (m.size > 5000) m.clear();
+  m.set(k, { n, at: now }); return n;
+}
+export const forgetCounts = db => ofCache.delete(db);   // essais
 export function ranksOf(db, key, skills = null) {
   const c = st(db, 'SELECT region, rs FROM chars WHERE key = ? AND data IS NOT NULL').get(key); if (!c) return {};
   const out = {};
@@ -466,7 +479,7 @@ export function ranksOf(db, key, skills = null) {
     const mine = st(db, `SELECT v, at, pre FROM ${T} WHERE region = ? AND rs = ? AND skill = ? AND key = ?`).get(c.region, c.rs, sk, key);
     if (!mine) continue;
     const n = st(db, `SELECT COUNT(*) AS n FROM ${T} WHERE region = ? AND rs = ? AND skill = ? AND (v > ? OR (v = ? AND at < ?))`).get(c.region, c.rs, sk, mine.v, mine.v, mine.at).n;   // valeur, puis arrivée
-    out[sk] = { r: n + 1, v: mine.v, of: st(db, `SELECT COUNT(*) AS n FROM ${T} WHERE region = ? AND rs = ? AND skill = ?`).get(c.region, c.rs, sk).n, ...atOut(mine) };
+    out[sk] = { r: n + 1, v: mine.v, of: Math.max(countOf(db, T, c.region, c.rs, sk), n + 1), ...atOut(mine) };   // gardé 10 min : jamais sous le rang
   }
   return out;
 }
@@ -750,14 +763,16 @@ export function meDash(db, keys, hydrate) {
     let guild = null;
     if (c?.guild) {
       const g = db.prepare('SELECT key, slug, name, faction, rs, n, l60, total, g7 FROM gagg WHERE key = ? AND rs = ?').get(c.guild, c.rs);
-      const mates = db.prepare('SELECT key, total, data, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(c.guild, c.rs);
+      // 15/12 (DEV PERF) : sans lire `data` de toute la guilde (le gros du coût) ; relu seulement pour les 3 mieux placés de la semaine
+      const mates = db.prepare('SELECT key, total, g1, g7 FROM chars WHERE guild = ? AND rs = ? AND data IS NOT NULL ORDER BY total DESC, key').all(c.guild, c.rs);
+      const dataOf = db.prepare('SELECT data FROM chars WHERE key = ?');
       // scoreRank (30/11, rang officiel = Score global) : place parmi les membres de la guilde classés au Score global (sans score : à la fin) ;
       // null si le personnage n'a pas encore de Score global. rank (au total) gardé tel quel.
       const byScore = db.prepare(`SELECT c.key, s.v FROM chars c LEFT JOIN ${skFor(db, 'score')} s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs WHERE c.guild = ? AND c.rs = ? AND c.data IS NOT NULL ORDER BY s.v IS NULL, s.v DESC, c.key`).all(c.guild, c.rs);
       const si = byScore.findIndex(m => m.key === key);
       guild = { ...(g ?? { key: c.guild, name: p.guild?.name ?? null }), rank: mates.findIndex(m => m.key === key) + 1, members: mates.length,
         scoreRank: si >= 0 && byScore[si].v != null ? si + 1 : null, scored: byScore.filter(m => m.v != null).length,
-        movers: [...mates].filter(m => m.g7 > 0).sort((a, b) => b.g7 - a.g7).slice(0, 3).map(r => rowOut(db, r)).filter(Boolean) };
+        movers: [...mates].filter(m => m.g7 > 0).sort((a, b) => b.g7 - a.g7).slice(0, 3).map(r => rowOut(db, { ...r, data: dataOf.get(r.key)?.data ?? null })).filter(Boolean) };
     }
     out[key] = { p, g1: c?.g1 ?? 0, g7: c?.g7 ?? 0, rs: c?.rs ?? null, ranks: ranksOf(db, key), guild };
   }
