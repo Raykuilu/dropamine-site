@@ -138,3 +138,14 @@ test('API muette : guilde avec les membres de l’index après 4 s, LFG gardé e
   assert.match(app, /const st = await rdStatic\(\); if \(!st\) throw/); assert.match(app, /opensAt: os\.length \? Math\.min\(\.\.\.os\) : null, open: rs\.some\(r => r\.open\)/);
   assert.match(app, /box\.innerHTML = `<div class="codex"><div class="empty oops cx-wait" role="status"><b>\$\{t\('srvT'\)\}<\/b>\$\{t\('cxWait'\)\}/);
 });
+
+// 15/12 (user : « un loader qui montre que ça charge, pour que les gens ne rechargent pas la page ») : photo de guilde en cours
+test('photo de guilde : anneau N/20 et « inutile de recharger », arrêt après 20 s sans nouveau ou reason, texte honnête, photo partielle gardée', () => {
+  assert.match(app, /STALL = 20e3/); assert.match(app, /if \(Date\.now\(\) - last > STALL\) \{ c\.stall = true; break; \}/);
+  assert.match(app, /\['done', 'limit', 'paused', 'notfound'\]\.includes\(j\.state\) \|\| j\.reason\) break;/);
+  assert.match(app, /<span class="ge-prog" style="--p:/); assert.match(app, /geNoReload: \['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'\]/);
+  assert.match(app, /geStop: \['\{a\} of \{b\} found for now · the rest will appear on a later visit'/);
+  assert.match(app, /el\(\)\?\.classList\.remove\('ge-busy'\);\r?\n    if \(miss\(j\)\) c\.note = stopNote\(j\);/);
+  assert.match(app, /keep\(cv, JSON\.stringify\(\{ v: VER, all: got, part: 1 \}\)\)/); assert.match(app, /const part = !!had\?\.part;/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.ge-prog\{animation:none\}\.ge\.ge-busy \.ge-ph::after\{animation:none;display:none\}\}/);
+});

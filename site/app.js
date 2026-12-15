@@ -45,7 +45,7 @@ const I18N = {
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
   viewT: ['Display', 'Affichage'], viewList: ['List', 'Liste'], viewGrid: ['Grid, as in the addon', "Grille, comme dans l'addon"],
   share: ['Share', 'Partager'], close: ['Close', 'Fermer'],
-  geLvl: ['average level', 'niveau moyen'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
+  geLvl: ['average level', 'niveau moyen'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
   gphBtn: ['Guild photo', 'Photo de guilde'], gphWait: ['Gathering the guild… {a} / {b}', 'La guilde se rassemble… {a} / {b}'], gphNone: ['No 3D portrait is available for this guild yet. Try again in a few minutes.', 'Aucun portrait 3D n’est encore disponible pour cette guilde. Réessaie dans quelques minutes.'], gphSub: ['Top {n} members · Overall score', 'Les {n} meilleurs membres · Score global'],
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
@@ -3924,7 +3924,7 @@ const PhotoBox = (() => {
 // l'appareil ; elle n'est refaite que si un portrait a changé. Serveur muet : les portraits déjà dans la page, sinon le décor seul.
 const GH_OPEN = true;   // ouvert à tous le 14/12 (go de l'user) ; false = admins seulement
 const GuildHead = (() => {
-  const TOP = 20, POLL = 4e3, MAX = 15 * 60e3, VER = 1, FADE = 600, small = matchMedia('(max-width:700px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const TOP = 20, POLL = 4e3, MAX = 15 * 60e3, STALL = 20e3, VER = 1, FADE = 600, small = matchMedia('(max-width:700px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
   // silhouettes : mesures à l'échelle du moteur de la photo (largeur, hauteur, milieu du corps, pieds)
   const SIL = { '1M': [290.7, 613.5, 140.1, 611.2], '1F': [209.6, 575.6, 115.2, 574.6], '2M': [478.2, 707.8, 235.4, 703.5], '2F': [246.3, 585, 127.1, 582.7], '3M': [313.7, 456.1, 156.9, 454.6], '3F': [205.1, 429.7, 89.2, 429.5], '4M': [266.3, 673.8, 131.4, 673.8], '4F': [212.7, 630.7, 94.2, 630], '5M': [271.8, 554.7, 127, 551.3], '5F': [210.4, 563.8, 104.4, 560.6], '6M': [559, 736.2, 281.8, 734.4], '6F': [360.6, 678.8, 189.9, 678.3], '7M': [265.4, 349.6, 136.7, 348.1], '7F': [233.2, 361.1, 113.7, 359.8], '8M': [408.3, 701.2, 179, 689], '8F': [204, 672.7, 98.3, 670.5], '95M': [259.2, 614.7, 116.4, 612.5], '95F': [199.9, 597.7, 109.3, 587.6], '96M': [290.7, 658.8, 152.6, 657.5], '96F': [204.3, 597.7, 106.6, 587.6], inconnue: [274.2, 601.5, 137.1, 601.5] };
   const DL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>';
@@ -3977,34 +3977,44 @@ const GuildHead = (() => {
       const n = who(src), body = j.bodies?.[i] || 'inconnue', s = L.find(x => x.src && who(x.src) === n) || L.find(x => x.id === n) || L.find(x => !x.src && !x.id && x.body === body) || L.find(x => !x.src && !x.id && x.body === 'inconnue') || L.find(x => !x.src && !x.id);
       if (s) { s.src = src; s.id = n; } else extra.push({ src, body }); }); };
     const ok = j => typeof j?.known === 'number', miss = j => ok(j) && (j.known < j.expected || j.missing > 0);
-    const step = async bare => { const S = await sils(L), cv = await draw(G, L.map(x => ({ src: bare ? '' : x.src, body: x.body })), { sils: S, text: 'none', tel }, live); if (cv) put(cv); };
-    const count = j => say(t('geSeen', { a: fmt(Math.min(j.known, j.expected)), b: fmt(j.expected) }));
+    const step = async bare => { const S = await sils(L), cv = await draw(G, L.map(x => ({ src: bare ? '' : x.src, body: x.body })), { sils: S, text: 'none', tel }, live); if (!cv) return; put(cv);
+      if (!bare) { const got = L.filter(x => x.src).map(x => ({ src: x.src, body: x.body })); if (got.length) keep(cv, JSON.stringify({ v: VER, all: got, part: 1 })); } };   // rechargement : rien de perdu
+    const keep = (cv, sig) => { const b = document.createElement('canvas'); b.width = 1600; b.height = 900; b.getContext('2d').drawImage(cv, 0, 0, 1600, 900); b.toBlob(x => x && PhotoBox.put(id, x, sig), 'image/jpeg', .85); };
+    // 15/12 (user : « un loader qui montre que ça charge, pour que les gens ne rechargent pas la page ») : anneau doré qui suit N/20,
+    // reflet sur la photo (ge-busy), « elle se complète toute seule, inutile de recharger » ; arrêté net quand plus rien n'arrive
+    const count = j => { const a = Math.min(j.known, j.expected); el()?.classList.add('ge-busy');
+      say(`<span class="ge-prog" style="--p:${(a / Math.max(1, j.expected)).toFixed(3)}" aria-hidden="true"></span><span class="ge-tk"><b>${t('geTaking', { a: fmt(a), b: fmt(j.expected) })}</b> <span class="ge-nr">· ${t('geNoReload')}</span><span class="ge-nrs">· ${t('geNoReloadS')}</span></span>`); };
+    const stopNote = j => { const v = { a: fmt(Math.min(j.known, j.expected)), b: fmt(j.expected) }; return `<span class="ge-sl">${esc(t('geStop', v))}</span><span class="ge-ss">${esc(t('geStopS', v))}</span>`; };
     let j = await GuildPhoto.call(G.key, 'GET'); if (!live()) return;
     if (ok(j)) { L.length = Math.min(L.length, j.expected); fill(j); if (j.expected < 2) return none(c); }
+    const part = !!had?.part; if (part && miss(j)) count(j);   // photo partielle gardée (rechargement) : montrée, puis complétée
     if (!kept) { if (miss(j)) count(j); else if (ok(j)) say(t('geWait')); await step(true); if (!live()) return; }
     if (miss(j)) {
-      let seen = 0, bad = 0, asked = 0;
+      let seen = 0, bad = 0, asked = 0, last = Date.now();
       for (const t0 = Date.now(); Date.now() - t0 < MAX;) {
-        if (j.known > seen && !kept) { if (j.known < j.expected) await step(false); if (!live()) return; count(j); }
+        if (j.known > seen) { last = Date.now(); if (!kept || part) { if (j.known < j.expected) await step(false); if (!live()) return; count(j); } }
         seen = j.known;
-        if (seen >= j.expected || ['done', 'limit', 'paused', 'notfound'].includes(j.state)) break;   // complet dès que tous sont connus : sans attendre les remplaçants
+        if (seen >= j.expected || ['done', 'limit', 'paused', 'notfound'].includes(j.state) || j.reason) break;
+        if (Date.now() - last > STALL) { c.stall = true; break; }   // 20 s sans nouveau personnage : on s'arrête, sans tourner pour rien   // complet dès que tous sont connus : sans attendre les remplaçants
         if (j.state === 'idle') { if (asked++ > 1) break; const p = await GuildPhoto.call(G.key, 'POST', '&auto=1'); if (!live()) return; if (!p || p.error || ['limit', 'paused', 'notfound'].includes(p.state)) break; }   // remis en file une fois si le serveur a redémarré
         await sleep(POLL); if (!live()) return; if (document.hidden) continue;
         const n = await GuildPhoto.call(G.key, 'GET'); if (!live()) return;
         if (ok(n)) { bad = 0; j = n; fill(j); } else if (++bad > 3) break;
       }
     } else if (!ok(j)) L.forEach(x => { x.src = x.mine || ''; });   // serveur muet : les portraits que la page connaît déjà
-    const all = [...L, ...extra].filter(x => x.src).map(x => ({ src: x.src, body: x.body })), sig = JSON.stringify({ v: VER, all });
+    el()?.classList.remove('ge-busy');
+    if (miss(j)) c.note = stopNote(j);   // découverte arrêtée sans tout trouver : texte honnête
+    const all = [...L, ...extra].filter(x => x.src).map(x => ({ src: x.src, body: x.body })), sig = JSON.stringify({ v: VER, all, ...(miss(j) ? { part: 1 } : {}) });
     if (kept && !ok(j)) c.state = 'end';
     else if (all.length > 1) {
       if (kept?.sig !== sig) {
         const cv = await draw(G, all, { text: 'none', tel }, live); if (!live()) return;
-        if (cv) { put(cv); const b = document.createElement('canvas'); b.width = 1600; b.height = 900; b.getContext('2d').drawImage(cv, 0, 0, 1600, 900); b.toBlob(x => x && PhotoBox.put(id, x, sig), 'image/jpeg', .85); } else if (!kept) return none(c);
+        if (cv) { put(cv); keep(cv, sig); } else if (!kept) return none(c);
       }
       ready(c, all); c.state = 'end';
     } else if (!kept) none(c); else c.state = 'end';
   }
-  const ready = (c, all) => { c.photo = all; say(`<button type="button" class="ge-dl">${DL}<span>${t('geDl')}</span></button>`); };
+  const ready = (c, all) => { c.photo = all; say(`${c.note ? `<span class="ge-stop" role="status">${c.note}</span>` : ''}<button type="button" class="ge-dl">${DL}<span>${t('geDl')}</span></button>`); };
   // pas de photo : les silhouettes s'effacent, le décor reste, à la même hauteur
   function none(c) { c.state = 'end'; say(''); $$('#ge .ge-p').forEach(o => { if (calm.matches || !o.animate) return o.remove(); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, fill: 'forwards' }).finished.then(() => o.remove(), () => o.remove()); }); }
   // le fichier, en 1920×1080 : la photo avec le nom de la guilde dessous, comme la première version (14/12, user), signée dropamine.app
