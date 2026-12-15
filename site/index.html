@@ -144,17 +144,15 @@
 
 <!-- ============ HOME / ACCUEIL ============ -->
 <section class="view on" id="home" aria-label="Dropamine">
-  <div class="h2-ban" data-h2ban="A" hidden></div>
   <script>
     // bannières Secret Stranger et Forever Wrapped : écrites dès le premier rendu, pour que la page ne descende pas quand app.js arrive.
-    // Mêmes textes, mêmes dates et même HTML que Home2.banHtml (app.js) : un test compare les deux. Admins seulement tant que BAN_OPEN est faux dans app.js.
+    // Mêmes textes, mêmes dates et même HTML que Home2.banHtml (app.js) : un test compare les deux. Pour tous depuis le 15/12 (BAN_OPEN vrai dans app.js) ; sous la photo seulement.
     window.BAN_T = {"en":["Secret Stranger","Winter Veil event, Dec 15 to Jan 2","Your year on WoW Forever"],"fr":["L’Illustre Inconnu","Voile d’hiver, du 15 décembre au 2 janvier","Ton année sur WoW Forever"],"de":["Der große Unbekannte","Winterhauchfest, 15. Dezember bis 2. Januar","Dein Jahr auf WoW Forever"],"es":["El ilustre desconocido","Festival de Invierno, del 15 de diciembre al 2 de enero","Tu año en WoW Forever"],"it":["L’illustre sconosciuto","Grande Inverno, dal 15 dicembre al 2 gennaio","Il tuo anno su WoW Forever"],"pt":["O ilustre desconhecido","Véu de Inverno, de 15 de dezembro a 2 de janeiro","Seu ano no WoW Forever"],"ru":["Тайный незнакомец","Зимний Покров, с 15 декабря по 2 января","Твой год на WoW Forever"]};
     window.banFirst = function (at) { try { var d = document.documentElement, l = d.lang, x = BAN_T[l] || BAN_T.en, n = Date.now(), el = document.querySelector('#home [data-h2ban="' + at + '"]');
-      if (localStorage.getItem('dropAdm') !== '1' || d.dataset.boot || at !== (/[?&]ban=b\b/i.test(location.search) ? 'B' : 'A')) return;
+      if (d.dataset.boot || at !== 'B') return;
       var b = function (k, u, v, a, s) { return '<a class="h2-b-' + k[0] + '" href="' + u + '"' + v + '><img src="/img/ban/' + k + '-v1.webp" alt="" width="660" height="228" decoding="async"><b>' + a + '</b><span>' + s + '</span></a>'; };
       el.innerHTML = (n < new Date(2027, 0, 3) ? b('secret-stranger', l === 'fr' ? '/fr/illustre-inconnu/' : '/secret-stranger/', ' data-view-link="noel"', x[0], x[1]) : '') + (n < Date.parse('2027-01-01T00:00:00+01:00') ? b('forever-wrapped', l === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', x[2]) : '');
       el.hidden = !el.innerHTML; } catch (e) { /* app.js les écrira */ } };
-    banFirst('A');
   </script>
   <div id="wrban" class="wrban" hidden></div>
   <div id="dash" class="dash" hidden></div>

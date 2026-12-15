@@ -1600,8 +1600,8 @@ document.addEventListener('click', e => {
 // Rien n'est supprimé : présentation, vidéo, blocs de l'addon, étapes et FAQ passent sur la page Télécharger ; la semaine, le direct et
 // « Où en es-tu ? » s'ouvrent dans « Tout le reste ». Les éléments d'origine sont déplacés, jamais copiés (ancres et liens gardés).
 const HOME2_OPEN = true;
-// bannières Secret Stranger et Forever Wrapped de l'accueil (user, 14/12 au soir) : admins d'abord ; A = en haut, sous le menu ; B = sous la photo (?ban=b pour comparer)
-const BAN_OPEN = false, BAN_AT = /[?&]ban=b\b/i.test(location.search) ? 'B' : 'A';
+// bannières Secret Stranger et Forever Wrapped de l'accueil (user, 14/12 au soir) ; ouvertes à tous le 15/12 (user : « oui publie B ») : sous la photo
+const BAN_OPEN = true, BAN_AT = 'B';
 Object.assign(I18N, {
   h2Gph: ['Name of your guild', 'Nom de ta guilde'],
   h2Gbtn: ['See the photo', 'Voir la photo'],

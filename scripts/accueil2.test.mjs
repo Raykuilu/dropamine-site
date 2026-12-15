@@ -77,7 +77,7 @@ test('« Tout le reste » : ni les pages du menu, ni ce qui est déjà plus haut
 // bannières Secret Stranger et Forever Wrapped (14/12) : admins d'abord, vrai texte en 7 langues, images légères, chacune a sa fin
 test('bannières de l’accueil : texte hors de l’image, 7 langues, plus de doublon, chacune se retire seule', async () => {
   const { readFileSync, statSync } = await import('node:fs'), rd = p => readFileSync(new URL('../site/' + p, import.meta.url), 'utf8'), a = rd('app.js');
-  assert.match(a, /const BAN_OPEN = false, BAN_AT = /);
+  assert.match(a, /const BAN_OPEN = (true|false), BAN_AT = /);
   assert.match(a, /noelOk\(\) && \['secret-stranger'/); assert.match(a, /wrSeason\(\) && \['forever-wrapped'/);
   assert.match(a, /const wrap = \(\) => !wrSeason\(\) \|\| ban\(\) \?/); assert.match(a, /el\.hidden = x\.view === 'noel' && noelOk\(\) && ban\(\)/);
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) { const u = JSON.parse(rd(`data/i18n/${l}.json`)).ui; for (const k of ['h2bN', 'h2bW', 'xnTitle']) assert.ok(u[k], l + ' ' + k); }
