@@ -1,6 +1,6 @@
 {
   "eu/ray-kuilu": {
-    "weapons": 798,
+    "weapons": 799,
     "weaponList": [
       {
         "id": "axes",
@@ -16,7 +16,7 @@
       },
       {
         "id": "maces2h",
-        "rank": 170
+        "rank": 171
       },
       {
         "id": "swords",
@@ -71,7 +71,7 @@
         "rank": 0
       }
     ],
-    "defense": 234,
+    "defense": 235,
     "level": 48,
     "professions": [
       {
@@ -129,7 +129,7 @@
     ],
     "version": "3.22.2",
     "at": "2026-12-15",
-    "played": 1590274,
+    "played": 1601081,
     "lc": "frFR",
     "equipped": [
       "unarmed"
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 196,
+      "sessions": 198,
       "goalsHit": 5,
-      "playtime": 405176
+      "playtime": 410532
     },
     "hunt": [
       {
