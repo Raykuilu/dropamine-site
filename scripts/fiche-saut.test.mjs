@@ -149,3 +149,8 @@ test('photo de guilde : anneau N/20 et « inutile de recharger », arrêt après
   assert.match(app, /keep\(cv, JSON\.stringify\(\{ v: VER, all: got, part: 1 \}\)\)/); assert.match(app, /const part = !!had\?\.part;/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.ge-prog\{animation:none\}\.ge\.ge-busy \.ge-ph::after\{animation:none;display:none\}\}/);
 });
+
+// 15/12 (check-layout : « colonnes déséquilibrées · vide de 111 px sous la carte » a2-col) : sans carte de guilde, plus de fil sur deux rangées
+test('accueil 2 : une carte sur deux rangées seulement si ses deux voisines existent (fil : collection + guilde ; raid : prochaine étape + sorties)', () => {
+  assert.match(css, /\.a2-h2:not\(:has\(>\.a2-guild\)\)>\.a2-feed,\.a2-h2:not\(:has\(>\.a2-col\)\)>\.a2-feed,\.a2-h2:not\(:has\(>\.a2-runs\)\)>\.a2-raid,\.a2-h2:not\(:has\(>\.a2-nextt\)\)>\.a2-raid\{grid-row:auto\}/);
+});
