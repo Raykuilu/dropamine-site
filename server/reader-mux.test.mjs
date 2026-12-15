@@ -23,9 +23,9 @@ test('durée de chaque lecture renvoyée par le fil ; journal des lectures longu
   assert.deepEqual(s.list.map(x => x.fn), ['x', 'y']);
 });
 
-test('mémoire (15/12, garde dépassée) : fils rapide et accueil plafonnés à 64 Mo de tas ; cache de l’historique de l’export à 64 Mo', async () => {
+test('mémoire (15/12, garde dépassée) : fils rapide et accueil plafonnés à 64 Mo de tas ; cache de l’historique de l’export gardé à 160 Mo', async () => {
   const s = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(s, /const READER_SMALL = \{ maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 \}/);
   assert.equal((s.match(/\{ cacheKb: 4096, fast: true \}, READER_SMALL\)/g) ?? []).length, 2);
-  const { EXPORT_HIST_CACHE_KB } = await import('./stats-build.mjs'); assert.equal(EXPORT_HIST_CACHE_KB, 64 * 1024);
+  const { EXPORT_HIST_CACHE_KB } = await import('./stats-build.mjs'); assert.equal(EXPORT_HIST_CACHE_KB, 160 * 1024);   // 64 Mo : aucun gain mesuré
 });

@@ -274,8 +274,8 @@ export function buildStats(d, { popx = null, regions = REGIONS } = {}) {
 export const EXPORT_CACHE_KB = 128 * 1024;
 // 11/12 (rg17, CHEF : option c) : l'historique sur une 2e connexion avec son propre cache (hist + index ≈ 121 Mo, lus une seule fois) ;
 // chars, lu une seule fois dans l'ordre des rowid, n'a pas besoin de cache : 8 Mo. Mémoire : 8 + 160 Mo pendant l'export, contre 128.
-// 15/12 (garde mémoire dépassée, rss 1 471 Mo) : 160 → 64 Mo pour l'historique, de quoi payer les deux fils de lecture ajoutés
-export const EXPORT_CHARS_CACHE_KB = 8 * 1024, EXPORT_HIST_CACHE_KB = 64 * 1024;
+// 15/12 : 64 Mo essayé (garde mémoire dépassée) : aucun gain mesuré par DEV PERF (pic de l'export ≈ +650 Mo dans les deux cas), 2 s plus lent : 160 gardé
+export const EXPORT_CHARS_CACHE_KB = 8 * 1024, EXPORT_HIST_CACHE_KB = 160 * 1024;
 // open() : nouvelle connexion en lecture seule ; toujours fermée à la fin, même en cas d'erreur
 export function withHistConn(open, kb, fn) {
   const h = open();
