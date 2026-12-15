@@ -3444,6 +3444,12 @@ const QPop = (() => {
   return { hide };
 })();
 // notes 0–100 du Score global (part des personnages du même type que l'on dépasse), couleurs de tranche comme « ta place »
+// notes du Score global tirées des rangs quand le serveur n'a pas encore calculé scoreParts (fiche lue après la passe Score) : centile = part des joueurs derrière, comme le serveur (égalités non comptées)
+const partsFromRanks = R => { const pc = x => x?.r && x.of ? Math.max(0, Math.min(100, Math.round(1000 * (x.of - x.r + 1) / x.of) / 10)) : null, o = {};
+  for (const k of ['total', 'level', 'defense', 'hk', 'kd', 'duels', 'killingBlows', 'kills', 'quests', 'dungeons', 'flights']) { const v = pc(R?.[k]); if (v != null) o[k] = v; }
+  const pr = Object.keys(R || {}).filter(k => /^p\d+$/.test(k)).map(k => pc(R[k])).filter(v => v != null).sort((a, b) => b - a).slice(0, 2);
+  if (pr.length) o.prof = Math.round(10 * pr.reduce((a, b) => a + b, 0) / pr.length) / 10;
+  return o; };
 const SCORE_PARTS = [['total', () => skillById('total').label()], ['level', () => t('level')], ['defense', () => t('defense')], ['hk', () => t('stRecHk')],
   ['kd', () => skillById('kd').label()], ['duels', () => skillById('duels').label()], ['killingBlows', () => t('qKb')], ['kills', () => t('stRecKills')],
   ['quests', () => t('stRecQuests')], ['dungeons', () => t('stRecDungeons')], ['flights', () => t('stRecFlights')], ['prof', () => t('professions')]];
@@ -3495,8 +3501,8 @@ function charPv(p, peers, { picker, desc, hist }) {
     <section class="cx-card"><h3>${t('chCombat')}</h3><div class="slist">${combat.map(pvLine).join('')}</div><p class="cx-note snote">${t('chWpnNote')}</p></section>
     <section class="cx-card"><h3>${t('professions')}</h3>${profs.length ? `<div class="slist">${profs.map(pvLine).join('')}</div>` : `<p class="cx-mut">${t('chNoProf')}</p>`}</section></div>`;
   // Score global en 2 colonnes, En chiffres (+ progression)
-  const parts = p.scoreParts || {}, sp = SCORE_PARTS.filter(([k]) => parts[k] != null);
-  const score = sp.length ? `<section class="cx-card"><h3>${t('scoreT')}${qtip(capF(t('scoreNote')) + '. ' + t('scoreMax'))}<small>${t('chScoreSub', { m: esc(rs) })}</small>${R.score?.r ? `<span class="chv-tn">${ord(R.score.r)}${R.score.of ? ' ' + t('chOf', { n: fmt(R.score.of) }) : ''}</span>` : ''}</h3>
+  const parts = p.scoreParts || partsFromRanks(R), sp = SCORE_PARTS.filter(([k]) => parts[k] != null);
+  const score = sp.length ? `<section class="cx-card"><h3>${t('scoreT')}${qtip(capF(t('scoreNote')) + '. ' + t('scoreMax'))}<small>${t('chScoreSub', { m: esc(rs) })}</small>${R.score?.r ? `<span class="chv-tn">${ord(R.score.r)}${R.score.of ? ' ' + t('chOf', { n: fmt(R.score.of) }) : ''}</span>` : `<span class="chv-tn">${scoreWait(pkey(p))}</span>`}</h3>
     <ul class="qlist sc-list chv-sc">${sp.map(([k, l]) => `<li class="${qTier(parts[k])}"><span>${esc(capF(l()))}${k === 'defense' && parts.defenseEst ? ` <em class="sc-est" title="${esc(t('tipEstDef'))}">${t('est')}</em>` : ''}</span><i class="qbar"><i style="width:${Math.max(2, parts[k])}%"></i></i><b>${fmt(parts[k])}</b></li>`).join('')}</ul></section>` : '';
   const num = (v, l) => v == null ? '' : `<div class="chv-n"><b>${fmt(v)}</b><span>${l}</span></div>`;
   const nums = [num(st.quests, t('quests')), num(st.kills, t('kills')), num(st.dungeons, t('dungeons')), num(st.flights, t('flights')), num(st.fish, t('fish')), num(st.deaths, t('deaths'))].join('');
