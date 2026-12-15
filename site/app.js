@@ -424,7 +424,7 @@ const I18N = {
   updated: ['Hiscores updated {d}.', 'Hiscores mis à jour le {d}.'], meta: ['Version {v} · free · open source (MIT) · 7 languages', 'Version {v} · gratuit · open source (MIT) · 7 langues'],
   loading: ['Loading…', 'Chargement…'],
   oopsT: ['Something went wrong', 'Un souci d’affichage'], oopsD: ['This part of the page could not be shown. Try again; the rest of the site still works.', 'Cette partie de la page n’a pas pu s’afficher. Réessaie ; le reste du site fonctionne.'],
-  srvT: ['Server unavailable', 'Serveur indisponible'], staleAt: ['Data from {h}', 'Données de {h}'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
+  srvT: ['Server unavailable', 'Serveur indisponible'], cxWait: ['The Codex is computed on the server, which is slow to answer: the page will show up by itself as soon as it does.', 'Le Codex se calcule sur le serveur, qui tarde à répondre : la page s’affichera toute seule dès qu’il répond.'], staleAt: ['Data from {h}', 'Données de {h}'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
   readingT: ['Reading in progress…', 'Lecture en cours…'], readingD: ['Not read from the armory yet. Try again in a few minutes.', 'Pas encore relevé dans l’armurerie. Réessaie dans quelques minutes.'],
   metaChar: ['Skills, progress and rank on the Dropamine Hiscores for WoW Forever {r}, checked against the official armory.', "Compétences, progression et rang sur les Hiscores Dropamine de WoW Forever {r}, vérifiés sur l'armurerie officielle."],
   metaGuild: ['{n}: members, levels and progress of the week on the Dropamine Hiscores for WoW Forever {r}.', '{n} : membres, niveaux et progression de la semaine sur les Hiscores Dropamine de WoW Forever {r}.'],
@@ -2815,9 +2815,12 @@ function renderCodex() {
   const box = $('#stats-panel'); if (!box) return;
   const { r, rs } = cxSel(), world = CX_OPEN, path = cxPath(r, rs), j = Hs.peek(path);
   if (!j) {
-    box.innerHTML = `<div class="codex">${pageSkel('stats')}</div>`;
-    Hs.get(path, 10 * 60e3).then(() => { if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
-      .catch(() => { if (state.view === 'stats') box.innerHTML = failed(); });
+    if (!box.querySelector('.cx-wait')) box.innerHTML = `<div class="codex">${pageSkel('stats')}</div>`;
+    // 15/12 (« jamais de page blanche ») : le Codex n'existe que côté serveur ; après 4 s, on le dit au lieu d'un squelette, et la page
+    // se dessine toute seule dès que la réponse arrive
+    const tm = setTimeout(() => { if (state.view === 'stats' && !Hs.peek(path)) box.innerHTML = `<div class="codex"><div class="empty oops cx-wait" role="status"><b>${t('srvT')}</b>${t('cxWait')}</div></div>`; }, 4e3);
+    Hs.get(path, 10 * 60e3).then(() => { clearTimeout(tm); if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
+      .catch(() => { clearTimeout(tm); if (state.view === 'stats') box.innerHTML = failed(); });
     return;
   }
   // Ton rang : les rangs du joueur arrivent avec /hs/me-dash (déjà demandé à la connexion) ; on redessine à leur arrivée
@@ -5216,15 +5219,19 @@ function renderGuild() {
   if (DATA.failed) { $('#guild-panel').innerHTML = failed(); return; }
   if (!state.g) return renderGuildList();
   // page d'une guilde : la liste du relevé (/hs/guild), avec la fiche complète des membres lus quand le serveur la donne (full=1)
-  const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, known = Hs.peek(gpath);
+  // 15/12 (« jamais de page blanche ») : 4 s pour /hs/guild ; ensuite la page se dessine avec les membres connus par l'index, et se
+  // redessine quand la liste du serveur arrive (API muette : la page reste, sans message d'échec)
+  const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, known = Hs.peek(gpath) || (GLATE.has(gpath) ? {} : null);
   if (!known) {
     // /hs/guild peut mettre 30 s (03/12) : l'en-tête connu par la liste tout de suite, les membres ensuite ; « indisponible » après 2 essais
     const panel = $('#guild-panel'), big = GuildHead.on(), head = big ? '' : guildPreHead(gk), here = () => state.view === 'guild' && state.g === gk.split('/')[1];
     if (big) GuildHead.show(guildPreData(gk)); else GuildHead.hide();
     panel.innerHTML = head + pageSkel('guild');
     slowNote(panel);
-    Hs.get(gpath).then(j => { remember(j.players); if (here()) { renderGuild(); animate($('#guild')); } })
-      .catch(() => { if (here()) panel.innerHTML = head + failed(true); });
+    const local = () => guilds().find(x => x.slug === state.g)?.members?.length, late = () => { if (!local()) return false; GLATE.add(gpath); if (here()) renderGuild(); return true; };
+    const tm = setTimeout(late, 4e3);
+    Hs.get(gpath).then(j => { clearTimeout(tm); GLATE.delete(gpath); remember(j.players); if (here()) { renderGuild(); animate($('#guild')); } })
+      .catch(() => { clearTimeout(tm); if (!late() && here()) panel.innerHTML = head + failed(true); });
     return;
   }
   const fromApi = (known.players || []).filter(p => (p.region || 'eu') === state.region);
@@ -5442,9 +5449,12 @@ const ItemTip = (() => {
 let ART = null, artLoad = null, RUNS = null, runsLoad = null;
 const loadArt = () => artLoad ??= fetch('data/art.json').then(r => r.json()).then(j => { ART = j; }).catch(() => { ART = {}; });
 let runsSig = '', runsBackoff = 0;
-const loadRuns = (force) => (force || !runsLoad) ? (runsLoad = fetch(API + '/runs', { cache: 'no-cache' })
+// 15/12 : 10 s au plus (avant : aucun délai, « Chargement… » sans fin si l'API se taisait) ; dernière liste gardée (dropRuns, publique)
+// montrée tout de suite ; la page n'attend la liste que 3 s (renderRuns)
+const runsKept = () => { try { const c = JSON.parse(localStorage.getItem('dropRuns') || 'null'); return Array.isArray(c?.runs) && Date.now() - c.at < 2 * 864e5 ? c : null; } catch { return null; } };
+const loadRuns = (force) => (force || !runsLoad) ? (RUNS ??= runsKept()?.runs, runsLoad = fetch(API + '/runs', { cache: 'no-cache', ...tmo(10e3) })
   .then(r => { if (r.status === 429) { runsBackoff = Math.min(4, runsBackoff + 1); throw new Error('429'); } runsBackoff = 0; return r.json(); })
-  .then(j => { RUNS = j.runs || []; Notif?.check?.(); }).catch(e => { if (e.message !== '429') RUNS = RUNS ?? null; })) : runsLoad;
+  .then(j => { RUNS = j.runs || []; try { localStorage.setItem('dropRuns', JSON.stringify({ at: Date.now(), runs: RUNS })); } catch { /* plein */ } Notif?.check?.(); }).catch(e => { if (e.message !== '429') RUNS = RUNS ?? null; })) : runsLoad;
 // rafraîchissement : toutes les 60 s (plus lent si le serveur demande de patienter), seulement page Runs visible,
 // et jamais pendant qu'on remplit un formulaire ; on ne redessine que si la liste a changé
 setInterval(async () => {
@@ -5776,7 +5786,8 @@ function renderRuns() {
     box.innerHTML = pageSkel('runs');
     // données des joueurs pas encore là : leur arrivée redessine la page (sans cette garde, la promesse déjà tenue relançait
     // renderRuns en boucle et figeait l'onglet)
-    if (!LOOT || !ITEMS || !ART) Promise.all([loadLoot(), loadItems(), loadArt(), loadRuns()]).then(() => { if (state.view === 'runs') { renderRuns(); animate($('#runs')); } });
+    if (!LOOT || !ITEMS || !ART) { const rl = loadRuns(); Promise.all([loadLoot(), loadItems(), loadArt(), Promise.race([rl, new Promise(r => setTimeout(r, 3e3))])]).then(() => { if (state.view === 'runs') { renderRuns(); animate($('#runs')); }
+      rl.then(() => { if (state.view === 'runs' && LOOT) { const v = $('#runs'), old = NumFx.snap(v); SOFT = true; renderRuns(); SOFT = false; NumFx.play(v, old); } }); }); }   // liste arrivée après 3 s
     return;
   }
   if (LOOT.failed || DATA.failed) { box.innerHTML = failed(); return; }
@@ -6951,6 +6962,7 @@ Object.assign(I18N, {
   rdLoot: ['Raid loot', 'Butin de raid'], rdLootSub: ['Worn = seen on the Armory', 'Porté = vu dans l’armurerie'], rdNoLoot: ['No raid item seen yet.', 'Aucun objet de raid vu pour l’instant.'],
   rdOther: ['Other bosses', 'Autres boss'], rdNoBoss: ['The bosses of this raid will show here as soon as the addon reports them.', 'Les boss de ce raid s’afficheront ici dès que l’addon les signalera.'],
   rdErr: ['The raids could not be loaded. Try again in a moment.', 'Les raids n’ont pas pu être chargés. Réessaie dans un instant.'], rdRetry: ['Try again', 'Réessayer'],
+  rdNoApi: ['The server is not answering: raids as the site knows them, without guild progress. The page will update by itself.', 'Le serveur ne répond pas : les raids tels que le site les connaît, sans la progression des guildes. La page se mettra à jour toute seule.'],
   rdStale: ['Data from {h}, trying again…', 'Données de {h}, nouvel essai en cours'],
   // page d'attente
   rdWaitK: ['{d} · raids open', '{d} · ouverture des raids'], rdNights: ['{n} more nights.', 'Plus que {n} nuits.'], rdNight1: ['One last night.', 'Plus qu’une nuit.'], rdToday: ['It’s tonight.', 'C’est ce soir.'],
@@ -6992,6 +7004,11 @@ const Raids = (() => {
   // localStorage (≈ 3 Ko) ; si les deux essais échouent, la page est dessinée avec cette copie ; jamais pour les données de démo (qx)
   const rdSaved = {}, rdKey = r => 'dropRaids:' + r;
   const rdSave = (r, j) => { if (qx || !j || rdSaved[r] === j) return j; rdSaved[r] = j; try { localStorage.setItem(rdKey(r), JSON.stringify({ at: Date.now(), j })); } catch { /* plein ou interdit */ } return j; };
+  // raids connus du site sans l'API (visiteur nouveau, API muette) : même forme que /hs/raids, sans progression des guildes
+  const rdStatic = () => loadLoot().then(() => { const l = Object.entries(RAIDS).filter(([, r]) => !r.activity); if (!l.length) return null; const rs = l.map(([key, r], i) => {
+    const o = Math.floor(Date.parse(r.opens || '') / 1e3) || null, d = LOOT?.dungeons?.find(x => x.key === key), nm = d?.name || r.names?.[0] || key;
+    return { id: key, order: i + 1, size: r.size, name: { en: d?.names?.[0] || nm, fr: nm }, opensAt: o, open: !!o && o * 1e3 <= Date.now(), bosses: (d?.bosses || []).map((b, k) => ({ order: k + 1, name: typeof b === 'string' ? b : b.name || '' })) }; });
+    const os = rs.map(r => r.opensAt).filter(Boolean); return { v: 1, region: state.region, at: 0, opensAt: os.length ? Math.min(...os) : null, open: rs.some(r => r.open), nextOpensAt: null, raids: rs }; }).catch(() => null);
   const rdCopy = r => { if (qx) return null; try { const c = JSON.parse(localStorage.getItem(rdKey(r)) || 'null'); return c?.j && c.at ? c : null; } catch { return null; } };
   const get = r => Hs.get(`/hs/raids?r=${r}${qx}`, 60e3).then(j => rdSave(r, j));
   const mine = () => Bnet.logged?.() ? Hs.get('/me/raids' + (qx ? '?' + qx.slice(1) : ''), 60e3).catch(() => null) : Promise.resolve(null);
@@ -7353,13 +7370,20 @@ const Raids = (() => {
   async function render() {
     const box = $('#raids-panel'); if (!box) return;
     // ouverte à tous (02/12) : le compte n'est pas encore lu → squelette (« Ta préparation » et /me/raids en dépendent)
-    if (!Bnet.ready?.()) { if (!box.querySelector('.rd')) box.innerHTML = pageSkel('raids'); return; }
+    if (!Bnet.ready?.() && performance.now() < 4e3) { if (!box.querySelector('.rd')) box.innerHTML = pageSkel('raids'); return; }   // 15/12 : 4 s au plus (compte lu ensuite : redessin)
     const k = ++n, other = state.region === 'eu' ? 'us' : 'eu';
     const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
     if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
     try {
       let stale = null;
-      let [j, jo, me, lv] = await Promise.all([get(state.region).catch(e => { const c = rdCopy(state.region); if (!c) throw e; stale = { at: c.at, e }; return c.j; }), get(other).catch(() => rdCopy(other)?.j ?? null), mine(), lives(), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? loadMeDash() : null]);
+      // 15/12 (« jamais de page blanche ») : 4 s pour l'API ; ensuite la copie gardée, sinon les raids connus du site (data/raids.json :
+      // tailles, ouvertures, boss du butin) ; la réponse de l'API, si elle vient plus tard, redessine la page
+      const LATE = {}, late = (q, v) => Promise.race([q, new Promise(r => setTimeout(r, 4e3, v))]), main = get(state.region);
+      let [j, jo, me, lv] = await Promise.all([late(main, LATE).catch(e => e).then(async x => { if (x && x !== LATE && !(x instanceof Error) && typeof x !== 'number') return x;
+          if (x === LATE) main.then(() => { if (k === n && state.view === 'raids') render(); }, () => {});
+          const c = rdCopy(state.region); if (c) { stale = { at: c.at, e: x === LATE ? null : x }; return c.j; }
+          const st = await rdStatic(); if (!st) throw x === LATE ? new Error('délai') : x; stale = { at: 0, e: x === LATE ? null : x }; return st; }),
+        late(get(other).catch(() => rdCopy(other)?.j ?? null), rdCopy(other)?.j ?? null), late(mine(), null), late(lives(), NO_LIVE), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? late(loadMeDash(), null) : null]);
       if (k !== n || state.view !== 'raids') return;
       j = norm(j); jo = norm(jo);
       const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
@@ -7367,9 +7391,9 @@ const Raids = (() => {
       // à rebours passe tout en haut (09/12, user) ; ensuite, comportement normal
       box.innerHTML = !raidsOpen() ? raidBanner() + pageB(j, jo, me, p, lv) : apiOpen(j) ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
       // copie gardée : note discrète en haut, diagnostic en petit dessous ; nouvel essai tout seul (visibilitychange, online, 60 s)
-      if (stale) { const h = new Date(stale.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
-        box.insertAdjacentHTML('afterbegin', `<div class="rd-stale" role="status"><p class="snote">${esc(t('rdStale', { h }))}</p><p class="snote rd-why"></p></div>`);
-        diag(stale.e, box.querySelector('.rd-why'), k); }
+      if (stale) { const h = stale.at ? new Date(stale.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
+        box.insertAdjacentHTML('afterbegin', `<div class="rd-stale" role="status"><p class="snote">${esc(h ? t('rdStale', { h }) : t('rdNoApi'))}</p><p class="snote rd-why"></p></div>`);
+        if (stale.e) diag(stale.e, box.querySelector('.rd-why'), k); }
       $('#raids-panel .rb-pills')?.addEventListener('scroll', rbPw, { passive: true }); rbPw();
       clearInterval(tick);
       tick = setInterval(() => {
@@ -7722,6 +7746,7 @@ const Noel = (() => {
   return { render };
 })();
 
+const GLATE = new Set();   // pages de guilde dessinées sans /hs/guild (API lente ou muette)
 function renderRaids() { Raids.render(); }
 
 const RENDER = { noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };

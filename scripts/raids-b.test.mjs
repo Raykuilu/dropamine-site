@@ -10,7 +10,7 @@ const mod = app.slice(app.indexOf('const Raids = (() => {'), app.indexOf('functi
 test('Raids B : ouverte à tous, contrôles de démo réservés aux admins', () => {
   assert.ok(!mod.includes('RB_ON'), 'plus de restriction admin');
   assert.ok(mod.includes('apiOpen(j) ? pageB(j, jo, me, p, lv) : waitPage(j, me, p)'));
-  assert.ok(mod.includes('mine(), lives(),'), '/hs/live lu pour tout le monde');
+  assert.ok(mod.includes('late(mine(), null), late(lives(), NO_LIVE),'), '/hs/live lu pour tout le monde');
   assert.ok(mod.includes("const rbLvA = () => Bnet.admin?.() ? rbLv : '';"), 'rbLv ignoré hors admin');
   assert.ok(mod.includes('const lvMode = x => { if (!Bnet.admin?.()) return;'), 'Raids.lvMode sans effet hors admin');
   assert.ok(!/RB_DEMO/.test(mod.replace(/const RB_DEMO = \[[\s\S]*?\];/, '').replaceAll('(lv ? lv.live : RB_DEMO)', '')), 'RB_DEMO utilisé seulement quand lv est nul');

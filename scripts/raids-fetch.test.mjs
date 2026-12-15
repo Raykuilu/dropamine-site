@@ -63,9 +63,11 @@ test('copie gardée : dernière réponse par région, page dessinée avec elle s
   assert.match(src, /const get = r => Hs\.get\(`\/hs\/raids\?r=\$\{r\}\$\{qx\}`, 60e3\)\.then\(j => rdSave\(r, j\)\);/);
   assert.match(src, /localStorage\.setItem\(rdKey\(r\), JSON\.stringify\(\{ at: Date\.now\(\), j \}\)\)/);
   assert.match(src, /if \(qx \|\| !j \|\| rdSaved\[r\] === j\) return j;/);   // jamais les données de démo
-  assert.match(src, /get\(state\.region\)\.catch\(e => \{ const c = rdCopy\(state\.region\); if \(!c\) throw e; stale = \{ at: c\.at, e \}; return c\.j; \}\)/);
+  // 15/12 : 4 s pour l'API, puis la copie gardée (sinon les raids du site) ; l'API arrivée plus tard redessine
+  assert.match(src, /const c = rdCopy\(state\.region\); if \(c\) \{ stale = \{ at: c\.at, e: x === LATE \? null : x \}; return c\.j; \}/);
+  assert.match(src, /late\(main, LATE\)\.catch\(e => e\)/);
   assert.match(src, /rdStale: \['Data from \{h\}, trying again…', 'Données de \{h\}, nouvel essai en cours'\]/);
-  assert.match(src, /class="rd-stale" role="status"><p class="snote">\$\{esc\(t\('rdStale', \{ h \}\)\)\}<\/p><p class="snote rd-why"><\/p>/);
+  assert.match(src, /class="rd-stale" role="status"><p class="snote">\$\{esc\(h \? t\('rdStale', \{ h \}\) : t\('rdNoApi'\)\)\}<\/p><p class="snote rd-why"><\/p>/);
   // nouvel essai tout seul : visibilitychange, online et toutes les 60 s
   assert.match(src, /\$\('#raids-panel \[data-rdretry\], #raids-panel \.rd-stale'\)\) render\(\); \};/);
   assert.match(src, /\(\$\('#raids-panel \.rd-stale'\) \|\| /);
