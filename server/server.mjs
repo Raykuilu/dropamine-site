@@ -781,6 +781,7 @@ function startStats() {
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
 // 15/12 : limits = resourceLimits du fil (les deux fils de lecture ajoutés : tas plafonné à 64 Mo)
+const LONG_READS = new Set(['marks', 'movers', 'compare', 'pending']), LONG_READ_MS = 5 * 60e3;
 function startHelper(file, label, set, extra = {}, limits = undefined) {
   const w = new Worker(new URL(file, import.meta.url), { workerData: { stateDir: STATE_DIR, ...extra }, ...(limits ? { resourceLimits: limits } : {}) });
   const calls = new Map(), fns = new Map(); let n = 0;   // fns : nom de chaque lecture en cours, même abandonnée (journal des lectures longues)
@@ -795,7 +796,9 @@ function startHelper(file, label, set, extra = {}, limits = undefined) {
   });
   set({
     call: (fn, ...args) => new Promise((res, rej) => {
-      const id = ++n, t = setTimeout(() => { calls.delete(id); rej(new Error('délai dépassé')); }, 30e3);
+      // 15/12 (DEV PERF, CHEF) : marks, movers, compare, pending peuvent dépasser 30 s à froid ; leur réponse est attendue jusqu'à
+      // LONG_READ_MS (le fil la termine de toute façon une fois commencée) pour être rangée dans le cache des routes, qui répond pending entre-temps
+      const id = ++n, t = setTimeout(() => { calls.delete(id); rej(new Error('délai dépassé')); }, LONG_READS.has(fn) ? LONG_READ_MS : 30e3);
       calls.set(id, { res, rej, t }); w.postMessage({ type: 'call', id, fn, args, until: Date.now() + 30e3 });   // 03/12 : sauté par le fil s'il arrive après
       if (fns.size < 5000) fns.set(id, fn);
     }),

@@ -122,3 +122,20 @@ test('première réponse en échec (délai du fil) : pending, jamais d’erreur'
   const r = await c.get('heavy', 'k2', 600, () => Promise.reject(new Error('délai dépassé')), { ms: 50, body: { pending: true, retryIn: 5000 } });
   assert.equal(r.pending, true);
 });
+// 15/12 (CHEF) : calcul plus long que le délai du fil (40 s en prod, ici 40 × 10 ms) : pending pendant le calcul, le résultat à sa fin,
+// puis tout de suite à l'appel suivant ; marks, movers, compare, pending attendus 5 min par le fil principal (server.mjs)
+test('calcul de 40 s : pending, puis le résultat à sa fin, puis tout de suite', async () => {
+  const c = makeHsCache(), first = { ms: 20, body: { pending: true, retryIn: 5000 } };
+  let n = 0; const slow = () => { n++; return new Promise(r => setTimeout(r, 400, { skills: { a: 1 } })); };
+  const t0 = Date.now();
+  assert.equal((await c.get('heavy', 'm', 600, slow, first)).pending, true);
+  assert.equal((await c.get('heavy', 'm', 600, slow, first)).pending, true, 'toujours en calcul');
+  let got = null; while (!got) { const r = await c.get('heavy', 'm', 600, slow, first); if (!r.pending) got = r; else await new Promise(r => setTimeout(r, 30)); }
+  assert.deepEqual(got.body, { skills: { a: 1 } }); assert.ok(Date.now() - t0 >= 390);
+  const t1 = Date.now(); const again = await c.get('heavy', 'm', 600, slow, first);
+  assert.deepEqual(again.body, { skills: { a: 1 } }); assert.ok(Date.now() - t1 < 15, 'tout de suite'); assert.equal(n, 1, 'un seul calcul');
+  const { readFileSync } = await import('node:fs');
+  const s = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(s, /const LONG_READS = new Set\(\['marks', 'movers', 'compare', 'pending'\]\), LONG_READ_MS = 5 \* 60e3;/);
+  assert.match(s, /rej\(new Error\('délai dépassé'\)\); \}, LONG_READS\.has\(fn\) \? LONG_READ_MS : 30e3\);/);
+});
