@@ -7694,7 +7694,12 @@ const RGuild = (() => {
   }
   let n = 0;
   // ancienne adresse ?p=rguild&r=…&g=<nom> : la page guilde des Hiscores, section Raids (#raids)
-  function render() { const g = state.rg || ''; if (!g) { go({ view: 'raids' }); return; } jump = true; history.replaceState(null, '', location.pathname + location.search + '#raids'); go({ view: 'guild', g: slug(g), rg: '' }); }
+  // admins d'abord (CHEF) : pour les autres, rien ne change (comme avant : la page Raids)
+  function render() {
+    const box = $('#rguild-panel');
+    if (!Bnet.ready?.()) { if (box && !box.firstChild) box.innerHTML = ringBox(); Bnet.whenReady?.().then(() => { if (state.view === 'rguild') render(); }); return; }
+    if (!Bnet.admin?.() && DEMO !== 'rg') { go({ view: 'raids' }); return; }
+    const g = state.rg || ''; if (!g) { go({ view: 'raids' }); return; } jump = true; history.replaceState(null, '', location.pathname + location.search + '#raids'); go({ view: 'guild', g: slug(g), rg: '' }); }
   document.addEventListener('click', async e => {
     const a = e.target.closest('a[data-rg]');
     if (a && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); jump = true; history.replaceState(null, '', location.pathname + location.search + '#raids'); go({ view: 'guild', region: a.dataset.rgr || state.region, g: slug(a.dataset.rg) }); return; }
