@@ -100,7 +100,8 @@ test('lots de clés : triés comme SQLite (octets UTF-8), sans doublon', () => {
 test('journal des travaux longs du fil des statistiques : au-delà de 2 s seulement, erreurs et promesses comprises ; câblé', async () => {
   const { timedJob, SLOW_MS } = await import('./job-msg.mjs');
   const { readFileSync } = await import('node:fs');
-  const sent = [], logs = [], post = m => sent.push(m), log = l => logs.push(l);
+  const sent = [], logs = [], post = m => { if (m.type === 'slow') sent.push(m); },   // 15/12 : job:start / job:end aussi envoyés (pic de rss par tâche)
+   log = l => logs.push(l);
   const realNow = Date.now; let t = 1000; Date.now = () => t;
   try {
     assert.equal(timedJob('court', () => { t += SLOW_MS; return 7; }, post, log), 7);

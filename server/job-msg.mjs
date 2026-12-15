@@ -13,9 +13,11 @@ export function jobCall(m) {
 // 09/12 (CHEF) : journal léger des travaux de ce fil qui dépassent SLOW_MS (une ligne au journal, et les 20 derniers dans /hs/status,
 // statsSlow, server.mjs) : pendant un travail, ses lectures peuvent retenir la recopie du WAL ; on sait ainsi lequel tournait.
 export const SLOW_MS = 2000;
+// 15/12 : job:start / job:end toujours envoyés (pic de rss par tâche, relevé par le fil principal : mem-watch.makeJobMem)
 export function timedJob(name, fn, post, log = console.log) {
   const t = Date.now();
-  const end = () => { const ms = Date.now() - t; if (ms > SLOW_MS) { log(`fil des statistiques : ${name} en ${ms} ms`); try { post({ type: 'slow', job: name, ms, at: t }); } catch { /* fil fermé */ } } };
+  try { post({ type: 'job:start', job: name, at: t }); } catch { /* fil fermé */ }
+  const end = () => { try { post({ type: 'job:end', job: name }); } catch { /* fil fermé */ } const ms = Date.now() - t; if (ms > SLOW_MS) { log(`fil des statistiques : ${name} en ${ms} ms`); try { post({ type: 'slow', job: name, ms, at: t }); } catch { /* fil fermé */ } } };
   let r; try { r = fn(); } catch (err) { end(); throw err; }
   if (r && typeof r.then === 'function') return r.finally(end);
   end(); return r;

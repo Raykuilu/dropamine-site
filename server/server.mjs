@@ -58,7 +58,7 @@ import { makeGithubFiles } from './github-files.mjs';
 import { makeFlusher, makeUploadQueue } from './upload-queue.mjs';
 import { CLIENT_DEFAULTS, clientConfig } from './client-config.mjs';
 import { SessionMap, makeAccountChars, within, SESSION_DAYS, adminLoginSession } from './session-store.mjs';
-import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, RSS_GUARD_EVERY } from './mem-watch.mjs';
+import { heapInfo, memLimit, memSnapshot, makeExitLog, makeRssGuard, makeJobMem, RSS_GUARD_EVERY } from './mem-watch.mjs';
 import { vapidKeys, sendPush, validSub, addSub, removeSub, runEvents, dueReminders } from './push.mjs';
 import { makeAlertEngine, makeAdminPushStore, autopilotToAlerts, allowed, isQuiet, summaryFor, prefsView, parisHM, ALERT_TYPES, ADMIN_PAGES, PLAYER_PUSH_TYPES, normPlayerPrefs, playerPrefsView } from './admin-alerts.mjs';
 
@@ -310,8 +310,9 @@ const EXITS = makeExitLog(STATE_DIR), MEM_LIMIT = memLimit(), MEM = { stats: nul
 const memNow = () => ({ ...memSnapshot({ heaps: { main: heapInfo(), crawl: MEM.crawl, stats: MEM.stats, reader: MEM.reader }, limit: MEM_LIMIT }), guard: RSS_GUARD?.info() ?? null });
 // 30/11 (nuit) : garde-fou rss (mem-watch.makeRssGuard) : fil des statistiques arrêté au-delà de 1 400 Mo, noté dans exits.jsonl et status.mem.guard
 let STATS_TRIPPED = false;
-const RSS_GUARD = makeRssGuard({ active: () => !!statsW, stop: () => { STATS_TRIPPED = true; statsW?.terminate(); }, onTrip: t => { EXITS.record('garde mémoire', { thread: 'statistiques', ...t, mem: memSnapshot({ limit: MEM_LIMIT }) }); console.warn(`garde mémoire : rss ${t.rss} Mo > ${t.limit} Mo, fil des statistiques arrêté (relance dans 15 min)`); } });
-setInterval(() => RSS_GUARD.tick(), RSS_GUARD_EVERY).unref();
+const RSS_GUARD = makeRssGuard({ active: () => !!statsW, stop: () => { STATS_TRIPPED = true; JOB_MEM.killed(); statsW?.terminate(); }, onTrip: t => { EXITS.record('garde mémoire', { thread: 'statistiques', ...t, mem: memSnapshot({ limit: MEM_LIMIT }) }); console.warn(`garde mémoire : rss ${t.rss} Mo > ${t.limit} Mo, fil des statistiques arrêté (relance dans 15 min)`); } });
+const JOB_MEM = makeJobMem();   // 15/12 : pic de rss par tâche du fil des statistiques (/hs/status statsMem)
+setInterval(() => { JOB_MEM.sample(Math.round(process.memoryUsage.rss() / 2 ** 20)); RSS_GUARD.tick(); }, RSS_GUARD_EVERY).unref();
 process.on('uncaughtExceptionMonitor', (err, origin) => EXITS.record('exception', { origin, message: String(err?.message ?? err).slice(0, 300), mem: memNow() }));
 // promesse rejetée sans gestion : notée, puis même comportement que Node par défaut (arrêt), pour ne rien masquer
 process.on('unhandledRejection', err => { EXITS.record('promesse rejetée', { message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); throw err; });
@@ -696,7 +697,7 @@ function startCrawlWorker() {
       if (fn === 'codex') return codexOf(STATS, ...args);   // Codex : tout en une réponse, depuis le même cache
       // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
       if (fn === 'wrapped') return WR_MEMO(args[0]);   // 15/12 : mémoire commune à /hs/wrapped, /w/ et l'image .png
-      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) r.readSlow = READ_SLOW.list; if (r) r.routes = ROUTE_LOG.summary(); if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
+      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) r.statsMem = { jobs: JOB_MEM.list(), now: JOB_MEM.current(), streaks: JOB_MEM.streaks(), skipped: JOB_MEM.skipped() }; if (r) r.readSlow = READ_SLOW.list; if (r) r.routes = ROUTE_LOG.summary(); if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
@@ -760,13 +761,15 @@ const statsOf = (r, rs) => !STATS ? null : rs == null ? (STATS.by[r] ?? null) : 
 const STATS_HEAP_MB = 600;   // 30/11 (nuit) : 450 → 600 : à 450 le premier calcul débordait (arrêts 20:45 et 21:09, rss ≈ 1,13–1,2 Go au moment de l'arrêt) ; avec le calcul par région, pic attendu ≤ ≈ 1,35 Go   // 30/11 (soir) : 700 → 450   // 30/11 : conteneur limité à 1 536 Mo (status.mem.limit), relevé ≈ 220 Mo au démarrage
 function startStats() {
   // 30/11 (soir) : tas plafonné (STATS_HEAP_MB) : s'il déborde, seul ce fil s'arrête (le site reste en ligne), relancé 15 min plus tard
-  const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, publicUrl: CFG.publicUrl }, resourceLimits: { maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 } });
+  const w = new Worker(new URL('./stats-worker.mjs', import.meta.url), { workerData: { stateDir: STATE_DIR, publicUrl: CFG.publicUrl, skip: JOB_MEM.skipNext() }, resourceLimits: { maxOldGenerationSizeMb: STATS_HEAP_MB, maxYoungGenerationSizeMb: 16 } });
   statsW = w;
   w.on('message', m => {
     if (m.type === 'stats') STATS = m.cache; else if (m.type === 'log') logFromWorker(m, 'stats');
     else if (m.type === 'mem') MEM.stats = m.heap;
     else if (m.type === 'photo') PHOTO = m.photo;
     else if (m.type === 'export:prof') { EXPORT_PHASES.push(m.phases); if (EXPORT_PHASES.length > 6) EXPORT_PHASES.shift(); }   // 11/12 (P1) : temps par phase de l'export
+    else if (m.type === 'job:start') JOB_MEM.start(m.job, Math.round(process.memoryUsage.rss() / 2 ** 20));
+    else if (m.type === 'job:end') JOB_MEM.end(m.job);
     else if (m.type === 'slow') { STATS_SLOW.push({ job: m.job, ms: m.ms, at: new Date(m.at).toISOString() }); if (STATS_SLOW.length > 20) STATS_SLOW.shift(); }   // 09/12 : travaux longs du fil des statistiques
     else if (m.type === 'job' && !STATS_COMPUTE && m.job !== 'counts' && m.job !== 'pop') { /* interrupteur à 0 : gros calculs ignorés ; les comptes et la population passent toujours */ }
     else if (m.type === 'job') { const c = jobCall(m); if (c && crawlWorker) crawlCall(...c).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }   // 03/12 : gros calculs en { file }, voir job-msg.mjs

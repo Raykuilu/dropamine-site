@@ -45,9 +45,30 @@ export function makeExitLog(dir, { keepExits = EXIT_KEEP, keepMem = MEM_KEEP } =
 // 30/11 (nuit) : garde-fou du processus. Tant que le fil des statistiques tourne, le fil principal lit le rss toutes les 2 s ;
 // au-delà de limitMb (1 400 Mo sur 1 536), il arrête ce fil (terminate) avant que le système ne tue tout le processus.
 // Le site reste en ligne ; le fil repart plus tard (relance après un arrêt). Rien de plus qu'une lecture de process.memoryUsage.rss().
-// 15/12 (CHEF) : 1 400 → 1 345 Mo et 2 → 0,5 s : les deux fils de lecture ajoutés (+55 Mo) ne doivent pas réduire la marge (≈ 136 Mo)
-// avant la limite du conteneur ; une lecture du rss toutes les 0,5 s ne coûte rien
-export const RSS_GUARD_MB = 1345, RSS_GUARD_EVERY = 500;
+// 15/12 : relevé toutes les 0,5 s (avant : 2 s), une lecture du rss ne coûte rien. Limite gardée à 1 400 Mo : à 1 345 (essayé), le calcul
+// « stats », déjà tué à chaque passe en prod (boucle d'arrêts toutes les ≈ 45 min), l'aurait été encore plus tôt
+export const RSS_GUARD_MB = 1400, RSS_GUARD_EVERY = 500;
+// 15/12 (CHEF : « savoir enfin ce qui monte à 1 471 Mo ») : pic de rss du processus pendant chaque tâche du fil des statistiques.
+// start/end viennent du fil (job-msg.mjs), sample() du relevé de la garde ; killed() : la tâche en cours au moment d'un arrêt. 20 dernières.
+// 15/12 (CHEF) : une tâche tuée par la garde STREAK fois de suite est sautée une fois au démarrage suivant du fil (skipNext), pour que
+// ranks.gz, counts et pop finissent toujours ; NEVER_SKIP (export : publication du site) n'est jamais sautée. Une fin normale remet à zéro.
+export const SKIP_STREAK = 2, NEVER_SKIP = new Set(['export', 'ranks.gz']);
+export function makeJobMem({ keep = 20, now = Date.now } = {}) {
+  let cur = null; const list = [], streak = new Map(), skipped = [];
+  const close = (extra = {}) => { if (!cur) return; if (extra.killed) streak.set(cur.job, (streak.get(cur.job) ?? 0) + 1); else if (!extra.open) streak.delete(cur.job); list.push({ job: cur.job, at: new Date(cur.at).toISOString(), ms: now() - cur.at, peak: cur.peak, start: cur.start, ...extra }); if (list.length > keep) list.shift(); cur = null; };
+  return {
+    start(job, rss) { close({ open: true }); cur = { job, at: now(), start: rss ?? null, peak: rss ?? null }; },
+    end(job) { if (cur && cur.job === job) close(); },
+    sample(rss) { if (cur && rss != null && !(rss <= cur.peak)) cur.peak = rss; },
+    killed() { close({ killed: true }); },
+    list: () => list.slice(),
+    // au démarrage du fil : tâches à sauter une fois (leur compteur repart de zéro, elles seront retentées au cycle suivant)
+    skipNext() { const s = [...streak].filter(([j, n]) => n >= SKIP_STREAK && !NEVER_SKIP.has(j)).map(([j]) => j); for (const j of s) { streak.delete(j); skipped.push({ job: j, at: new Date(now()).toISOString() }); if (skipped.length > keep) skipped.shift(); } return s; },
+    streaks: () => Object.fromEntries(streak),
+    skipped: () => skipped.slice(),
+    current: () => (cur ? { job: cur.job, at: new Date(cur.at).toISOString(), ms: now() - cur.at, peak: cur.peak } : null),
+  };
+}
 export function makeRssGuard({ limitMb = RSS_GUARD_MB, rss = () => process.memoryUsage.rss(), active, stop, onTrip = () => {}, now = Date.now } = {}) {
   let last = null, trips = 0;
   return {

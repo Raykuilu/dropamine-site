@@ -46,6 +46,9 @@ for (const level of ['warn', 'error']) {
   console[level] = (...a) => { orig(...a); try { parentPort.postMessage({ type: 'log', level, msg: a.map(x => (x instanceof Error ? x.message : String(x))).join(' ').slice(0, 500) }); } catch { /* fil fermé */ } };
 }
 let db = null, cache = null, busy = false;
+// 15/12 (CHEF) : tâches tuées deux fois de suite par la garde, sautées une fois (liste du fil principal, mem-watch.makeJobMem.skipNext)
+const SKIP = new Set(workerData.skip ?? []);
+const skipOnce = name => { if (!SKIP.has(name)) return false; SKIP.delete(name); console.warn(`fil des statistiques : ${name} sauté (arrêté deux fois de suite par la garde mémoire)`); return true; };
 const timed = (name, fn) => timedJob(name, fn, m => parentPort.postMessage(m));   // 09/12 (CHEF) : travaux au-delà de 2 s, voir job-msg.mjs
 const publish = () => { if (cache) parentPort.postMessage({ type: 'stats', cache }); };
 const base = () => db ??= withUnz(new DatabaseSync(FILE, { readOnly: true }));   // unz(data) : fiches compressées (zdata.mjs)
@@ -55,8 +58,9 @@ function rebuild() {
   if (busy) return; busy = true;
   try {
     // page Stats (mur, semaine, centiles, face-à-face) : quelques secondes, envoyée d'abord ; puis les grands chiffres (≈ 1 min)
-    const x = timed('extras', () => buildExtras(base(), { regions: REGIONS, today: dayOf() }));
+    const x = skipOnce('extras') ? cache?.x : timed('extras', () => buildExtras(base(), { regions: REGIONS, today: dayOf() }));
     cache = cache ? { ...cache, x } : null; publish();
+    if (skipOnce('stats')) return;
     const r = timed('stats', () => buildStats(base(), { popx: POPX })); SITEMAP = r.sitemap; AGG = r.agg;
     cache = { ...r.stats, x }; enrichCompare(cache); publish();
     try { writeFileSync(SAVED + '.tmp', JSON.stringify(cache)); renameSync(SAVED + '.tmp', SAVED); } catch { /* disque : on garde la mémoire */ }
@@ -93,7 +97,8 @@ let pendingAll = true;
 let COMPUTE = true;
 const BIG = new Set(['scores', 'pending', 'guilds']);
 const job = (name, fn) => {
-  if (!COMPUTE && BIG.has(name)) return;   // l'interrupteur ne coupe que les gros calculs ; les comptes (légers) continuent toujours
+  if (!COMPUTE && BIG.has(name)) return;
+  if (skipOnce(name)) return;   // l'interrupteur ne coupe que les gros calculs ; les comptes (légers) continuent toujours
   try {
     const t = Date.now(), data = timed(name, fn);
     if (BIG.has(name)) { const file = join(workerData.stateDir, `job-${name}.json`); writeJsonChunked(nodeFs, file + '.tmp', data); renameSync(file + '.tmp', file); parentPort.postMessage({ type: 'job', job: name, file, ms: Date.now() - t }); }
@@ -154,7 +159,9 @@ async function ranksTick() {
     console.log(`ranks.gz : ${r.lists} classements, ${Math.round(r.bytes / 1e6)} Mo avant compression, ${Math.round(r.ms / 1e3)} s`);
   } catch (err) { console.warn('ranks.gz :', err.message); } finally { ranksBusy = false; }
 }
-setTimeout(() => { ranksTick(); setInterval(ranksTick, 2 * 60e3).unref?.(); }, workerData.ranksDelay ?? 10 * 60e3).unref?.();
+// 15/12 : 10 min → 90 s après le démarrage, avant pop (4 min) et les grands chiffres (8 min) : en prod le fil était arrêté par la garde
+// pendant « stats » avant d'arriver à ranks.gz (minuteur passé derrière pop et extras), le fichier restait vieux de 13 h et plus
+setTimeout(() => { ranksTick(); setInterval(ranksTick, 2 * 60e3).unref?.(); }, workerData.ranksDelay ?? 90e3).unref?.();
 // 14/12 (carnet de Noël) : photo quotidienne des compteurs, dans son propre fichier (carnet.mjs), par lots ; essayée toutes les 5 min
 // tant que celle du jour manque (redémarrage, échec), entre hh:15 et hh:45 seulement. Coupée avec les gros calculs (statsCompute = 0).
 let photoBusy = false;

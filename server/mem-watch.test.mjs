@@ -82,23 +82,23 @@ test('marge mémoire : statistiques identiques avec les fiches allégées ; cach
   assert.match(sw, /buildStats\(base\(\), \{ popx: POPX \}\)/);
 });
 
-test('garde-fou rss : au-delà de 1 345 Mo (1 400 avant le 15/12), le fil des statistiques est arrêté et l’événement noté (rss simulé)', async () => {
+test('garde-fou rss : au-delà de 1 400 Mo, le fil des statistiques est arrêté et l’événement noté (rss simulé)', async () => {
   const { makeRssGuard, RSS_GUARD_MB, RSS_GUARD_EVERY } = await import('./mem-watch.mjs');
-  assert.equal(RSS_GUARD_MB, 1345); assert.equal(RSS_GUARD_EVERY, 500);
+  assert.equal(RSS_GUARD_MB, 1400); assert.equal(RSS_GUARD_EVERY, 500);
   let rss = 900 * 2 ** 20, alive = true, stops = 0; const trips = [];
   const g = makeRssGuard({ rss: () => rss, active: () => alive, stop: () => { stops++; alive = false; }, onTrip: t => trips.push(t), now: () => 0 });
   assert.equal(g.tick(), false, 'sous la limite : rien');
-  rss = 1345 * 2 ** 20; assert.equal(g.tick(), false, 'à la limite : rien');
-  rss = 1400 * 2 ** 20; assert.equal(g.tick(), true, 'au-delà : arrêt');
-  assert.equal(stops, 1); assert.deepEqual(trips, [{ at: '1970-01-01T00:00:00.000Z', rss: 1400, limit: 1345 }]);
+  rss = 1400 * 2 ** 20; assert.equal(g.tick(), false, 'à la limite : rien');
+  rss = 1450 * 2 ** 20; assert.equal(g.tick(), true, 'au-delà : arrêt');
+  assert.equal(stops, 1); assert.deepEqual(trips, [{ at: '1970-01-01T00:00:00.000Z', rss: 1450, limit: 1400 }]);
   assert.equal(g.tick(), false, 'fil déjà arrêté : plus rien');
-  assert.deepEqual(g.info(), { limit: 1345, trips: 1, last: trips[0] });
+  assert.deepEqual(g.info(), { limit: 1400, trips: 1, last: trips[0] });
   // câblage dans le serveur : relevé toutes les 0,5 s, arrêt du fil, journal des arrêts, status.mem.guard, relance retardée
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(srv, /makeRssGuard\(\{ active: \(\) => !!statsW, stop: \(\) => \{ STATS_TRIPPED = true; statsW\?\.terminate\(\); \}/);
+  assert.match(srv, /makeRssGuard\(\{ active: \(\) => !!statsW, stop: \(\) => \{ STATS_TRIPPED = true; JOB_MEM\.killed\(\); statsW\?\.terminate\(\); \}/);
   assert.match(srv, /EXITS\.record\('garde mémoire'/);
   assert.match(srv, /guard: RSS_GUARD\?\.info\(\) \?\? null/);
-  assert.match(srv, /setInterval\(\(\) => RSS_GUARD\.tick\(\), RSS_GUARD_EVERY\)/);
+  assert.match(srv, /setInterval\(\(\) => \{ JOB_MEM\.sample\(Math\.round\(process\.memoryUsage\.rss\(\) \/ 2 \*\* 20\)\); RSS_GUARD\.tick\(\); \}, RSS_GUARD_EVERY\)/);
   assert.match(srv, /const wait = code \|\| STATS_TRIPPED \? 15 \* 60e3 : 30e3;/);
 });
 
@@ -106,4 +106,37 @@ test('allocateur (01/12) : npm start limite glibc à 2 réserves (MALLOC_ARENA_M
   const { readFileSync } = await import('node:fs');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.scripts.start, 'MALLOC_ARENA_MAX=2 node server/server.mjs');
+});
+
+test('pic de rss par tâche du fil des statistiques (15/12) : début, relevés, fin ; tâche tuée par la garde notée ; tâche suivante sans fin : « open »', async () => {
+  const { makeJobMem } = await import('./mem-watch.mjs'); const { timedJob } = await import('./job-msg.mjs');
+  let t = 0; const m = makeJobMem({ keep: 3, now: () => t });
+  m.start('pop', 900); t = 1000; m.sample(1100); m.sample(1000); m.end('pop');
+  m.start('extras', 1000); t = 2000; m.sample(1300); m.end('autre'); assert.equal(m.current().peak, 1300, 'fin d’une autre tâche : ignorée');
+  m.start('stats', 1300); t = 2500; m.sample(1471); m.killed();
+  assert.deepEqual(m.list(), [
+    { job: 'pop', at: new Date(0).toISOString(), ms: 1000, peak: 1100, start: 900 },
+    { job: 'extras', at: new Date(1000).toISOString(), ms: 1000, peak: 1300, start: 1000, open: true },
+    { job: 'stats', at: new Date(2000).toISOString(), ms: 500, peak: 1471, start: 1300, killed: true }]);
+  assert.equal(m.current(), null);
+  const posts = []; assert.equal(timedJob('x', () => 7, p => posts.push(p.type), () => {}), 7);
+  assert.deepEqual(posts, ['job:start', 'job:end']);
+  const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
+  assert.match(srv, /r\.statsMem = \{ jobs: JOB_MEM\.list\(\), now: JOB_MEM\.current\(\), streaks: JOB_MEM\.streaks\(\), skipped: JOB_MEM\.skipped\(\) \}/);
+  assert.match(sw, /workerData\.ranksDelay \?\? 90e3/, 'ranks.gz écrit 90 s après le démarrage, avant pop et les grands chiffres');
+});
+
+test('tâche tuée deux fois de suite par la garde (15/12) : sautée une fois au démarrage suivant, puis retentée ; export jamais sauté ; une fin normale remet à zéro', async () => {
+  const { makeJobMem } = await import('./mem-watch.mjs');
+  let t = 0; const m = makeJobMem({ now: () => t });
+  const kill = j => { m.start(j, 1000); m.sample(1450); m.killed(); };
+  kill('stats'); assert.deepEqual(m.skipNext(), [], 'une seule fois : rien');
+  kill('stats'); kill('export'); kill('export');
+  assert.deepEqual(m.streaks(), { stats: 2, export: 2 });
+  assert.deepEqual(m.skipNext(), ['stats']); assert.deepEqual(m.skipped().map(x => x.job), ['stats']);
+  assert.deepEqual(m.skipNext(), [], 'sautée une seule fois, retentée ensuite');
+  m.start('export', 900); m.end('export'); assert.deepEqual(m.streaks(), {}, 'fin normale : compteur remis à zéro');
+  const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(srv, /workerData: \{ stateDir: STATE_DIR, publicUrl: CFG\.publicUrl, skip: JOB_MEM\.skipNext\(\) \}/);
+  assert.match(sw, /if \(skipOnce\('stats'\)\) return;/); assert.match(sw, /if \(skipOnce\(name\)\) return;/);
 });
