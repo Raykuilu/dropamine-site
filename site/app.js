@@ -32,7 +32,7 @@ const I18N = {
   'tab.rank': ['Hiscores', 'Classements'],
   glq: ['Find a guild…', 'Chercher une guilde…'], allFactions: ['Both factions', 'Les deux factions'], gCount: ['{n} guilds', '{n} guildes'],
   'gt.members': ['Members', 'Membres'], 'gt.stats': ['Stats', 'Stats'], 'gt.progress': ['This week', 'Cette semaine'],
-  gq: ['Find a member…', 'Chercher un membre…'], only60: ['Level 60 only', 'Niveau 60 seulement'], d7s: ['in 7 days', 'en 7 jours'],
+  gq: ['Find a member…', 'Chercher un membre…'], gqS: ['Member…', 'Membre…'], only60: ['Level 60 only', 'Niveau 60 seulement'], d7s: ['in 7 days', 'en 7 jours'],
   gUnread: ['Not read yet ({n})', 'Pas encore lus ({n})'], gUnreadSub: ['known from the guild roster; click to read them now', 'connus par la liste de la guilde ; clique pour les lire tout de suite'],
   gNoMatch: ['No member matches these filters.', 'Aucun membre ne correspond à ces filtres.'], gNoneRead: ['No member read in detail yet.', 'Aucun membre lu en détail pour l’instant.'],
   gKnown: ['members known', 'membres connus'], gOnSite: ['read in detail', 'lus en détail'], gOnKnown: ['{n} known members', '{n} membres connus'], gOnRead: ['{n} members read', '{n} membres lus'],
@@ -265,7 +265,7 @@ const I18N = {
   raidOpenT: ['Raids are open!', 'Les raids sont ouverts !'], raidOpenSub: ['Barrow Deeps, Hyjal Summit and Onyxia’s Lair: get your group together.', 'Barrow Deeps, Hyjal Summit et le Repaire d’Onyxia : rassemble ton groupe.'],
   cdD: ['days', 'jours'], cdH: ['hours', 'heures'], cdM: ['min', 'min'], cdS: ['sec', 's'],
   raidSugNote: ['Raids are left out until they open on {d}; only Onyxia will then be suggested (the other raids are not in the loot tables yet).', 'Les raids sont écartés jusqu’à leur ouverture le {d} ; seul Onyxia sera alors suggéré (les autres raids ne sont pas encore dans les tables de butin).'],
-  hsQ: ['Dungeon, boss, item, player…', 'Donjon, boss, objet, joueur…'], hsLvl: ['Level', 'Niveau'], hsLvlAll: ['All levels', 'Tous niveaux'], hsLvlMe: ['My level', 'À mon niveau'], hsLvlBand: ['Level {a}–{b}', 'Niveau {a}–{b}'],
+  hsQ: ['Dungeon, boss, item, player…', 'Donjon, boss, objet, joueur…'], hsQS: ['Search…', 'Chercher…'], hsLvl: ['Level', 'Niveau'], hsLvlAll: ['All levels', 'Tous niveaux'], hsLvlMe: ['My level', 'À mon niveau'], hsLvlBand: ['Level {a}–{b}', 'Niveau {a}–{b}'],
   hsType: ['Type', 'Type'], hsDun: ['Dungeon', 'Donjon'], hsDunAll: ['All dungeons', 'Tous les donjons'], hsTypeAll: ['All types', 'Tous types'], hsTypeDun: ['Dungeons', 'Donjons'], hsTypeFor: ['Forever dungeons', 'Donjons Forever'], hsTypeRaid: ['Raids', 'Raids'],
   hsRole: ['Missing role', 'Rôle manquant'], hsRoleAll: ['Any role', 'Tous rôles'], 'hsNeed.tank': ['Needs a tank', 'Cherche un tank'], 'hsNeed.heal': ['Needs a healer', 'Cherche un soigneur'], 'hsNeed.dps': ['Needs damage', 'Cherche des dégâts'], hsWhen: ['When', 'Quand'], hsWhenAll: ['Any time', 'Tout le temps'], hsWhenWeek: ['Next 7 days', '7 prochains jours'],
   hsReset: ['Reset', 'Tout effacer'], hsNone: ['Nothing matches this search.', 'Rien ne correspond à cette recherche.'],
@@ -5284,7 +5284,7 @@ function renderGuild() {
   if (tab === 'members') {
     const classes = [...new Set(everyone.map(p => p.classId).filter(Boolean))].sort((a, b) => a - b);
     const tools = `<div class="gtools">
-      <label class="gq"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-gq value="${esc(state.gq || '')}" placeholder="${esc(t('gq'))}" aria-label="${esc(t('gq'))}"></label>
+      <label class="gq"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" data-gq value="${esc(state.gq || '')}" placeholder="${esc(t('gq'))}" aria-label="${esc(t('gq'))}" data-t-ph="gq" data-t-ph-short="gqS"></label>
       <div class="chips gcl" role="group"><span class="chip${!cl ? ' on' : ''}" data-gcl="0" role="button" tabindex="0">${t('allClasses')}</span>${classes.map(id => `<span class="chip${cl === id ? ' on' : ''}" data-gcl="${id}" role="button" tabindex="0"><i class="cdot" style="background:${CLASS_COL[id] || 'var(--cream)'}"></i>${esc(L2(CLASS[id]) || '?')}</span>`).join('')}</div>
       <span class="chip${only60 ? ' on' : ''}" data-g60 role="button" tabindex="0">★ ${t('only60')}</span>
       <div class="gsort"><label for="gs">${t('sortBy')}</label><select id="gs" data-gs>${og}</select></div></div>`;
@@ -5840,7 +5840,7 @@ function renderRuns() {
   const opt = (k, v, label) => `<option value="${v}"${(state[k] || '') === v ? ' selected' : ''}>${label}</option>`;
   const pfilters = `<div class="hsearch" role="search">
       <label class="hs-q"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input type="search" data-hq value="${esc(state.hq || '')}" placeholder="${t('hsQ')}" aria-label="${t('hsQ')}"></label>
+        <input type="search" data-hq value="${esc(state.hq || '')}" placeholder="${t('hsQ')}" aria-label="${t('hsQ')}" data-t-ph="hsQ" data-t-ph-short="hsQS"></label>
       <select data-hf="hl" aria-label="${t('hsLvl')}">${opt('hl', '', t('hsLvlAll'))}${me.length ? opt('hl', 'me', t('hsLvlMe')) : ''}${LV_BANDS.map(b => opt('hl', String(b), t('hsLvlBand', { a: b, b: b + 10 }))).join('')}</select>
       <select data-hf="hd" aria-label="${t('hsDun')}">${opt('hd', '', t('hsDunAll'))}${dunOptions()}</select>
       <select data-hf="hr" aria-label="${t('hsRole')}">${opt('hr', '', t('hsRoleAll'))}${['tank', 'heal', 'dps'].map(x => opt('hr', x, t('hsNeed.' + x))).join('')}</select>
@@ -6218,7 +6218,10 @@ function fitPh() {
     if (PH_RO && !el._phRo) { el._phRo = 1; PH_RO.observe(el); }
   });
 }
-document.fonts?.ready.then(() => fitPh());   // la mesure dépend de la police : refaite une fois EB Garamond chargée
+document.fonts?.ready.then(() => fitPh());
+// pages redessinées hors de render() (liste de la guilde arrivée, LFG rafraîchi) : leurs champs remesurés aussi
+let PH_Q = 0; const phLater = () => { if (!PH_Q) PH_Q = requestAnimationFrame(() => { PH_Q = 0; fitPh(); }); };
+for (const id of ['guild-panel', 'runs-panel']) { const b = document.getElementById(id); if (b && window.MutationObserver) new MutationObserver(phLater).observe(b, { childList: true }); }   // la mesure dépend de la police : refaite une fois EB Garamond chargée
 
 /* ---------- Texte fixe traduit (data-t) et pied de page ---------- */
 function applyStatic() {
@@ -7854,6 +7857,7 @@ function render(push) {
   if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = pageSkel(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
   markNav();
+  requestAnimationFrame(fitPh);   // 15/12 : textes d'aide des champs des pages (« Find a member… », LFG) : version courte s'il le faut
   requestAnimationFrame(secSpy);   // sous-menu de sections : l'onglet de la section visible
   Bnet.header();
   document.body.classList.add('pv');   // présentation de la maquette validée : pages de lecture à 760 px, états communs, contrôles segmentés

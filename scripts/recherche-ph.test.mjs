@@ -22,3 +22,11 @@ test('fitPh : mesure du texte dans la police du champ, version courte si la long
   assert.match(f, /document\.fonts\?\.ready\.then\(\(\) => fitPh\(\)\)/);
   assert.match(app, /el\.placeholder = t\(el\.dataset\.tPh\);[^\n]*\n  fitPh\(\);/);
 });
+
+// 15/12 (check-layout : « Find a member… » 133 px dans 130, « Donjon, boss, objet, joueur… » 228 px dans 190) : même règle que l'en-tête
+test('champs des pages guilde et LFG : version courte du texte d’aide quand la longue ne tient pas', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.match(app, /data-gq [^>]*data-t-ph="gq" data-t-ph-short="gqS">/); assert.match(app, /data-hq [^>]*data-t-ph="hsQ" data-t-ph-short="hsQS">/);
+  assert.match(app, /gqS: \['Member…', 'Membre…'\]/); assert.match(app, /hsQS: \['Search…', 'Chercher…'\]/);
+  assert.match(app, /for \(const id of \['guild-panel', 'runs-panel'\]\)/); assert.match(app, /requestAnimationFrame\(fitPh\);/);
+});
