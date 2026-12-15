@@ -18,13 +18,14 @@ test('partage de chasse : ouvert à tous (08/12), sur ma propre liste', () => {
 
 test('partage de chasse : lien court /h/<perso 7><objet> (FORMAT-H.md de DEV SERVEUR, 09/12), base 32 de Crockford, base en un seul endroit', () => {
   const lines = ['HUNT_BASE', 'fnv1a', 'C32', 'b32', 'huntShareUrl'].map(n => app.match(new RegExp(`const ${n} = [^\n]+`))[0]).join('\n');
-  const url = new Function('pkey', lines + '\nreturn huntShareUrl;')(p => p.key);
+  const at = LANG => new Function('pkey', 'LANG', lines + '\nreturn huntShareUrl;')(p => p.key, LANG), url = (p, id) => at('en')(p, id).replace(/\?l=en$/, '');
   assert.equal(url({ key: 'eu/ray-kuilu' }, 7756), 'https://dropamine.app/h/30jehxx7jc');
   assert.equal(url({ key: 'eu/ray-kuilu' }, 0), 'https://dropamine.app/h/30jehxx', 'toute la liste : 7 caractères');
   assert.equal(url({ key: 'eu/a-b' }, 0), 'https://dropamine.app/h/07wexb8', 'zéro à gauche');
   assert.equal(url({ key: 'us/élise-moon' }, 0), 'https://dropamine.app/h/1qjee51', 'octets UTF-8');
   assert.equal(url({ key: 'EU/Ray-Kuilu' }, 7756), 'https://dropamine.app/h/30jehxx7jc', 'clé en minuscules');
-  assert.ok(!/\?l=/.test(app.match(/const huntShareUrl = [^\n]+/)[0]), 'sans ?l= : la langue suit le navigateur');
+  // langue du site écrite dans le lien (user, 15/12 : « adapté à la langue choisie ») : fr ou en, les autres langues en anglais
+  assert.deepEqual(['fr', 'en', 'de', 'ru'].map(l => at(l)({ key: 'eu/ray-kuilu' }, 7756)), ['https://dropamine.app/h/30jehxx7jc?l=fr', 'https://dropamine.app/h/30jehxx7jc?l=en', 'https://dropamine.app/h/30jehxx7jc?l=en', 'https://dropamine.app/h/30jehxx7jc?l=en']);
   assert.equal((app.match(/https:\/\/(api\.)?dropamine\.app\/h|const HUNT_BASE = /g) || []).length, 1, 'la base est écrite une seule fois');
 });
 

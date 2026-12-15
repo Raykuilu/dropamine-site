@@ -4625,7 +4625,7 @@ const HUNT_BASE = 'https://dropamine.app';
 const fnv1a = str => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(str)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
 const C32 = '0123456789abcdefghjkmnpqrstvwxyz';
 const b32 = (v, w = 0) => { let o = ''; do { o = C32[v % 32] + o; v = Math.floor(v / 32); } while (v > 0); return o.padStart(w, '0'); };
-const huntShareUrl = (p, id) => `${HUNT_BASE}/h/${b32(fnv1a(pkey(p).toLowerCase()), 7)}${id ? b32(id) : ''}`;
+const huntShareUrl = (p, id) => `${HUNT_BASE}/h/${b32(fnv1a(pkey(p).toLowerCase()), 7)}${id ? b32(id) : ''}?l=${LANG === 'fr' ? 'fr' : 'en'}`;   // langue du site (user, 15/12) ; le serveur fait fr et en, les autres langues prennent l'anglais
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-hshare]'); if (!b) return;
   const p = anyPlayer(state.c); if (!p || !Bnet.isMine(pkey(p))) return;
