@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SITE_BUDGET, siteSize, budgetVerdict } from './site-budget.mjs';
 
-test('budget : plafonds de la note (60 000 fichiers, 300 Mo)', () => {
-  assert.deepEqual(SITE_BUDGET, { files: 60000, mb: 300 });
-  assert.equal(budgetVerdict({ files: 60000, bytes: 300 * 2 ** 20 }), null);   // pile au plafond : publié
-  assert.match(budgetVerdict({ files: 60001, bytes: 0 }), /60001 fichiers \(plafond 60000\)/);
+test('budget : plafonds de la note (80 000 fichiers depuis le 15/12, 300 Mo)', () => {
+  assert.deepEqual(SITE_BUDGET, { files: 80000, mb: 300 });
+  assert.equal(budgetVerdict({ files: 80000, bytes: 300 * 2 ** 20 }), null);   // pile au plafond : publié
+  assert.match(budgetVerdict({ files: 80001, bytes: 0 }), /80001 fichiers \(plafond 80000\)/);
   assert.match(budgetVerdict({ files: 1, bytes: 301 * 2 ** 20 }), /301\.0 Mo \(plafond 300 Mo\)/);
-  assert.match(budgetVerdict({ files: 70000, bytes: 400 * 2 ** 20 }), /fichiers.*, .*Mo.*rien n'est publié/);
+  assert.match(budgetVerdict({ files: 90000, bytes: 400 * 2 ** 20 }), /fichiers.*, .*Mo.*rien n'est publié/);
   assert.equal(budgetVerdict({ files: 3, bytes: 10 }, { files: 2, mb: 1 }) !== null, true);
 });
 

@@ -3615,13 +3615,13 @@ document.addEventListener('click', async e => {
   if (b.dataset.gshare) {
     // guilde : sa page d'aperçu (nom, membres, rang, carte « Guilde ») qui mène à la page de la guilde
     const g = guilds().find(x => x.slug === b.dataset.gshare); if (!g) return;
-    url = `https://dropamine.app/g/${state.region}/${slug(g.slug)}/`;
+    url = `https://dropamine.app${LANG === 'fr' ? '/fr' : ''}/g/${state.region}/${slug(g.slug)}/`;   // carte dans la langue du site (15/12) ; autres langues : l'anglaise
     text = `${g.name} · ${t('membersN', { n: g.members.length })} · Dropamine`;
   } else {
     // personnage : sa page d'aperçu avec son résumé et son buste (WhatsApp, Discord…), qui mène à la fiche
     const p = anyPlayer(b.dataset.share); if (!p) return;
     // slug avec accents ou lettres non latines : l'aperçu /c/ porte un autre nom (et n'existe plus que pour ~30 000 personnages) ; la vraie clé
-    url = slug(p.slug) === p.slug ? `https://dropamine.app/c/${p.region || 'eu'}/${slug(p.slug)}/` : `https://dropamine.app/?p=char&c=${encodeURIComponent(pkey(p))}`;
+    url = slug(p.slug) === p.slug ? `https://dropamine.app${LANG === 'fr' ? '/fr' : ''}/c/${p.region || 'eu'}/${slug(p.slug)}/` : `https://dropamine.app/?p=char&c=${encodeURIComponent(pkey(p))}`;
     text = `${p.name} ${p.surname} · ${fmt(p.total)} / ${fmt(p.max || 2460)} · Dropamine Hiscores`;
   }
   try {

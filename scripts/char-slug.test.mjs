@@ -59,5 +59,5 @@ test('slugFix : plusieurs réponses, échec réseau, slug sans lettres', async (
 test('fiche introuvable : redirection (1) ou liste (plusieurs) ; partage : ?p=char quand le slug diffère', () => {
   assert.match(src, /fx\.length === 1\) \{ state\.c = fx\[0\]; writeUrl\(false\); renderChar\(\); return; \}/);
   assert.match(src, /t\('slugPickT'\)/);
-  assert.match(src, /url = slug\(p\.slug\) === p\.slug \? `https:\/\/dropamine\.app\/c\/\$\{p\.region \|\| 'eu'\}\/\$\{slug\(p\.slug\)\}\/` : `https:\/\/dropamine\.app\/\?p=char&c=\$\{encodeURIComponent\(pkey\(p\)\)\}`/);
+  assert.match(src, /url = slug\(p\.slug\) === p\.slug \? `https:\/\/dropamine\.app\$\{LANG === 'fr' \? '\/fr' : ''\}\/c\/\$\{p\.region \|\| 'eu'\}\/\$\{slug\(p\.slug\)\}\/` : `https:\/\/dropamine\.app\/\?p=char&c=\$\{encodeURIComponent\(pkey\(p\)\)\}`/);
 });

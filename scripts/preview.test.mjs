@@ -73,3 +73,50 @@ test('404 : un lien d\'aperçu sans page mène à la fiche ou à la guilde', () 
   assert.ok(html.includes('([cg])') && html.includes('(eu|us|tw|kr)'), 'redirection des aperçus absents');
   assert.match(html, /'char&c=' \+ encodeURIComponent/);
 });
+
+// 15/12 (user : « une carte par langue ») : /c/, /g/, /rankings/… en anglais ; /fr/c/, /fr/g/, /classements/… en français
+import { sectionHtml, SECTIONS, LANGS_PV } from './preview.mjs';
+test('cartes en deux langues : texte, image, adresse et renvoi dans la langue du lien', () => {
+  const p = { region: 'eu', slug: 'ray-kuilu', name: 'Ray', surname: 'Kuilu', race: 'Elfe de la nuit', raceId: 4, class: 'Druide', classId: 11, level: 36, total: 1366, max: 2460,
+    guild: { name: 'Everybody Knows' }, professions: [{ id: 393, name: 'Skinning', skill: 223 }, { id: 185, name: 'Cooking', skill: 161 }], score: { v: 87.456, r: 2, of: 1234 } };
+  const en = previewHtml(p, 'en'), fr = previewHtml(p, 'fr');
+  assert.match(en, /<html lang="en">[\s\S]*og:locale" content="en_US"[\s\S]*og:title" content="Ray Kuilu · 1,366 \/ 2,460 · Dropamine Hiscores"/);
+  assert.match(en, /Night Elf Druid · level 36 · Everybody Knows · Overall score 87\.46 \/ 100 · 2nd of 1,234 · Skinning 223 · Cooking 161/);
+  assert.match(en, /og:image" content="https:\/\/dropamine\.app\/img\/og-en\.jpg"/); assert.match(fr, /og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/);
+  assert.match(en, /url=https:\/\/dropamine\.app\/\?p=char&amp;c=eu%2Fray-kuilu&amp;lang=en"/); assert.match(fr, /c=eu%2Fray-kuilu&amp;lang=fr"/);
+  assert.match(en, /og:url" content="https:\/\/dropamine\.app\/c\/eu\/ray-kuilu\/"/); assert.match(fr, /og:url" content="https:\/\/dropamine\.app\/fr\/c\/eu\/ray-kuilu\/"/);
+  assert.deepEqual(LANGS_PV, ['en', 'fr']);
+  const g = { name: 'Everybody Knows', slug: 'everybody-knows', region: 'us', members: [{ name: 'Fra', surname: 'Mb', total: 2300, level: 60 }], total: 2300 };
+  const ge = guildPreviewHtml(g, 3, 'en'), gf = guildPreviewHtml(g, 3, 'fr');
+  assert.match(ge, /og:title" content="Everybody Knows · US guild · 1 member · Dropamine"[\s\S]*3rd guild by total level \(2,300\) · 1 at level 60 · best: Fra Mb \(2,300\)/);
+  assert.match(ge, /og-guild-en\.jpg/); assert.match(gf, /og-guild\.png/); assert.match(ge, /\?p=guild&amp;r=us&amp;g=everybody-knows&amp;lang=en"/);
+  assert.equal(guildPath('eu', 'x', 'fr'), '/fr/g/eu/x/'); assert.equal(previewPath(p, 'en'), '/c/eu/ray-kuilu/');
+  assert.deepEqual(SECTIONS.map(s => [s.fr.dir, s.en.dir]), [['classements', 'rankings'], ['guildes', 'guilds'], ['groupes', 'groups'], ['nouveautes', 'news']]);
+  const se = sectionHtml(SECTIONS[0], { players: 12345, guilds: 1 }, 'en'), sf = sectionHtml(SECTIONS[0], { players: 12345, guilds: 1 }, 'fr');
+  assert.match(se, /12,345 WoW Forever characters ranked[\s\S]*og-en\.jpg[\s\S]*og:url" content="https:\/\/dropamine\.app\/rankings\/"[\s\S]*\?p=rank&amp;lang=en/);
+  assert.match(sf, /12 345 personnages[\s\S]*og\.jpg[\s\S]*og:url" content="https:\/\/dropamine\.app\/classements\/"[\s\S]*\?p=rank&amp;lang=fr/);
+  assert.match(sectionHtml(SECTIONS[1], { players: 1, guilds: 9 }, 'en'), /og-guild-en\.jpg/);
+});
+
+test('cartes en deux langues : le relevé écrit les deux, ne touche pas au reste de site/fr', async () => {
+  const { mkdtemp, readFile, writeFile: wf, mkdir: md, rm: rmd, access } = await import('node:fs/promises'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const root = await mkdtemp(join(tmpdir(), 'pv-')); try {
+    await md(join(root, 'site/fr/wrapped'), { recursive: true }); await wf(join(root, 'site/fr/wrapped/index.html'), 'garde');
+    await md(join(root, 'site/fr/c/eu/vieux'), { recursive: true }); await wf(join(root, 'site/fr/c/eu/vieux/index.html'), 'retiré');
+    const ps = [{ key: 'eu/a', region: 'eu', slug: 'a', name: 'A', total: 10, level: 10, guild: { name: 'G', slug: 'g' } }, { key: 'eu/b', region: 'eu', slug: 'b', name: 'B', total: 5, level: 5 }];
+    const n = await writePreviews(root, ps);
+    assert.equal(n, 2 * 2 + 2 * 1 + 2 * SECTIONS.length);
+    for (const f of ['c/eu/a', 'fr/c/eu/a', 'c/eu/b', 'fr/c/eu/b', 'g/eu/g', 'fr/g/eu/g', 'rankings', 'classements', 'guilds', 'guildes', 'groups', 'groupes', 'news', 'nouveautes'])
+      await access(join(root, 'site', f, 'index.html'));
+    assert.match(await readFile(join(root, 'site/fr/c/eu/a/index.html'), 'utf8'), /<html lang="fr">/); assert.match(await readFile(join(root, 'site/c/eu/a/index.html'), 'utf8'), /<html lang="en">/);
+    assert.equal(await readFile(join(root, 'site/fr/wrapped/index.html'), 'utf8'), 'garde');
+    await assert.rejects(access(join(root, 'site/fr/c/eu/vieux/index.html')));
+  } finally { await rmd(root, { recursive: true, force: true }); }
+});
+
+test('404 et Partager : /fr/c/ et /fr/g/ mènent à la fiche en français, /c/ et /g/ en anglais ; le bouton suit la langue du site', () => {
+  const html = readFileSync(new URL('../site/404.html', import.meta.url), 'utf8'), app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(html.includes("/^\\/(fr\\/)?([cg])\\/(eu|us|tw|kr)\\/([^\\/]+)\\/?$/i") && html.includes("'&lang=' + (cg[1] ? 'fr' : 'en')"));
+  assert.ok(app.includes("url = `https://dropamine.app${LANG === 'fr' ? '/fr' : ''}/g/${state.region}/${slug(g.slug)}/`;"));
+  assert.ok(app.includes("`https://dropamine.app${LANG === 'fr' ? '/fr' : ''}/c/${p.region || 'eu'}/${slug(p.slug)}/`"));
+});

@@ -6,7 +6,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SITE_BUDGET = { files: 60000, mb: 300 };
+export const SITE_BUDGET = { files: 80000, mb: 300 };   // 15/12 (CHEF, option A) : 60 000 → 80 000, cartes d'aperçu en deux langues (~74 400 fichiers)
 
 // { files, bytes, top: [{ dir, files, bytes }] } (dossiers du premier niveau, les plus lourds d'abord)
 export async function siteSize(root) {

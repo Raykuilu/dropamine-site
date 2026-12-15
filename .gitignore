@@ -24,6 +24,11 @@ site/classements/
 site/guildes/
 site/groupes/
 site/nouveautes/
+# jumelles anglaises des sections (15/12, une carte par langue)
+site/rankings/
+site/guilds/
+site/groups/
+site/news/
 site/data/home.json
 site/data/reg.json
 server/.state-dev/

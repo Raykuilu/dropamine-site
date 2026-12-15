@@ -37,9 +37,10 @@
 <script>
   // ancienne page admin du site, retirée : son adresse mène à l'accueil
   if (/\/admin\.(html|js)$/i.test(location.pathname)) location.replace(new URL('./', location.href).href);
-  // aperçus de liens : seuls les personnages et guildes partagés souvent ont leur page (/c/…, /g/…) ; sinon, la fiche du site
-  var cg = /^\/([cg])\/(eu|us|tw|kr)\/([^\/]+)\/?$/i.exec(location.pathname);
-  if (cg) location.replace('/?p=' + (cg[1].toLowerCase() === 'c' ? 'char&c=' + encodeURIComponent(cg[2].toLowerCase() + '/' + decodeURIComponent(cg[3])) : 'guild&g=' + encodeURIComponent(decodeURIComponent(cg[3]))));
+  // aperçus de liens : seuls les personnages et guildes partagés souvent ont leur page (/c/…, /g/… en anglais, /fr/c/…, /fr/g/… en français) ;
+  // sinon, la fiche du site, dans la langue du lien (15/12)
+  var cg = /^\/(fr\/)?([cg])\/(eu|us|tw|kr)\/([^\/]+)\/?$/i.exec(location.pathname);
+  if (cg) location.replace('/?p=' + (cg[2].toLowerCase() === 'c' ? 'char&c=' + encodeURIComponent(cg[3].toLowerCase() + '/' + decodeURIComponent(cg[4])) : 'guild&g=' + encodeURIComponent(decodeURIComponent(cg[4]))) + '&lang=' + (cg[1] ? 'fr' : 'en'));
   // même choix de langue que le site : dernier choix, sinon celle du navigateur
   var s = null; try { s = localStorage.getItem('lang'); } catch (e) {}
   if (s === 'fr' || (!s && /^fr\b/i.test(navigator.language || ''))) {

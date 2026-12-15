@@ -5,22 +5,36 @@ import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const SITE = 'https://dropamine.app';
+// 15/12 (user : « une carte par langue ») : chaque page existe en anglais (/c/…, /g/…, /rankings/…) et en français (/fr/c/…, /fr/g/…,
+// /classements/… : adresses d'avant gardées). La page renvoie vers le site dans sa langue (&lang=). Les autres langues du site
+// prennent la carte anglaise. Images génériques : og-en.jpg et og-guild-en.jpg en anglais, og.jpg et og-guild.png en français.
+export const LANGS_PV = ['en', 'fr'];
+const isFr = lang => lang === 'fr';
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const num = n => Math.round(n).toLocaleString('fr-FR').replace(/ | /g, ' ');
-// métiers en français (identifiants de l'API)
+const numFr = n => Math.round(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+const numOf = lang => (isFr(lang) ? numFr : n => Math.round(n).toLocaleString('en-US'));
+const num = numFr;
+// métiers en français (identifiants de l'API) ; en anglais : le nom de l'API
 const PROF_FR = { 164: 'Forge', 165: 'Travail du cuir', 171: 'Alchimie', 182: 'Herboristerie', 185: 'Cuisine', 186: 'Minage', 197: 'Couture', 202: 'Ingénierie', 333: 'Enchantement', 356: 'Pêche', 393: 'Dépeçage', 129: 'Secourisme' };
+const PROF_EN = { 164: 'Blacksmithing', 165: 'Leatherworking', 171: 'Alchemy', 182: 'Herbalism', 185: 'Cooking', 186: 'Mining', 197: 'Tailoring', 202: 'Engineering', 333: 'Enchanting', 356: 'Fishing', 393: 'Skinning', 129: 'First Aid' };
+// classe et race en anglais (identifiants Blizzard) ; en français : les noms de l'export (déjà en français)
+const CLASS_EN = { 1: 'Warrior', 2: 'Paladin', 3: 'Hunter', 4: 'Rogue', 5: 'Priest', 7: 'Shaman', 8: 'Mage', 9: 'Warlock', 11: 'Druid' };
+const RACE_EN = { 1: 'Human', 2: 'Orc', 3: 'Dwarf', 4: 'Night Elf', 5: 'Undead', 6: 'Tauren', 7: 'Gnome', 8: 'Troll' };
 // dossier sans accents (« disciplïne » → « discipline ») : adresse sûre partout
 export const previewSlug = slug => String(slug).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9-]/g, '');
-export const previewPath = p => `/c/${p.region || 'eu'}/${previewSlug(p.slug)}/`;
+const pre = lang => (isFr(lang) ? '/fr' : '');
+export const previewPath = (p, lang = 'en') => `${pre(lang)}/c/${p.region || 'eu'}/${previewSlug(p.slug)}/`;
+const ogImg = (lang, kind = '') => `${SITE}/img/${kind === 'guild' ? (isFr(lang) ? 'og-guild.png' : 'og-guild-en.jpg') : (isFr(lang) ? 'og.jpg' : 'og-en.jpg')}`;
 
 // la page minuscule : balises d'aperçu, puis renvoi immédiat vers la vraie page du site
-function stubHtml({ title, desc, img, path, url, type = 'website', large = false, label }) {
+function stubHtml({ title, desc, img, path, url, type = 'website', large = false, label, lang = 'en' }) {
   return `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="${isFr(lang) ? 'fr' : 'en'}"><head><meta charset="utf-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <meta property="og:type" content="${type}">
 <meta property="og:site_name" content="Dropamine">
+<meta property="og:locale" content="${isFr(lang) ? 'fr_FR' : 'en_US'}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(img)}">
@@ -36,40 +50,50 @@ function stubHtml({ title, desc, img, path, url, type = 'website', large = false
 `;
 }
 const ordFr = n => `${n}${n === 1 ? 'er' : 'e'}`;
+const ordEn = n => `${n}${[, 'st', 'nd', 'rd'][(n % 100 >> 3 ^ 1) && n % 10] || 'th'}`;
+const langQ = lang => `&lang=${isFr(lang) ? 'fr' : 'en'}`;
 
-// ---- guildes : site/g/<région>/<slug>/
-export const guildPath = (region, slug) => `/g/${region || 'eu'}/${previewSlug(slug)}/`;
-export function guildPreviewHtml(g, rank) {
-  const region = g.region || 'eu', m = g.members;
-  const url = `${SITE}/?p=guild${region !== 'eu' ? '&r=' + region : ''}&g=${encodeURIComponent(g.slug)}`;
-  const title = `${g.name} · guilde ${region.toUpperCase()} · ${m.length} membre${m.length > 1 ? 's' : ''} · Dropamine`;
-  const best = [...m].sort((a, b) => b.total - a.total)[0], n60 = m.filter(p => p.level >= 60).length;
-  const desc = [`${ordFr(rank)} guilde au niveau total (${num(g.total)})`, n60 ? `${n60} au niveau 60` : null,
-    best ? `meilleur : ${[best.name, best.surname].filter(Boolean).join(' ')} (${num(best.total)})` : null, 'WoW Forever'].filter(Boolean).join(' · ');
-  return stubHtml({ title, desc, img: `${SITE}/img/og-guild.png`, path: guildPath(region, g.slug), url, large: true, label: g.name });
+// ---- guildes : site/g/<région>/<slug>/ (anglais), site/fr/g/<région>/<slug>/ (français)
+export const guildPath = (region, slug, lang = 'en') => `${pre(lang)}/g/${region || 'eu'}/${previewSlug(slug)}/`;
+export function guildPreviewHtml(g, rank, lang = 'fr') {
+  const fr = isFr(lang), n = numOf(lang), region = g.region || 'eu', m = g.members;
+  const url = `${SITE}/?p=guild${region !== 'eu' ? '&r=' + region : ''}&g=${encodeURIComponent(g.slug)}${langQ(lang)}`;
+  const title = fr ? `${g.name} · guilde ${region.toUpperCase()} · ${m.length} membre${m.length > 1 ? 's' : ''} · Dropamine`
+    : `${g.name} · ${region.toUpperCase()} guild · ${m.length} member${m.length > 1 ? 's' : ''} · Dropamine`;
+  const best = [...m].sort((a, b) => b.total - a.total)[0], n60 = m.filter(p => p.level >= 60).length, bn = best ? [best.name, best.surname].filter(Boolean).join(' ') : '';
+  const desc = (fr ? [`${ordFr(rank)} guilde au niveau total (${n(g.total)})`, n60 ? `${n60} au niveau 60` : null, best ? `meilleur : ${bn} (${n(best.total)})` : null, 'WoW Forever']
+    : [`${ordEn(rank)} guild by total level (${n(g.total)})`, n60 ? `${n60} at level 60` : null, best ? `best: ${bn} (${n(best.total)})` : null, 'WoW Forever']).filter(Boolean).join(' · ');
+  return stubHtml({ title, desc, img: ogImg(lang, 'guild'), path: guildPath(region, g.slug, lang), url, large: true, label: g.name, lang });
 }
 
-// ---- sections du site : /classements/, /guildes/, /groupes/, /nouveautes/
+// ---- sections du site : /classements/, /guildes/, /groupes/, /nouveautes/ (français, adresses d'avant) ; /rankings/, /guilds/, /groups/, /news/ (anglais)
 export const SECTIONS = [
-  { dir: 'classements', p: 'rank', img: 'og.jpg', title: 'Classements · Dropamine Hiscores', desc: n => `${num(n.players)} personnages de WoW Forever classés compétence par compétence, vérifiés par l’armurerie officielle.` },
-  { dir: 'guildes', p: 'guild', img: 'og-guild.png', title: 'Classement des guildes · Dropamine', desc: n => `${num(n.guilds)} guildes de WoW Forever classées : niveau total, niveaux 60, victoires honorables, métiers.` },
-  { dir: 'groupes', p: 'runs', img: 'og.jpg', title: 'LFG, groupes de donjon · Dropamine', desc: () => 'Trouve ceux qui doivent faire les mêmes donjons que toi : sorties prévues, rôles, rappels.' },
-  { dir: 'nouveautes', p: 'news', img: 'og.jpg', title: 'Nouveautés de l’addon · Dropamine', desc: () => 'Les dernières versions de Dropamine, l’addon WoW Forever qui fête chaque +1.' },
+  { p: 'rank', img: '', fr: { dir: 'classements', title: 'Classements · Dropamine Hiscores', desc: n => `${num(n.players)} personnages de WoW Forever classés compétence par compétence, vérifiés par l’armurerie officielle.` },
+    en: { dir: 'rankings', title: 'Rankings · Dropamine Hiscores', desc: n => `${numOf('en')(n.players)} WoW Forever characters ranked skill by skill, checked against the official armory.` } },
+  { p: 'guild', img: 'guild', fr: { dir: 'guildes', title: 'Classement des guildes · Dropamine', desc: n => `${num(n.guilds)} guildes de WoW Forever classées : niveau total, niveaux 60, victoires honorables, métiers.` },
+    en: { dir: 'guilds', title: 'Guild rankings · Dropamine', desc: n => `${numOf('en')(n.guilds)} WoW Forever guilds ranked: total level, level 60s, honorable kills, professions.` } },
+  { p: 'runs', img: '', fr: { dir: 'groupes', title: 'LFG, groupes de donjon · Dropamine', desc: () => 'Trouve ceux qui doivent faire les mêmes donjons que toi : sorties prévues, rôles, rappels.' },
+    en: { dir: 'groups', title: 'LFG, dungeon groups · Dropamine', desc: () => 'Find the players who need the same dungeons as you: planned runs, roles, reminders.' } },
+  { p: 'news', img: '', fr: { dir: 'nouveautes', title: 'Nouveautés de l’addon · Dropamine', desc: () => 'Les dernières versions de Dropamine, l’addon WoW Forever qui fête chaque +1.' },
+    en: { dir: 'news', title: 'Addon news · Dropamine', desc: () => 'The latest versions of Dropamine, the WoW Forever addon that celebrates every +1.' } },
 ];
-export const sectionHtml = (sec, counts) => stubHtml({ title: sec.title, desc: sec.desc(counts), img: `${SITE}/img/${sec.img}`, path: `/${sec.dir}/`, url: `${SITE}/?p=${sec.p}`, large: true });
+export const sectionHtml = (sec, counts, lang = 'fr') => { const x = sec[isFr(lang) ? 'fr' : 'en'];
+  return stubHtml({ title: x.title, desc: x.desc(counts), img: ogImg(lang, sec.img), path: `/${x.dir}/`, url: `${SITE}/?p=${sec.p}${langQ(lang)}`, large: true, lang }); };
 
 // rang officiel (30/11, validé par le user) : le Score global (note sur 100, « Xᵉ sur N »), fourni par l'export du relevé (p.score)
 const ordSup = n => `${n}${n === 1 ? 'ᵉʳ' : 'ᵉ'}`;
-export const scoreLine = s => (s && Number.isFinite(s.v) && s.r > 0 ? `Score global ${s.v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / 100 · ${ordSup(s.r)} sur ${num(s.of)}` : null);
-export function previewHtml(p) {
-  const name = [p.name, p.surname].filter(Boolean).join(' ');
-  const url = `${SITE}/?p=char&c=${encodeURIComponent((p.region || 'eu') + '/' + p.slug)}`;
-  const title = `${name} · ${num(p.total)} / ${num(p.max || 2460)} · Dropamine Hiscores`;
-  const top = [...(p.professions || [])].sort((a, b) => b.skill - a.skill).slice(0, 2).map(x => `${PROF_FR[x.id] || x.name} ${x.skill}`);
-  const desc = [[p.class, String(p.race || '').toLowerCase()].filter(Boolean).join(' ') + ` · niveau ${p.level}`, p.guild?.name, scoreLine(p.score), ...top]
-    .filter(Boolean).join(' · ');
-  const img = p.inset || p.avatar || `${SITE}/img/og.jpg`;
-  return stubHtml({ title, desc, img, path: previewPath(p), url, type: 'profile', label: `${name} · Dropamine` });
+export const scoreLine = (s, lang = 'fr') => (s && Number.isFinite(s.v) && s.r > 0 ? (isFr(lang)
+  ? `Score global ${s.v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / 100 · ${ordSup(s.r)} sur ${num(s.of)}`
+  : `Overall score ${s.v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / 100 · ${ordEn(s.r)} of ${numOf('en')(s.of)}`) : null);
+export function previewHtml(p, lang = 'fr') {
+  const fr = isFr(lang), n = numOf(lang), name = [p.name, p.surname].filter(Boolean).join(' ');
+  const url = `${SITE}/?p=char&c=${encodeURIComponent((p.region || 'eu') + '/' + p.slug)}${langQ(lang)}`;
+  const title = `${name} · ${n(p.total)} / ${n(p.max || 2460)} · Dropamine Hiscores`;
+  const top = [...(p.professions || [])].sort((a, b) => b.skill - a.skill).slice(0, 2).map(x => `${(fr ? PROF_FR : PROF_EN)[x.id] || x.name} ${x.skill}`);
+  const who = fr ? [p.class, String(p.race || '').toLowerCase()].filter(Boolean).join(' ') : [RACE_EN[p.raceId] || p.race, CLASS_EN[p.classId] || p.class].filter(Boolean).join(' ');
+  const desc = [who + (fr ? ` · niveau ${p.level}` : ` · level ${p.level}`), p.guild?.name, scoreLine(p.score, lang), ...top].filter(Boolean).join(' · ');
+  const img = p.inset || p.avatar || ogImg(lang);
+  return stubHtml({ title, desc, img, path: previewPath(p, lang), url, type: 'profile', label: `${name} · Dropamine`, lang });
 }
 
 // Pages d'aperçu (01/12, « on veut un site rapide ») : plus une page par personnage connu (175 000 pages), seulement pour
@@ -112,22 +136,23 @@ export function previewKeep(players, { now = Date.now(), cap = PREVIEW_CAP, top 
 
 // les pages, refaites à chaque relevé (un personnage retiré perd la sienne) ; keep : les personnages qui ont la leur
 export async function writePreviews(root, players, keep = null) {
-  const dir = join(root, 'site/c');
-  await rm(dir, { recursive: true, force: true });
+  // anglais : site/c, site/g ; français : site/fr/c, site/fr/g (site/fr porte aussi d'autres pages : on ne retire que c et g)
+  for (const d of ['site/c', 'site/g', 'site/fr/c', 'site/fr/g']) await rm(join(root, d), { recursive: true, force: true });
   const byRegion = new Map();
   for (const p of players) (byRegion.get(p.region || 'eu') ?? byRegion.set(p.region || 'eu', []).get(p.region || 'eu')).push(p);
   let n = 0;
   for (const list of byRegion.values()) {
     for (const p of list) {
       if (!p.slug || (keep && !keep.has(p.key))) continue;
-      const d = join(dir, p.region || 'eu', previewSlug(p.slug));
-      await mkdir(d, { recursive: true });
-      await writeFile(join(d, 'index.html'), previewHtml(p));
-      n++;
+      for (const lang of LANGS_PV) {
+        const d = join(root, 'site', previewPath(p, lang));
+        await mkdir(d, { recursive: true });
+        await writeFile(join(d, 'index.html'), previewHtml(p, lang));
+        n++;
+      }
     }
   }
   // guildes (par région, même ordre que le classement des guildes du site)
-  await rm(join(root, 'site/g'), { recursive: true, force: true });
   let guildCount = 0;
   for (const [region, list] of byRegion) {
     const m = new Map();
@@ -136,17 +161,19 @@ export async function writePreviews(root, players, keep = null) {
     for (const [i, g] of gs.entries()) {
       guildCount++;
       if (keep && i >= PREVIEW_GUILDS && !g.members.some(p => !p.preview)) continue;   // au-delà des premières : guildes des inscrits seulement
-      const d = join(root, 'site/g', region, previewSlug(g.slug));
-      await mkdir(d, { recursive: true });
-      await writeFile(join(d, 'index.html'), guildPreviewHtml(g, i + 1));
-      n++;
+      for (const lang of LANGS_PV) {
+        const d = join(root, 'site', guildPath(region, g.slug, lang));
+        await mkdir(d, { recursive: true });
+        await writeFile(join(d, 'index.html'), guildPreviewHtml(g, i + 1, lang));
+        n++;
+      }
     }
   }
   // sections
-  for (const sec of SECTIONS) {
-    const d = join(root, 'site', sec.dir);
+  for (const sec of SECTIONS) for (const lang of LANGS_PV) {
+    const d = join(root, 'site', sec[lang].dir);
     await mkdir(d, { recursive: true });
-    await writeFile(join(d, 'index.html'), sectionHtml(sec, { players: players.length, guilds: guildCount }));
+    await writeFile(join(d, 'index.html'), sectionHtml(sec, { players: players.length, guilds: guildCount }, lang));
     n++;
   }
   return n;
