@@ -1909,7 +1909,7 @@ const Home2 = (() => {
     const src = ready ? `<picture><img src="${shot.u}" alt="" width="1600" height="825"></picture>` : ex ? EXPIC : decor(p);
     return sec(src, `<h2><a href="?p=guild&g=${esc(g.slug)}" data-g="${esc(g.slug)}">${esc(g.name)}</a></h2>
       <p>${[r ? t('dashGuildRank', { r: ord(r), n: fmt(md.guild.scored ?? md.guild.members) }) : '', mine ? t('h2gOn', { d: new Date(m.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) }) : ex ? '' : t('h2gNot')].filter(Boolean).join('<br>')}</p>
-      <button type="button" class="btn ${mine || ex ? 'ghost' : 'gold'}" data-h2g="${esc(k)}" data-n="${esc(g.name)}" data-f="${esc(p.faction || '')}">${t(mine || ex ? 'h2gRe' : 'h2gMake')}</button>`);
+      <button type="button" class="btn ${mine || ex ? 'ghost' : 'gold'}" data-h2g="${esc(k)}" data-gn="${esc(g.name)}" data-f="${esc(p.faction || '')}">${t(mine || ex ? 'h2gRe' : 'h2gMake')}</button>`);
   }
   const take = (k, name, faction) => GuildPhoto.openFor({ key: k, name, slug: k.split('/')[1], faction, players: [], load: () => Hs.get(`/hs/guild?k=${encodeURIComponent(k)}&full=1`).then(j => (j.players?.length ? j.players : j.members || [])).catch(() => []) });   // players : les seuls à porter un portrait
 
@@ -1950,7 +1950,7 @@ const Home2 = (() => {
   });
   document.addEventListener('click', e => {
     const f = e.target.closest('[data-h2f]'); if (f) { toggle(f.dataset.h2f); return; }
-    const b = e.target.closest('[data-h2g]'); if (b) { take(b.dataset.h2g, b.dataset.n, b.dataset.f); return; }
+    const b = e.target.closest('[data-h2g]'); if (b) { take(b.dataset.h2g, b.dataset.gn, b.dataset.f); return; }
     if (!e.target.closest('[data-h2q]')) return;
     e.preventDefault(); const s = $('#search-btn'), q = $('#q');
     if (s?.offsetParent) s.click(); else { q.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); q.focus({ preventScroll: true }); }
@@ -6921,7 +6921,8 @@ function animate(view) {
   });
   if (reduce) return;
   $$('[data-n]', view).forEach(el => {
-    const n = +el.dataset.n, t0 = performance.now();
+    // compteur animé : seulement un vrai nombre posé sur un texte seul ; sinon le texte reste tel quel (jamais « NaN », 15/12)
+    const n = +el.dataset.n, t0 = performance.now(); if (el.dataset.n === '' || !Number.isFinite(n) || el.firstChild?.nodeType !== 3) return;
     (function step(now) { const k = Math.min(1, Math.max(0, (now - t0) / 900)), e = 1 - Math.pow(1 - k, 3);   // jamais négatif (horloge de rAF antérieure à t0)
       el.firstChild.nodeValue = fmt(n * e); if (k < 1) requestAnimationFrame(step); })(t0);
   });
