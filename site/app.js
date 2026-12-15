@@ -6434,12 +6434,12 @@ const Hs = (() => {
     const net = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
       .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(sw).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
       .then(d => pend(d) ? new Promise(r => setTimeout(r, Math.min(30e3, Math.max(1e3, +d.retryIn || 5e3)))).then(api).then(d2 => pend(d2) ? (LAST_ERR = `${path} · calcul en cours (pending)`, Promise.reject(503)) : d2) : d)
-      .then(d => { if (swAt) Stale.mark(path, swAt); else { Stale.clear(path); HsKeep.put(path, d); } return d; });
+      .then(d => { if (d?.pending === true) return d; if (swAt) Stale.mark(path, swAt); else { Stale.clear(path); HsKeep.put(path, d); } return d; });   // pending (me-dash) : jamais gardé
     if (kept) {   // copie déjà montrée : la réponse neuve la remplace ; muette ou plus de 3 s : « données de hh:mm »
       const slow = setTimeout(() => Stale.mark(path, kept.at), 3e3);
-      net.then(d => { clearTimeout(slow); e.data = d; e.p = Promise.resolve(d); e.at = Date.now(); if (JSON.stringify(d) !== JSON.stringify(kept.d)) fresh(path); },
+      net.then(d => { clearTimeout(slow); if (d?.pending === true) { e.at = Date.now() - ttl; return; } e.data = d; e.p = Promise.resolve(d); e.at = Date.now(); if (JSON.stringify(d) !== JSON.stringify(kept.d)) fresh(path); },
         () => { clearTimeout(slow); Stale.mark(path, kept.at); e.at = Date.now() - ttl + 60e3; });   // nouvel essai dans une minute
-    } else e.p = net.then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
+    } else e.p = net.then(d => { if (d?.pending === true) { if (mem.get(path) === e) mem.delete(path); return d; } e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });   // 15/12 : aucune réponse pending en mémoire, quelle que soit la route
     mem.set(path, e);
     return e.p;
   }

@@ -36,3 +36,20 @@ test('retryIn borné (1 à 30 s) ; /hs/me-dash garde son propre traitement', asy
   const m = make([{ chars: {}, pending: true, retryIn: 2000 }]);
   assert.deepEqual(await m.Hs.get('/hs/me-dash?k=eu/x'), { chars: {}, pending: true, retryIn: 2000 }); assert.equal(m.calls.length, 1);
 });
+
+// 15/12 (DEV SERVEUR, eee79a63) : /hs/guild?full=1 répond aussi { pending, retryIn } au bout de 2 s ; et aucune route ne garde un pending
+test('/hs/guild?full=1 : pending puis membres ; encore pending → 503 (la page garde l’index et montre l’anneau qui relance)', async () => {
+  const a = make([{ pending: true, retryIn: 3000 }, { players: [{ key: 'eu/x' }] }]);
+  assert.deepEqual(await a.Hs.get('/hs/guild?k=eu%2Fnumen&full=1'), { players: [{ key: 'eu/x' }] }); assert.ok(a.waits.includes(3000));
+  const b = make([{ pending: true }, { pending: true }]);
+  await assert.rejects(b.Hs.get('/hs/guild?k=eu%2Fnumen&full=1'), e => e === 503); assert.equal(b.kept.length, 0);
+  assert.match(app, /\.catch\(\(\) => \{ GWAIT\.delete\(gpath\); GFAIL\.add\(gpath\); if \(here\(\)\) renderGuild\(\); \}\);/);
+  assert.match(app, /\$\{real \? '' : GFAIL\.has\(gpath\) \? waitDot\('guild'\) : ringDot\(\)\}/);
+});
+
+test('aucune route ne garde un pending : /hs/me-dash le transmet (MEDASH_PEND) sans le garder en mémoire ni en copie', async () => {
+  const m = make([{ chars: {}, pending: true, retryIn: 2000 }, { chars: { 'eu/x': {} } }]);
+  assert.equal((await m.Hs.get('/hs/me-dash?k=eu/x')).pending, true);
+  assert.deepEqual(await m.Hs.get('/hs/me-dash?k=eu/x'), { chars: { 'eu/x': {} } }, 'relu au serveur, pas la réponse pending');
+  assert.equal(m.calls.length, 2); assert.deepEqual(m.kept, ['/hs/me-dash?k=eu/x'], 'seule la vraie réponse va à la copie (HsKeep l’écarte ensuite pour me-dash)');
+});
