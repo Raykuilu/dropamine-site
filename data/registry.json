@@ -57,7 +57,10 @@
     "us/eimi-harrow",
     "us/vesper-voodoo",
     "us/licher-barleeknoher",
-    "eu/peter-lighthammer"
+    "eu/peter-lighthammer",
+    "eu/rayna-silverwight",
+    "eu/holly-diver",
+    "eu/anne-alogy"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -121,6 +124,9 @@
     "us/eimi-harrow": "v1:1dw-1SSFfEh6o5BIEdv_ye_57_uLYqnBZbDJZe9-UFzTxyjicqC6O2kf85lz583onA",
     "us/vesper-voodoo": "v1:EtZ7ThfY_T_yOSROTEDpxbHkVl5o9TghpUXAOugru0t0raiYGj4x944QB6Uvd3luog",
     "us/licher-barleeknoher": "v1:4_x9q9xmELNdUZhY0zn0RSnT67NvAF2sI7ZeRl8Y1UCa5dKiT1UloDnx5P-xLCyZLg",
-    "eu/peter-lighthammer": "v1:CSc1R-YfsThLTydcSSMUhJ6VEVjBJY5e6g9yAgcMmyS19ENyE8XHAYCQLvavQQ7Aeg"
+    "eu/peter-lighthammer": "v1:CSc1R-YfsThLTydcSSMUhJ6VEVjBJY5e6g9yAgcMmyS19ENyE8XHAYCQLvavQQ7Aeg",
+    "eu/rayna-silverwight": "v1:bMit8yCQVsVWXGWr9UerRuNMhVh2HYcM7aBscmIhUuxLIcebyUXk86adtMKxNaq7Dg",
+    "eu/holly-diver": "v1:VKL6zb5wl3RME6Y_lNbQOI2M7W7e8SX7imeSscQaqWC8KCNy3tGlwo-ls84bFiVhrg",
+    "eu/anne-alogy": "v1:LFR0aBxyTsehrReyV5lkBPdYSsGunLRZNfcDLnqstqN6kHuf60w50QvWDJmkWjRonQ"
   }
 }
