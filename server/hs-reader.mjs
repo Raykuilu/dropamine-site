@@ -30,6 +30,10 @@ const guildSkills = () => (gsc ??= makeGuildSkillCache(base()));
 // 10/12 : les classements de guildes les plus vus, préparés en fond 60 s après le démarrage (par tranches de 20 ms)
 if (!workerData.fast) setTimeout(() => { try { guildSkills().warm().catch(() => {}); } catch { /* base pas encore créée */ } }, 60e3).unref();   // 15/12 : pas dans le fil rapide (mémoire)
 import { handleCall } from './reader-call.mjs';
+import { makeKeyMemo } from './key-memo.mjs';
+// 15/12 (kit de charge : me-dash au p95 de 6,7 s, cache par liste exacte jamais touché) : accueil connecté calculé et gardé
+// par personnage (10 min), assemblé par liste ; oublié au retrait (meForget)
+const ME = makeKeyMemo({ ttl: 10 * 60e3, max: 2000 });
 export const READS = {
   mem: () => heapInfo(),   // 30/11 : tas de ce fil (statut)
   search: (q, limit, rs) => searchChars(base(), q, limit, rs),
@@ -47,7 +51,8 @@ export const READS = {
   pending: o => pendingList(base(), o),
   movers: o => movers(base(), { ...o, today: dayOf() }),
   marks: o => rankMarks(base(), o),
-  meDash: keys => meDash(base(), keys, k => charByKey(base(), k)),
+  meDash: keys => ME.many(keys, k => meDash(base(), [k], x => charByKey(base(), x))[k]),
+  meForget: keys => ME.forget(keys),
   ranks: (k, skills) => ranksOf(base(), k, skills),   // 03/12 : skills facultatif (Wrapped : score et level seulement)
   guildRank: k => guildScoreRank(base(), k),         // 03/12 : écran guilde du Wrapped
   guildStats: k => guildStatRanks(base(), k),        // 03/12 : rangs du Wrapped dans la guilde, stat par stat (colonnes en cache 1 h)

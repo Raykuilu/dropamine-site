@@ -4,7 +4,7 @@
 // les agrégats (seuils, classements, mur, guildes entières) passent par le fil normal et ne peuvent plus mettre les autres en file.
 // Un fil arrêté : un autre le remplace (accueil → normal → rapide). Aucun : null (l'appelant se replie comme avant).
 export const FAST_FNS = new Set(['mem', 'char', 'charLocal', 'charsBrief', 'charsByNames', 'guildRoster', 'search', 'scoreParts', 'guildRank', 'guildTop', 'ovKeys', 'rsinfo']);
-export const MID_FNS = new Set(['meDash', 'ranks']);
+export const MID_FNS = new Set(['meDash', 'meForget', 'ranks']);
 export function readerMux(fast, slow, mid = null) {
   if (!fast && !slow && !mid) return null;
   const pick = fn => FAST_FNS.has(fn) ? fast ?? slow ?? mid : MID_FNS.has(fn) ? mid ?? slow ?? fast : slow ?? mid ?? fast;

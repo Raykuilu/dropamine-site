@@ -208,6 +208,7 @@ const RANKS = makeRanksBound();
 async function forgetChars(keys) {
   const ks = new Set(keys.map(k => String(k).toLowerCase()));
   for (const k of ks) RANKS.forget(k);
+  await within(Promise.resolve(getCrawl()?.call('meForget', [...ks])), 2e3, null).catch(() => {});   // accueil connecté gardé par personnage dans le fil de lecture (2 s au plus)
   const n = HS.forget(['char', 'medash', 'other'], key => (key.startsWith('/hs/char?') || key.startsWith('/hs/me-dash?')) && (({ keys: l, cut }) => cut || l.some(k => ks.has(k)))(keysOfCached(key)));
   if (n) await HS.save(true).catch(err => console.warn('cache des réponses :', err.message));
   return n;
