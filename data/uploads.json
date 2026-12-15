@@ -129,10 +129,10 @@
     ],
     "version": "3.22.2",
     "at": "2026-12-15",
-    "played": 1552451,
+    "played": 1552604,
     "lc": "frFR",
     "equipped": [
-      "maces2h"
+      "unarmed"
     ],
     "collection": {
       "x": 18,
@@ -232,7 +232,7 @@
       "longestCombo": 41,
       "sessions": 188,
       "goalsHit": 5,
-      "playtime": 404034
+      "playtime": 404208
     },
     "hunt": [
       {
