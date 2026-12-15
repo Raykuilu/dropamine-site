@@ -433,14 +433,16 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
   const from = `FROM ${skFor(db, sk)} WHERE region = ? AND rs = ? AND skill = ?${clsFilter(cls)}${facFilter(fac)}${by ? ` AND ${by} > 0` : ''}${lowF}`;
   const order = by ? `${by} DESC, v DESC, key` : 'v DESC, at, key';
   const args = [region, rs, sk];
+  const above = (v, at) => st(db, `SELECT COUNT(*) AS n ${from} AND v > ?`).get(...args, v).n + st(db, `SELECT COUNT(*) AS n ${from} AND v = ? AND at < ?`).get(...args, v, at).n;
   const total = st(db, `SELECT COUNT(*) AS n ${from}`).get(...args).n;
   let me = null;
   if (k && !by) {
     const mine = st(db, `SELECT v, at, pre ${from} AND key = ?`).get(...args, k);
     if (mine) {
       // rang : valeur, puis arrivée (Old School RuneScape) ; même valeur et même jour d'arrivée = même rang
-      const pos = st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND (at < ? OR (at = ? AND key < ?))))`).get(...args, mine.v, mine.v, mine.at, mine.at, k).n + 1;
-      const r = st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND at < ?))`).get(...args, mine.v, mine.v, mine.at).n + 1;
+      // 15/12 (DEV PERF) : comptes par plage, additionnés, au lieu d'un OR qui lisait tout le classement (mêmes résultats)
+      const r = above(mine.v, mine.at) + 1;
+      const pos = r + st(db, `SELECT COUNT(*) AS n ${from} AND v = ? AND at = ? AND key < ?`).get(...args, mine.v, mine.at, k).n;
       me = { key: k, r, v: mine.v, ...atOut(mine) }; page = Math.ceil(pos / per);
     }
   }
@@ -449,7 +451,6 @@ export function rankList(db, { region, rs, skill = 'total', cls = null, fac = nu
   const rows = st(db, `SELECT key, v, g1, g7, at, pre ${from} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, per, (page - 1) * per)
     .map(s => ({ ...one.get(s.key), v: s.v, g1: s.g1, g7: s.g7, sat: s.at, spre: s.pre }));
   // même valeur, même rang (1, 2, 2, 4…) ; classés par gain : rang = position
-  const above = (v, at) => st(db, `SELECT COUNT(*) AS n ${from} AND (v > ? OR (v = ? AND at < ?))`).get(...args, v, v, at).n;
   let prev = null, prevAt = null, rk = 0;
   const rankAt = (r, i) => { if (by) return (page - 1) * per + i + 1; if (r.v !== prev || r.sat !== prevAt) { rk = i ? (page - 1) * per + i + 1 : above(r.v, r.sat) + 1; prev = r.v; prevAt = r.sat; } return rk; };
   return { region, rs, skill, cls, fac, sort: by, est: !!est, low: !!low, total, page, per, pages: Math.ceil(total / per), me,

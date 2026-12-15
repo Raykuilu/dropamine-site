@@ -26,21 +26,23 @@ export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char
 export const HS_WAITS = { char: 500, medash: 500 };
 // 15/12 (DEV PERF : fiche avec rangs au p95 de 32 s sous charge) : les rangs d'une fiche attendus 1,5 s au plus ; au-delà, la fiche part
 // avec les derniers rangs connus de ce personnage (ou sans rangs : le site les remplace par « — »), et le calcul continue pour la suivante.
-export const RANKS_WAIT_MS = 1500, RANKS_KEEP = 5000;
-export function makeRanksBound({ wait = RANKS_WAIT_MS, keep = RANKS_KEEP } = {}) {
-  const last = new Map(), pending = new Map();
+// 15/12 (DEV PERF : file « accueil » jamais vidée) : des rangs calculés il y a moins de 10 min sont servis sans relancer de calcul.
+export const RANKS_WAIT_MS = 1500, RANKS_KEEP = 5000, RANKS_FRESH_MS = 10 * 60e3;
+export function makeRanksBound({ wait = RANKS_WAIT_MS, keep = RANKS_KEEP, fresh = RANKS_FRESH_MS, now = Date.now } = {}) {
+  const last = new Map(), at = new Map(), pending = new Map();
   return {
     async get(k, fn) {
+      if (last.has(k) && now() - at.get(k) < fresh) return { r: last.get(k), fresh: true };
       let p = pending.get(k);
       if (!p) {
-        p = Promise.resolve().then(fn).then(r => { last.delete(k); last.set(k, r); if (last.size > keep) last.delete(last.keys().next().value); return r; });
+        p = Promise.resolve().then(fn).then(r => { last.delete(k); last.set(k, r); at.set(k, now()); if (last.size > keep) { const o = last.keys().next().value; last.delete(o); at.delete(o); } return r; });
         pending.set(k, p); p.then(() => pending.delete(k), () => pending.delete(k));
       }
       let t; const late = new Promise(r => { t = setTimeout(r, wait, undefined); t.unref?.(); });
       const r = await Promise.race([p.catch(() => undefined), late]); clearTimeout(t);
       return r !== undefined ? { r, fresh: true } : { r: last.get(k) ?? null, fresh: false };
     },
-    forget: k => last.delete(k),
+    forget: k => { last.delete(k); at.delete(k); },
   };
 }
 // 03/12 (CHEF : « Données indisponibles » sur ?p=guild après le redémarrage) : sans réponse connue, le premier visiteur attendait le calcul
