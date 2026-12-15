@@ -36,6 +36,8 @@ import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { makeVigie } from './vigie.mjs';
 import { makeMemo } from './memo.mjs';
+import { makeAdminIcons } from './admin-icons.mjs';
+const adminIcons = makeAdminIcons();   // 16/12 : /admin/icons/* (icône B de l'appli admin), liste fermée, sans session
 import { makeSeries, makeEvents, makeVisitors, buildLive, pills, apiSummary, AUDIT_EVENTS, LIVE as ADMIN_LIVE } from './admin-live.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
@@ -932,6 +934,7 @@ const server = createServer(async (req, res) => {
     }
     // 02/12 : /admin → /admin/ (scope de l'app admin : « /admin/ » ; avant « / », l'app installée captait /auth/callback du site)
     if (url.pathname === '/admin' && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 301, '', { Location: '/admin/' + url.search, 'Cache-Control': 'no-store' });
+    if (adminIcons(req, res, url)) return;
     if (internal && await internal(req, res, url)) return;
     if (await clientRoute(req, res, url)) return;
     // 02/12 (page Raids, contrat avec DEV SITE) : premiers kills, guildes, flux et butin d'une région ; aucun appel Blizzard

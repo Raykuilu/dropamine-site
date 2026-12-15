@@ -58,7 +58,7 @@ export const clientIp = makeClientIp({ onMode: m => onModeHook?.(m) });
 
 // null : pas compté ; sinon { bucket, max } ; search : URLSearchParams (compteur « coûteux »)
 export function bucketOf(path, method = 'GET', search = null) {
-  if (method === 'OPTIONS' || path === '/health' || /^\/admin\/(bundle\.js|sw\.js|app\.webmanifest)$/.test(path)) return null;
+  if (method === 'OPTIONS' || path === '/health' || /^\/admin\/(bundle\.js|sw\.js|app\.webmanifest)$/.test(path) || /^\/admin\/icons\/[a-z0-9-]{1,40}\.(png|ico)$/.test(path)) return null;
   if (path === '/admin' || path === '/admin/' || path === '/admin/admin.js' || /^\/admin\/m\/[a-z0-9-]{1,40}\.js$/.test(path)) return null;
   if (heavy(path, search)) return { bucket: 'h', max: LIMITS.h };
   if (path.startsWith('/client/')) return { bucket: 'c', max: LIMITS.c };
