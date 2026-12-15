@@ -120,3 +120,23 @@ test('404 et Partager : /fr/c/ et /fr/g/ mènent à la fiche en français, /c/ e
   assert.ok(app.includes("url = `https://dropamine.app${LANG === 'fr' ? '/fr' : ''}/g/${state.region}/${slug(g.slug)}/`;"));
   assert.ok(app.includes("`https://dropamine.app${LANG === 'fr' ? '/fr' : ''}/c/${p.region || 'eu'}/${slug(p.slug)}/`"));
 });
+
+// 15/12 (CHEF) : la carte /g/ d'une guilde classée reprend le rang par type de royaume et le total du classement des guildes
+test('carte /g/ : rang par type de royaume et total du classement des guildes (data/rk), sans nombre de membres contradictoire', async () => {
+  const { guildPreviewHtml, guildRows } = await import('./preview.mjs');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'gcard-'));
+  try {
+    mkdirSync(join(root, 'site/data/rk/g/us/2/m-total'), { recursive: true });
+    writeFileSync(join(root, 'site/data/rk/meta.json'), JSON.stringify({ lists: { 'g/us/2/m-total': 1, 'c/us/2/total': 1 } }));
+    writeFileSync(join(root, 'site/data/rk/g/us/2/m-total/1.json'), JSON.stringify({ rows: [{ key: 'us/olympus-black', name: 'OLYMPUS BLACK', rs: 2, r: 5, total: 291684, n: 153, l60: 153 }] }));
+    const rows = await guildRows(root), row = rows.get('us/olympus-black');
+    assert.equal(row.r, 5);
+    const g = { name: 'OLYMPUS BLACK', slug: 'olympus-black', region: 'us', members: Array.from({ length: 149 }, () => ({ name: 'A', total: 1900, level: 60 })) };
+    const en = guildPreviewHtml(g, 25, 'en', row), fr = guildPreviewHtml(g, 25, 'fr', row);
+    assert.match(en, /og:description" content="5th guild in Normal by total level \(291,684\)/); assert.doesNotMatch(en, /149|25th/);
+    assert.match(fr, /og:description" content="5e guilde en Normal au niveau total \(291 684\)/);
+    assert.match(guildPreviewHtml(g, 25, 'en'), /25th guild by total level/);   // hors classement : comme avant
+    assert.equal((await guildRows(join(root, 'absent'))).size, 0);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

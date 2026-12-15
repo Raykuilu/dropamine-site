@@ -1,7 +1,7 @@
 // Aperçus de liens : personnages site/c/<région>/<slug>/, guildes site/g/<région>/<slug>/, sections (/classements/…)
 // Une page minuscule avec ses balises Open Graph (titre, résumé, buste 3D) pour WhatsApp, Discord, etc.,
 // qui renvoie aussitôt vers la fiche du personnage. Générées à chaque relevé, jamais versionnées.
-import { mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const SITE = 'https://dropamine.app';
@@ -55,8 +55,34 @@ const langQ = lang => `&lang=${isFr(lang) ? 'fr' : 'en'}`;
 
 // ---- guildes : site/g/<région>/<slug>/ (anglais), site/fr/g/<région>/<slug>/ (français)
 export const guildPath = (region, slug, lang = 'en') => `${pre(lang)}/g/${region || 'eu'}/${previewSlug(slug)}/`;
-export function guildPreviewHtml(g, rank, lang = 'fr') {
+// 15/12 (CHEF : la carte d'Olympus Black disait « 149 members · 25th », la page « 5th in Normal », 291 684) : quand la guilde figure
+// au classement des guildes (data/rk/g/…/m-total, la liste Hiscores › Guilds et le rang de la page), rang PAR TYPE DE ROYAUME et
+// total viennent de là ; on n'écrit plus de nombre de membres ni de niveaux 60 (la page en compte d'autres : membres connus du relevé)
+export const RS_NAMES = { 1: ['PvP', 'JcJ'], 2: ['Normal', 'Normal'], 3: ['RP', 'Jeu de rôle'], 15: ['RP-PvP', 'Jeu de rôle JcJ'] };
+export async function guildRows(root) {
+  const rows = new Map();
+  try {
+    const m = JSON.parse(await readFile(join(root, 'site/data/rk/meta.json'), 'utf8'));
+    for (const [id, pages] of Object.entries(m?.lists || {})) {
+      if (!/^g\/(eu|us)\/\d+\/m-total$/.test(id)) continue;
+      for (let pg = 1; pg <= Math.min(+pages || 0, 40); pg++) {
+        const j = await readFile(join(root, 'site/data/rk', id, pg + '.json'), 'utf8').then(JSON.parse).catch(() => null);
+        for (const r of j?.rows || []) if (r?.key && Number.isInteger(r.r) && !rows.has(r.key)) rows.set(r.key, r);
+      }
+    }
+  } catch { /* pas de classement statique : cartes à l'ancienne */ }
+  return rows;
+}
+export function guildPreviewHtml(g, rank, lang = 'fr', row = null) {
   const fr = isFr(lang), n = numOf(lang), region = g.region || 'eu', m = g.members;
+  if (row?.r && RS_NAMES[row.rs]) {
+    const url = `${SITE}/?p=guild${region !== 'eu' ? '&r=' + region : ''}&g=${encodeURIComponent(g.slug)}${langQ(lang)}`, rs = RS_NAMES[row.rs][fr ? 1 : 0];
+    const best = [...m].sort((a, b) => b.total - a.total)[0], bn = best ? [best.name, best.surname].filter(Boolean).join(' ') : '';
+    const title = fr ? `${row.name || g.name} · guilde ${region.toUpperCase()} · Dropamine` : `${row.name || g.name} · ${region.toUpperCase()} guild · Dropamine`;
+    const desc = (fr ? [`${ordFr(row.r)} guilde en ${rs} au niveau total (${n(row.total)})`, best ? `meilleur : ${bn} (${n(best.total)})` : null, 'WoW Forever']
+      : [`${ordEn(row.r)} guild in ${rs} by total level (${n(row.total)})`, best ? `best: ${bn} (${n(best.total)})` : null, 'WoW Forever']).filter(Boolean).join(' · ');
+    return stubHtml({ title, desc, img: ogImg(lang, 'guild'), path: guildPath(region, g.slug, lang), url, large: true, label: row.name || g.name, lang });
+  }
   const url = `${SITE}/?p=guild${region !== 'eu' ? '&r=' + region : ''}&g=${encodeURIComponent(g.slug)}${langQ(lang)}`;
   const title = fr ? `${g.name} · guilde ${region.toUpperCase()} · ${m.length} membre${m.length > 1 ? 's' : ''} · Dropamine`
     : `${g.name} · ${region.toUpperCase()} guild · ${m.length} member${m.length > 1 ? 's' : ''} · Dropamine`;
@@ -154,6 +180,7 @@ export async function writePreviews(root, players, keep = null) {
   }
   // guildes (par région, même ordre que le classement des guildes du site)
   let guildCount = 0;
+  const gRows = await guildRows(root);
   for (const [region, list] of byRegion) {
     const m = new Map();
     for (const p of list) if (p.guild?.slug) (m.get(p.guild.slug) ?? m.set(p.guild.slug, { ...p.guild, region, members: [] }).get(p.guild.slug)).members.push(p);
@@ -164,7 +191,7 @@ export async function writePreviews(root, players, keep = null) {
       for (const lang of LANGS_PV) {
         const d = join(root, 'site', guildPath(region, g.slug, lang));
         await mkdir(d, { recursive: true });
-        await writeFile(join(d, 'index.html'), guildPreviewHtml(g, i + 1, lang));
+        await writeFile(join(d, 'index.html'), guildPreviewHtml(g, i + 1, lang, gRows.get(`${region}/${g.slug}`)));
         n++;
       }
     }
