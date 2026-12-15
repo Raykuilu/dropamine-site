@@ -78,7 +78,7 @@ test('cache gardé au redémarrage : relu du disque, servi périmé après le d�
 // 15/12 (CHEF, accueil connecté en squelette) : fiche et accueil connecté : la dernière réponse au bout de 0,5 s, gardée sur disque
 test('fiche et accueil connecté : la dernière réponse en 0,5 s, gardée sur disque et relue au démarrage ; un retrait l’efface', async () => {
   const { HS_WAITS, HS_PERSIST } = await import('./hs-routes.mjs');
-  assert.deepEqual(HS_WAITS, { char: 500, medash: 500, guilds: 0, heavy: 0 }); assert.ok(HS_PERSIST.includes('char') && HS_PERSIST.includes('medash'));
+  assert.deepEqual(HS_WAITS, { char: 500, medash: 500, guilds: 0, heavy: 0, rank: 0 }); assert.ok(HS_PERSIST.includes('char') && HS_PERSIST.includes('medash'));
   const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
   const file = join(mkdtempSync(join(tmpdir(), 'hsw-')), 'c.tsv');
   let t = 0; const C = makeHsCache({ file, now: () => t });
@@ -139,7 +139,7 @@ test('calcul de 40 s : pending, puis le résultat à sa fin, puis tout de suite'
   const s = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(s, /const LONG_READS = new Set\(\['marks', 'movers', 'compare', 'pending', 'meDash', 'guild', 'guildFull'\]\), LONG_READ_MS = 5 \* 60e3;/);
   const r = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
-  assert.match(r, /guild: \{ body: \{ pending: true, retryIn: 3000 \} \} \};/, '/hs/guild?full=1 : pending au bout de 2 s');
+  assert.match(r, /guild: \{ body: \{ pending: true, retryIn: 3000 \} \}, rank: \{ body: \{ pending: true, retryIn: 2000 \} \} \};/, '/hs/guild?full=1 et /hs/rank : pending au bout de 2 s');
   assert.match(r, /if \(url\.searchParams\.get\('full'\) === '1'\) await sendHs\(/, 'full=1 passe par sendHs (groupe guild)');
   assert.match(s, /rej\(new Error\('délai dépassé'\)\); \}, LONG_READS\.has\(fn\) \? LONG_READ_MS : 30e3\);/);
 });

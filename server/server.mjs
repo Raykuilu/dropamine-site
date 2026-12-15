@@ -35,6 +35,7 @@ import { createLimiter, clientIp, setClientIpHook, SECURITY_HEADERS, readBody } 
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { makeVigie } from './vigie.mjs';
+import { makeMemo } from './memo.mjs';
 import { makeSeries, makeEvents, makeVisitors, buildLive, pills, apiSummary, AUDIT_EVENTS, LIVE as ADMIN_LIVE } from './admin-live.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
@@ -621,6 +622,9 @@ const reminded = new Set();
 setInterval(() => { if (RUNS) notify(dueReminders(RUNS.runs ?? [], reminded, Date.now(), dunName)).catch(() => {}); }, 60e3).unref();
 
 // ---------------------------------------------------------------- HTTP
+// 15/12 (nuit) : corps déjà en JSON (réponses gardées en mémoire, sérialisées une seule fois)
+function sendJsonText(res, status, text, headers = {}) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(text); }
+const RAIDS_MEMO = makeMemo({ ttl: 60e3, max: 400 });
 function send(res, status, body, headers = {}) {
   const json = typeof body !== 'string';
   res.writeHead(status, { 'Content-Type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
@@ -930,12 +934,18 @@ const server = createServer(async (req, res) => {
     if (internal && await internal(req, res, url)) return;
     if (await clientRoute(req, res, url)) return;
     // 02/12 (page Raids, contrat avec DEV SITE) : premiers kills, guildes, flux et butin d'une région ; aucun appel Blizzard
+    // 15/12 (nuit, DEV PERF point 1) : réponse gardée 60 s par région (déjà en JSON), un seul calcul en vol ; même chose pour la fiche
+    // de guilde et pour la liste commune des kills des deux régions qu'elle relit. Un 503 (uploads illisibles) n'est pas gardé.
     if (url.pathname === '/hs/raids' && req.method === 'GET') {
       const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu';
-      const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);   // 08/12 : sans uploads.json, les kills Warcraft Logs restent servis
-      if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
-      const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
-      return send(res, 200, { ...raidsView(uploads, { region, table: raidTable(), ...wcl }), manual: RAID_BOSSES.info() }, { ...cors, 'Cache-Control': 'public, max-age=60' });
+      const body = await RAIDS_MEMO.get('raids:' + region, async () => {
+        const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
+        if (!uploads) return null;
+        const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
+        return JSON.stringify({ ...raidsView(uploads, { region, table: raidTable(), ...wcl }), manual: RAID_BOSSES.info() });
+      });
+      if (!body) { RAIDS_MEMO.clear(); return send(res, 503, { error: 'raids indisponibles' }, cors); }
+      return sendJsonText(res, 200, body, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {
@@ -943,8 +953,8 @@ const server = createServer(async (req, res) => {
       if (!name) return send(res, 400, { error: 'guilde manquante' }, cors);
       const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
-      const kills = ['eu', 'us'].flatMap(r => mergeKills(raidKills(uploads, r), WCLT ? WCLT.killsFor(r) : []).map(k => ({ ...k, region: r })));
-      const v = guildRace({ kills, region, guild: name, table: raidTable(), bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) });
+      const kills = await RAIDS_MEMO.get('kills', () => ['eu', 'us'].flatMap(r => mergeKills(raidKills(uploads, r), WCLT ? WCLT.killsFor(r) : []).map(k => ({ ...k, region: r }))));
+      const v = await RAIDS_MEMO.get(`guild:${region}:${name}`, () => guildRace({ kills, region, guild: name, table: raidTable(), bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) }));
       if (!v) return send(res, 404, { error: 'guilde inconnue' }, { ...cors, 'Cache-Control': 'public, max-age=60' });
       return send(res, 200, v, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }

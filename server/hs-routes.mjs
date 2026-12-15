@@ -25,7 +25,7 @@ export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char
 // au bout de 0,5 s (et non 1,5 s) quand le calcul tarde ; elles sont gardées sur disque, donc servies aussi juste après un redémarrage.
 // 15/12 soir (sonde prod DEV PERF : /hs/guilds à 1,5 s même à chaud, marks 1,53 s un tour sur deux) : listes et agrégats lourds servent
 // leur copie expirée tout de suite (0 ms) et se rafraîchissent en fond ; le visiteur ne paie plus l'attente de 1,5 s.
-export const HS_WAITS = { char: 500, medash: 500, guilds: 0, heavy: 0 };
+export const HS_WAITS = { char: 500, medash: 500, guilds: 0, heavy: 0, rank: 0 };   // 15/12 (nuit, DEV PERF point 3) : classement expiré servi tout de suite
 // 15/12 (prod, DEV PERF : /hs/marks et /hs/me-dash en 503 au bout de 30 s, même après le redémarrage) : une réponse jamais vue (ni en
 // mémoire ni sur disque) n'est plus attendue jusqu'au délai du fil : au bout de HS_FIRST_MS, { pending: true, retryIn } (no-store), le
 // calcul continue une seule fois par clé et sert l'appel suivant. Groupe « heavy » (marks, movers, compare, pending) gardé sur disque.
@@ -216,7 +216,7 @@ const facParam = url => { const f = url.searchParams.get('fac'); return f === 'A
 const SKILL_RE = /^(score|total|level|defense|hk|kd|duels|hpk|pvprank|killingBlows|kills|quests|dungeons|flights|clog|ach|played|rsession|rday|rhour|rcombo|w[a-z0-9]{2,12}|p\d{2,4})$/;
 // browser : durée de cache du navigateur (BROWSER_TTL) ; sans elle, au plus 120 s comme avant. ttl : cache interne (HS_CACHE), inchangé
 // 15/12 (sonde prod de DEV PERF : /hs/guild?full=1 en 503 à 30 s, 29 s à froid) : page de guilde complète, même traitement
-const FIRST = { medash: { body: { pending: true, retryIn: 2000 } }, heavy: { body: { pending: true, retryIn: 5000 } }, guild: { body: { pending: true, retryIn: 3000 } } };
+const FIRST = { medash: { body: { pending: true, retryIn: 2000 } }, heavy: { body: { pending: true, retryIn: 5000 } }, guild: { body: { pending: true, retryIn: 3000 } }, rank: { body: { pending: true, retryIn: 2000 } } };   // rank : 15/12 (nuit)
 function sendPending(res, r) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(r.text); }
 async function sendHs(req, res, url, ttl, fn, browser = 0) {
   const g = groupOf(url.pathname), r = await hsCached(hsKey(url), ttl, fn, g, FIRST[g]);
