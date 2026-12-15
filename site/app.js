@@ -1695,7 +1695,7 @@ const Home2 = (() => {
   // les bannières remplacent les lignes « Voile d'hiver » et « Forever Wrapped » ; chacune se retire à la fin de sa période, l'autre prend toute la largeur
   const ban = () => BAN_OPEN || (Bnet.ready?.() ? !!Bnet.admin?.() : hintAdm());   // avant /me : le dernier compte vu, comme index.html
   const bt = (i, k) => window.BAN_T?.[LANG]?.[i] || t(k);   // textes d'index.html : la langue peut arriver après
-  const banHtml = () => [noelOk() && ['secret-stranger', noelPath(), ' data-view-link="noel"', bt(0, 'xnTitle'), bt(1, 'h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', bt(2, 'h2bW')]].filter(Boolean)
+  const banHtml = () => [noelOk() && ['secret-stranger', '?p=noel', ' data-view-link="noel"', bt(0, 'xnTitle'), bt(1, 'h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', bt(2, 'h2bW')]].filter(Boolean)
     .map(([k, u, v, a, b]) => `<a class="h2-b-${k[0]}" href="${u}"${v}><img src="/img/ban/${k}-v1.webp" alt="" width="660" height="228" decoding="async"><b>${esc(a)}</b><span>${esc(b)}</span></a>`).join('');
   const banB = () => { const h = ban() && BAN_AT === 'B' ? banHtml() : ''; return `<div class="h2-ban" data-h2ban="B"${h ? '' : ' hidden'}>${h}</div>`; };   // connecté : sous la photo, dès le squelette
   function bans() {

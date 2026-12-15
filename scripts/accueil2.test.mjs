@@ -90,6 +90,6 @@ test('bannières de l’accueil : index.html et app.js disent la même chose (te
   const T = JSON.parse(h.match(/window\.BAN_T = (\{.*\});/)[1]), K = ['xnTitle', 'h2bN', 'h2bW'];
   for (const l of ['de', 'es', 'it', 'pt', 'ru']) { const u = JSON.parse(rd(`data/i18n/${l}.json`)).ui; assert.deepEqual(T[l], K.map(k => u[k]), l); }
   K.forEach((k, i) => { const p = a.match(new RegExp(`\\b${k}: \\[(["'])(.*?)\\1, (["'])(.*?)\\3\\]`)); assert.deepEqual([T.en[i], T.fr[i]], [p[2], p[4]], k); });
-  for (const s of ['new Date(2027, 0, 3)', "Date.parse('2027-01-01T00:00:00+01:00')", 'width="660" height="228" decoding="async"><b>', '/fr/illustre-inconnu/']) assert.ok(h.includes(s) && a.includes(s), s);
+  for (const s of ['new Date(2027, 0, 3)', "Date.parse('2027-01-01T00:00:00+01:00')", 'width="660" height="228" decoding="async"><b>', `'secret-stranger', '?p=noel', ' data-view-link="noel"'`]) assert.ok(h.includes(s) && a.includes(s), s);
   assert.equal(/const BAN_OPEN = false/.test(a), /localStorage\.getItem\('dropAdm'\) !== '1' \|\| d\.dataset\.boot/.test(h), 'ouvrir à tous : BAN_OPEN (app.js) et la condition dropAdm (index.html) ensemble');
 });
