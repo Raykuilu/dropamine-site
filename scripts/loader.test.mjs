@@ -42,8 +42,9 @@ test('deux échecs : erreur (le site affiche alors « indisponible » et Réessa
 
 test('squelette puis anneau discret après 3 s ; échec : anneau et relance automatique, aucun texte d’erreur (15/12)', () => {
   assert.ok(app.includes("box.innerHTML = pageSkel('rank');\n    slowNote(box);") && app.includes("box.innerHTML = pageSkel('guild');\n    slowNote(box);"), 'aussi quand le squelette était déjà posé');
+  assert.ok(!app.includes("panel.innerHTML = head + pageSkel('guild');"), 'page d’une guilde : plus de squelette (15/12)');
   assert.ok(app.includes("box.innerHTML = failed(true); });   // après 2 essais"));
-  assert.equal((app.match(/failed\(true\)/g) || []).length, 3, 'classements, guildes, page d’une guilde');
+  assert.equal((app.match(/failed\(true\)/g) || []).length, 2, 'classements, guildes (la page d’une guilde ne bloque plus)');
   assert.ok(app.includes("const failed = () => waitBox('list');") && app.includes("ldWait: ['Loading…', 'Chargement…']") && !app.includes('Taking longer than usual'));
   assert.match(app, /const STEPS = \[2e3, 4e3, 8e3, 16e3\]/); assert.match(app, /setTimeout\(fire, limited\(\) \? 60e3 : STEPS\[n\+\+\] \?\? 30e3\)/);
 });
@@ -68,7 +69,7 @@ test('page d’une guilde : /hs/guild a la même attente (40 s, second essai) ; 
   const { Hs, times } = makeHs(async () => (++n === 1 ? ko(503) : ok({ name: 'Banished' })));
   assert.deepEqual(await Hs.get('/hs/guild?k=eu%2Fbanished&full=1'), { name: 'Banished' });
   assert.deepEqual(times, [40e3, 'pause 3000', 40e3]);
-  assert.ok(app.includes("panel.innerHTML = head + pageSkel('guild');\n    slowNote(panel);") && app.includes('panel.innerHTML = head + failed(true)'));
+  assert.ok(app.includes('Hs.get(gpath).then(j => { GWAIT.delete(gpath);'));
   // guildPreHead : la ligne de la liste par total d'abord (rang), sinon une autre liste (sans rang)
   const s = app.indexOf('function guildPreHead(gk) {'), src = app.slice(s, app.indexOf('\n}\n', s) + 2);
   const mk = lists => new Function('Hs', 'state', 't', 'esc', 'fmt', 'ord', 'rsLabel', src + 'return guildPreHead;')(

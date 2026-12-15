@@ -129,9 +129,9 @@ test('Hs : copie gardée (30, 300 ko, 14 j, jamais le compte), réponse neuve an
 });
 
 // 15/12 (CHEF, étape 3, lot 2) : visiteur nouveau + API muette → page utile sur chaque vue (page d'une guilde, LFG, raids, Codex)
-test('API muette : guilde avec les membres de l’index après 4 s, LFG gardé et borné (10 s, 3 s d’attente), raids du site, Codex expliqué', () => {
-  assert.match(app, /known = Hs\.peek\(gpath\) \|\| \(GLATE\.has\(gpath\) \? \{\} : null\);/); assert.match(app, /const tm = setTimeout\(late, 4e3\);/);
-  assert.match(app, /\.catch\(\(\) => \{ clearTimeout\(tm\); if \(!late\(\) && here\(\)\) panel\.innerHTML = head \+ failed\(true\); \}\);/);
+test('API muette : guilde dessinée tout de suite (index, liste des classements), anneau qui relance, LFG gardé et borné (10 s, 3 s d’attente), raids du site, Codex expliqué', () => {
+  assert.match(app, /real = Hs\.peek\(gpath\), known = real \|\| \{\};/); assert.match(app, /\.catch\(\(\) => \{ GWAIT\.delete\(gpath\); GFAIL\.add\(gpath\); if \(here\(\)\) renderGuild\(\); \}\);/);
+  assert.match(app, /\$\{real \? '' : GFAIL\.has\(gpath\) \? waitDot\('guild'\) : ringDot\(\)\}/); assert.match(app, /if \(big && !real\) GuildHead\.show\(\{ \.\.\.guildPreData\(gk\)/);
   assert.match(app, /runsLoad = fetch\(API \+ '\/runs', \{ cache: 'no-cache', \.\.\.tmo\(10e3\) \}\)/); assert.match(app, /RUNS \?\?= runsKept\(\)\?\.runs/);
   assert.match(app, /Promise\.race\(\[rl, new Promise\(r => setTimeout\(r, 3e3\)\)\]\)/);
   assert.match(app, /if \(!Bnet\.ready\?\.\(\) && performance\.now\(\) < 4e3\) \{ if \(!box\.querySelector\('\.rd'\)\) box\.innerHTML = pageSkel\('raids'\); return; \}/);

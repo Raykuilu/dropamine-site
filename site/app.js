@@ -1005,6 +1005,8 @@ function rankBy(skill, list) {
 let LAST_ERR = '';
 const waitBox = what => { AutoRetry.arm(what); return `<div class="ld-wait" role="status" aria-label="${t('ldWait')}" data-auto="${esc(what)}"${Bnet.admin?.() && LAST_ERR ? ` title="${esc(LAST_ERR)}"` : ''}><i aria-hidden="true"></i></div>`; };
 const failed = () => waitBox('list');
+const ringBox = () => `<div class="ld-wait" role="status" aria-label="${t('ldWait')}"><i aria-hidden="true"></i></div>`;
+const ringDot = () => `<span class="ld-dot" role="status" aria-label="${t('ldWait')}"><i aria-hidden="true"></i></span>`;
 const waitDot = what => { AutoRetry.arm(what); return `<span class="ld-dot" role="status" aria-label="${t('ldWait')}" data-auto="${esc(what)}"${Bnet.admin?.() && LAST_ERR ? ` title="${esc(LAST_ERR)}"` : ''}><i aria-hidden="true"></i></span>`; };
 const AutoRetry = (() => {
   const STEPS = [2e3, 4e3, 8e3, 16e3]; let n = 0, tm = 0, last = 0;
@@ -5282,30 +5284,27 @@ function guildPreData(gk) {
   return { key: gk, slug: state.g, name: x.name || state.g.split('-').map(capF).join(' '), faction: x.faction || null, rank: hit?.list.m === 'total' ? x.r : 0, rs: hit?.list.rs || state.rs, total: x.total ?? null, kpis: [[n(x.members ?? x.n), t('gKnown')], [n(x.l60), t('stLvl60')], ['…', t('geLvl')], ['…', t('stHk')]] };
 }
 function renderGuild() {
-  if (DATA.loading || DATA.failed || !state.g) GuildHead.hide();
-  if (DATA.loading) { $('#guild-panel').innerHTML = pageSkel('guild'); return; }
+  if (DATA.failed || !state.g || (DATA.loading && !GuildHead.on())) GuildHead.hide();
+  // 15/12 (user : « on peut afficher déjà le contenu et charger les données ») : plus de squelette ; l'en-tête connu tout de suite, un anneau discret
+  if (DATA.loading) { if (state.g && GuildHead.on()) GuildHead.show(guildPreData(`${state.region}/${state.g}`)); $('#guild-panel').innerHTML = ringBox(); return; }
   if (DATA.failed) { $('#guild-panel').innerHTML = failed(); return; }
   if (!state.g) return renderGuildList();
   // page d'une guilde : la liste du relevé (/hs/guild), avec la fiche complète des membres lus quand le serveur la donne (full=1)
   // 15/12 (« jamais de page blanche ») : 4 s pour /hs/guild ; ensuite la page se dessine avec les membres connus par l'index, et se
   // redessine quand la liste du serveur arrive (API muette : la page reste, sans message d'échec)
-  const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, known = Hs.peek(gpath) || (GLATE.has(gpath) ? {} : null);
-  if (!known) {
-    // /hs/guild peut mettre 30 s (03/12) : l'en-tête connu par la liste tout de suite, les membres ensuite ; « indisponible » après 2 essais
-    const panel = $('#guild-panel'), big = GuildHead.on(), head = big ? '' : guildPreHead(gk), here = () => state.view === 'guild' && state.g === gk.split('/')[1];
-    if (big) GuildHead.show(guildPreData(gk)); else GuildHead.hide();
-    panel.innerHTML = head + pageSkel('guild');
-    slowNote(panel);
-    const local = () => guilds().find(x => x.slug === state.g)?.members?.length, late = () => { if (!local()) return false; GLATE.add(gpath); if (here()) renderGuild(); return true; };
-    const tm = setTimeout(late, 4e3);
-    Hs.get(gpath).then(j => { clearTimeout(tm); GLATE.delete(gpath); remember(j.players); if (here()) { renderGuild(); animate($('#guild')); } })
-      .catch(() => { clearTimeout(tm); if (!late() && here()) panel.innerHTML = head + failed(true); });
-    return;
+  const gk = `${state.region}/${state.g}`, gpath = `/hs/guild?k=${encodeURIComponent(gk)}&full=1`, real = Hs.peek(gpath), known = real || {};
+  // 15/12 : la page se dessine tout de suite avec ce qu'on a (membres de l'index, ligne des classements) ; /hs/guild la complète, chiffres
+  // animés ; serveur muet : l'anneau relance tout seul (waitDot)
+  const here = () => state.view === 'guild' && state.g === gk.split('/')[1];
+  if (!real && !GWAIT.has(gpath)) {
+    GWAIT.add(gpath); GFAIL.delete(gpath);
+    Hs.get(gpath).then(j => { GWAIT.delete(gpath); remember(j.players); if (here()) { const v = $('#guild'), old = NumFx.snap(v); SOFT = true; try { renderGuild(); } finally { SOFT = false; } NumFx.play(v, old); animate(v); } })
+      .catch(() => { GWAIT.delete(gpath); GFAIL.add(gpath); if (here()) renderGuild(); });
   }
   const fromApi = (known.players || []).filter(p => (p.region || 'eu') === state.region);
   const all = guilds(), local = all.find(x => x.slug === state.g);
   const gm0 = fromApi.length ? fromApi : local?.members || [];
-  const g = { name: known.name || local?.name || state.g, slug: state.g, members: gm0, total: gm0.reduce((n, p) => n + (p.total || 0), 0) };
+  const g = { name: known.name || local?.name || guildPreData(gk).name, slug: state.g, members: gm0, total: gm0.reduce((n, p) => n + (p.total || 0), 0) };
   const rank = known.rank || 0, members = [...g.members].sort((a, b) => b.total - a.total);
   const pubKeys = new Set(members.map(pkey));
   const unread = (known?.members || []).filter(m => !pubKeys.has(m.key)).sort((a, b) => b.level - a.level);
@@ -5359,7 +5358,7 @@ function renderGuild() {
     body = `${tools}
       <div class="rows rk-lv" role="table" style="margin-top:10px">
         <div class="row th" role="row"><span>${t('rank')}</span><span>${t('member')}</span><span class="lv">${t('lvlH')}</span><span class="c3">${gsk.id === 'total' ? t('split') : ''}</span><span style="text-align:right">${gsk.id === 'total' ? t('totalH') : esc(gsk.label())}</span></div>
-        ${rows || `<div class="empty">${t(members.length ? 'gNoMatch' : 'gNoneRead')}</div>`}
+        ${rows || (!real && !members.length ? '' : `<div class="empty">${t(members.length ? 'gNoMatch' : 'gNoneRead')}</div>`)}
       </div>${pagerNav('gmem', state.gmpg, Math.ceil(ranked.length / RANK_PER), ranked.length)}${unreadBox}`;
   } else {
     let best = null; members.forEach(p => p.professions?.forEach(pr => { if (!best || pr.skill > best.pr.skill) best = { p, pr }; }));
@@ -5405,7 +5404,8 @@ function renderGuild() {
     const facDot = faction ? `<i class="cdot" style="background:${faction === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${faction === 'HORDE' ? 'Horde' : 'Alliance'} · ` : '';
     const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
     const big = GuildHead.on();
-    if (big) GuildHead.show({ key: gk, name: g.name, slug: g.slug, faction: faction || known.faction || null, rank, rs: known.rs || state.rs, total: g.total, players: members,   // seulement les membres lus : les seuls que le serveur peut photographier
+    if (big && !real) GuildHead.show({ ...guildPreData(gk), ...(faction ? { faction } : {}) });   // sans /hs/guild : les chiffres de la liste des classements (ou « … »), jamais le seul compte de l'index
+    else if (big) GuildHead.show({ key: gk, name: g.name, slug: g.slug, faction: faction || known.faction || null, rank, rs: known.rs || state.rs, total: g.total, players: members,   // seulement les membres lus : les seuls que le serveur peut photographier
      
       kpis: [[fmt(everyone.length), t('gKnown')], [fmt(n60), t('stLvl60')], [avgLvl ? fmt(Math.round(avgLvl)) : '—', t('geLvl')], [fmt(hk), t('stHk')]] });
     else GuildHead.hide();
@@ -5414,7 +5414,7 @@ function renderGuild() {
         <h2>${esc(g.name)}</h2>
         <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ key: gk, name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>`}
-      <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
+      <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${real ? '' : GFAIL.has(gpath) ? waitDot('guild') : ringDot()}${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
   }
 }
@@ -7817,7 +7817,7 @@ const Noel = (() => {
   return { render };
 })();
 
-const GLATE = new Set();   // pages de guilde dessinées sans /hs/guild (API lente ou muette)
+const GWAIT = new Set(), GFAIL = new Set();   // /hs/guild demandé / en échec (la page est dessinée sans attendre)
 function renderRaids() { Raids.render(); }
 
 const RENDER = { noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
