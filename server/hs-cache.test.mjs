@@ -57,7 +57,7 @@ test('cache gardé au redémarrage : relu du disque, servi périmé après le d�
   let t = 1_000_000;
   const a = makeHsCache({ file, wait: 20, now: () => t });
   await a.get('guilds', '/hs/guilds?r=eu&rs=2', 120, async () => ({ rows: [1, 2] }));
-  await a.get('char', '/hs/char?k=x', 0, async () => ({ secret: 1 }));
+  await a.get('other', '/hs/compare?r=eu', 0, async () => ({ secret: 1 }));   // 15/12 : fiches et accueil connecté gardés aussi (HS_PERSIST)
   assert.equal(await a.save(), 1, 'seulement les groupes gardés');
   assert.equal(await a.save(), 0, 'rien de neuf : pas de réécriture');
   t += 3600e3;
@@ -73,4 +73,23 @@ test('cache gardé au redémarrage : relu du disque, servi périmé après le d�
   assert.deepEqual((await b.get('guilds', '/hs/guilds?r=eu&rs=2', 120, slow)).body, { rows: [3] });
   t += 48 * 3600e3;
   assert.equal(makeHsCache({ file, now: () => t }).load(), 0, 'plus de 24 h : ignoré');
+});
+
+// 15/12 (CHEF, accueil connecté en squelette) : fiche et accueil connecté : la dernière réponse au bout de 0,5 s, gardée sur disque
+test('fiche et accueil connecté : la dernière réponse en 0,5 s, gardée sur disque et relue au démarrage ; un retrait l’efface', async () => {
+  const { HS_WAITS, HS_PERSIST } = await import('./hs-routes.mjs');
+  assert.deepEqual(HS_WAITS, { char: 500, medash: 500 }); assert.ok(HS_PERSIST.includes('char') && HS_PERSIST.includes('medash'));
+  const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const file = join(mkdtempSync(join(tmpdir(), 'hsw-')), 'c.tsv');
+  let t = 0; const C = makeHsCache({ file, now: () => t });
+  await C.get('medash', 'k=a', 60, async () => ({ chars: { a: 1 } }));
+  await C.get('other', 'x', 60, async () => 1);
+  assert.equal(await C.save(), 1);
+  t = 120e3; const C2 = makeHsCache({ file, now: () => t }); assert.equal(C2.load(), 1);
+  const slow = () => new Promise(r => setTimeout(r, 2000, { chars: { a: 2 } }));
+  const t0 = Date.now(); const r = await C2.get('medash', 'k=a', 60, slow);
+  assert.deepEqual(r.body, { chars: { a: 1 } }); assert.ok(Date.now() - t0 < 1200, 'servie en ~0,5 s');
+  await C2.get('char', 'k', 0, async () => ({ v: 1 })); t += 1;
+  await C2.get('char', 'k', 0, async () => null);   // retrait : plus de fiche
+  assert.equal((await C2.get('char', 'k', 0, async () => null)).body, null);
 });

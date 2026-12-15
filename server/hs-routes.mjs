@@ -20,12 +20,15 @@ export const STATUS_WAIT_MS = 5e3;
 // - jamais vue : on attend le calcul, comme avant.
 // Mémoire : plafond par groupe (octets du texte et du gzip gardés), les moins récemment servies sortent d'abord. Au plus ≈ 70 Mo.
 export const SWR_WAIT_MS = 1500;
-export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char: 16e6, other: 16e6 };
+export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char: 16e6, medash: 8e6, other: 16e6 };
+// 15/12 (CHEF : accueil connecté en squelette, « infinite loading ») : la fiche et l'accueil connecté servent leur dernière réponse
+// au bout de 0,5 s (et non 1,5 s) quand le calcul tarde ; elles sont gardées sur disque, donc servies aussi juste après un redémarrage.
+export const HS_WAITS = { char: 500, medash: 500 };
 // 03/12 (CHEF : « Données indisponibles » sur ?p=guild après le redémarrage) : sans réponse connue, le premier visiteur attendait le calcul
 // complet (7 à 13 s pour les guildes). Les groupes PERSIST sont recopiés dans `file` (toutes les 10 min, s'il y a du neuf) et relus au
 // démarrage, avec leur heure d'origine : périmées, elles sont servies après `wait` pendant que la réponse fraîche se calcule.
-export const HS_PERSIST = ['rank', 'guilds', 'guild'], HS_PERSIST_MAX_MS = 24 * 3600e3;
-export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, now = Date.now, file = null, persist = HS_PERSIST, maxAge = HS_PERSIST_MAX_MS } = {}) {
+export const HS_PERSIST = ['rank', 'guilds', 'guild', 'char', 'medash'], HS_PERSIST_MAX_MS = 24 * 3600e3;
+export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAITS, now = Date.now, file = null, persist = HS_PERSIST, maxAge = HS_PERSIST_MAX_MS } = {}) {
   const groups = new Map();
   let dirty = false;
   const grp = name => groups.get(name) ?? groups.set(name, { name, map: new Map(), pending: new Map(), bytes: 0, cap: caps[name] ?? caps.other }).get(name);
@@ -48,7 +51,7 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, now = Date.now
       }
       if (!e) return p;
       G.map.delete(key); G.map.set(key, e);   // servie : reste parmi les récentes
-      return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, wait, e.val); t.unref?.(); })]);
+      return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, waits[group] ?? wait, e.val); t.unref?.(); })]);
     },
     stats: () => Object.fromEntries([...groups].map(([k, G]) => [k, { n: G.map.size, mo: Math.round(G.bytes / 1e5) / 10, pending: G.pending.size }])),
     // une ligne par réponse : groupe, clé, heure, texte JSON (sans saut de ligne) ; fichier temporaire puis renommage
@@ -157,7 +160,7 @@ function photoTop(crawl, k, hid, since) {
   return e.p;
 }
 const GUILD_KEY = /^(eu|us|tw)\/[\p{L}\p{N}' -]{1,60}$/u;
-const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char' })[path] ?? 'other';
+const groupOf = path => ({ '/hs/rank': 'rank', '/hs/guilds': 'guilds', '/hs/guild': 'guild', '/hs/search': 'search', '/hs/char': 'char', '/hs/me-dash': 'medash' })[path] ?? 'other';
 const intParam = (url, k, def, min, max) => { const v = Math.floor(+url.searchParams.get(k)); return url.searchParams.has(k) && Number.isFinite(v) && v >= min ? Math.min(v, max) : def; };
 const rsParam = url => { const v = +url.searchParams.get('rs'); return [1, 2, 3, 15].includes(v) ? v : null; };
 const facParam = url => { const f = url.searchParams.get('fac'); return f === 'ALLIANCE' || f === 'HORDE' ? f : null; };
