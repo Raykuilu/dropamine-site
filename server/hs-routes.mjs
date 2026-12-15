@@ -373,7 +373,7 @@ return Object.assign(async function crawlRoute(req, res, url) {
     else if (p === '/hs/me-dash') {
       const keys = [...new Set(String(url.searchParams.get('k') || '').toLowerCase().split(',').map(s => s.trim()).filter(validKey))].slice(0, 10);
       if (!keys.length) { send(res, 400, { error: 'clé' }, cors); return true; }
-      await sendHs(req, res, url, 60, async () => ({ chars: await crawl.call('meDash', keys) }));
+      await sendHs(req, res, url, 120, async () => ({ chars: await crawl.call('meDash', keys) }));   // 15/12 : 2 min (DEV PERF), la dernière servie au-delà (HS_WAITS)
     }
     else if (p === '/hs/guild') {
       const k = String(url.searchParams.get('k') || '').toLowerCase();
