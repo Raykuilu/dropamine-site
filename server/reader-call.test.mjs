@@ -21,6 +21,6 @@ test('fil de lecture : appel expiré sauté sans exécuter la lecture ; à temps
 
 test('fil de lecture : le fil principal envoie until = maintenant + 30 s (même délai que son abandon)', () => {
   const s = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(s, /rej\(new Error\('délai dépassé'\)\); \}, 30e3\);\s+calls\.set\(id, \{ res, rej, t \}\); w\.postMessage\(\{ type: 'call', id, fn, args, until: Date\.now\(\) \+ 30e3 \}\)/);
+  assert.match(s, /rej\(new Error\('délai dépassé'\)\); \}, LONG_READS\.has\(fn\) \? LONG_READ_MS : 30e3\);\s+calls\.set\(id, \{ res, rej, t \}\); w\.postMessage\(\{ type: 'call', id, fn, args, until: Date\.now\(\) \+ 30e3 \}\)/);
   assert.match(readFileSync(new URL('./hs-reader.mjs', import.meta.url), 'utf8'), /handleCall\(m, READS/);
 });
