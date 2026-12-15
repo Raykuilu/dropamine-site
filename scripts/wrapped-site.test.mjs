@@ -106,9 +106,9 @@ test('wrapped : écran 7, la chute de la stat du titre (WRAPPED_QUIPS du module 
   assert.ok(mod.includes("p: pc(ti.dir === 'down' ? 100 - ti.pct : ti.pct)"));
 });
 
-test('wrapped : « Partager » propose le lien /w/<région>/<slug> (?l=en en anglais) en plus du PNG', () => {
+test('wrapped : « Partager » propose le lien /w/<région>/<slug> (?l=fr en français, ?l=en en anglais : le serveur est en anglais par défaut) en plus du PNG', () => {
   assert.ok(mod.includes("const WR_PUB = 'https://api.dropamine.app';"));
-  assert.ok(mod.includes("`${WR_PUB}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr() ? '' : '?l=en'}`"));
+  assert.ok(mod.includes("`${WR_PUB}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr() ? '?l=fr' : '?l=en'}`"));
   assert.ok(mod.includes('data-wrlink') && mod.includes('data-wrshare') && mod.includes('data-wrsave'), 'lien, image partagée, image enregistrée');
   assert.ok(mod.includes('navigator.clipboard.writeText(shareUrl())'));   // « Copier le lien » de la rangée de partage (03/12)
 });

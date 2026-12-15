@@ -84,7 +84,8 @@ test('relevé : écrit site/raids.html, site/fr/raids.html et les deux PNG 1200 
     // jamais d'image : l'image générique du site
     await rm(join(root, 'site/img/og-raids.v'));
     await writeRaidsOg(root, { fetchFn: async () => { throw new Error('réseau'); } });
-    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/);
+    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og-en\.jpg"/);   // anglais : image générique anglaise (15/12)
+    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

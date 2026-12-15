@@ -17,6 +17,8 @@ export const SITE = 'https://dropamine.app';
 const CURSEFORGE = 'https://www.curseforge.com/wow/addons/dropamine';
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fr = lang => lang === 'fr';
+// image d'aperçu générique dans la langue de la page (15/12 : og.jpg est en français ; toute autre langue prend l'anglaise)
+export const ogImg = lang => `${SITE}/img/${fr(lang) ? 'og.jpg' : 'og-en.jpg'}`;
 export const guidesPath = lang => (fr(lang) ? '/fr' : '') + '/guides/';
 
 // par guide (même ordre que les fichiers) : rubrique, chiffres clés (repris tels quels du texte)
@@ -101,7 +103,7 @@ const dateTxt = (iso, lang) => new Date(iso + 'T12:00:00Z').toLocaleDateString(f
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 const crumbs = items => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, p], k) => ({ '@type': 'ListItem', position: k + 1, name, item: SITE + p })) });
 function page({ lang, path, alt, title, desc, body, json, type = 'website' }) {
-  const url = SITE + path, en = fr(lang) ? alt : path, frp = fr(lang) ? path : alt, img = `${SITE}/img/og.jpg`;
+  const url = SITE + path, en = fr(lang) ? alt : path, frp = fr(lang) ? path : alt, img = ogImg(lang);
   return `<!doctype html>
 <html lang="${lang}" data-lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
@@ -148,7 +150,7 @@ ${r.html}
 <section class="gd-cta"><img src="/img/dropamine-logo.svg" alt="" width="56" height="56" loading="lazy"><div><h2>${esc(t.ctaT)}</h2><p>${esc(t.ctaS)}</p><div class="gd-act">${btns(t, lang)}</div></div></section>`;
   const json = [{ '@context': 'https://schema.org', '@type': 'Article', headline: a.title, description: a.meta_description, inLanguage: lang, url: SITE + path,
       datePublished: a.data_date, dateModified: a.data_date, author: { '@type': 'Organization', name: 'Dropamine', url: SITE + '/' }, publisher: { '@type': 'Organization', name: 'Dropamine', logo: { '@type': 'ImageObject', url: SITE + '/Dropamine-Logo.png' } },
-      image: SITE + '/img/og.jpg', mainEntityOfPage: SITE + path },
+      image: ogImg(lang), mainEntityOfPage: SITE + path },
     crumbs([[t.guides, guidesPath(lang)], [r.h1, path]])];
   return page({ lang, path, alt, title: a.title, desc: a.meta_description, body, json, type: 'article' });
 }

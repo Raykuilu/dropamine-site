@@ -4177,7 +4177,7 @@ const Wrapped = (() => {
       + SOC.map(([k, n, href, d]) => `<a class="wr-sb" href="${esc(href(u, x))}" target="_blank" rel="noopener noreferrer" data-soc="${k}" aria-label="${esc(fill(T.shareOn, { n }))}" title="${esc(fill(T.shareOn, { n }))}">${svg(d)}</a>`).join('')
       + `<button type="button" class="wr-sb wr-sb-c" data-wrlink><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>${esc(T.copy)}</span></button></div>`;
   }
-  const shareUrl = () => { const k = cur.w.key, i = k.indexOf('/'); return `${WR_PUB}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr() ? '' : '?l=en'}`; };
+  const shareUrl = () => { const k = cur.w.key, i = k.indexOf('/'); return `${WR_PUB}/w/${k.slice(0, i)}/${encodeURIComponent(k.slice(i + 1))}${fr() ? '?l=fr' : '?l=en'}`; };   // /w/ : anglais par défaut, ?l=fr en français (serveur, depuis le 03/12) ; langue toujours écrite
   let shareOk = null;
   const canShare = () => shareOk ??= (() => { try { return !!navigator.canShare?.({ files: [new File([''], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
 

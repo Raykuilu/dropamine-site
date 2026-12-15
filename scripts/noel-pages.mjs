@@ -64,7 +64,7 @@ ${logo ? `<image x="58" y="40" width="64" height="64" xlink:href="${logo}"/>` : 
 }
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 export function noelPage(lang, app, gifts, count = null, ogImg = null) {
-  const fr = lang === 'fr', { T, mail, trial } = noelTexts(app), t = k => esc(T[k][fr ? 1 : 0]), raw = k => T[k][fr ? 1 : 0], x = M[lang], path = NOEL_PATH[lang], alt = NOEL_PATH[fr ? 'en' : 'fr'], url = SITE + path, img = ogImg || SITE + '/img/og.jpg', og = noelOg(lang, app, count);
+  const fr = lang === 'fr', { T, mail, trial } = noelTexts(app), t = k => esc(T[k][fr ? 1 : 0]), raw = k => T[k][fr ? 1 : 0], x = M[lang], path = NOEL_PATH[lang], alt = NOEL_PATH[fr ? 'en' : 'fr'], url = SITE + path, img = ogImg || SITE + (fr ? '/img/og.jpg' : '/img/og-en.jpg'), og = noelOg(lang, app, count);
   const gl = gifts.langs.indexOf(lang), Q = [1, 2, 3, 4];
   const wool = gifts.p.find(p => p[0] === 129)[1].find(i => i[0] === 2592);
   const json = [{ '@context': 'https://schema.org', '@type': 'FAQPage', url, inLanguage: lang, mainEntity: Q.map(i => ({ '@type': 'Question', name: raw('xnQ' + i), acceptedAnswer: { '@type': 'Answer', text: raw('xnA' + i) } })) },

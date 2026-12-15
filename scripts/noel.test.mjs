@@ -120,7 +120,7 @@ test('aperçu du lien Noël : nombres seulement, singulier et pluriel, rien si l
     const h = noelPage(l, app, data, noelCount(j), `https://dropamine.app/img/og-noel-${l}.png?v=5-2`), og = h.slice(h.indexOf('<meta property="og:'), h.indexOf('<meta name="theme-color"'));
     assert.doesNotMatch(og + noelOgSvg(l, app, noelCount(j)), /Monique/); assert.match(og, /og:title" content="[^"]*5 /); assert.match(og, /twitter:description" content="5 /);
     assert.match(og, new RegExp(`og:image" content="https://dropamine.app/img/og-noel-${l}.png\\?v=5-2"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`));
-    const none = noelPage(l, app, data); assert.ok(none.includes(`og:title" content="${NOEL_META[l].title.replace(/&/g, '&amp;')}"`)); assert.match(none, /og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg">\n/);
+    const none = noelPage(l, app, data); assert.ok(none.includes(`og:title" content="${NOEL_META[l].title.replace(/&/g, '&amp;')}"`)); assert.ok(none.includes(`og:image" content="https://dropamine.app/img/${l === 'fr' ? 'og.jpg' : 'og-en.jpg'}">\n`), 'image générique dans la langue de la page');
     assert.ok(h.includes('<title>' + NOEL_META[l].title + '</title>') && h.includes(`<meta name="description" content="${NOEL_META[l].desc}">`), 'title et description des moteurs : inchangés');
   }
 });
@@ -130,6 +130,6 @@ test('aperçu du lien Noël : compteur en erreur = pages écrites sans nombre et
   const d = mkdtempSync(join(tmpdir(), 'noel-og-')); try {
     for (const f of ['app.js', 'data/noel.json']) { mkdirSync(join(d, 'site', f, '..'), { recursive: true }); copyFileSync(new URL('../site/' + f, import.meta.url), join(d, 'site', f)); }
     const u = await writeNoel(d, { fetchFn: async () => ({ ok: false, status: 503 }) }); assert.equal(u.length, 2);
-    for (const l of ['en', 'fr']) { const h = rd(join(d, 'site', NOEL_PATH[l], 'index.html'), 'utf8'); assert.match(h, /og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/); assert.ok(!ex(join(d, 'site/img/og-noel-' + l + '.png'))); }
+    for (const l of ['en', 'fr']) { const h = rd(join(d, 'site', NOEL_PATH[l], 'index.html'), 'utf8'); assert.ok(h.includes(`og:image" content="https://dropamine.app/img/${l === 'fr' ? 'og.jpg' : 'og-en.jpg'}"`)); assert.ok(!ex(join(d, 'site/img/og-noel-' + l + '.png'))); }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

@@ -168,7 +168,7 @@ export async function writeRaidsOg(root, { fetchFn = fetch, now = new Date() } =
   }
   const urls = [];
   for (const lang of ['en', 'fr']) {
-    const img = v ? `${SITE}/img/og-raids-${lang}.png?v=${v}` : `${SITE}/img/og.jpg`;
+    const img = v ? `${SITE}/img/og-raids-${lang}.png?v=${v}` : `${SITE}/img/${lang === 'fr' ? 'og.jpg' : 'og-en.jpg'}`;   // image générique dans la langue de la page
     const f = join(root, 'site', TXT[lang].path.slice(1) + '.html');
     await mkdir(dirname(f), { recursive: true });
     await writeFile(f, raidsPageHtml(lang, img, st));
