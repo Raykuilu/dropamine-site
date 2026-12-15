@@ -634,6 +634,7 @@ html.static .pulse .live{animation:none}
 .kd .tl{font-family:var(--display);font-variant:small-caps;letter-spacing:.08em;color:var(--muted)}
 .kd b{font-family:var(--num);font-size:clamp(40px,5vw,56px);line-height:1;color:var(--gold);margin:4px 0}
 .kd small{color:var(--faint);font-style:italic;font-size:14px}
+.kd small.kdrk{font-style:normal;margin-top:2px}
 .kdbar{display:block;height:6px;margin-top:10px;border-radius:3px;background:rgba(184,90,70,.45);overflow:hidden}
 .kdbar>i{display:block;height:100%;background:linear-gradient(90deg,#5f9a4a,#8cc472)}
 .tiers{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -3410,6 +3411,8 @@ body:has(#pe){overflow-x:clip;isolation:isolate}#pe+#char-panel{padding-top:20px
 .pe-a{position:relative;display:flex;align-items:center;gap:10px;margin-top:6px}.pe-b{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:44px;padding:0 20px;border:0;border-radius:999px;background:rgba(14,10,7,.86);color:var(--gold);font:500 var(--fs-16) var(--serif);box-shadow:inset 0 0 0 1px rgba(232,200,138,.45);cursor:pointer}.pe-b:hover{background:rgba(30,22,14,.94)}.pe-b:focus-visible,.pe-m .share:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.pe-b[disabled]{cursor:default}.pe-b.m{width:44px;padding:0}.pe-b svg{width:18px;height:18px}
 .pe-m{position:absolute;z-index:9;left:calc(100% + 10px);bottom:0;width:270px;padding:6px;border:1px solid var(--rim);border-radius:14px;background:#17110c;box-shadow:0 24px 50px -12px #000}
 .pe .pe-m .share{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:0;padding:6px 14px;border:0;border-radius:9px;background:none;color:var(--cream);font:500 var(--fs-16)/1.3 var(--serif);letter-spacing:0;cursor:pointer}.pe .pe-m .share:hover:not([disabled]){background:rgba(232,200,138,.1);color:var(--gold)}.pe .pe-m .share[disabled]{color:#d9c7a3;cursor:default}.pe .pe-m .share svg{flex:none;width:18px;height:18px;color:var(--rim)}.pe .rf-w{display:block}.pe .rf-msg{display:block;margin:0;padding:0 14px 8px 44px;font-size:var(--fs-14);line-height:1.35}
+/* Score global pas encore calculé : « — » discret et l'anneau doré à la place du chiffre (même cadre, même hauteur) */
+.pe-n .sc-wait,.rk-kpi .sc-wait{color:#d9c7a3;font-weight:600}.pe-n b .ld-dot,.rk-kpi b .ld-dot{margin:0 3px 0 6px}
 @media(min-width:901px) and (max-width:1180px){.pe{--H:390px;--X:calc(100% - 270px)}.pe-x{grid-template-columns:minmax(0,calc(100% - 440px)) auto}.pe h2{font-size:var(--fs-40)}.pe .lg h2{font-size:var(--fs-28)}.pe-s{font-size:var(--fs-16)}}
 @media(min-width:901px) and (max-width:1460px){.pe-n:before{right:-20px}}
 /* téléphone et tablette : textes à 16 px (maquette validée), la place est comptée à côté du personnage */

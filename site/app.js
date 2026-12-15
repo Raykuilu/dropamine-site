@@ -514,6 +514,21 @@ function lateChar(k, a) {
   if (state.view === 'char' && state.c === k) { const v = $('#char'), old = NumFx.snap(v); render(false); NumFx.play(v, old); }
   else if (state.view === 'home') render(false);
 }
+// 15/12 (fiche us/wildlands-twitch) : rang global pas encore calculé par le serveur (ranks.score absent). Le bloc Score global reste
+// en place avec « — » discret et l'anneau (waitDot) ; AutoRetry relance la lecture (2, 4, 8, 16 s, puis 30 s, et au retour sur l'onglet).
+const scoreWait = k => `<span class="sc-wait">—</span>${waitDot('rank:' + k)}`;
+function charRanks(k) {
+  if (state.view !== 'char' || state.c !== k) return;
+  fetch(`${API}/hs/char?k=${encodeURIComponent(k)}&ranks=1&nc=${Date.now()}`, { cache: 'no-store', ...tmo(10e3) }).then(r => r.ok ? r.json() : null).catch(() => null).then(j => {
+    if (state.view !== 'char' || state.c !== k) return;
+    if (j?.key !== k || !j.ranks?.score) { AutoRetry.arm('rank:' + k); return; }   // toujours pas de rang : l'anneau reste, essai suivant
+    keepChar(k, j); DETAIL.set(k, Promise.resolve(j));
+    for (const p of DATA.players) if (pkey(p) === k) Object.assign(p, j, { _full: true });
+    const s = SERVER_CHARS.get(k); if (s) Object.assign(s, j, { _full: true, _server: true });
+    // rang arrivé : la fiche est redessinée, les chiffres (et barres) changés s'animent (NumFx, prefers-reduced-motion respecté)
+    const v = $('#char'), old = NumFx.snap(v); SOFT = true; render(false); SOFT = false; NumFx.play(v, old);
+  });
+}
 // Accueil léger : data/home.json (inscrits, joueurs qui ont bougé, top 5, totaux) suffit à l'accueil ;
 // l'index complet (data/hiscores.json) n'est chargé qu'une fois, en ouvrant une autre page, en cherchant ou une fois connecté.
 let fullLoad = null;
@@ -1440,6 +1455,7 @@ function retryNow(what = '') {
   if (what === 'dash') { MEDASH = null; medashLoad = null; MEDASH_ERR = false; MEDASH_AT = 0; dashN = 0; }
   if (what.startsWith('char:')) { const k = what.slice(5); SERVER_CHARS.delete(k); SERVER_FAIL.delete(k); }
   if (what === 'raids') return Raids.render();
+  if (what.startsWith('rank:')) return charRanks(what.slice(5));   // fiche sans rang global : relue en fond, sans redessin tant que rien ne change
   if (LOOT?.failed) { LOOT = null; lootLoad = null; }
   if (DATA.failed) { DATA = { players: [], loading: true }; fullLoad = null; loadFull().then(() => render(false)); return; }   // index statique pas arrivé : redemandé
   render(false);
@@ -3448,7 +3464,7 @@ function charPv(p, peers, { picker, desc, hist }) {
     : `<div class="chv-art icons">${cls ? `<img width="84" height="84" src="${cls}" alt="${esc(className(p))}" decoding="async" referrerpolicy="no-referrer">` : ''}${race ? `<img width="84" height="84" src="${race}" alt="${esc(raceName(p))}" decoding="async">` : ''}</div>`;
   const kpi = (v, l, r, small = '', of = 0) => v == null ? '' : `<div class="rk-kpi"><b>${v}${small ? `<small> ${small}</small>` : ''}</b><span>${l}${r ? ' · ' + ord(r) + (of ? ' ' + t('chOf', { n: fmt(of) }) : '') : ''}</span></div>`;
   const kpis = [
-    R.score ? kpi(tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v)), t('scoreT'), R.score.r, '/ 100', R.score.of) : '',
+    R.score ? kpi(tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v)), t('scoreT'), R.score.r, '/ 100', R.score.of) : kpi(scoreWait(pkey(p)), t('scoreT')),
     p.defense ? kpi(fmt(p.defense), p.defenseEst ? `${t('defense')} · ${t('est')}` : t('defense')) : '',
     st.quests != null ? kpi(fmt(st.quests), t('quests')) : '',
     st.flights != null ? kpi(fmt(st.flights), t('flights')) : ''].join('');
@@ -3519,7 +3535,8 @@ const CharHead = (() => {
     const P = full ? x.parts : {}, lg = (c, v, l) => `<span><i style="background:var(${c})"></i><b>${v == null ? dots : fmt(v)}</b> ${l}</span>`;
     const name = `${x.name} ${x.surname || ''}`.trim(), long = Math.max(...name.split(/\s+/).map(w => w.length));
     const nums = full
-      ? [R.score ? num(`${tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v))}<small> / 100</small>`, `${low('scoreT')}${R.score.r ? `<em>${ord(R.score.r)}${R.score.of ? `<span> ${t('chOf', { n: fmt(R.score.of) })}</span>` : ''}</em>` : ''}`) : '',
+      ? [R.score ? num(`${tierV(R.score.r, R.score.of, SCORE_SK.show(R.score.v))}<small> / 100</small>`, `${low('scoreT')}${R.score.r ? `<em>${ord(R.score.r)}${R.score.of ? `<span> ${t('chOf', { n: fmt(R.score.of) })}</span>` : ''}</em>` : ''}`)
+        : num(scoreWait(k), `${low('scoreT')}<em>&nbsp;</em>`),   // rang global pas encore calculé : cadre en place, « — » et l'anneau, relance en fond
         x.defense ? num(fmt(x.defense), `${low('defense')}${x.defenseEst ? `<em>${t('est')}</em>` : ''}`) : '', st.quests != null ? num(fmt(st.quests), low('quests')) : '', st.flights != null ? num(fmt(st.flights), low('flights')) : ''].join('')
       : ['scoreT', 'defense', 'quests', 'flights'].map((l, i) => num(dots, low(l) + (i ? '' : '<em>&nbsp;</em>'))).join('');
     const icon = { hs: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h6M7 13h10M7 17h8"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>', more: '<g fill="currentColor"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></g>' };
@@ -4518,6 +4535,8 @@ const catHead = (id, title, src, extra = '', tail = '') => `<div class="cathead"
 // tuile : icône du jeu, intitulé, grand chiffre, précision
 const tile = (ic, label, value, sub = '', cls = '') => value == null ? '' :
   `<div class="stile ${cls}">${ic ? `<img width="56" height="56" class="sti" src="${icon(ic)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<i class="sti logo"></i>'}<span class="stl">${label}</span><b class="stv">${typeof value === 'number' ? fmt(value) : value}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+// rang d'une stat de la fiche (classement du serveur, ranks=1) : « 315th of 87,787 », comme les chiffres de l'en-tête ; rien sans rang
+const rkOf = x => x?.r ? ord(x.r) + (x.of ? ' ' + t('chOf', { n: fmt(x.of) }) : '') : '';
 const kdOf = st => st.hk == null ? null : st.pvpDeaths ? st.hk / st.pvpDeaths : st.hk;
 function secNav(p) {
   const st = p.stats || {}, d = p.dropamine || {};
@@ -4535,7 +4554,7 @@ function advPanel(p, hist, gained) {
     tile('inv_misc_key_03', t('dungeons'), st.dungeons, st.bosses ? t('subBosses', { n: fmt(st.bosses) }) : ''),
     tile('ability_mount_gryphon_01', t('flights'), st.flights, st.hearth ? t('subHearth', { n: fmt(st.hearth) }) : ''),
     tile('spell_holy_resurrection', t('deaths'), st.deaths, st.dungeonDeaths ? t('subDungeonDeaths', { n: fmt(st.dungeonDeaths) }) : ''),
-    tile('ability_backstab', t('killingBlows'), st.killingBlows, t('subKb')),
+    tile('ability_backstab', t('killingBlows'), st.killingBlows, [t('subKb'), rkOf(p.ranks?.killingBlows)].filter(Boolean).join(' · ')),
     tile('inv_misc_fish_02', t('fish'), st.fish),
     tile('ability_mount_whitetiger', t('mounts'), st.mounts),
     tile('inv_potion_51', t('potions'), st.healthPotions != null || st.manaPotions != null ? (st.healthPotions || 0) + (st.manaPotions || 0) : null,
@@ -4559,16 +4578,16 @@ function pvpPanel(p) {
   const st = { ...(p.stats || {}), hk: armoryStat(p, 'hk') };
   if (st.hk == null && st.pvpDeaths == null) return '';
   const kd = kdOf(st), duels = (st.duelsWon || 0) + (st.duelsLost || 0), rate = duels ? Math.round(100 * (st.duelsWon || 0) / duels) : null;
-  const rank = p.pvpArmory?.rank || 0;
+  const rank = p.pvpArmory?.rank || 0, R = p.ranks || {};   // rangs JcJ du serveur (hk, kd, duels), affichés sous leur chiffre
   return `<section class="cat pvp" id="sec-pvp">${catHead('pvp', t('pvpT'), 'arm')}
     <div class="pvpgrid">
       <div class="kd"><span class="tl">${t('kd')}</span><b>${kd == null ? '—' : kd.toLocaleString(locale(), { maximumFractionDigits: 2, minimumFractionDigits: kd % 1 ? 2 : 0 })}</b>
-        <small>${t('kdHow', { k: fmt(st.hk || 0), d: fmt(st.pvpDeaths || 0) })}</small>
+        <small>${t('kdHow', { k: fmt(st.hk || 0), d: fmt(st.pvpDeaths || 0) })}</small>${kd != null && R.kd?.r ? `<small class="kdrk">${rkOf(R.kd)}</small>` : ''}
         <i class="kdbar"><i style="width:${st.hk || st.pvpDeaths ? (100 * (st.hk || 0) / ((st.hk || 0) + (st.pvpDeaths || 0))).toFixed(1) : 0}%"></i></i></div>
       <div class="stiles">
-        ${tile(p.faction === 'HORDE' ? 'inv_bannerpvp_01' : 'inv_bannerpvp_02', t('hk'), st.hk)}
+        ${tile(p.faction === 'HORDE' ? 'inv_bannerpvp_01' : 'inv_bannerpvp_02', t('hk'), st.hk, rkOf(R.hk))}
         ${tile('ability_rogue_feigndeath', t('pvpDeaths'), st.pvpDeaths, st.factionDeaths != null ? t('subFaction', { n: fmt(st.factionDeaths) }) : '')}
-        ${tile('ability_dualwield', t('duelsT'), duels || st.duelsWon != null ? `${fmt(st.duelsWon || 0)} – ${fmt(st.duelsLost || 0)}` : null, rate != null ? t('subWinRate', { n: rate }) : '')}
+        ${tile('ability_dualwield', t('duelsT'), duels || st.duelsWon != null ? `${fmt(st.duelsWon || 0)} – ${fmt(st.duelsLost || 0)}` : null, [rate != null ? t('subWinRate', { n: rate }) : '', rkOf(R.duels)].filter(Boolean).join(' · '))}
         ${rank ? tile('inv_misc_tabardpvp_01', t('pvpRank'), rank) : ''}
         ${(() => { const h = hpkOf(p); return h == null ? '' : tile('spell_holy_sealofwrath', t('hpkT'), h.toLocaleString(locale(), { maximumFractionDigits: 1 }),
           t('hpkSub', { h: fmt(p.dropamine.pvp.honorWeek), k: fmt(p.dropamine.pvp.hkWeek) }) + ' ' + hpkBadge(p)); })()}
