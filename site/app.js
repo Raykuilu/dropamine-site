@@ -4018,7 +4018,7 @@ const GuildHead = (() => {
   const STOP = ['complete', 'limit', 'paused', 'nodata', 'click'];
   let pick = { k: '', v: '' };   // choix gardé pour la guilde ouverte seulement (pas dans l'adresse)
   const setOf = () => { const v = cur?.G?.key === pick.k ? pick.v : ''; return PSETS.some(x => 'top:' + x === v) ? v : 'top:score'; };
-  const pickHtml = () => `<label class="ge-pk" hidden><span>${t('gePick')}</span><select data-gph>${PSETS.map(x => `<option value="top:${x}"${'top:' + x === setOf() ? ' selected' : ''}>${esc(t('gePickTop', { s: skillById(x).label() }))}</option>`).join('')}</select></label>`;
+  const pickHtml = () => `<label class="ge-pk"><span>${t('gePick')}</span><select data-gph>${PSETS.map(x => `<option value="top:${x}"${'top:' + x === setOf() ? ' selected' : ''}>${esc(t('gePickTop', { s: skillById(x).label() }))}</option>`).join('')}</select></label>`;
   const ordered = (L, set) => { if (set === 'top:score') return GuildPhoto.best(L); const sk = skillById(set.slice(4)), v = p => +(sk.get?.(p)) || 0;
     return [...L].filter(p => !p.optout).sort((a, b) => v(b) - v(a)); };
   let cur = null, run = 0, chain = Promise.resolve();
@@ -4079,7 +4079,8 @@ const GuildHead = (() => {
       say(`<span class="ge-prog" style="--p:${(a / Math.max(1, j.expected)).toFixed(3)}" aria-hidden="true"></span><span class="ge-tk"><b>${t('geTaking', { a: fmt(a), b: fmt(j.expected) })}</b> <span class="ge-nr">· ${t('geNoReload')}</span><span class="ge-nrs">· ${t('geNoReloadS')}</span></span>`); };
     const stopNote = j => { const v = { a: fmt(Math.min(j.known, j.expected)), b: fmt(j.expected) }; return `<span class="ge-sl">${esc(t('geStop', v))}</span><span class="ge-ss">${esc(t('geStopS', v))}</span>`; };
     let j = await GuildPhoto.call(G.key, 'GET', q); if (!live()) return;
-    if (j?.set && Bnet.admin?.()) { const pk = $('#ge .ge-pk'); if (pk) pk.hidden = false; }   // le serveur applique set= : la liste apparaît
+    // 15/12 (user : « Oui ») : ouverte à tous ; montrée d'emblée (pas de saut de mise en page), retirée si une réponse lisible n'a pas « set » (serveur d'avant)
+    if (ok(j) && !j.set) { const pk = $('#ge .ge-pk'); if (pk) pk.hidden = true; }
     if (ok(j)) { L.length = Math.min(L.length, j.expected); fill(j); if (j.expected < 2) return none(c); }
     const part = !!had?.part; if (part && miss(j)) count(j);   // photo partielle gardée (rechargement) : montrée, puis complétée
     if (!kept) { if (miss(j)) count(j); else if (ok(j)) say(t('geWait')); await step(true); if (!live()) return; }
@@ -4110,7 +4111,7 @@ const GuildHead = (() => {
   }
   const ready = (c, all) => { c.photo = all; say(`${c.note ? `<span class="ge-stop" role="status">${c.note}</span>` : ''}<button type="button" class="ge-dl">${DL}<span>${t('geDl')}</span></button>`); };
   // pas de photo : les silhouettes s'effacent, le décor reste, à la même hauteur
-  function none(c) { c.state = 'end'; say(''); $$('#ge .ge-p').forEach(o => { if (calm.matches || !o.animate) return o.remove(); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, fill: 'forwards' }).finished.then(() => o.remove(), () => o.remove()); }); }
+  function none(c) { c.state = 'end'; say(''); $('#ge .ge-pk')?.setAttribute('hidden', ''); /* pas de photo : pas de liste */ $$('#ge .ge-p').forEach(o => { if (calm.matches || !o.animate) return o.remove(); o.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE, fill: 'forwards' }).finished.then(() => o.remove(), () => o.remove()); }); }
   // le fichier, en 1920×1080 : la photo avec le nom de la guilde dessous, comme la première version (14/12, user), signée dropamine.app
   async function save() {
     const c = cur, b = $('#ge .ge-dl'); if (!c?.photo || b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true');

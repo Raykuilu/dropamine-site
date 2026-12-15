@@ -8,8 +8,8 @@ const gh = app.slice(app.indexOf('const GuildHead = (() => {'), app.indexOf('con
 
 test('place : barre du bas, après « Voir sur l\'armurerie », avant le bouton de téléchargement ; cachée au départ', () => {
   assert.match(gh, /<span>\$\{t\('geArm'\)\}<\/span><\/a>\$\{pickHtml\(\)\}<span class="ge-w" role="status"><\/span>/);
-  assert.match(gh, /<label class="ge-pk" hidden>/);
-  assert.match(css, /\.ge-pk\[hidden\]\{display:none\}/);
+  assert.match(gh, /<label class="ge-pk">/, 'montrée d\'emblée (15/12, ouverte à tous) : pas de saut');
+  assert.match(css, /\.ge-pk\[hidden\],\.ge0 \.ge-pk\{display:none\}/);
   assert.match(css, /@media\(max-width:700px\)\{\.ge-a:has\(\.ge-pk:not\(\[hidden\]\)\)\{height:auto;flex-direction:row;flex-wrap:wrap/);
 });
 
@@ -25,7 +25,8 @@ test('serveur : set= seulement hors top:score ; auto=1 seulement pour top:score 
   assert.match(gh, /q = set === 'top:score' \? '' : '&set=' \+ encodeURIComponent\(set\)/);
   assert.match(gh, /GuildPhoto\.call\(G\.key, 'GET', q\)/);
   assert.match(gh, /GuildPhoto\.call\(G\.key, 'POST', q \|\| '&auto=1'\)/);
-  assert.match(gh, /if \(j\?\.set && Bnet\.admin\?\.\(\)\) \{ const pk = \$\('#ge \.ge-pk'\); if \(pk\) pk\.hidden = false; \}/);
+  assert.match(gh, /if \(ok\(j\) && !j\.set\) \{ const pk = \$\('#ge \.ge-pk'\); if \(pk\) pk\.hidden = true; \}/, 'serveur sans set : liste retirée');
+  assert.doesNotMatch(gh, /ge-pk[^\n]*Bnet\.admin|Bnet\.admin[^\n]*ge-pk/, 'ouverte à tous (15/12)');
   assert.match(gh, /id = G\.key \+ \(tel \? '\|tel' : ''\) \+ \(q \? '\|' \+ set : ''\)/, 'photo gardée à part pour chaque choix');
 });
 
