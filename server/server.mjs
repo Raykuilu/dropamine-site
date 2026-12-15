@@ -21,6 +21,8 @@ import { stallVerdict } from './crawl-lib.mjs';
 import { growthAlerts } from './growth.mjs';   // 11/12 (CHEF) : alertes de croissance
 import { makeWrappedMemo } from './wrapped-memo.mjs';
 import { readerMux, makeSlowLog } from './reader-mux.mjs';
+import { makeRouteLog } from './route-log.mjs';
+const ROUTE_LOG = makeRouteLog();   // 15/12 : durée et code des routes lues par les visiteurs (30 min), dans /hs/status
 import { gzipSync } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import { createAnalytics } from './analytics.mjs';
@@ -694,7 +696,7 @@ function startCrawlWorker() {
       if (fn === 'codex') return codexOf(STATS, ...args);   // Codex : tout en une réponse, depuis le même cache
       // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
       if (fn === 'wrapped') return WR_MEMO(args[0]);   // 15/12 : mémoire commune à /hs/wrapped, /w/ et l'image .png
-      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) r.readSlow = READ_SLOW.list; if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
+      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) r.readSlow = READ_SLOW.list; if (r) r.routes = ROUTE_LOG.summary(); if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
@@ -851,6 +853,7 @@ const clientRoute = makeClientRoute({ noel: NOEL_GIFTS, store: CLIENTS, queue: Q
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, CFG.publicUrl);
   for (const [k, v] of SECURITY_HEADERS) res.setHeader(k, v);   // 03/12 (revue de sécurité) : sur toutes les réponses ; une route peut les remplacer
+  if (ROUTE_LOG.has(url.pathname)) { const t0 = performance.now(); res.on('close', () => ROUTE_LOG.add(url.pathname, performance.now() - t0, res.writableFinished ? res.statusCode : 'abandon')); }
   res.on('finish', () => { if (res.statusCode >= 500) ERRORS.record(res.statusCode === 503 ? 'warn' : 'error', 'http', `${req.method} ${url.pathname} → ${res.statusCode}`, { route: url.pathname, status: res.statusCode }); });
   if ((url.pathname === '/me' || url.pathname === '/health') && deviceFamily(req.headers['user-agent'] || '') !== 'ordinateur') {
     const t0 = Date.now();
