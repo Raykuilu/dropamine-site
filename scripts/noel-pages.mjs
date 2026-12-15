@@ -1,4 +1,4 @@
-// Page de Noël lisible sans JavaScript (14/12) : /secret-stranger/ et /fr/illustre-inconnu/, pour qui cherche la lettre reçue en jeu.
+// Noël : anciennes adresses (/secret-stranger/, /fr/illustre-inconnu/) devenues de simples redirections vers ?p=christmas (15/12, voir plus bas).
 // Textes pris dans site/app.js (mêmes phrases que ?p=noel, une seule source) et objets dans site/data/noel.json.
 // Écrite par le relevé avec les guides (writeGuides, scripts/guides-pages.mjs), donc dans le plan du site ; jamais versionnée.
 // Données structurées : fil d'Ariane et questions affichées. Pas d'« Event » : Google demande un lieu, il n'y en a pas.
@@ -10,11 +10,12 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import { siteHeader, siteFooter, siteTabbar, SITE } from './site-chrome.mjs';
-import { ME_JS } from './wrapped-pages.mjs';
+import { SITE } from './site-chrome.mjs';
 import { renderPng, textW, OG_W, OG_H } from './raids-og.mjs';
 
 export const NOEL_PATH = { en: '/secret-stranger/', fr: '/fr/illustre-inconnu/' };
+// toutes les adresses qui mènent à ?p=christmas (15/12 : « dropamine.app/christmas » tapé à la main donnait une 404)
+export const NOEL_REDIRECTS = [['/secret-stranger/', 'en'], ['/christmas/', 'en'], ['/fr/illustre-inconnu/', 'fr'], ['/fr/christmas/', 'fr'], ['/noel/', 'fr'], ['/fr/noel/', 'fr']];
 export const NOEL_DATE = '2026-12-14';
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const M = {
@@ -62,58 +63,43 @@ ${logo ? `<image x="58" y="40" width="64" height="64" xlink:href="${logo}"/>` : 
 <text x="600" y="496" text-anchor="middle" font-family="${GA}" font-size="${bsz}" fill="${C.mu}">${e(o.b)}</text>
 </svg>`;
 }
-const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
-export function noelPage(lang, app, gifts, count = null, ogImg = null) {
-  const fr = lang === 'fr', { T, mail, trial } = noelTexts(app), t = k => esc(T[k][fr ? 1 : 0]), raw = k => T[k][fr ? 1 : 0], x = M[lang], path = NOEL_PATH[lang], alt = NOEL_PATH[fr ? 'en' : 'fr'], url = SITE + path, img = ogImg || SITE + (fr ? '/img/og.jpg' : '/img/og-en.jpg'), og = noelOg(lang, app, count);
-  const gl = gifts.langs.indexOf(lang), Q = [1, 2, 3, 4];
-  const wool = gifts.p.find(p => p[0] === 129)[1].find(i => i[0] === 2592);
-  const json = [{ '@context': 'https://schema.org', '@type': 'FAQPage', url, inLanguage: lang, mainEntity: Q.map(i => ({ '@type': 'Question', name: raw('xnQ' + i), acceptedAnswer: { '@type': 'Answer', text: raw('xnA' + i) } })) },
-    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [[x.home, SITE + '/'], [raw('xnTitle'), url]].map(([name, item], k) => ({ '@type': 'ListItem', position: k + 1, name, item })) }];
+// 15/12 (user : « redirige tout vers christmas », « ne laisse pas de pages anciennes ») : une seule page Noël, la vue de l'app
+// ?p=christmas (?p=christmas&lang=fr en français). Les anciennes adresses (/secret-stranger/, lien du post Reddit, et
+// /fr/illustre-inconnu/) ne gardent qu'une redirection immédiate, sans contenu : refresh + location.replace + canonical.
+// Elles gardent title, description et balises de partage (le compteur dans l'aperçu du lien) ; hors du plan du site.
+export const NOEL_TARGET = { en: '/?p=christmas', fr: '/?p=christmas&lang=fr' };
+export function noelPage(lang, app, gifts = null, count = null, ogImg = null) {
+  const fr = lang === 'fr', x = M[lang], to = NOEL_TARGET[lang], url = SITE + to, img = ogImg || SITE + (fr ? '/img/og.jpg' : '/img/og-en.jpg'), og = noelOg(lang, app, count);
   return `<!doctype html>
-<html lang="${lang}" data-lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(x.title)}</title>
 <meta name="description" content="${esc(x.desc)}">
-<link rel="canonical" href="${url}">
-<link rel="alternate" hreflang="en" href="${SITE + NOEL_PATH.en}"><link rel="alternate" hreflang="fr" href="${SITE + NOEL_PATH.fr}"><link rel="alternate" hreflang="x-default" href="${SITE + NOEL_PATH.en}">
+<link rel="canonical" href="${esc(url)}">
+<meta http-equiv="refresh" content="0;url=${esc(to)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Dropamine"><meta property="og:locale" content="${fr ? 'fr_FR' : 'en_US'}">
-<meta property="og:url" content="${url}"><meta property="og:title" content="${esc(og.title)}"><meta property="og:description" content="${esc(og.desc)}">
+<meta property="og:url" content="${esc(url)}"><meta property="og:title" content="${esc(og.title)}"><meta property="og:description" content="${esc(og.desc)}">
 <meta property="og:image" content="${esc(img)}">${ogImg ? `<meta property="og:image:type" content="image/png"><meta property="og:image:width" content="${OG_W}"><meta property="og:image:height" content="${OG_H}"><meta property="og:image:alt" content="${esc(og.alt)}">` : ''}
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(og.title)}"><meta name="twitter:description" content="${esc(og.desc)}"><meta name="twitter:image" content="${esc(img)}">
-<meta name="theme-color" content="#110d09"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/guides/g.css">
-${json.map(ld).join('\n')}
-</head><body class="pv gd-page">
-${siteHeader({ lang, alt })}
-<main class="gd xn-st">
-<nav class="gd-crumbs" aria-label="${x.crumb}"><a href="/">${x.home}</a> › <span>${t('xnTitle')}</span><a class="gd-lang" href="${alt}" hreflang="${fr ? 'en' : 'fr'}">${x.other}</a></nav>
-<div class="xn xsC">
-<section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${esc(x.intro)}</p><p>${t('xnP1')}</p>
-<div class="xn-act"><a class="btn gold" href="/?p=get">${t('xnGo')}</a><span>${t('xnDates')}</span></div>${trial ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div>
-<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd lang="en-GB">${esc(mail[0])}</dd></dl>
-<p class="xn-word" lang="en-GB">${esc(mail[1])}<br><br>${esc(mail[2])}</p><div class="xn-pj"><p>${esc(wool[4][gl])} × 20<small>${t('xnGift')}</small></p></div></div>
-<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
-<section class="xn-how xn-faq"><div><h2>${t('xnFaq')}</h2></div><div>${Q.map(i => `<h3>${t('xnQ' + i)}</h3><p>${t('xnA' + i)}</p>`).join('\n')}</div></section>
-<section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
-<section class="xn-gift"><h2>${t('xnBox')}</h2><p>${t('xnNote')}</p>
-<div class="gd-tw"><table class="gd-t"><thead><tr><th>${t('xnProf')}</th><th>${t('xnGive')}</th></tr></thead><tbody>
-${gifts.p.map(([id, items]) => `<tr><th scope="row">${esc(x.prof[id])}</th><td>${items.map(i => `${esc(i[4][gl])} (${i[1]}–${i[2]})`).join(', ')}</td></tr>`).join('\n')}
-</tbody></table></div><p>${t('xnP2')}</p></section>
-<section class="xn-end"><div><h2>${t('xnEnd')}</h2><p>${t('xnEndP')}</p></div><div><a class="btn ghost" href="/?p=get">${t('xnGo')}</a>${trial ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div></section>
-</div>
-</main>
-${siteFooter({ lang })}
-${siteTabbar({ lang })}
-<script>${ME_JS(lang)}</script>
-</body></html>
+<script>location.replace(${JSON.stringify(to)} + location.hash)</script>
+</head><body></body></html>
 `;
 }
-// écrit les deux pages (et leurs images d'aperçu si le compteur répond) ; rend leurs adresses pour le plan du site
+// dernier état connu du compteur, pour la vue ?p=christmas (site/data/noel-live.json) : lu d'abord, puis remplacé par /hs/noel.
+// Seuls les champs affichés, noms de ceux qui ont choisi de se montrer (déjà publics sur la page).
+export const noelLive = j => j && typeof j === 'object' && typeof j.open === 'boolean' ? { open: j.open, gifts: j.gifts, givers: j.givers,
+  top: (Array.isArray(j.top) ? j.top : []).filter(x => x && typeof x.name === 'string').slice(0, 10).map(({ name, cls, d }) => ({ name, cls: cls ?? null, d })), at: j.at || null } : null;
+const getJ = (fetchFn, u) => fetchFn(u, { signal: AbortSignal.timeout(15e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+// écrit les redirections (et leurs images d'aperçu si le compteur répond) et le dernier compteur connu ; rien pour le plan du site.
+// /hs/noel en panne pendant le relevé : le compteur déjà publié (dropamine.app/data/noel-live.json) est repris tel quel.
 export async function writeNoel(root, { fetchFn = fetch } = {}) {
-  const app = readFileSync(join(root, 'site/app.js'), 'utf8'), gifts = JSON.parse(readFileSync(join(root, 'site/data/noel.json'), 'utf8'));
-  const c = noelCount(await fetchFn(NOEL_API, { signal: AbortSignal.timeout(15e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null)), img = {};
+  const app = readFileSync(join(root, 'site/app.js'), 'utf8');
+  const j = noelLive(await getJ(fetchFn, NOEL_API)) || noelLive(await getJ(fetchFn, SITE + '/data/noel-live.json')), c = noelCount(j), img = {};
+  if (j) { mkdirSync(join(root, 'site/data'), { recursive: true }); writeFileSync(join(root, 'site/data/noel-live.json'), JSON.stringify(j)); }
   if (c) try {
     const logo = 'data:image/svg+xml;base64,' + readFileSync(join(root, 'site/img/dropamine-logo.svg')).toString('base64');
     mkdirSync(join(root, 'site/img'), { recursive: true });
     for (const lang of ['en', 'fr']) { await writeFile(join(root, `site/img/og-noel-${lang}.png`), await renderPng(noelOgSvg(lang, app, c, logo))); img[lang] = `${SITE}/img/og-noel-${lang}.png?v=${c.gifts}-${c.givers}`; }
   } catch (err) { console.warn(`· aperçu de Noël : ${err.message}`); for (const k in img) delete img[k]; }   // texte avec le nombre, image générique
-  return ['en', 'fr'].map(lang => { const f = join(root, 'site', NOEL_PATH[lang], 'index.html'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, noelPage(lang, app, gifts, c, img[lang])); return { loc: SITE + NOEL_PATH[lang], lastmod: NOEL_DATE }; });
+  for (const [path, lang] of NOEL_REDIRECTS) { const f = join(root, 'site', path, 'index.html'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, noelPage(lang, app, null, c, img[lang])); }
+  return [];
 }

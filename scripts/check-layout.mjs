@@ -89,7 +89,7 @@ const PAGES = {
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
   // fiche d'un Tauren non inscrit (15/12, capture du user : « auren », portrait sur le texte ; Druide masqué par les couleurs de classe)
   'char-tauren': '/?p=char&c=eu%2Fnaprolom-bullheadedly',
-  codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', app: '/?p=app', noel: '/?p=noel', notfound: '/404.html',
+  codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', app: '/?p=app', noel: '/?p=christmas', 'noel-alias': '/?p=noel', notfound: '/404.html',
 };
 // Pages /wrapped/ pour les moteurs (statiques, écrites par le relevé avec scripts/wrapped-pages.mjs, ignorées par git) : écrites ici
 // avant le contrôle avec de fausses données (noms et guildes longs, une classe et une région sans chiffres = état vide), servies par le
@@ -111,6 +111,7 @@ if (WRAPPED_PAGES) { await WRAPPED_PAGES.writeWrapped(WRDIR, fakeWrappedAgg(), '
 // Pages Noël pour les moteurs (statiques, scripts/noel-pages.mjs, ignorées par git) : écrites ici aussi, jamais dans site/
 const NOEL_PAGES = existsSync(join(dirname(fileURLToPath(import.meta.url)), 'noel-pages.mjs')) ? await import('./noel-pages.mjs') : null, NOELHTML = new Map();
 if (NOEL_PAGES) {
+  // 15/12 : anciennes adresses devenues des redirections vers ?p=christmas ; contrôlées après la redirection
   Object.assign(PAGES, { 'noel-en': NOEL_PAGES.NOEL_PATH.en, 'noel-fr': NOEL_PAGES.NOEL_PATH.fr });
   const app = readFileSync(join(ROOT, 'app.js'), 'utf8'), gifts = JSON.parse(readFileSync(join(ROOT, 'data/noel.json'), 'utf8'));
   for (const l of ['en', 'fr']) NOELHTML.set(NOEL_PAGES.NOEL_PATH[l] + 'index.html', NOEL_PAGES.noelPage(l, app, gifts));

@@ -151,7 +151,7 @@
     window.banFirst = function (at) { try { var d = document.documentElement, l = d.lang, x = BAN_T[l] || BAN_T.en, n = Date.now(), el = document.querySelector('#home [data-h2ban="' + at + '"]');
       if (d.dataset.boot || at !== 'B') return;
       var b = function (k, u, v, a, s) { return '<a class="h2-b-' + k[0] + '" href="' + u + '"' + v + '><img src="/img/ban/' + k + '-v1.webp" alt="" width="660" height="228" decoding="async"><b>' + a + '</b><span>' + s + '</span></a>'; };
-      el.innerHTML = (n < new Date(2027, 0, 3) ? b('secret-stranger', '?p=noel', ' data-view-link="noel"', x[0], x[1]) : '') + (n < Date.parse('2027-01-01T00:00:00+01:00') ? b('forever-wrapped', l === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', x[2]) : '');
+      el.innerHTML = (n < new Date(2027, 0, 3) ? b('secret-stranger', '?p=christmas', ' data-view-link="noel"', x[0], x[1]) : '') + (n < Date.parse('2027-01-01T00:00:00+01:00') ? b('forever-wrapped', l === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', x[2]) : '');
       el.hidden = !el.innerHTML; } catch (e) { /* app.js les écrira */ } };
   </script>
   <div id="wrban" class="wrban" hidden></div>

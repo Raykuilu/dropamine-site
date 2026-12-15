@@ -1,8 +1,8 @@
-// Page Noël (?p=noel) : ouverte à tous (14/12 au soir) jusqu’au 2 janvier, 8 métiers, 7 langues, ni compteur ni classement
+// Page Noël (?p=christmas, ?p=noel avant le 15/12) : ouverte à tous (14/12 au soir) jusqu’au 2 janvier, 8 métiers, 7 langues, ni compteur ni classement
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { noelPage, noelTexts, NOEL_PATH, NOEL_META, noelCount, noelOg, noelOgSvg, writeNoel } from './noel-pages.mjs';
+import { noelPage, noelTexts, NOEL_PATH, NOEL_TARGET, NOEL_REDIRECTS, NOEL_META, noelCount, noelOg, noelOgSvg, writeNoel } from './noel-pages.mjs';
 
 const read = p => readFileSync(new URL('../site/' + p, import.meta.url), 'utf8');
 const app = read('app.js'), html = read('index.html'), css = read('style.css'), data = JSON.parse(read('data/noel.json'));
@@ -23,9 +23,9 @@ test('ouverte à tous jusqu’au 2 janvier compris, lien depuis l’accueil (vis
   assert.match(app, /if \(d === today\) return; today = d; if \(state\.view === 'home'\) news\(\);/);
 });
 
-test('phrase « 3.22 en essai » : une seule constante, sous les deux boutons, aussi dans les pages sans JavaScript', () => {
+test('phrase « 3.22 en essai » : une seule constante, sous les deux boutons ; jamais dans les redirections', () => {
   assert.equal(mod.split("${NOEL_TRIAL ? `<p class=\"xn-note\">${t('xnTrial')}</p>` : ''}").length - 1, 2); assert.match(mod, /xnDates'\)\}<\/span><\/div>\$\{NOEL_TRIAL/);
-  for (const [v, n] of [['true', 2], ['false', 0]]) for (const l of ['en', 'fr']) assert.equal(noelPage(l, app.replace(/const NOEL_TRIAL = \w+;/, `const NOEL_TRIAL = ${v};`), data).split('3.22').length - 1, n, l + v);
+  for (const v of ['true', 'false']) for (const l of ['en', 'fr']) assert.equal(noelPage(l, app.replace(/const NOEL_TRIAL = \w+;/, `const NOEL_TRIAL = ${v};`), data).split('3.22').length - 1, 0, l + v);
   const other = [...mod.matchAll(/^ {2}(xn\w+): \[(.*)\],$/gm)].filter(m => m[1] !== 'xnTrial' && /3\.22/.test(m[2]));
   assert.equal(other.length, 0, '3.22 citée ailleurs');
 });
@@ -65,18 +65,17 @@ test('lettre du jeu : en anglais, mot pour mot, dans toutes les langues', () => 
   assert.equal(mod.split('lang="en-GB">${esc(NOEL_MAIL[').length, 3);
 });
 
-test('pages lisibles sans JavaScript : un h1, title et description propres, canonical, hreflang, questions affichées = données structurées', () => {
-  const out = (h) => h.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
-  for (const l of ['en', 'fr']) { const h = noelPage(l, app, data), body = out(h.slice(h.indexOf('<main'), h.indexOf('</main>')));
-    assert.equal(h.split('<h1').length, 2); assert.ok(out(h).includes('<title>' + NOEL_META[l].title + '</title>')); assert.ok(NOEL_META[l].title.length <= 60 && NOEL_META[l].desc.length >= 120 && NOEL_META[l].desc.length <= 160);
-    assert.ok(h.includes('<link rel="canonical" href="https://dropamine.app' + NOEL_PATH[l] + '">'));
-    for (const [k, p] of [['en', NOEL_PATH.en], ['fr', NOEL_PATH.fr], ['x-default', NOEL_PATH.en]]) assert.ok(h.includes('hreflang="' + k + '" href="https://dropamine.app' + p + '"'), k);
-    const json = [...h.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map(m => JSON.parse(m[1])), faq = json.find(j => j['@type'] === 'FAQPage');
-    assert.equal(faq.mainEntity.length, 4); for (const q of faq.mainEntity) { assert.ok(body.includes('<h3>' + q.name + '</h3><p>' + q.acceptedAnswer.text + '</p>'), q.name); }
-    assert.ok(!json.some(j => j['@type'] === 'Event' || j.offers || j.location));
-    assert.doesNotMatch(body, /undefined|anonym|\bprice|\bprix\b/i); assert.match(body, l === 'en' ? /secret stranger[\s\S]*Santa|Santa[\s\S]*secret stranger/i : /père Noël secret/); }
-  assert.notEqual(NOEL_META.en.title, NOEL_META.fr.title);
-  assert.match(app, /state\.view === 'noel' \? noelPath\(\)/);
+// 15/12 (user : « redirige tout vers christmas », « ne laisse pas de pages anciennes ») : une seule page, ?p=christmas
+test('une seule page Noël, ?p=christmas : anciennes adresses = redirection immédiate sans contenu, hors du plan du site', () => {
+  assert.deepEqual(NOEL_TARGET, { en: '/?p=christmas', fr: '/?p=christmas&lang=fr' });
+  for (const l of ['en', 'fr']) { const h = noelPage(l, app, data), to = NOEL_TARGET[l];
+    assert.ok(h.includes(`<link rel="canonical" href="https://dropamine.app${to.replace('&', '&amp;')}">`)); assert.ok(h.includes(`<meta http-equiv="refresh" content="0;url=${to.replace('&', '&amp;')}">`));
+    assert.ok(h.includes(`<script>location.replace(${JSON.stringify(to)} + location.hash)</script>`)); assert.match(h, /<body><\/body>/);
+    assert.doesNotMatch(h, /<main|<h1|<section|<table|ld\+json|hreflang|style\.css/); assert.ok(h.includes('<title>' + NOEL_META[l].title + '</title>'), 'titre de partage gardé'); assert.ok(h.length < 3000); }
+  assert.match(app, /const noelPath = \(\) => LANG === 'fr' \? '\/\?p=christmas&lang=fr' : '\/\?p=christmas';/); assert.match(app, /state\.view === 'noel' \? noelPath\(\)/);
+  assert.match(app, /const P_ALIAS = \{ christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' \};/); assert.match(app, /q\.set\('p', state\.view === 'noel' \? 'christmas' : state\.view\)/);
+  const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' }; for (const k of ['christmas', 'noel', 'secret', 'secret-stranger']) assert.equal(P_ALIAS[k] || k, 'noel');
+  for (const f of [app, html]) { assert.doesNotMatch(f, /\?p=noel['"&]|secret-stranger\/|illustre-inconnu/); }   // plus aucun lien vers les anciennes adresses
   assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = await writeNoel\(root\);[\s\S]*\.\.\.noel\];/);
 });
 
@@ -90,7 +89,7 @@ const board = (o = {}) => ({ open: true, gifts: 137, givers: 21, top: [{ name: '
 test('lutins : ouverts à tous ; rien à montrer, adresse fermée ou en erreur = pas de bloc', () => {
   assert.match(mod, /const NOEL_ELVES_OPEN = true;/); assert.match(mod, /const NOEL_MIN = 1;/);
   assert.match(mod, /if \(!NOEL_ELVES_OPEN\) \{ if \(!Bnet\.ready\?\.\(\)\) await Bnet\.whenReady\?\.\(\); if \(!Bnet\.admin\?\.\(\)\) \{ elves = null; return putElves\(\); \} \}/);
-  assert.match(mod, /elves = r\.ok \? await r\.json\(\) : null; \} catch \{ elves = null; \}/); assert.match(mod, /id="xn-elves" hidden/);
+  assert.match(mod, /if \(!elves\) try \{ const r = await fetch\('data\/noel-live\.json', tmo\(5e3\)\)/); assert.match(mod, /for \(let i = 0; i < 2; i\+\+\) \{[\s\S]*?fetch\(API \+ '\/hs\/noel', tmo\(5e3\)\)[\s\S]*?typeof j\?\.open === 'boolean'\) \{ elves = j; break; \}/); assert.match(mod, /id="xn-elves" hidden/);
   const { elvesHtml } = elves(); for (const j of [null, {}, { error: 'inconnu' }, board({ open: false }), board({ top: [] }), board({ top: 'x' }), board({ top: [{ name: 'A', cls: 1, d: 0 }, { name: '', d: 3 }, null] })]) assert.equal(elvesHtml(j), '', JSON.stringify(j));
 });
 
@@ -125,11 +124,19 @@ test('aperçu du lien Noël : nombres seulement, singulier et pluriel, rien si l
   }
 });
 
-test('aperçu du lien Noël : compteur en erreur = pages écrites sans nombre et sans image', async () => {
+test('relevé : redirections écrites, hors plan du site ; dernier compteur gardé (API en panne = copie déjà publiée)', async () => {
   const { mkdtempSync, mkdirSync, copyFileSync, existsSync: ex, readFileSync: rd, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const J = { open: true, gifts: 5, givers: 2, at: 'x', top: [{ name: 'Dé Monique', cls: 9, d: 3, extra: 'non' }] }, ok = j => async () => ({ ok: true, json: async () => j }), ko = async () => ({ ok: false, status: 503 });
   const d = mkdtempSync(join(tmpdir(), 'noel-og-')); try {
     for (const f of ['app.js', 'data/noel.json']) { mkdirSync(join(d, 'site', f, '..'), { recursive: true }); copyFileSync(new URL('../site/' + f, import.meta.url), join(d, 'site', f)); }
-    const u = await writeNoel(d, { fetchFn: async () => ({ ok: false, status: 503 }) }); assert.equal(u.length, 2);
-    for (const l of ['en', 'fr']) { const h = rd(join(d, 'site', NOEL_PATH[l], 'index.html'), 'utf8'); assert.ok(h.includes(`og:image" content="https://dropamine.app/img/${l === 'fr' ? 'og.jpg' : 'og-en.jpg'}"`)); assert.ok(!ex(join(d, 'site/img/og-noel-' + l + '.png'))); }
+    assert.deepEqual(await writeNoel(d, { fetchFn: ko }), []);
+    for (const [path, l] of NOEL_REDIRECTS) assert.ok(rd(join(d, 'site', path, 'index.html'), 'utf8').includes('location.replace(' + JSON.stringify(NOEL_TARGET[l])), path);
+    assert.deepEqual(NOEL_REDIRECTS.map(x => x[0]).filter(x => x.startsWith('/fr/') || x === '/noel/'), ['/fr/illustre-inconnu/', '/fr/christmas/', '/noel/', '/fr/noel/']);
+    for (const l of ['en', 'fr']) { const h = rd(join(d, 'site', NOEL_PATH[l], 'index.html'), 'utf8'); assert.ok(h.includes(`og:image" content="https://dropamine.app/img/${l === 'fr' ? 'og.jpg' : 'og-en.jpg'}"`)); assert.ok(h.includes('location.replace')); assert.ok(!ex(join(d, 'site/img/og-noel-' + l + '.png'))); }
+    assert.ok(!ex(join(d, 'site/data/noel-live.json')), 'rien de sûr : pas de fichier');
+    const seen = []; await writeNoel(d, { fetchFn: async u => (seen.push(u), u.includes('/hs/noel') ? ko() : ok(J)()) });
+    assert.deepEqual(seen.map(u => u.replace('https://', '')), ['api.dropamine.app/hs/noel', 'dropamine.app/data/noel-live.json']);
+    assert.deepEqual(JSON.parse(rd(join(d, 'site/data/noel-live.json'), 'utf8')), { open: true, gifts: 5, givers: 2, top: [{ name: 'Dé Monique', cls: 9, d: 3 }], at: 'x' });
+    await writeNoel(d, { fetchFn: ok({ open: false }) }); assert.equal(JSON.parse(rd(join(d, 'site/data/noel-live.json'), 'utf8')).open, false, 'fermé : on ne reprend pas l’ancien chiffre');
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

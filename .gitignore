@@ -48,6 +48,9 @@ site/guides/*/
 site/guides/index.html
 # Page de Noël lisible sans JavaScript (14/12) : écrite par le relevé (scripts/noel-pages.mjs)
 site/secret-stranger/
+# redirections vers ?p=christmas (15/12) ; /fr/… est déjà ignoré
+site/christmas/
+site/noel/
 
 # classements statiques (03/12) : top 1000 découpé par le build (scripts/static-ranks.mjs), publié avec le site, jamais versionné
 site/data/rk/
@@ -62,6 +65,8 @@ site/raids.html
 site/img/og-raids-*.png
 site/img/og-raids.v
 site/img/og-noel-*.png
+# dernier compteur de Noël connu (scripts/noel-pages.mjs, 15/12)
+site/data/noel-live.json
 site/raids/guild/
 site/fr/raids/guild/
 site/img/rg/

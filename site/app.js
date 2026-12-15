@@ -1695,7 +1695,7 @@ const Home2 = (() => {
   // les bannières remplacent les lignes « Voile d'hiver » et « Forever Wrapped » ; chacune se retire à la fin de sa période, l'autre prend toute la largeur
   const ban = () => BAN_OPEN || (Bnet.ready?.() ? !!Bnet.admin?.() : hintAdm());   // avant /me : le dernier compte vu, comme index.html
   const bt = (i, k) => window.BAN_T?.[LANG]?.[i] || t(k);   // textes d'index.html : la langue peut arriver après
-  const banHtml = () => [noelOk() && ['secret-stranger', '?p=noel', ' data-view-link="noel"', bt(0, 'xnTitle'), bt(1, 'h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', bt(2, 'h2bW')]].filter(Boolean)
+  const banHtml = () => [noelOk() && ['secret-stranger', '?p=christmas', ' data-view-link="noel"', bt(0, 'xnTitle'), bt(1, 'h2bN')], wrSeason() && ['forever-wrapped', LANG === 'fr' ? '/fr/wrapped/' : '/wrapped/', '', 'Forever Wrapped', bt(2, 'h2bW')]].filter(Boolean)
     .map(([k, u, v, a, b]) => `<a class="h2-b-${k[0]}" href="${u}"${v}><img src="/img/ban/${k}-v1.webp" alt="" width="660" height="228" decoding="async"><b>${esc(a)}</b><span>${esc(b)}</span></a>`).join('');
   const banB = () => { const h = ban() && BAN_AT === 'B' ? banHtml() : ''; return `<div class="h2-ban" data-h2ban="B"${h ? '' : ' hidden'}>${h}</div>`; };   // connecté : sous la photo, dès le squelette
   function bans() {
@@ -6717,7 +6717,7 @@ const setTag = (sel, attr, val) => { const el = $(sel); if (el && el.getAttribut
 function setMeta() {
   if (SHOT) return;
   const q = new URLSearchParams();
-  if (state.view !== 'home') q.set('p', state.view);
+  if (state.view !== 'home') q.set('p', state.view === 'noel' ? 'christmas' : state.view);
   if (state.region !== 'eu' && !SEO_NOREGION.includes(state.view)) q.set('r', state.region);
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
@@ -6764,9 +6764,12 @@ $$('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
 
 /* ---------- Navigation : l'adresse porte l'état (partage, retour arrière) ---------- */
 const tabs = $$('.tabs button[data-view]');   // l'onglet Wrapped (data-wr) ouvre le Wrapped, pas une vue
+// noms d'adresse des vues : Noël s'appelle ?p=christmas (15/12) ; anciens noms gardés comme alias
+const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' };
 function readUrl() {
   const q = new URLSearchParams(location.search);
-  const v = q.get('p');
+  const v = P_ALIAS[q.get('p')] || q.get('p');
+  if (P_ALIAS[q.get('p')] || v === 'noel') { q.set('p', v === 'noel' ? 'christmas' : v); history.replaceState(null, '', '?' + q + location.hash); }   // ?p=noel, ?p=secret… → ?p=christmas
   // ?p= inconnu : la vraie page 404 (comme un chemin inconnu), au lieu d'un accueil silencieux (audit, Accueil)
   if (v && !VIEWS.includes(v)) { location.replace('/404.html'); return; }
   state.view = VIEWS.includes(v) ? v : (q.get('bnet') ? 'join' : q.get('c') ? 'char' : q.get('g') ? 'guild' : 'home');
@@ -6782,7 +6785,7 @@ function writeUrl(push) {
   if (SHOT) return;
   const q = new URLSearchParams();
   if (DEMO) q.set('demo', DEMO);
-  if (state.view !== 'home') q.set('p', state.view);
+  if (state.view !== 'home') q.set('p', state.view === 'noel' ? 'christmas' : state.view);
   if (state.region !== 'eu') q.set('r', state.region);
   if (state.view === 'rank') { if (state.pg > 1) q.set('pg', state.pg); if (state.dg) q.set('dg', '1'); if (state.dw) q.set('dw', '1'); if (state.skill !== 'score') q.set('s', state.skill); if (state.cls) q.set('cl', state.cls); }
   if (state.rs && ['rank', 'guild', 'stats', 'runs'].includes(state.view) && !(state.view === 'guild' && state.g)) q.set('rs', state.rs);
@@ -7456,7 +7459,7 @@ const RGuild = (() => {
   }
   return { render, link, slug };
 })();
-/* ---------- Page Noël (14/12) : ?p=noel ----------
+/* ---------- Page Noël (14/12) : ?p=christmas (?p=noel jusqu'au 15/12, gardé comme alias) ----------
    La lettre reçue, les trois gestes pour en envoyer une, puis quoi offrir selon le métier (data/noel.json). Ni compteur, ni classement.
    data/noel.json : { langs, p: [[métier, [[objet, de, à, icône, [nom par langue]]]]] } ; de = premier niveau où une recette s'apprend, à = dernier niveau
    avant qu'elles soient toutes grises (300 au plus), d'après les recettes de Forever. La page et ses liens se retirent après le 2 janvier (noelLive). */
@@ -7510,7 +7513,8 @@ Object.assign(I18N, {
 // la lettre de l'addon (Noel.lua) : en anglais pour tout le monde, mot pour mot, sur le site aussi
 const NOEL_MAIL = ["Merry Christmas!", "Merry Christmas from a player of your faction! Here are some materials to help you level up your professions.", "Happy Winter Veil! Pass it on: be someone's secret stranger too!"];
 // la même page lisible sans JavaScript (scripts/noel-pages.mjs) : adresse de référence pour les moteurs ; elle reste en ligne après le 2 janvier
-const noelPath = () => LANG === 'fr' ? '/fr/illustre-inconnu/' : '/secret-stranger/';
+// 15/12 (user : « redirige =noel et =secret sur =christmas ») : une seule adresse, ?p=christmas (vue interne « noel ») ; les anciennes y mènent
+const noelPath = () => LANG === 'fr' ? '/?p=christmas&lang=fr' : '/?p=christmas';
 // bloc « Les lutins » (14/12, maquette A « le registre », choix du user) : total et dix premiers, GET /hs/noel ; nombres et noms de ceux qui ont coché
 // « Me montrer ». Total dès le premier cadeau ; rien à montrer, adresse fermée ou en erreur : pas de bloc, jamais de 0 ni de message. Le serveur compte des personnages, pas des joueurs
 const NOEL_ELVES_OPEN = true;   // true : visible par tous ; false : admins seulement
@@ -7554,7 +7558,12 @@ const Noel = (() => {
     if (!NOEL_ELVES_OPEN) { if (!Bnet.ready?.()) await Bnet.whenReady?.(); if (!Bnet.admin?.()) { elves = null; return putElves(); } }
     if (Date.now() - elvesAt < 60e3) return putElves();   // le serveur garde sa réponse 60 s
     elvesAt = Date.now();
-    try { const r = await fetch(API + '/hs/noel', tmo(8e3)); elves = r.ok ? await r.json() : null; } catch { elves = null; }
+    // dernier compteur connu, écrit par le relevé (data/noel-live.json) : affiché d'abord (15/12 : /hs/noel en 503 après 30 s, page sans compteur)
+    if (!elves) try { const r = await fetch('data/noel-live.json', tmo(5e3)); if (r.ok) { elves = await r.json(); putElves(); } } catch { /* pas encore de copie */ }
+    for (let i = 0; i < 2; i++) {   // /hs/noel : 5 s, un second essai ; en échec, le dernier compteur reste affiché
+      try { const r = await fetch(API + '/hs/noel', tmo(5e3)); const j = r.ok ? await r.json() : null; if (typeof j?.open === 'boolean') { elves = j; break; } } catch { /* nouvel essai */ }
+      if (!i) await new Promise(ok => setTimeout(ok, 1500));
+    }
     putElves();
   }
   function render() {
