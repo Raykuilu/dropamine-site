@@ -3,11 +3,11 @@
 // l'addon : jamais à qui, ni de qui, ni quoi. Gardés ici seulement (.state/noel.db), jamais sur GitHub.
 // - nl présent = accord du joueur ; nl absent d'une ligne plus récente de la saison = il a décoché : effacé.
 // - une ligne plus ancienne que la dernière lue ne change rien, pas même après un retrait (g NULL garde la date de la ligne).
-import { chmodSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 const DAY = 864e5, T = s => Date.parse(s);
-export const NOEL = { START: T('2026-12-13T10:00:00Z'), CLOSE: T('2027-01-07T23:00:00Z'), DAILY: 5, MAX: 100, TOP: 10, TTL: 60e3, LOT: 25, READ: 200, HEAD: 50 };   // START : 14/12 à 0 h au plus à l'est
+export const NOEL = { START: T('2026-12-13T10:00:00Z'), CLOSE: T('2027-01-07T23:00:00Z'), DAILY: 5, MAX: 100, TOP: 10, TTL: 60e3, WAIT: 2e3, LOT: 25, READ: 200, HEAD: 50 };   // START : 14/12 à 0 h au plus à l'est
 // l'addon cesse d'écrire nl après le 02/01 (heure du joueur) : passé cette heure, une ligne sans nl ne dit plus « décoché »
 const lastOff = key => (key.startsWith('eu/') ? T('2027-01-02T21:00:00Z') : T('2027-01-02T13:00:00Z'));
 // nl → { g, d } ; undefined : champ absent ; null : illisible (rien n'est changé)
@@ -28,8 +28,13 @@ export function makeNoel({ file, hidden, brief, isOn = () => true, now = Date.no
   const q = db && { get: db.prepare('SELECT g, t FROM gifts WHERE key = ?'), del: db.prepare('DELETE FROM gifts WHERE key = ?'), all: db.prepare('SELECT key, g, d, name, cls FROM gifts WHERE g > 0'),
     off: db.prepare('UPDATE gifts SET g = NULL, d = NULL, name = NULL, cls = NULL, t = ? WHERE key = ?'),
     put: db.prepare('INSERT INTO gifts (key, g, d, t, name, cls) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET g = excluded.g, d = excluded.d, t = excluded.t, name = excluded.name, cls = excluded.cls') };
+  // 15/12 (503 après 30 s pendant les gros calculs du fil de lecture) : la dernière réponse est gardée sur disque (file.view.json, relue
+  // au démarrage) et servie si le calcul dépasse WAIT ou échoue ; elle n'est effacée que par un retrait (ou une liste des retraits inconnue)
+  const vf = file + '.view.json';
   let view = null, at = 0, gone = 0, busy = null;
-  const drop = () => { gone++; view = null; };   // un retrait se voit tout de suite, même pendant un calcul
+  try { const v = JSON.parse(readFileSync(vf, 'utf8')); if (v && v.open === true && Array.isArray(v.top)) view = v; } catch { /* pas encore écrite */ }
+  const keep = v => { try { if (v) { writeFileSync(vf + '.tmp', JSON.stringify(v)); renameSync(vf + '.tmp', vf); } else rmSync(vf, { force: true }); } catch { /* disque */ } };
+  const drop = () => { gone++; view = null; keep(null); };   // un retrait se voit tout de suite, même pendant un calcul
   // fiches du relevé gardées en mémoire : READ lectures au plus par calcul, par lots de LOT (copie de prod, disque froid : 400 d'un bloc = 1 à 7 s).
   // D'abord la tête du classement, puis les jamais lues, puis les plus anciennes ; pas encore lue : comptée, avec le nom de l'envoi.
   const info = new Map();
@@ -79,10 +84,11 @@ export function makeNoel({ file, hidden, brief, isOn = () => true, now = Date.no
       if (!view || now() - at >= NOEL.TTL) {
         busy ??= (async () => {
           try {
-            for (let i = 0; i < 3; i++) { const n = gone, r = await build(); if (n !== gone) continue; view = r; at = now(); return; }
-          } catch (err) { warn('cadeaux de Noël :', err.message); view = null; }
+            for (let i = 0; i < 3; i++) { const n = gone, r = await build(); if (n !== gone) continue; view = r; at = now(); keep(r); return; }
+          } catch (err) { warn('cadeaux de Noël :', err.message); }   // fil de lecture lent ou en panne : l'ancienne réponse reste
         })().finally(() => { busy = null; });
-        await busy;
+        // rien à montrer encore : on attend le calcul ; sinon WAIT au plus, puis l'ancienne réponse (le calcul continue)
+        if (!view) await busy; else await Promise.race([busy, new Promise(ok => setTimeout(ok, NOEL.WAIT).unref?.())]);
       }
       return view ? { status: 200, body: view } : { status: 503, body: { error: 'indisponible' } };
     },

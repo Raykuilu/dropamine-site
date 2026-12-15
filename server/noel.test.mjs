@@ -69,3 +69,21 @@ essai('lecture des fiches bornée par calcul ; les suivantes au calcul d’aprè
   const nom = i => 'P' + String.fromCharCode(97 + i % 26, 97 + Math.floor(i / 26)); for (let i = 0; i < 300; i++) W.env(nom(i), '2~1'); W.gone.add('eu/' + nom(299).toLowerCase() + '-mox');
   assert.equal((await W.vue()).givers, 300); assert.equal(W.calculs, NOEL.READ / NOEL.LOT); assert.equal((await W.vue()).givers, 299); assert.equal(W.calculs, 2 * NOEL.READ / NOEL.LOT); assert.equal((await W.vue()).gifts, 598);
 });
+
+// 15/12 (503 après 30 s sous le trafic Reddit) : la dernière réponse sert pendant un calcul lent ou en panne, et survit au redémarrage
+test('compteur : calcul lent ou en panne → ancienne réponse en WAIT au plus ; relue au démarrage ; effacée par un retrait', async () => {
+  const W = monde();
+  try {
+    W.env('Ray', '7~5'); assert.equal((await W.vue()).gifts, 7);
+    W.env('Tao', '4~4'); W.pendant = () => new Promise(ok => setTimeout(ok, NOEL.WAIT + 1500));
+    let t0 = Date.now(); assert.equal((await W.vue()).gifts, 7, 'ancienne réponse'); assert.ok(Date.now() - t0 < NOEL.WAIT + 800, 'pas d’attente longue');
+    await new Promise(ok => setTimeout(ok, 1800)); W.pendant = null; assert.equal((await W.n.view()).body.gifts, 11, 'calcul fini en fond');
+    W.pendant = async () => { throw Error('délai dépassé'); };
+    const r = await W.n.view(); W.t += NOEL.TTL; const r2 = await W.n.view(); assert.equal(r2.status, 200); assert.equal(r2.body.gifts, 11, 'panne : ancienne réponse');
+    W.relance(); W.pendant = () => new Promise(ok => setTimeout(ok, NOEL.WAIT + 500));
+    t0 = Date.now(); const d = await W.n.view(); assert.equal(d.status, 200); assert.equal(d.body.gifts, 11, 'relue sur disque'); assert.ok(Date.now() - t0 < NOEL.WAIT + 400);
+    await new Promise(ok => setTimeout(ok, 700)); W.pendant = null;
+    W.n.forget(['eu/tao-mox']); W.relance(); assert.equal((await W.n.view()).body.gifts, 7, 'retrait : plus de réponse gardée qui le montre');
+    void r;
+  } finally { W.fin(); }
+});
