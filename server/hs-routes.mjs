@@ -76,7 +76,9 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
       }
       if (!e) {
         if (!first) return p;
-        return Promise.race([p, new Promise(r => { const t = setTimeout(r, first.ms ?? HS_FIRST_MS, { ...pack(first.body), pending: true }); t.unref?.(); })]);
+        // 15/12 (DEV PERF) : un calcul qui échoue (délai du fil de 30 s) pendant l'attente rend aussi pending, jamais 503
+        const pend = { ...pack(first.body), pending: true };
+        return Promise.race([p.catch(() => pend), new Promise(r => { const t = setTimeout(r, first.ms ?? HS_FIRST_MS, pend); t.unref?.(); })]);
       }
       G.map.delete(key); G.map.set(key, e);   // servie : reste parmi les récentes
       return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, waits[group] ?? wait, e.val); t.unref?.(); })]);

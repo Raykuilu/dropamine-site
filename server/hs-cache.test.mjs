@@ -117,3 +117,8 @@ test('routes lourdes : groupe heavy gardé sur disque, pending sans cache', asyn
   assert.match(s, /'\/hs\/marks': 'heavy', '\/hs\/movers': 'heavy', '\/hs\/compare': 'heavy', '\/hs\/pending': 'heavy'/);
   assert.match(s, /if \(r\.pending\) \{ res\.writeHead\(200, \{ \.\.\.cors, 'Content-Type': 'application\/json; charset=utf-8', 'Cache-Control': 'no-store' \}\)/);
 });
+test('première réponse en échec (délai du fil) : pending, jamais d’erreur', async () => {
+  const c = makeHsCache();
+  const r = await c.get('heavy', 'k2', 600, () => Promise.reject(new Error('délai dépassé')), { ms: 50, body: { pending: true, retryIn: 5000 } });
+  assert.equal(r.pending, true);
+});
