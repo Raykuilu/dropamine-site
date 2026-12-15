@@ -22,14 +22,14 @@ test('vue rguild : déclarée, panneau, adresse ?p=rguild&r=…&g=<nom>, onglet 
 // 15/12 (CHEF) : fusion guilde–raids ; ?p=rguild n'est plus une page : la section « Raids » de la page guilde des Hiscores (admins d'abord)
 test('fusion : ?p=rguild → page guilde #raids ; section sous le bandeau, admins seulement ; liens de guilde vers la page guilde', () => {
   assert.match(rg, /    const g = state\.rg \|\| ''; if \(!g\) \{ go\(\{ view: 'raids' \}\); return; \} jump = true;[^\n]*go\(\{ view: 'guild', g: slug\(g\), rg: '' \}\); \}/);
-  assert.match(app, /\$\{Bnet\.admin\?\.\(\) \? RGuild\.slot\(state\.region, g\.name\) : ''\}\n      <div class="gpv-nav">/);
+  assert.match(app, /\$\{RGuild\.slot\(state\.region, g\.name\)\}\n      <div class="gpv-nav">/);   // ouverte à tous (15/12)
   assert.match(rg, /href="\?p=guild&r=\$\{reg \|\| state\.region\}&g=\$\{encodeURIComponent\(slug\(name\)\)\}#raids"/);
   assert.match(rg, /return \{ render, link, slug, slot \};/);
   assert.ok(!rg.includes('function page(j)'), 'plus de page à part');
   // visiteurs : rien ne change (page Raids, noms sans lien), comme avant la fusion
-  assert.match(rg, /if \(!Bnet\.admin\?\.\(\) && DEMO !== 'rg'\) \{ go\(\{ view: 'raids' \}\); return; \}\n    const g = state\.rg/);
+  assert.ok(!/function render\(\) \{[^}]*Bnet\.admin/.test(rg), 'redirection pour tous');
   assert.match(rg, /el\.outerHTML = j\?\.guild \? section\(j\) : ''/, 'guilde sans kill : pas de section');
-  assert.match(rg, /const link = \(name, reg = state\.region\) => !name \? '' : Bnet\.admin\?\.\(\) \|\| DEMO === 'rg' \?/);
+  assert.match(rg, /const link = \(name, reg = state\.region\) => !name \? '' : `<a href=/);   // liens pour tous (15/12)
   assert.equal(app.split('RGuild.link(g.guild').length - 1, 3, 'podium, suite du classement (page B), liste de l’ancienne page');
 });
 

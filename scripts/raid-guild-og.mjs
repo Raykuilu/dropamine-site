@@ -126,9 +126,9 @@ export function guildPageHtml(lang, st, img) {
 <meta name="twitter:image:alt" content="${esc(alt)}">
 <meta name="theme-color" content="#110d09">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" href="/icons/icon-192.png" sizes="192x192">
-<script>var a;try{a=localStorage.getItem('dropAdm')==='1'}catch(e){}location.replace(a?${JSON.stringify(go)}:${JSON.stringify(raids)});</script>
+<script>location.replace(${JSON.stringify(go)});</script>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#110d09;color:#efe2c6;font:18px Georgia,serif}a{color:#e8c88a}</style>
-</head><body><a href="${esc(raids)}">${esc(T.link)}</a></body></html>
+</head><body><a href="${esc(go)}">${esc(T.link)}</a></body></html>
 `;
 }
 

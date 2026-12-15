@@ -5438,7 +5438,7 @@ function renderGuild() {
         <h2>${esc(g.name)}</h2>
         <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ key: gk, name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>`}
-      ${Bnet.admin?.() ? RGuild.slot(state.region, g.name) : ''}
+      ${RGuild.slot(state.region, g.name)}
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${real ? '' : GFAIL.has(gpath) ? waitDot('guild') : ringDot()}${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
   }
@@ -7694,11 +7694,8 @@ const RGuild = (() => {
   }
   let n = 0;
   // ancienne adresse ?p=rguild&r=…&g=<nom> : la page guilde des Hiscores, section Raids (#raids)
-  // admins d'abord (CHEF) : pour les autres, rien ne change (comme avant : la page Raids)
+  // ancienne adresse ?p=rguild&r=…&g=<nom> : la page guilde des Hiscores, section Raids (ouverte à tous le 15/12)
   function render() {
-    const box = $('#rguild-panel');
-    if (!Bnet.ready?.()) { if (box && !box.firstChild) box.innerHTML = ringBox(); Bnet.whenReady?.().then(() => { if (state.view === 'rguild') render(); }); return; }
-    if (!Bnet.admin?.() && DEMO !== 'rg') { go({ view: 'raids' }); return; }
     const g = state.rg || ''; if (!g) { go({ view: 'raids' }); return; } jump = true; history.replaceState(null, '', location.pathname + location.search + '#raids'); go({ view: 'guild', g: slug(g), rg: '' }); }
   document.addEventListener('click', async e => {
     const a = e.target.closest('a[data-rg]');
@@ -7709,7 +7706,7 @@ const RGuild = (() => {
   });
   // lien vers la page d'une guilde (admins seulement tant que la page n'est pas validée) ; texte seul pour les autres
   // 15/12 (user) : chaque mention d'une guilde sur la page Raids (et le bloc Raids de l'accueil) mène à sa page guilde #raids ; admins d'abord
-  const link = (name, reg = state.region) => !name ? '' : Bnet.admin?.() || DEMO === 'rg' ? `<a href="?p=guild&r=${reg || state.region}&g=${encodeURIComponent(slug(name))}#raids" data-rg="${esc(name)}" data-rgr="${reg}">${esc(name)}</a>` : esc(name);
+  const link = (name, reg = state.region) => !name ? '' : `<a href="?p=guild&r=${reg || state.region}&g=${encodeURIComponent(slug(name))}#raids" data-rg="${esc(name)}" data-rgr="${reg || state.region}">${esc(name)}</a>`;
 
   // démo (localhost) : la guilde des maquettes, sur les 22 boss de la table
   function demo(reg, g) {

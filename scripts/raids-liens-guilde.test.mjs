@@ -18,12 +18,12 @@ test('inventaire : aucun nom de guilde affiché en texte brut sur la page Raids 
     "RGuild.link(p.guild.name, p.region || 'eu')"]) assert.ok(raids.includes(k), 'manque : ' + k);
 });
 
-test('lien : admins (et démo) seulement, page guilde #raids, jamais de lien vide', () => {
+test('lien : pour tous depuis le 15/12 (« Top validé push public »), page guilde #raids, jamais de lien vide', () => {
   const html = new Function('Bnet', 'DEMO', 'state', 'esc', 'slug',
     app.slice(app.indexOf('  const link = (name, reg = state.region) =>'), app.indexOf('\n', app.indexOf('  const link = (name, reg = state.region) =>'))) + '\nreturn link;');
   const e = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), sl = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const admin = html({ admin: () => true }, '', { region: 'eu' }, e, sl), visitor = html({ admin: () => false }, '', { region: 'eu' }, e, sl);
   assert.equal(admin('Vexillum', 'eu'), '<a href="?p=guild&r=eu&g=vexillum#raids" data-rg="Vexillum" data-rgr="eu">Vexillum</a>');
   assert.equal(admin('Vexillum'), '<a href="?p=guild&r=eu&g=vexillum#raids" data-rg="Vexillum" data-rgr="eu">Vexillum</a>', 'région absente : celle de la page');
-  assert.equal(visitor('Vexillum', 'eu'), 'Vexillum', 'visiteurs : inchangé'); assert.equal(admin('', 'eu'), '');
+  assert.equal(visitor('Vexillum', 'eu'), admin('Vexillum', 'eu'), 'visiteurs : le même lien'); assert.equal(admin('', 'eu'), '');
 });

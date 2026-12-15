@@ -38,10 +38,12 @@ test('titre et description du lien (LISEZMOI des maquettes)', () => {
   assert.match(fr, /og:url" content="https:\/\/dropamine\.app\/fr\/raids\/guild\/eu\/les-veilleurs"/);
 });
 
-test('admins seulement : la page de lien ouvre la page guilde pour un admin (dropAdm), la page Raids sinon', () => {
+// 15/12 (« Top validé push public ») : la page de lien ouvre la page guilde (section Raids) pour tout le monde
+test('page de lien : la page guilde #raids pour tous', () => {
   const h = guildPageHtml('en', guildState(J, 'en'), 'x');
-  assert.match(h, /localStorage\.getItem\('dropAdm'\)==='1'/);
-  assert.match(h, /location\.replace\(a\?"\/\?p=guild&r=eu&g=les-veilleurs#raids":"\/\?p=raids"\)/);
+  assert.doesNotMatch(h, /dropAdm/);
+  assert.match(h, /location\.replace\("\/\?p=guild&r=eu&g=les-veilleurs#raids"\)/);
+  assert.match(h, /<body><a href="\/\?p=guild&amp;r=eu&amp;g=les-veilleurs#raids">/);
   assert.doesNotMatch(h, /http-equiv="refresh"/);
 });
 
