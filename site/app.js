@@ -443,9 +443,9 @@ const t = (k, vars = {}) => {
 };
 // petite goutte animée à la place des « Chargement… »
 let dropN = 0;
-// goutte de chargement : la bordure du logo (img/drop-frame.png) sur le liquide animé ; même dessin que le #splash
+// goutte de chargement : la bordure du logo (img/drop-frame.webp, 384 px, tirée de img/drop-frame.png que fait scripts/drop-frame.mjs : la refaire si le PNG change) sur le liquide animé ; même dessin que le #splash
 // (contour intérieur tiré du logo par scripts/drop-frame.mjs)
-const dropMark = (size) => { const id = 'dl' + (++dropN); return `<span class="drop" style="--s:${size}px"><svg class="drop-liq" viewBox="0 0 512 512" aria-hidden="true"><defs><clipPath id="${id}"><path d="M254 104L251 108L245 112L241 116L238 120L235 124L231 128L228 132L224 136L221 140L217 144L214 148L210 152L207 156L203 160L199 164L196 168L192 172L189 176L185 180L182 184L178 188L175 192L171 196L168 200L165 204L162 208L159 212L156 216L153 220L149 224L146 228L144 232L141 236L139 240L136 244L134 248L132 252L130 256L128 260L127 264L125 268L123 272L122 276L121 280L120 284L118 288L118 292L117 296L116 300L116 304L115 308L115 312L115 316L115 320L115 324L115 328L116 332L116 336L117 340L118 344L118 348L119 352L120 356L122 360L123 364L124 368L126 372L128 376L130 380L132 384L134 388L136 392L139 396L142 400L145 404L148 408L152 412L155 416L160 420L164 424L169 428L174 432L180 436L186 440L194 444L203 448L214 452L230 456L282 456L298 452L309 448L318 444L326 440L332 436L338 432L343 428L348 424L352 420L357 416L360 412L364 408L367 404L370 400L373 396L376 392L378 388L380 384L382 380L384 376L386 372L388 368L389 364L390 360L392 356L393 352L394 348L394 344L395 340L396 336L396 332L397 328L397 324L397 320L397 316L397 312L397 308L396 304L396 300L395 296L394 292L393 288L392 284L391 280L390 276L389 272L387 268L385 264L384 260L382 256L380 252L378 248L376 244L373 240L371 236L368 232L366 228L363 224L360 220L356 216L353 212L350 208L347 204L344 200L341 196L337 192L334 188L330 184L327 180L323 176L320 172L316 168L313 164L309 160L305 156L302 152L298 148L295 144L291 140L288 136L284 132L281 128L277 124L274 120L271 116L267 112L261 108L258 104z"/></clipPath></defs><g clip-path="url(#${id})"><rect width="512" height="512" fill="#3a2c20"/><g class="sp-fill"><path class="sp-w r" d="M-200 226q50-10 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#b0584a" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w b" d="M-200 290q50-9 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#6c88c0" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w g" d="M-200 350q50-8 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#5e9748" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><g class="sp-bub" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.5"><circle cx="206" cy="265" r="6"/><circle cx="196" cy="317" r="8"/><circle cx="318" cy="332" r="4.5"/><circle cx="329" cy="384" r="6"/></g></g></g></svg><img class="drop-frame" src="img/drop-frame.png" alt="" width="512" height="512"></span>`; };
+const dropMark = (size) => { const id = 'dl' + (++dropN); return `<span class="drop" style="--s:${size}px"><svg class="drop-liq" viewBox="0 0 512 512" aria-hidden="true"><defs><clipPath id="${id}"><path d="M254 104L251 108L245 112L241 116L238 120L235 124L231 128L228 132L224 136L221 140L217 144L214 148L210 152L207 156L203 160L199 164L196 168L192 172L189 176L185 180L182 184L178 188L175 192L171 196L168 200L165 204L162 208L159 212L156 216L153 220L149 224L146 228L144 232L141 236L139 240L136 244L134 248L132 252L130 256L128 260L127 264L125 268L123 272L122 276L121 280L120 284L118 288L118 292L117 296L116 300L116 304L115 308L115 312L115 316L115 320L115 324L115 328L116 332L116 336L117 340L118 344L118 348L119 352L120 356L122 360L123 364L124 368L126 372L128 376L130 380L132 384L134 388L136 392L139 396L142 400L145 404L148 408L152 412L155 416L160 420L164 424L169 428L174 432L180 436L186 440L194 444L203 448L214 452L230 456L282 456L298 452L309 448L318 444L326 440L332 436L338 432L343 428L348 424L352 420L357 416L360 412L364 408L367 404L370 400L373 396L376 392L378 388L380 384L382 380L384 376L386 372L388 368L389 364L390 360L392 356L393 352L394 348L394 344L395 340L396 336L396 332L397 328L397 324L397 320L397 316L397 312L397 308L396 304L396 300L395 296L394 292L393 288L392 284L391 280L390 276L389 272L387 268L385 264L384 260L382 256L380 252L378 248L376 244L373 240L371 236L368 232L366 228L363 224L360 220L356 216L353 212L350 208L347 204L344 200L341 196L337 192L334 188L330 184L327 180L323 176L320 172L316 168L313 164L309 160L305 156L302 152L298 148L295 144L291 140L288 136L284 132L281 128L277 124L274 120L271 116L267 112L261 108L258 104z"/></clipPath></defs><g clip-path="url(#${id})"><rect width="512" height="512" fill="#3a2c20"/><g class="sp-fill"><path class="sp-w r" d="M-200 226q50-10 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#b0584a" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w b" d="M-200 290q50-9 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#6c88c0" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><path class="sp-w g" d="M-200 350q50-8 100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0t100 0V512H-200z" fill="#5e9748" stroke="#fff" stroke-opacity=".28" stroke-width="3"/><g class="sp-bub" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.5"><circle cx="206" cy="265" r="6"/><circle cx="196" cy="317" r="8"/><circle cx="318" cy="332" r="4.5"/><circle cx="329" cy="384" r="6"/></g></g></g></svg><img class="drop-frame" src="img/drop-frame.webp" alt="" width="512" height="512"></span>`; };
 // logo de l'en-tête vivant : la même goutte, pleine, vagues lentes et bulles ; plus vive au survol (immobile si l'appareil demande moins d'animations)
 (() => { const a = $(".brand-logo"); if (!a || a.classList.contains("live")) return; a.innerHTML = dropMark(72); a.classList.add("live"); })();
 // chargement : la goutte se remplit en boucle. Animation sur des éléments HTML (transform) : elle tourne dans le compositeur
@@ -6422,13 +6422,19 @@ const HsKeep = (() => {
   const P = 'dropHs:', IX = 'dropHsIx', NEVER = /^\/hs\/(me|lookup|search|refresh|char)\b/;
   const ok = path => !NEVER.test(path);
   const get = path => { if (!ok(path)) return null; try { const c = JSON.parse(localStorage.getItem(P + path) || 'null'); return c && c.d && Date.now() - c.at < 14 * 864e5 ? c : null; } catch { return null; } };
+  // 15/12 (DEV PERF, n° 11 : 1,9 Mo en localStorage, quota ~5 Mo) : 250 Ko au plus par entrée, 1,2 Mo pour toutes, 30 entrées ; les plus anciennes partent.
+  // Index : [[adresse, taille], …] (l'ancien index, une liste d'adresses, est relu : tailles relues une fois)
+  const MAX1 = 25e4, MAXALL = 12e5, MAXN = 30;
+  const index = () => (JSON.parse(localStorage.getItem(IX) || '[]') || []).map(y => Array.isArray(y) ? y : [y, (localStorage.getItem(P + y) || '').length]);
   function put(path, d) {
     if (!ok(path)) return;
     try {
-      const x = JSON.stringify({ at: Date.now(), d }); if (x.length > 3e5) return;
-      const ix = (JSON.parse(localStorage.getItem(IX) || '[]') || []).filter(y => y !== path); ix.push(path);
-      while (ix.length > 30) localStorage.removeItem(P + ix.shift());
-      for (;;) { try { localStorage.setItem(P + path, x); break; } catch { if (ix.length < 2) return; localStorage.removeItem(P + ix.shift()); } }   // plein : les plus anciennes partent
+      const x = JSON.stringify({ at: Date.now(), d }), ix = index().filter(y => y[0] !== path);
+      if (x.length > MAX1) { localStorage.removeItem(P + path); localStorage.setItem(IX, JSON.stringify(ix)); return; }   // trop gros : pas gardé (ni l'ancienne copie)
+      ix.push([path, x.length]);
+      const sum = () => ix.reduce((n, y) => n + y[1], 0);
+      while (ix.length > MAXN || sum() > MAXALL) localStorage.removeItem(P + ix.shift()[0]);
+      for (;;) { try { localStorage.setItem(P + path, x); break; } catch { if (ix.length < 2) return; localStorage.removeItem(P + ix.shift()[0]); } }   // plein : les plus anciennes partent
       localStorage.setItem(IX, JSON.stringify(ix));
     } catch { /* rien */ }
   }
@@ -7452,9 +7458,10 @@ const Raids = (() => {
   const pickMain = (L, ok) => { const i = ok.indexOf(true); return L[i >= 0 ? i : 0] || null; };
   let hc = null, hmBusy = false;
   async function homeLoad() {
-    hmBusy = true; const reg = state.region, other = reg === 'eu' ? 'us' : 'eu';
+    hmBusy = true; const reg = state.region;
     try {
-      const [j, jo, lv] = await Promise.all([get(reg), get(other).catch(() => null), lives()]);
+      // 15/12 (DEV PERF n° 9) : l'accueil ne lit que la région affichée (la page Raids garde les deux : course World)
+      const [j, lv] = await Promise.all([get(reg), lives()]), jo = null;
       const demo = !lv, L = (lv ? lv.live : RB_DEMO).slice().sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
       const ok = demo ? L.map(() => false) : await Promise.all(L.map(thumbOk));
       hc = { at: Date.now(), reg, j, jo, demo, L, ok };
@@ -8466,14 +8473,14 @@ if (BOOT_RUN) state.runFocus = BOOT_RUN;
 const BOOT_HSIMG = new URLSearchParams(location.search).get('hsimg');   // lien direct vers l'image Hiscores (lu avant que l'adresse soit réécrite)
 readUrl();
 // admins (02/12) : dernières données de l'accueil gardées sur l'appareil, affichées tout de suite, remplacées à l'arrivée des fraîches
-const HOME_C = 'dropHomeC';
+const HOME_C = 'dropHomeC', HOME_MAX = 12e5;   // 15/12 (DEV PERF n° 11) : plafond de la copie de l'accueil (aujourd'hui ~870 Ko)
 if (SK_ON && LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG) try { const c = JSON.parse(localStorage.getItem(HOME_C) || 'null'); if (c?.players?.length) DATA = c; } catch { /* rien */ }
 Xmas.show(true);   // avant le premier dessin : la place de la guirlande est prise tout de suite, rien ne saute
 render(false);
 Ribbon.load(true);
 const homeLoad = LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG
   ? fetch('data/home.json', { cache: 'no-cache' }).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(txt => { DATA = JSON.parse(txt); keepMe();
-      if (SK_ON) try { localStorage.setItem(HOME_C, txt); } catch { /* place insuffisante : sans cache */ } }).catch(() => loadFull())
+      if (SK_ON) try { if (txt.length > HOME_MAX) localStorage.removeItem(HOME_C); else localStorage.setItem(HOME_C, txt); } catch { /* place insuffisante : sans cache */ } }).catch(() => loadFull())
   : loadFull();
 // admins : on dessine dès que l'accueil et la langue sont là, sans attendre le compte ni les polices ; le compte redessine ensuite
 const newsLoad = fetch('data/changelog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { NEWS = d; })

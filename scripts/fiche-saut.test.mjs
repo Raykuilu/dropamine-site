@@ -117,7 +117,7 @@ test('fiche gardée (8, 400 ko, 7 j) montrée tout de suite ; chiffres changés 
 
 // 15/12 (CHEF, étape 3) : toutes les lectures publiques de l'API (classements, rangs, guildes…) gardées et montrées tout de suite
 test('Hs : copie gardée (30, 300 ko, 14 j, jamais le compte), réponse neuve animée si elle diffère, « données de hh:mm » (3 s, échec, X-Dropamine-Cache)', () => {
-  assert.match(app, /NEVER = \/\^\\\/hs\\\/\(me\|lookup\|search\|refresh\|char\)\\b\//); assert.match(app, /if \(x\.length > 3e5\) return;/); assert.match(app, /while \(ix\.length > 30\)/);
+  assert.match(app, /NEVER = \/\^\\\/hs\\\/\(me\|lookup\|search\|refresh\|char\)\\b\//); assert.match(app, /const MAX1 = 25e4, MAXALL = 12e5, MAXN = 30;/); assert.match(app, /if \(x\.length > MAX1\) \{ localStorage\.removeItem\(P \+ path\)/); assert.match(app, /while \(ix\.length > MAXN \|\| sum\(\) > MAXALL\)/);   // 15/12 (DEV PERF n° 11) : plafonds par entrée et au total
   assert.match(app, /const kept = !hit && HsKeep\.get\(path\);/);
   assert.match(app, /const slow = setTimeout\(\(\) => Stale\.mark\(path, kept\.at\), 3e3\);/);
   assert.match(app, /if \(JSON\.stringify\(d\) !== JSON\.stringify\(kept\.d\)\) fresh\(path\);/);

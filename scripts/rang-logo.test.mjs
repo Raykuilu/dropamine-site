@@ -43,7 +43,7 @@ test('rang : rkFit compte les caractères du plus long rang (séparateur de mill
 test('logo du téléphone : icône 32 px, texte 24 px, 11 px entre les deux ; plus de réduction à 17 px sous 390 px', () => {
   assert.match(hand, /@media \(max-width:560px\)\{ \.nav-brand\{gap:11px;font-size:24px;letter-spacing:\.06em\} \.nav-brand img\{width:32px;height:32px\} \}/);
   assert.doesNotMatch(hand, /\.nav-brand\{font-size:17px/);
-  assert.match(html, /<a class="nav-brand"[^>]*><img src="Dropamine-Logo\.png" width="32" height="32"/);
+  assert.match(html, /<a class="nav-brand"[^>]*><img src="img\/logo-64\.webp" width="32" height="32"/);
 });
 
 test('podium du téléphone : colonne du rang à la largeur du plus large ordinal (--podw), à droite, 10 px avant l\'icône', () => {
