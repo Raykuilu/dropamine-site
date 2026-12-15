@@ -88,7 +88,7 @@ const elves = (lang = 'fr') => { const a = mod.indexOf('  let elves = null'), b 
 const board = (o = {}) => ({ open: true, gifts: 137, givers: 21, top: [{ name: 'Ray Mox', cls: 1, d: 14 }, { name: 'Титхи Джиббериш', cls: null, d: 1 }], ...o });
 
 test('lutins : ouverts à tous ; rien à montrer, adresse fermée ou en erreur = pas de bloc', () => {
-  assert.match(mod, /const NOEL_ELVES_OPEN = true;/); assert.match(mod, /const NOEL_MIN = 100;/);
+  assert.match(mod, /const NOEL_ELVES_OPEN = true;/); assert.match(mod, /const NOEL_MIN = 1;/);
   assert.match(mod, /if \(!NOEL_ELVES_OPEN\) \{ if \(!Bnet\.ready\?\.\(\)\) await Bnet\.whenReady\?\.\(\); if \(!Bnet\.admin\?\.\(\)\) \{ elves = null; return putElves\(\); \} \}/);
   assert.match(mod, /elves = r\.ok \? await r\.json\(\) : null; \} catch \{ elves = null; \}/); assert.match(mod, /id="xn-elves" hidden/);
   const { elvesHtml } = elves(); for (const j of [null, {}, { error: 'inconnu' }, board({ open: false }), board({ top: [] }), board({ top: 'x' }), board({ top: [{ name: 'A', cls: 1, d: 0 }, { name: '', d: 3 }, null] })]) assert.equal(elvesHtml(j), '', JSON.stringify(j));

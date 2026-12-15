@@ -7510,9 +7510,9 @@ const NOEL_MAIL = ["Merry Christmas!", "Merry Christmas from a player of your fa
 // la même page lisible sans JavaScript (scripts/noel-pages.mjs) : adresse de référence pour les moteurs ; elle reste en ligne après le 2 janvier
 const noelPath = () => LANG === 'fr' ? '/fr/illustre-inconnu/' : '/secret-stranger/';
 // bloc « Les lutins » (14/12, maquette A « le registre », choix du user) : total et dix premiers, GET /hs/noel ; nombres et noms de ceux qui ont coché
-// « Me montrer ». Total dès NOEL_MIN cadeaux ; rien à montrer, adresse fermée ou en erreur : pas de bloc, jamais de 0 ni de message. Le serveur compte des personnages, pas des joueurs
+// « Me montrer ». Total dès le premier cadeau ; rien à montrer, adresse fermée ou en erreur : pas de bloc, jamais de 0 ni de message. Le serveur compte des personnages, pas des joueurs
 const NOEL_ELVES_OPEN = true;   // true : visible par tous ; false : admins seulement
-const NOEL_MIN = 100;
+const NOEL_MIN = 1;   // total affiché dès le 1er cadeau (user 15/12 : « affiche déjà »)
 const Noel = (() => {
   let gifts = null, load = null, bad = false, cur = 129;
   const get = () => load ??= fetch('data/noel.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { gifts = j; bad = false; }).catch(() => { bad = true; load = null; });
