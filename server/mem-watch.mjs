@@ -45,7 +45,9 @@ export function makeExitLog(dir, { keepExits = EXIT_KEEP, keepMem = MEM_KEEP } =
 // 30/11 (nuit) : garde-fou du processus. Tant que le fil des statistiques tourne, le fil principal lit le rss toutes les 2 s ;
 // au-delà de limitMb (1 400 Mo sur 1 536), il arrête ce fil (terminate) avant que le système ne tue tout le processus.
 // Le site reste en ligne ; le fil repart plus tard (relance après un arrêt). Rien de plus qu'une lecture de process.memoryUsage.rss().
-export const RSS_GUARD_MB = 1400, RSS_GUARD_EVERY = 2e3;
+// 15/12 (CHEF) : 1 400 → 1 345 Mo et 2 → 0,5 s : les deux fils de lecture ajoutés (+55 Mo) ne doivent pas réduire la marge (≈ 136 Mo)
+// avant la limite du conteneur ; une lecture du rss toutes les 0,5 s ne coûte rien
+export const RSS_GUARD_MB = 1345, RSS_GUARD_EVERY = 500;
 export function makeRssGuard({ limitMb = RSS_GUARD_MB, rss = () => process.memoryUsage.rss(), active, stop, onTrip = () => {}, now = Date.now } = {}) {
   let last = null, trips = 0;
   return {
