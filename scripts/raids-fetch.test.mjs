@@ -65,7 +65,10 @@ test('copie gardée : dernière réponse par région, page dessinée avec elle s
   assert.match(src, /if \(qx \|\| !j \|\| rdSaved\[r\] === j\) return j;/);   // jamais les données de démo
   // 15/12 : 4 s pour l'API, puis la copie gardée (sinon les raids du site) ; l'API arrivée plus tard redessine
   assert.match(src, /const c = rdCopy\(state\.region\); if \(c\) \{ stale = \{ at: c\.at, e: x === LATE \? null : x \}; return c\.j; \}/);
-  assert.match(src, /late\(main, LATE\)\.catch\(e => e\)/);
+  // 15/12 (sonde : 4,2 s hors ligne) : copie gardée → tout de suite ; sinon 0,6 s ; chaque réponse en retard redessine
+  assert.match(src, /late\(main, LATE, rdCopy\(state\.region\) && !cached \? 0 : 600\)\.catch\(e => e\)/);
+  assert.match(src, /setTimeout\(\(\) => \{ if \(!done\) slow\.push\(q\); r\(v\); \}, ms\)/);
+  assert.match(src, /slow\.forEach\(q => Promise\.resolve\(q\)\.then\(redraw, redraw\)\)/);
   assert.match(src, /rdStale: \['Data from \{h\}, trying again…', 'Données de \{h\}, nouvel essai en cours'\]/);
   assert.match(src, /class="rd-stale" role="status"><p class="snote">\$\{h \? esc\(t\('rdStale', \{ h \}\)\) : ''\}\$\{waitDot\('raids'\)\}<\/p>/);
   // nouvel essai tout seul : visibilitychange, online et toutes les 60 s

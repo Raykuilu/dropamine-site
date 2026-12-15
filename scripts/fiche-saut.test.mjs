@@ -134,7 +134,7 @@ test('API muette : guilde dessinée tout de suite (index, liste des classements)
   assert.match(app, /\$\{real \? '' : GFAIL\.has\(gpath\) \? waitDot\('guild'\) : ringDot\(\)\}/); assert.match(app, /if \(big && !real\) GuildHead\.show\(\{ \.\.\.guildPreData\(gk\)/);
   assert.match(app, /runsLoad = fetch\(API \+ '\/runs', \{ cache: 'no-cache', \.\.\.tmo\(10e3\) \}\)/); assert.match(app, /RUNS \?\?= runsKept\(\)\?\.runs/);
   assert.match(app, /Promise\.race\(\[rl, new Promise\(r => setTimeout\(r, 3e3\)\)\]\)/);
-  assert.match(app, /if \(!Bnet\.ready\?\.\(\) && performance\.now\(\) < 4e3\) \{ if \(!box\.querySelector\('\.rd'\)\) box\.innerHTML = pageSkel\('raids'\); return; \}/);
+  assert.ok(!app.includes("performance.now() < 4e3) { if (!box.querySelector('.rd'))"), 'raids : plus d’attente du compte (15/12)');
   assert.match(app, /const st = await rdStatic\(\); if \(!st\) throw/); assert.match(app, /opensAt: os\.length \? Math\.min\(\.\.\.os\) : null, open: rs\.some\(r => r\.open\)/);
   assert.match(app, /box\.innerHTML = `<div class="codex cx-wait">\$\{waitBox\('stats'\)\}<\/div>`;/);
 });

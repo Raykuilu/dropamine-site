@@ -7464,7 +7464,6 @@ const Raids = (() => {
   async function render() {
     const box = $('#raids-panel'); if (!box) return;
     // ouverte à tous (02/12) : le compte n'est pas encore lu → squelette (« Ta préparation » et /me/raids en dépendent)
-    if (!Bnet.ready?.() && performance.now() < 4e3) { if (!box.querySelector('.rd')) box.innerHTML = pageSkel('raids'); return; }   // 15/12 : 4 s au plus (compte lu ensuite : redessin)
     const k = ++n, other = state.region === 'eu' ? 'us' : 'eu';
     const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
     if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
@@ -7472,13 +7471,14 @@ const Raids = (() => {
       let stale = null;
       // 15/12 (« jamais de page blanche ») : 4 s pour l'API ; ensuite la copie gardée, sinon les raids connus du site (data/raids.json :
       // tailles, ouvertures, boss du butin) ; la réponse de l'API, si elle vient plus tard, redessine la page
-      const LATE = {}, late = (q, v) => Promise.race([q, new Promise(r => setTimeout(r, 4e3, v))]), main = get(state.region);
-      let [j, jo, me, lv] = await Promise.all([late(main, LATE).catch(e => e).then(async x => { if (x && x !== LATE && !(x instanceof Error) && typeof x !== 'number') return x;
-          if (x === LATE) main.then(() => { if (k === n && state.view === 'raids') render(); }, () => {});
+      // 15/12 (sonde de santé : 4,2 s hors ligne) : copie gardée → dessin immédiat ; sinon 0,6 s ; les réponses en retard redessinent
+      const LATE = {}, slow = [], late = (q, v, ms = 600) => { let done = false; Promise.resolve(q).then(() => { done = true; }, () => { done = true; }); return Promise.race([q, new Promise(r => setTimeout(() => { if (!done) slow.push(q); r(v); }, ms))]); }, main = get(state.region);
+      let [j, jo, me, lv] = await Promise.all([late(main, LATE, rdCopy(state.region) && !cached ? 0 : 600).catch(e => e).then(async x => { if (x && x !== LATE && !(x instanceof Error) && typeof x !== 'number') return x;
           const c = rdCopy(state.region); if (c) { stale = { at: c.at, e: x === LATE ? null : x }; return c.j; }
           const st = await rdStatic(); if (!st) throw x === LATE ? new Error('délai') : x; stale = { at: 0, e: x === LATE ? null : x }; return st; }),
         late(get(other).catch(() => rdCopy(other)?.j ?? null), rdCopy(other)?.j ?? null), late(mine(), null), late(lives(), NO_LIVE), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? late(loadMeDash(), null) : null]);
       if (k !== n || state.view !== 'raids') return;
+      const redraw = () => { if (k === n && state.view === 'raids') render(); }; slow.forEach(q => Promise.resolve(q).then(redraw, redraw));
       j = norm(j); jo = norm(jo);
       const bk = Bnet.best?.(), p = bk ? DATA.players.find(x => pkey(x) === bk) || (MEDASH?.[bk]?.p) : null;
       // avant l'ouverture (RAID_OPEN) : open et opensAt de l'API sont ignorés ; la page garde sa structure (page B, lives) et le compte
