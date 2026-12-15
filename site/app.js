@@ -3377,7 +3377,7 @@ function charPv(p, peers, { picker, desc, hist }) {
 /* ---------- En-tête de la page personnage (14/12, user : « la A PC avec le nom aligné à gauche, mais mobile un mix C et même côté ») ---------- */
 // Nom, infos, total et boutons à gauche, personnage à droite devant le décor de sa race, 4 chiffres au bord ; sur téléphone, la barre remplace la carte « Niveau total ».
 // Toutes les places sont prises dès l'en-tête provisoire : rien ne bouge quand la fiche arrive. Pas de portrait, ou portrait cassé : la silhouette de sa race.
-const CHD_OPEN = false;   // admins seulement, le temps que l'user valide ; true = ouvert à tous
+const CHD_OPEN = true;   // ouvert à tous (user 15/12 : « ouvre ») ; false = admins seulement
 const CharHead = (() => {
   const BG = { 1: 'human', 2: 'orc', 3: 'dwarf', 4: 'night_elf', 5: 'undead', 6: 'tauren', 7: 'dwarf', 8: 'orc' };
   const MX = { human: -300, dwarf: -330, night_elf: -10, undead: -420, orc: -560, tauren: -330 }, SIZE = { 3: .84, 5: .96, 6: 1.04, 7: .74, 8: 1.02 };   // réglages de GRAPHIC DESIGNER : recadrage du décor sur téléphone, taille par race (Blizzard agrandit les petites dans ses portraits)
@@ -4841,7 +4841,7 @@ const WEEK = (() => {
 let WB = null;   // tranche de niveau affichée (null = celle du joueur connecté, sinon la plus disputée)
 let WD = null;   // jour choisi dans la frise (null = aujourd'hui)
 let WO = 0;      // semaine montrée par la frise : 0 = en cours, 1 à 3 = semaines d'avant (défis et titres restent sur la semaine en cours)
-const WKP_OPEN = false;   // flèches vers les semaines passées : false = admins seulement, le temps que l'user valide
+const WKP_OPEN = true;   // flèches vers les semaines passées, ouvertes à tous (user 15/12 : « ouvre tout ») ; false = admins seulement
 const wkpOn = () => WKP_OPEN || !!Bnet.admin?.();
 // semaines passées : le top 3 de chaque jour vient de la mise à jour (DATA.week[…].days, scripts/home-agg.mjs), calculé sur tous les joueurs ;
 // home.json n'a que les joueurs affichables, leurs jours passés seraient faux. Même forme que WEEK.board().days : même rendu
