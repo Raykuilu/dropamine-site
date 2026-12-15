@@ -194,7 +194,7 @@ export async function writeGuides(root = ROOT) {
   for (const [p, html] of Object.entries(guideFiles(guides))) { const f = join(root, 'site', p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); }
   const last = guides.map(g => g.en.data_date).sort().at(-1);
   // page de Noël lisible sans JavaScript (14/12) : écrite et ajoutée au plan du site ici, sans toucher au relevé
-  let noel = []; try { noel = writeNoel(root); } catch (err) { console.warn(`· page de Noël : ${err.message}`); }
+  let noel = []; try { noel = await writeNoel(root); } catch (err) { console.warn(`· page de Noël : ${err.message}`); }
   return [...guideUrls(guides).map(loc => ({ loc, lastmod: last })), ...noel];
 }
 

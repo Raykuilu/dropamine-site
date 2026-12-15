@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { noelPage, noelTexts, NOEL_PATH, NOEL_META } from './noel-pages.mjs';
+import { noelPage, noelTexts, NOEL_PATH, NOEL_META, noelCount, noelOg, noelOgSvg, writeNoel } from './noel-pages.mjs';
 
 const read = p => readFileSync(new URL('../site/' + p, import.meta.url), 'utf8');
 const app = read('app.js'), html = read('index.html'), css = read('style.css'), data = JSON.parse(read('data/noel.json'));
@@ -77,7 +77,7 @@ test('pages lisibles sans JavaScript : un h1, title et description propres, cano
     assert.doesNotMatch(body, /undefined|anonym|\bprice|\bprix\b/i); assert.match(body, l === 'en' ? /secret stranger[\s\S]*Santa|Santa[\s\S]*secret stranger/i : /père Noël secret/); }
   assert.notEqual(NOEL_META.en.title, NOEL_META.fr.title);
   assert.match(app, /state\.view === 'noel' \? noelPath\(\)/);
-  assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = writeNoel\(root\);[\s\S]*\.\.\.noel\];/);
+  assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = await writeNoel\(root\);[\s\S]*\.\.\.noel\];/);
 });
 
 // bloc « Les lutins » : la vraie fonction du site, avec de fausses réponses du serveur
@@ -106,4 +106,30 @@ test('lutins : singulier et pluriel dans les 7 langues, autant de formes que la 
   for (const l of LANGS) { const { pl } = elves(l); for (const k of ['xnElG', 'xnElB', 'xnElU']) for (const n of [1, 2, 5, 21, 1284, 2000000]) { const x = pl(k, n); assert.ok(x && !/[|{}]|undefined/.test(x), `${l} ${k} ${n} ${x}`); } }
   assert.equal(elves('fr').pl('xnElG', 1), 'cadeau offert'); assert.equal(elves('fr').pl('xnElB', 1), 'par 1 personnage, depuis le 15 décembre.'); assert.equal(elves('en').pl('xnElU', 1), 'character');
   const ru = elves('ru').pl; assert.deepEqual([1, 3, 5, 21].map(n => ru('xnElU', n)), ['персонаж', 'персонажа', 'персонажей', 'персонаж']);
+});
+
+// aperçu de lien (15/12) : le compteur de /hs/noel dans og:title, og:description et l'image ; jamais de nom, rien si le compteur est en erreur
+test('aperçu du lien Noël : nombres seulement, singulier et pluriel, rien si le compteur est fermé, nul ou en erreur', () => {
+  const j = { open: true, gifts: 5, givers: 2, top: [{ name: 'Dé Monique', cls: 9, d: 3 }] };
+  assert.deepEqual(noelCount(j), { gifts: 5, givers: 2 });
+  for (const x of [null, {}, { error: 'indisponible' }, { ...j, open: false }, { ...j, gifts: 0 }, { ...j, givers: 0 }, { ...j, gifts: '5' }, { ...j, gifts: 1.5 }]) assert.equal(noelCount(x), null, JSON.stringify(x));
+  assert.deepEqual([noelOg('en', app, { gifts: 5, givers: 2 }).title, noelOg('fr', app, { gifts: 5, givers: 2 }).title], ['Secret Stranger: 5 gifts given on WoW Forever', 'L’Illustre Inconnu : 5 cadeaux offerts sur WoW Forever']);
+  assert.equal(noelOg('fr', app, { gifts: 1, givers: 1 }).desc.slice(0, 57), '1 cadeau offert par 1 personnage, depuis le 15 décembre. ');
+  assert.equal(noelOg('en', app, { gifts: 12480, givers: 1312 }).desc.slice(0, 57), '12,480 gifts given by 1,312 characters, since 15 December');
+  for (const l of ['en', 'fr']) {
+    const h = noelPage(l, app, data, noelCount(j), `https://dropamine.app/img/og-noel-${l}.png?v=5-2`), og = h.slice(h.indexOf('<meta property="og:'), h.indexOf('<meta name="theme-color"'));
+    assert.doesNotMatch(og + noelOgSvg(l, app, noelCount(j)), /Monique/); assert.match(og, /og:title" content="[^"]*5 /); assert.match(og, /twitter:description" content="5 /);
+    assert.match(og, new RegExp(`og:image" content="https://dropamine.app/img/og-noel-${l}.png\\?v=5-2"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">`));
+    const none = noelPage(l, app, data); assert.ok(none.includes(`og:title" content="${NOEL_META[l].title.replace(/&/g, '&amp;')}"`)); assert.match(none, /og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg">\n/);
+    assert.ok(h.includes('<title>' + NOEL_META[l].title + '</title>') && h.includes(`<meta name="description" content="${NOEL_META[l].desc}">`), 'title et description des moteurs : inchangés');
+  }
+});
+
+test('aperçu du lien Noël : compteur en erreur = pages écrites sans nombre et sans image', async () => {
+  const { mkdtempSync, mkdirSync, copyFileSync, existsSync: ex, readFileSync: rd, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const d = mkdtempSync(join(tmpdir(), 'noel-og-')); try {
+    for (const f of ['app.js', 'data/noel.json']) { mkdirSync(join(d, 'site', f, '..'), { recursive: true }); copyFileSync(new URL('../site/' + f, import.meta.url), join(d, 'site', f)); }
+    const u = await writeNoel(d, { fetchFn: async () => ({ ok: false, status: 503 }) }); assert.equal(u.length, 2);
+    for (const l of ['en', 'fr']) { const h = rd(join(d, 'site', NOEL_PATH[l], 'index.html'), 'utf8'); assert.match(h, /og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/); assert.ok(!ex(join(d, 'site/img/og-noel-' + l + '.png'))); }
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
