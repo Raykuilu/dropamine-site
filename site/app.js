@@ -5317,6 +5317,39 @@ function guildPreHead(gk) {
     ${n || x.l60 ? `<div class="rk-kpis">${n ? kpi(fmt(n), t('gKnown')) : ''}${x.l60 ? kpi(fmt(x.l60), t('stLvl60')) : ''}</div>` : ''}</section>`;
 }
 // la même ligne de liste, pour le grand en-tête (GuildHead) : les places sont prises tout de suite, les chiffres arrivent ensuite
+// 15/12 (user : « Everybody Knows » en US/OCE affichait des zéros) : /hs/guild répond name: null, sans membre, pour une guilde
+// inconnue dans la région. On le dit, on cherche le même nom dans l'autre région (/hs/guilds?q=) : un seul résultat exact → on y va ;
+// sinon les liens proposés. À ne pas confondre avec { pending: true } (calcul en cours : l'anneau, Hs.get relance seul).
+Object.assign(I18N, {
+  gUnk: ['This guild is not known in {r}.', 'Cette guilde n’est pas connue en {r}.'], gUnkSeek: ['Looking in {r}…', 'Recherche en {r}…'],
+  gUnkNone: ['Not found in {r} either.', 'Introuvable en {r} aussi.'], gUnkAll: ['All guilds', 'Toutes les guildes'],
+});
+const regName = r => $(`#region option[value="${r}"]`)?.textContent || r.toUpperCase();
+const guildUnknown = j => !!j && j.pending !== true && !j.name && !(j.members || []).length && !(j.players || []).length;
+const GELSE = new Map();   // « eu/slug » → résultats de l'autre région (ou null : rien)
+function guildElsewhere(gk) {
+  const [reg, sl] = gk.split('/'), o = reg === 'eu' ? 'us' : 'eu', name = guildPreData(gk).name, back = `<p><a href="/?p=guild${reg === 'eu' ? '' : '&r=' + reg}" data-g="">${t('gUnkAll')}</a></p>`;
+  const head = `<p class="g-unk-t">${esc(t('gUnk', { r: regName(reg) }))}</p>`;
+  if (!GELSE.has(gk)) {
+    GELSE.set(gk, undefined);
+    Hs.get(`/hs/guilds?r=${o}&q=${encodeURIComponent(name)}`, 10 * 60e3).then(j => {
+      const rows = (j?.rows || []).filter(x => x.slug), exact = rows.filter(x => x.slug === sl);
+      GELSE.set(gk, exact.length ? exact : rows.slice(0, 3));
+      if (state.view !== 'guild' || `${state.region}/${state.g}` !== gk) return;
+      if (exact.length === 1) { const x = exact[0]; go({ region: o, g: x.slug, ...(x.rs ? { rs: x.rs } : {}) }); $('#region').value = o; loadRsInfo(o).then(rsSelect); }
+      else renderGuild();
+    }).catch(() => { GELSE.set(gk, null); if (state.view === 'guild' && `${state.region}/${state.g}` === gk) renderGuild(); });
+  }
+  const got = GELSE.get(gk);
+  const body = got === undefined ? `<p class="g-unk-s">${esc(t('gUnkSeek', { r: regName(o) }))} ${ringDot()}</p>`
+    : got?.length ? `<ul class="g-unk-l">${got.map(x => `<li><a href="/?p=guild${o === 'eu' ? '' : '&r=' + o}&g=${encodeURIComponent(x.slug)}" data-gelse="${esc(x.slug)}" data-gr="${o}" data-grs="${x.rs || ''}">${esc(x.name || x.slug)} · ${esc(regName(o))} →</a></li>`).join('')}</ul>`
+    : `<p class="g-unk-s">${esc(t('gUnkNone', { r: regName(o) }))}</p>`;
+  return `<section class="g-unk">${head}${body}${back}</section>`;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-gelse]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault(); const o = a.dataset.gr; go({ region: o, g: a.dataset.gelse, ...(+a.dataset.grs ? { rs: +a.dataset.grs } : {}) }); $('#region').value = o; loadRsInfo(o).then(rsSelect);
+});
 function guildPreData(gk) {
   const hit = Hs.find((x, l) => x.key === gk && l.m === 'total') || Hs.find(x => x.key === gk), x = hit?.row || {}, n = v => (typeof v === 'number' ? fmt(v) : '…');
   return { key: gk, slug: state.g, name: x.name || state.g.split('-').map(capF).join(' '), faction: x.faction || null, rank: hit?.list.m === 'total' ? x.r : 0, rs: hit?.list.rs || state.rs, total: x.total ?? null, kpis: [[n(x.members ?? x.n), t('gKnown')], [n(x.l60), t('stLvl60')], ['…', t('geLvl')], ['…', t('stHk')]] };
@@ -5342,6 +5375,7 @@ function renderGuild() {
   const fromApi = (known.players || []).filter(p => (p.region || 'eu') === state.region);
   const all = guilds(), local = all.find(x => x.slug === state.g);
   const gm0 = fromApi.length ? fromApi : local?.members || [];
+  if (!local && guildUnknown(real)) { GuildHead.hide(); $('#guild-panel').innerHTML = guildElsewhere(gk); return; }   // guilde inconnue ici : pas de zéros
   const g = { name: known.name || local?.name || guildPreData(gk).name, slug: state.g, members: gm0, total: gm0.reduce((n, p) => n + (p.total || 0), 0) };
   const rank = known.rank || 0, members = [...g.members].sort((a, b) => b.total - a.total);
   const pubKeys = new Set(members.map(pkey));
@@ -8221,7 +8255,7 @@ tabs.forEach(b => b.addEventListener('click', () => go(b.dataset.view === 'char'
 // barre du bas : chaque entrée, sa page (« Moi » est dans l'en-tête depuis le 03/12)
 $$('.tabbar [data-go]').forEach(b => b.addEventListener('click', () => go({ view: b.dataset.go })));
 $('#region').addEventListener('change', e => { go({ region: e.target.value, cls: 0, g: '' }); loadRsInfo(state.region).then(rsSelect); });
-$('#rs').addEventListener('change', e => { const rs = +e.target.value; try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs, cls: 0, gpg: 1, pg: 1 }); });
+$('#rs').addEventListener('change', e => { const rs = +e.target.value; try { localStorage.setItem('rs', rs); } catch { /* rien */ } go({ rs, cls: 0, gpg: 1, pg: 1, ...(state.view === 'guild' && state.g ? { g: '' } : {}) }); });   // 15/12 : une guilde n'est que d'un type de royaume
 $('#lang').addEventListener('change', e => setLang(e.target.value));
 document.addEventListener('click', e => {
   if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
