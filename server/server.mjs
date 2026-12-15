@@ -781,7 +781,7 @@ function startStats() {
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
 // 15/12 : limits = resourceLimits du fil (les deux fils de lecture ajoutés : tas plafonné à 64 Mo)
-const LONG_READS = new Set(['marks', 'movers', 'compare', 'pending']), LONG_READ_MS = 5 * 60e3;
+const LONG_READS = new Set(['marks', 'movers', 'compare', 'pending', 'meDash', 'guild', 'guildFull']), LONG_READ_MS = 5 * 60e3;   // 15/12 : + accueil connecté, page de guilde
 function startHelper(file, label, set, extra = {}, limits = undefined) {
   const w = new Worker(new URL(file, import.meta.url), { workerData: { stateDir: STATE_DIR, ...extra }, ...(limits ? { resourceLimits: limits } : {}) });
   const calls = new Map(), fns = new Map(); let n = 0;   // fns : nom de chaque lecture en cours, même abandonnée (journal des lectures longues)

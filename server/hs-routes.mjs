@@ -205,7 +205,8 @@ const rsParam = url => { const v = +url.searchParams.get('rs'); return [1, 2, 3,
 const facParam = url => { const f = url.searchParams.get('fac'); return f === 'ALLIANCE' || f === 'HORDE' ? f : null; };
 const SKILL_RE = /^(score|total|level|defense|hk|kd|duels|hpk|pvprank|killingBlows|kills|quests|dungeons|flights|clog|ach|played|rsession|rday|rhour|rcombo|w[a-z0-9]{2,12}|p\d{2,4})$/;
 // browser : durée de cache du navigateur (BROWSER_TTL) ; sans elle, au plus 120 s comme avant. ttl : cache interne (HS_CACHE), inchangé
-const FIRST = { medash: { body: { pending: true, retryIn: 2000 } }, heavy: { body: { pending: true, retryIn: 5000 } } };
+// 15/12 (sonde prod de DEV PERF : /hs/guild?full=1 en 503 à 30 s, 29 s à froid) : page de guilde complète, même traitement
+const FIRST = { medash: { body: { pending: true, retryIn: 2000 } }, heavy: { body: { pending: true, retryIn: 5000 } }, guild: { body: { pending: true, retryIn: 3000 } } };
 async function sendHs(req, res, url, ttl, fn, browser = 0) {
   const g = groupOf(url.pathname), r = await hsCached(hsKey(url), ttl, fn, g, FIRST[g]);
   if (r.pending) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(r.text); }

@@ -136,6 +136,9 @@ test('calcul de 40 s : pending, puis le résultat à sa fin, puis tout de suite'
   assert.deepEqual(again.body, { skills: { a: 1 } }); assert.ok(Date.now() - t1 < 15, 'tout de suite'); assert.equal(n, 1, 'un seul calcul');
   const { readFileSync } = await import('node:fs');
   const s = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(s, /const LONG_READS = new Set\(\['marks', 'movers', 'compare', 'pending'\]\), LONG_READ_MS = 5 \* 60e3;/);
+  assert.match(s, /const LONG_READS = new Set\(\['marks', 'movers', 'compare', 'pending', 'meDash', 'guild', 'guildFull'\]\), LONG_READ_MS = 5 \* 60e3;/);
+  const r = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(r, /guild: \{ body: \{ pending: true, retryIn: 3000 \} \} \};/, '/hs/guild?full=1 : pending au bout de 2 s');
+  assert.match(r, /if \(url\.searchParams\.get\('full'\) === '1'\) await sendHs\(/, 'full=1 passe par sendHs (groupe guild)');
   assert.match(s, /rej\(new Error\('délai dépassé'\)\); \}, LONG_READS\.has\(fn\) \? LONG_READ_MS : 30e3\);/);
 });
