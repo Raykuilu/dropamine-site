@@ -12,7 +12,10 @@
 //   contrôlées, d'après scripts/check-layout-map.mjs (app.js par graphe d'appels, style.css par sélecteurs, index.html par vue) ;
 //   fichier commun (en-tête, navigation, code partagé) → toutes. --base=<ref> : autre base. --dry : la sélection seulement.
 //   --full : toutes les pages. --pages=a,b : ces pages.
-// Parallèle : un Edge sans fenêtre par travailleur (port et profil à lui), --jobs=N (2 par défaut, priorité basse ; --priority=normal) ; une ligne par page et mode
+// GARDE-FOU (15/12, règle du user, scripts/check-layout-garde.mjs) : un seul Edge sans fenêtre (--jobs plafonné à 1), priorité basse
+//   d'office, largeurs 390, 1440 et 3440 par défaut ; refus de démarrer si plus de 4 Edge sans fenêtre tournent déjà ou si le
+//   processeur dépasse 80 % ; toutes les pages (--full, ou toutes touchées) seulement avec AVEC_FULL=1 (accord du CHEF).
+// Une ligne par page et mode
 //   au fil de l'eau. Les profils temporaires d'anciens contrôles (%TEMP%\dropamine-check-layout-profile-*) sont supprimés.
 // Références : à chaque largeur, une capture de l'écran (½ échelle, animations figées) comparée à la référence de la page,
 //   du mode et de la largeur, rangée HORS du dépôt (%LOCALAPPDATA%\dropamine-check-layout\refs, --refs=<dossier>).
@@ -32,11 +35,12 @@ import { join, normalize, extname, dirname } from 'node:path';
 import { tmpdir, homedir, setPriority, constants } from 'node:os';
 import { changedGroups, pagesFor, groupOf, ALL } from './check-layout-map.mjs';
 import { diffPng } from './check-layout-png.mjs';
+import { widths as gardeWidths, jobs as gardeJobs, refusFull, refusCharge, mesureCharge, WIDTHS_DEFAULT } from './check-layout-garde.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'site');
 const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=').slice(1).join('=');
-const WIDTHS = (arg('widths') || '360,390,768,900,1024,1100,1180,1200,1280,1306,1366,1440,1600,1920,2560,3440').split(',').map(Number);
+const WIDTHS = gardeWidths(arg('widths'));   // 15/12 (user) : 390, 1440, 3440 par défaut (mobile, PC, grand écran) ; garde-fou : check-layout-garde.mjs
 const PROD = arg('api') || 'https://api.dropamine.app';
 const OUT = join(tmpdir(), 'dropamine-check-layout');
 // fichier Dropamine.lua de test (personnage du faux compte connecté) pour les pages sync-file et sync-drop
@@ -474,6 +478,10 @@ else {
 const unknown = pages.filter(p => !PAGES[p]); if (unknown.length) { console.error('Pages inconnues :', unknown.join(', ')); process.exit(2); }
 if (has('dry')) process.exit(0);
 if (!pages.length) { console.log('Rien à contrôler (aucune page touchée). OK.'); process.exit(0); }
+// garde-fou (15/12, règle du user : processeur jamais au-dessus de 80 %) : toutes les pages seulement avec AVEC_FULL=1 ; pas de départ
+// si d'autres navigateurs sans fenêtre tournent déjà ou si le processeur est chargé
+{ const refus = refusFull({ full: has('full'), pages: pages.length, all: ALL_PAGES.length }) || refusCharge(mesureCharge());
+  if (refus) { console.error(refus); process.exit(2); } }
 
 // fin anormale (navigateur fermé, promesse jamais tenue) : jamais un code 0 silencieux
 let finished = false;
@@ -646,9 +654,10 @@ async function runBars(i, mode, pg) {
 }
 
 // ---------- travailleurs en parallèle, progression au fil de l'eau ----------
-const JOBS = Math.max(1, Math.min(+(arg('jobs') || 2), pages.length * MODES.length));   // 2 par défaut (demande du user, 03/12) ; --jobs=N
+const { jobs: JOBS, asked: JOBS_ASKED, capped: JOBS_CAPPED } = gardeJobs(arg('jobs'), pages.length * MODES.length);   // 15/12 (user) : un seul navigateur, toujours
+if (JOBS_CAPPED) console.log(`--jobs=${JOBS_ASKED} ramené à ${JOBS} (règle du user : un seul navigateur à la fois)`);
 // priorité basse (le PC reste utilisable ; les navigateurs lancés ensuite en héritent) ; --priority=normal pour aller plus vite
-if (arg('priority') !== 'normal') try { setPriority(constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* pas permis : tant pis */ }
+try { setPriority(constants.priority.PRIORITY_LOW); } catch { /* pas permis : tant pis */ }   // 15/12 (user) : priorité basse d'office, --priority=normal sans effet
 const queue = []; for (const pg of pages) for (const mode of MODES) if (!isStatic(pg) || mode === MODES[0]) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
 const total = queue.length, t0 = Date.now(); let done = 0;
 const mmss = s => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
