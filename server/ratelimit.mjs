@@ -1,3 +1,6 @@
+import { ADMIN_ICONS } from './admin-icons.mjs';
+// 16/12 (DEV PERF) : seules les icônes de la liste fermée échappent au compteur ; tout autre nom sous /admin/icons/ reste compté
+const ADMIN_ICON_PATHS = new Set(Object.keys(ADMIN_ICONS).map(n => '/admin/icons/' + n));
 // Limite de débit, par adresse IP, fenêtre fixe de 60 s. Trois compteurs séparés :
 // - « fréquent » (120 / min) : lectures du site appelées souvent (classements, recherche, flux, visites) ;
 // - « admin » (120 / min, depuis le 28/11) : /me, /admin/* et les états lus par l'admin (/hs/status, /hs/stats, /hs/codex) ;
@@ -58,7 +61,7 @@ export const clientIp = makeClientIp({ onMode: m => onModeHook?.(m) });
 
 // null : pas compté ; sinon { bucket, max } ; search : URLSearchParams (compteur « coûteux »)
 export function bucketOf(path, method = 'GET', search = null) {
-  if (method === 'OPTIONS' || path === '/health' || /^\/admin\/(bundle\.js|sw\.js|app\.webmanifest)$/.test(path) || /^\/admin\/icons\/[a-z0-9-]{1,40}\.(png|ico)$/.test(path)) return null;
+  if (method === 'OPTIONS' || path === '/health' || /^\/admin\/(bundle\.js|sw\.js|app\.webmanifest)$/.test(path) || ADMIN_ICON_PATHS.has(path)) return null;
   if (path === '/admin' || path === '/admin/' || path === '/admin/admin.js' || /^\/admin\/m\/[a-z0-9-]{1,40}\.js$/.test(path)) return null;
   if (heavy(path, search)) return { bucket: 'h', max: LIMITS.h };
   if (path.startsWith('/client/')) return { bucket: 'c', max: LIMITS.c };

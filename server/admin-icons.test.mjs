@@ -48,6 +48,7 @@ test('admin-icons : hors limite de débit (liste fermée), le reste de /admin co
   assert.equal(bucketOf('/admin/icons/admin-icon-192-b1.png'), null);
   assert.equal(bucketOf('/admin/icons/admin-favicon-b1.ico'), null);
   assert.equal(bucketOf('/admin/icons/x.js')?.bucket, 'a');
+  assert.equal(bucketOf('/admin/icons/zz.png')?.bucket, 'a');   // nom hors liste : compté (DEV PERF, 16/12)
   assert.equal(bucketOf('/admin/vigie')?.bucket, 'a');
 });
 
