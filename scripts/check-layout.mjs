@@ -87,6 +87,8 @@ const PAGES = {
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['wrapped-' + n, ['/?p=char&c=eu%2Fgue-rrier&w=1&ws=' + n, WR_WAIT]])),
   ...Object.fromEntries([5, 7, 8].map(n => ['wrapped-plain-' + n, ['/?p=char&c=eu%2Fray-kuilu&w=1&ws=' + n, WR_WAIT]])),
   char: '/?p=char&c=eu%2Fgue-rrier', 'char-low': '/?p=char&c=eu%2Fray-kuilu',
+  // fiche d'un Tauren non inscrit (15/12, capture du user : « auren », portrait sur le texte ; Druide masqué par les couleurs de classe)
+  'char-tauren': '/?p=char&c=eu%2Fnaprolom-bullheadedly',
   codex: '/?p=stats', runs: '/?p=runs', news: '/?p=news', get: '/?p=get', join: '/?p=join', privacy: '/?p=privacy', about: '/?p=about', app: '/?p=app', noel: '/?p=noel', notfound: '/404.html',
 };
 // Pages /wrapped/ pour les moteurs (statiques, écrites par le relevé avec scripts/wrapped-pages.mjs, ignorées par git) : écrites ici
@@ -367,6 +369,21 @@ const CHECK = `(() => {
       }
     }
   }
+  // texte d'aide d'un champ coupé (15/12, « Cherchei » dans la recherche de l'en-tête) : texte entier dans la place utile, ou pas de texte
+  { const cv = document.createElement('canvas').getContext('2d');
+    for (const i of document.querySelectorAll('input[placeholder]')) { const r = visible(i); if (!r || !i.placeholder) continue; const cs = getComputedStyle(i);
+      cv.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const w = cv.measureText(i.placeholder).width, room = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (w > room + 0.5 && cs.textOverflow !== 'ellipsis') out.push({ kind: 'texte d’aide coupé', el: path(i), detail: JSON.stringify(i.placeholder) + ' : ' + Math.round(w) + ' px dans ' + Math.round(room) + ' px', rect: [r.left, r.top + scrollY, r.width, r.height] }); } }
+  // en-tête de fiche (ancien .chv et nouveau #pe) : aucun texte recouvert par le portrait ou un autre élément (15/12, « Tauren » sans son T) ;
+  // le début et la fin de chaque texte visible à l'écran doivent appartenir à leur élément (barres fixes exclues)
+  for (const box of document.querySelectorAll('.view.on .chv, #pe')) { const tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const fixed = t => { for (let a = t; a; a = a.parentElement) if (/fixed|sticky/.test(getComputedStyle(a).position)) return true; return false; };
+    for (let n; (n = tw.nextNode());) { const tx = n.textContent.trim(), el = n.parentElement; if (tx.length < 2 || !visible(el) || el.closest('[hidden], .sr')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n); const rs = [...rg.getClientRects()].filter(x => x.width > 2); if (!rs.length) continue;
+      const a = rs[0], z = rs[rs.length - 1]; if (a.top < 0 || z.bottom > innerHeight) continue;
+      for (const [x, y] of [[a.left + 2, a.top + a.height / 2], [z.right - 2, z.top + z.height / 2]]) { const top = document.elementFromPoint(x, y);
+        if (top && top !== el && !el.contains(top) && !top.contains(el) && !fixed(top) && getComputedStyle(top).pointerEvents !== 'none') {
+          out.push({ kind: 'texte de fiche recouvert', el: path(el), detail: JSON.stringify(tx.slice(0, 30)) + ' sous ' + path(top), rect: [a.left, a.top + scrollY, z.right - a.left, z.bottom - a.top] }); break; } } } }
   // Forever Wrapped : un écran (390 × 844 mis à l'échelle) ne déborde jamais par le bas (le cadre masque ce qui dépasse)
   for (const s of document.querySelectorAll('dialog.wr[open] .wr-s')) if (s.scrollHeight > s.clientHeight + 1) { const r = s.getBoundingClientRect(); out.push({ kind: 'Wrapped : écran trop haut', el: path(s), detail: s.scrollHeight + ' > ' + s.clientHeight + ' px', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)

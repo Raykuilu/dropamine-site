@@ -16,7 +16,7 @@ test('champ de recherche : texte court déclaré, traduit en EN et FR', () => {
 
 test('fitPh : mesure du texte dans la police du champ, version courte si la longue dépasse, remesure au redimensionnement et à l\'arrivée des polices', () => {
   const f = app.slice(app.indexOf('function fitPh()'), app.indexOf('/* ---------- Texte fixe traduit'));
-  assert.match(f, /measureText\(full\)\.width <= room - 2 \? full : t\(el\.dataset\.tPhShort\)/);
+  assert.match(f, /fits = s => PH_CV\.measureText\(s\)\.width <= room - 2;\s*el\.placeholder = fits\(full\) \? full : fits\(short\) \? short : '';/);   // 15/12 (« Cherchei ») : rien plutôt qu'un mot coupé
   assert.match(f, /new ResizeObserver\(\(\) => fitPh\(\)\)/);
   assert.match(f, /if \(!room\) return;/);
   assert.match(f, /document\.fonts\?\.ready\.then\(\(\) => fitPh\(\)\)/);

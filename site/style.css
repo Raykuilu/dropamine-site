@@ -2156,10 +2156,12 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .skills .gm-sg{padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line)}
 .skills .gm-sg .sic.none{display:none}
 .g-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
-.g-top .rk-rs{margin:0}
+/* types de royaume sur toute la ligne : « Toutes · Alliance · Horde » toujours dessous, à gauche, quel que soit le critère (15/12 : le filtre sautait d'une ligne à l'autre) */
+.g-top .rk-rs{margin:0;flex:1 1 100%}
 .g-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
 .g-tools .rk-cls{margin:0;flex:1 1 320px}
 .g-tools .gq{flex:0 1 260px}
+.g-tools .gq input{flex:1 1 auto;width:auto;min-width:0}   /* le champ remplit sa pastille (« Chercher une » coupé à 130 px, 15/12) */
 .chips.gfacs.seg{display:inline-flex;gap:0;padding:0;border:1px solid var(--line-2);border-radius:var(--r-pill);overflow:hidden;flex-wrap:nowrap}
 .chips.gfacs.seg .chip{border:0;border-radius:var(--r-pill)}
 .mbar.gap i{opacity:.85}
@@ -2190,6 +2192,7 @@ body.pv #news .panel,body.pv #get .panel,body.pv #join .panel,body.pv #privacy .
 .chv-art.icons{display:flex;gap:var(--sp-2)}
 .chv-art.icons img{width:84px;height:84px;border-radius:var(--r-icon);border:1px solid var(--rim-lo);box-shadow:0 0 0 1px #000,var(--shadow-menu);object-fit:cover}
 .chv-art.render{width:170px;height:220px;position:relative}
+.chv.has-render .chv-id{position:relative;z-index:1}
 .chv-art.render .fig{position:absolute;inset:-24px -30px -8px;background-repeat:no-repeat;background-size:auto 150%;background-position:40% 62%;filter:drop-shadow(0 12px 18px rgba(0,0,0,.6))}
 .chv h2{margin:2px 0 4px;font-family:var(--display);font-weight:700;font-size:clamp(var(--fs-28),3.2vw,var(--fs-40));letter-spacing:.04em;color:var(--gold);line-height:1.1}
 .chv-sub{margin:0 0 var(--sp-3);font-style:italic;font-size:var(--fs-16);color:var(--cream)}
@@ -3028,6 +3031,9 @@ th:has(>.cx-rc){padding-right:var(--ic-gap)!important}   /* Codex, téléphone :
 .ccn{display:contents}   /* sans boîte : le nom reste coupé par son <b> (points de suspension) comme avant ; la couleur passe quand même au texte */
 html.cc .ccn{color:var(--cc,inherit)}
 html.cc .ccw{display:none}
+/* mot de classe masqué : la race ouvre la ligne de la fiche, avec sa majuscule (15/12, « tauren ») */
+html.cc .ccw+.ccr{display:inline-block}
+html.cc .ccw+.ccr::first-letter{text-transform:uppercase}
 html.cc .tv1{color:#9d9d9d}html.cc .tv2{color:#5fd35f}html.cc .tv3{color:#5AA0FF}html.cc .tv4{color:#b464f0}html.cc .tv5{color:#ff8000}
 html.cc .row .tot,html.cc .rk-pv,html.cc .chv-kpis b{font-variant-numeric:tabular-nums lining-nums}
 html.cc .row .tot{text-align:right}

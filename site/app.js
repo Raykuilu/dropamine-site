@@ -3598,7 +3598,7 @@ function drawChar() {
   const peers = DATA.players.filter(x => (x.region || 'eu') === (p.region || 'eu'));
   const hist = p.history || [], gained = hist.length > 1 ? hist[hist.length - 1].t - hist[0].t : 0;
   const nProf = p.professions?.length || 0;
-  const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `<span class="ccw">${esc(className(p))} </span>${esc(raceName(p))}` : `${esc(raceName(p))}<span class="ccw"> ${esc(className(p))}</span>`;
+  const desc = ['fr', 'es', 'it', 'pt'].includes(LANG) ? `<span class="ccw">${esc(className(p))} </span><span class="ccr">${esc(raceName(p))}</span>` : `${esc(raceName(p))}<span class="ccw"> ${esc(className(p))}</span>`;
   const picker = minePick(pkey(p));
   if (CharHead.on()) CharHead.show(p, true);
   $('#char-panel').innerHTML = charPv(p, peers, { picker, desc, hist });
@@ -6099,14 +6099,16 @@ function fillPulse() {
 }
 
 // texte d'aide des champs data-t-ph-short (recherche de l'en-tête) : la version courte (« Chercher… ») quand la longue ne tient pas
-// dans le champ (09/12 : visiteur FR, rangée langue + région + mode + connexion + Télécharger, « Chercher u » coupé de 1024 à 1600 px)
+// dans le champ (09/12 : visiteur FR, rangée langue + région + mode + connexion + Télécharger, « Chercher u » coupé de 1024 à 1600 px) ;
+// aucun texte d'aide quand la courte ne tient pas non plus (15/12, « Cherchei » : la loupe suffit, le nom reste dans aria-label)
 let PH_CV, PH_RO;
 function fitPh() {
   $$('[data-t-ph-short]').forEach(el => {
     const full = t(el.dataset.tPh), c = getComputedStyle(el), room = el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
     if (!room) return;   // champ caché (téléphone, recherche fermée) : remesuré quand il s'affiche
     (PH_CV ??= document.createElement('canvas').getContext('2d')).font = `${c.fontStyle} ${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
-    el.placeholder = PH_CV.measureText(full).width <= room - 2 ? full : t(el.dataset.tPhShort);
+    const short = t(el.dataset.tPhShort), fits = s => PH_CV.measureText(s).width <= room - 2;
+    el.placeholder = fits(full) ? full : fits(short) ? short : '';
     if (!PH_RO && window.ResizeObserver) { PH_RO = new ResizeObserver(() => fitPh()); }
     if (PH_RO && !el._phRo) { el._phRo = 1; PH_RO.observe(el); }
   });
