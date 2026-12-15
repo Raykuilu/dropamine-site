@@ -67,7 +67,7 @@ test('copie gardée : dernière réponse par région, page dessinée avec elle s
   assert.match(src, /const c = rdCopy\(state\.region\); if \(c\) \{ stale = \{ at: c\.at, e: x === LATE \? null : x \}; return c\.j; \}/);
   assert.match(src, /late\(main, LATE\)\.catch\(e => e\)/);
   assert.match(src, /rdStale: \['Data from \{h\}, trying again…', 'Données de \{h\}, nouvel essai en cours'\]/);
-  assert.match(src, /class="rd-stale" role="status"><p class="snote">\$\{esc\(h \? t\('rdStale', \{ h \}\) : t\('rdNoApi'\)\)\}<\/p><p class="snote rd-why"><\/p>/);
+  assert.match(src, /class="rd-stale" role="status"><p class="snote">\$\{h \? esc\(t\('rdStale', \{ h \}\)\) : ''\}\$\{waitDot\('raids'\)\}<\/p>/);
   // nouvel essai tout seul : visibilitychange, online et toutes les 60 s
   assert.match(src, /\$\('#raids-panel \[data-rdretry\], #raids-panel \.rd-stale'\)\) render\(\); \};/);
   assert.match(src, /\(\$\('#raids-panel \.rd-stale'\) \|\| /);

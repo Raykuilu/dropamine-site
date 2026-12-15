@@ -136,7 +136,7 @@ test('API muette : guilde avec les membres de l’index après 4 s, LFG gardé e
   assert.match(app, /Promise\.race\(\[rl, new Promise\(r => setTimeout\(r, 3e3\)\)\]\)/);
   assert.match(app, /if \(!Bnet\.ready\?\.\(\) && performance\.now\(\) < 4e3\) \{ if \(!box\.querySelector\('\.rd'\)\) box\.innerHTML = pageSkel\('raids'\); return; \}/);
   assert.match(app, /const st = await rdStatic\(\); if \(!st\) throw/); assert.match(app, /opensAt: os\.length \? Math\.min\(\.\.\.os\) : null, open: rs\.some\(r => r\.open\)/);
-  assert.match(app, /box\.innerHTML = `<div class="codex"><div class="empty oops cx-wait" role="status"><b>\$\{t\('srvT'\)\}<\/b>\$\{t\('cxWait'\)\}/);
+  assert.match(app, /box\.innerHTML = `<div class="codex cx-wait">\$\{waitBox\('stats'\)\}<\/div>`;/);
 });
 
 // 15/12 (user : « un loader qui montre que ça charge, pour que les gens ne rechargent pas la page ») : photo de guilde en cours

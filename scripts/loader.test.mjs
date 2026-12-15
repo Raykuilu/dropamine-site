@@ -40,12 +40,12 @@ test('deux échecs : erreur (le site affiche alors « indisponible » et Réessa
   assert.equal(c, 1); assert.deepEqual(d.times, [12e3]);
 });
 
-test('squelette avec « chargement plus long que d’habitude… » après 3 s ; « indisponible » avec Réessayer, en 7 langues', () => {
+test('squelette puis anneau discret après 3 s ; échec : anneau et relance automatique, aucun texte d’erreur (15/12)', () => {
   assert.ok(app.includes("box.innerHTML = pageSkel('rank');\n    slowNote(box);") && app.includes("box.innerHTML = pageSkel('guild');\n    slowNote(box);"), 'aussi quand le squelette était déjà posé');
   assert.ok(app.includes("box.innerHTML = failed(true); });   // après 2 essais"));
   assert.equal((app.match(/failed\(true\)/g) || []).length, 3, 'classements, guildes, page d’une guilde');
-  assert.ok(app.includes('data-retry="list"') && app.includes("ldSlow: ['Taking longer than usual…', 'Chargement plus long que d’habitude…']"));
-  for (const l of ['de', 'es', 'it', 'pt', 'ru']) assert.ok(JSON.parse(readFileSync(new URL(`../site/data/i18n/${l}.json`, import.meta.url), 'utf8')).ui.ldSlow, l);
+  assert.ok(app.includes("const failed = () => waitBox('list');") && app.includes("ldWait: ['Loading…', 'Chargement…']") && !app.includes('Taking longer than usual'));
+  assert.match(app, /const STEPS = \[2e3, 4e3, 8e3, 16e3\]/); assert.match(app, /setTimeout\(fire, limited\(\) \? 60e3 : STEPS\[n\+\+\] \?\? 30e3\)/);
 });
 
 test('slowNote : la ligne apparaît après 3 s si le squelette est encore là, une seule fois ; liste arrivée : rien', () => {
@@ -57,7 +57,7 @@ test('slowNote : la ligne apparaît après 3 s si le squelette est encore là, u
   slowNote(a); slowNote(a);
   assert.equal(timers.length, 1, 'une seule attente par boîte'); assert.equal(timers[0][1], 3e3);
   timers[0][0]();
-  assert.ok(a.html.includes('class="ld-slow"') && a.html.includes('ldSlow'));
+  assert.ok(a.html.includes('class="ld-slow"') && a.html.includes('aria-label="ldWait"') && !a.html.includes('ldSlow'));
   const b = box(false);
   slowNote(b); timers[1][0]();
   assert.equal(b.html, '', 'liste déjà arrivée : pas de ligne');

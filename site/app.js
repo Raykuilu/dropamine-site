@@ -394,7 +394,7 @@ const I18N = {
   fSkill: ['Ranking', 'Classement'], fMode: ['Mode', 'Mode'], fClass: ['Class', 'Classe'], allM: ['All', 'Tous'], allC: ['All', 'Toutes'],
   registered: ['{n} registered', '{n} inscrit{s}'], previewN: ['{n} in preview', '{n} en aperçu'],
   legend: ['Weapons estimated, waiting for the Dropamine file', 'Armes estimées, en attente du fichier Dropamine'], weaponsDef: ['Weapons & Defense', 'Armes et Défense'], professions: ['Professions', 'Métiers'],
-  ldSlow: ['Taking longer than usual…', 'Chargement plus long que d’habitude…'],
+  ldWait: ['Loading…', 'Chargement…'],
   limT: ['Too many requests', 'Trop de requêtes'], lim: ['Too many requests from your connection. Try again in a minute.', 'Trop de requêtes depuis ta connexion. Réessaie dans une minute.'],
   failedT: ['Data unavailable', 'Données indisponibles'], failed: ["The Hiscores couldn't be loaded. Try again in a moment.", "Le classement n'a pas pu être chargé. Réessaie dans un instant."],
   nobodyT: ['Nobody yet', "Personne pour l'instant"], nobody: ['No character in this region yet.', 'Aucun personnage dans cette région pour le moment.'], registerYours: ['Register yours', 'Inscris le tien'],
@@ -984,11 +984,32 @@ function rankBy(skill, list) {
   return list.map(p => ({ p, v: skill.get(p) })).filter(x => x.v != null && x.v > 0 && !(skill.est && skill.est(x.p)))
     .sort((a, b) => b.v - a.v || pkey(a.p).localeCompare(pkey(b.p))).map((x, i) => ({ ...x, r: i + 1 }));
 }
-const failed = (retry = false) => `<div class="empty"><b>${t(limited() ? 'limT' : 'failedT')}</b>${t(limited() ? 'lim' : 'failed')}${retry ? `<button class="btn ghost" type="button" data-retry="list">${t('retry')}</button>` : ''}</div>`;
+// 15/12 (user : « je veux plus de page non chargée, ou bug, affiche un loader discret à la place ») : aucun message d'erreur pour le
+// visiteur ; un petit anneau doré dans le bloc, et la page se redemande toute seule (2, 4, 8, 16 s, puis toutes les 30 s, et au retour sur
+// l'onglet). Le détail de l'erreur : la console, et pour les admins l'infobulle de l'anneau.
+let LAST_ERR = '';
+const waitBox = what => { AutoRetry.arm(what); return `<div class="ld-wait" role="status" aria-label="${t('ldWait')}" data-auto="${esc(what)}"${Bnet.admin?.() && LAST_ERR ? ` title="${esc(LAST_ERR)}"` : ''}><i aria-hidden="true"></i></div>`; };
+const failed = () => waitBox('list');
+const waitDot = what => { AutoRetry.arm(what); return `<span class="ld-dot" role="status" aria-label="${t('ldWait')}" data-auto="${esc(what)}"${Bnet.admin?.() && LAST_ERR ? ` title="${esc(LAST_ERR)}"` : ''}><i aria-hidden="true"></i></span>`; };
+const AutoRetry = (() => {
+  const STEPS = [2e3, 4e3, 8e3, 16e3]; let n = 0, tm = 0, last = 0;
+  function fire() {
+    tm = 0; if (document.hidden) return;   // onglet caché : au retour
+    const b = document.querySelector('[data-auto]'); if (!b) { n = 0; return; }
+    retryNow(b.dataset.auto);
+  }
+  function arm(what) {
+    if (Date.now() - last > 90e3) n = 0; last = Date.now();
+    console.warn('[dropamine] données indisponibles, nouvel essai automatique :', what, LAST_ERR || '');
+    if (!tm) tm = setTimeout(fire, limited() ? 60e3 : STEPS[n++] ?? 30e3);   // trop de requêtes (429) : une minute entre deux essais
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && document.querySelector('[data-auto]')) { clearTimeout(tm); fire(); } });
+  return { arm };
+})();
 // chargement long (03/12, user) : après 3 s, une ligne sous le squelette, tant que la liste n'est pas arrivée
 function slowNote(box) {
   if (box._slowT) return;   // une seule attente par boîte (le squelette peut déjà être là, posé par le premier dessin)
-  box._slowT = setTimeout(() => { box._slowT = 0; if (box.querySelector('.skel,.pskel') && !box.querySelector('.ld-slow')) { const html = `<p class="ld-slow" role="status"><i aria-hidden="true"></i>${t('ldSlow')}</p>`, head = box.querySelector(':scope > .gpv-head'); head ? head.insertAdjacentHTML('afterend', html) : box.insertAdjacentHTML('afterbegin', html); } }, 3e3);   // sous l'en-tête d'une guilde s'il y en a un
+  box._slowT = setTimeout(() => { box._slowT = 0; if (box.querySelector('.skel,.pskel') && !box.querySelector('.ld-slow')) { const html = `<p class="ld-slow" role="status" aria-label="${t('ldWait')}"><i aria-hidden="true"></i></p>`, head = box.querySelector(':scope > .gpv-head'); head ? head.insertAdjacentHTML('afterend', html) : box.insertAdjacentHTML('afterbegin', html); } }, 3e3);   // sous l'en-tête d'une guilde s'il y en a un
 }
 const nobody = () => `<div class="empty"><b>${t('nobodyT')}</b>${t('nobody')} <a href="?p=join" data-view-link="join">${t('registerYours')}</a>.</div>`;
 // gain depuis la veille (deux derniers points de l'historique, à un jour d'écart)
@@ -1412,15 +1433,18 @@ function renderDash() {
   }
 }
 // message clair à la place d'une page vide ou d'un chargement sans fin ; « Réessayer » relance la page
-const oops = (what, k = 'oopsD') => `<div class="empty oops" role="alert"><b>${t(limited() ? 'limT' : k === 'apiSlow' ? 'srvT' : 'oopsT')}</b>${t(limited() ? 'lim' : k)}<button class="btn ghost" type="button" data-retry="${esc(what)}">${t('retry')}</button></div>`;
+const oops = what => waitBox(what);
 // fiche ou compte pas encore lus par le relevé : « Lecture en cours… », réessayer dans quelques minutes
 const notRead = (what = '') => `<div class="empty oops" role="status"><b>${t('readingT')}</b>${t('readingD')}${what ? `<button class="btn ghost" type="button" data-retry="${esc(what)}">${t('retry')}</button>` : ''}</div>`;
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-retry]'); if (!b) return;
-  if (b.dataset.retry === 'dash') { MEDASH = null; medashLoad = null; MEDASH_ERR = false; MEDASH_AT = 0; dashN = 0; }
-  if (b.dataset.retry.startsWith('char:')) { const k = b.dataset.retry.slice(5); SERVER_CHARS.delete(k); SERVER_FAIL.delete(k); }
+function retryNow(what = '') {
+  if (what === 'dash') { MEDASH = null; medashLoad = null; MEDASH_ERR = false; MEDASH_AT = 0; dashN = 0; }
+  if (what.startsWith('char:')) { const k = what.slice(5); SERVER_CHARS.delete(k); SERVER_FAIL.delete(k); }
+  if (what === 'raids') return Raids.render();
+  if (LOOT?.failed) { LOOT = null; lootLoad = null; }
+  if (DATA.failed) { DATA = { players: [], loading: true }; fullLoad = null; loadFull().then(() => render(false)); return; }   // index statique pas arrivé : redemandé
   render(false);
-});
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-retry]'); if (b) retryNow(b.dataset.retry); });
 // ---------- Accueil 2.0 (ouvert à tous le 03/12) : mosaïque du joueur connecté, d'après la maquette du GRAPHIC DESIGNER (02/12) ----------
 // Moi et prochaines actions (en grand) · Raids · Groupes à mon niveau · Fil du serveur · Ma chasse (malchance) · Collection log ·
 // Ma guilde · Synchro. Seulement des données déjà là ; donnée absente : tuile vide propre. Visiteurs et non-admins : inchangé.
@@ -1928,7 +1952,8 @@ const Home2 = (() => {
     if (n !== seq) return null;
     const f = fold(q), v = g => (fold(g.name) === f ? 2 : fold(g.name).startsWith(f) ? 1 : 0);
     hits = A.flatMap(x => x || []).sort((x, y) => v(y) - v(x) || y.n - x.n).slice(0, 6); hl = -1; paint();
-    if (!hits.length) say(A.every(x => !x) ? 'h2Gerr' : 'h2Gnone');
+    if (!hits.length && A.every(x => !x)) { msg.innerHTML = `<span class="ld-slow" aria-label="${t('ldWait')}"><i aria-hidden="true"></i></span>`; if ((find.n = (find.n || 0) + 1) <= 3) setTimeout(() => { if (n === seq) find(); }, 2e3 * find.n); }
+    else { find.n = 0; if (!hits.length) say('h2Gnone'); }
     return hits;
   }
   const choose = g => { seq++; clear(); inp.value = g.name; take(g.key, g.name, g.faction); };
@@ -2832,7 +2857,7 @@ function renderCodex() {
     if (!box.querySelector('.cx-wait')) box.innerHTML = `<div class="codex">${pageSkel('stats')}</div>`;
     // 15/12 (« jamais de page blanche ») : le Codex n'existe que côté serveur ; après 4 s, on le dit au lieu d'un squelette, et la page
     // se dessine toute seule dès que la réponse arrive
-    const tm = setTimeout(() => { if (state.view === 'stats' && !Hs.peek(path)) box.innerHTML = `<div class="codex"><div class="empty oops cx-wait" role="status"><b>${t('srvT')}</b>${t('cxWait')}</div></div>`; }, 4e3);
+    const tm = setTimeout(() => { if (state.view === 'stats' && !Hs.peek(path)) box.innerHTML = `<div class="codex cx-wait">${waitBox('stats')}</div>`; }, 4e3);
     Hs.get(path, 10 * 60e3).then(() => { clearTimeout(tm); if (state.view === 'stats') { renderStats(); animate($('#stats')); } })
       .catch(() => { clearTimeout(tm); if (state.view === 'stats') box.innerHTML = failed(); });
     return;
@@ -6347,7 +6372,7 @@ const Hs = (() => {
     // 10/12 (CHEF : « Failed to fetch » persistant sur un téléphone, sondes réussies juste après) : une erreur réseau porte .hs =
     // { path, step (en-têtes ou corps), ms écoulées avant l'échec }, affiché par le diagnostic de la page
     const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = (o = tmo(long ? 40e3 : 12e3), tag = '') => {
-      const t0 = Date.now(), mark = step => x => { if (x && typeof x === 'object') try { x.hs = { path, step: tag + step, ms: Date.now() - t0 }; } catch { /* rien */ } throw x; };
+      const t0 = Date.now(), mark = step => x => { LAST_ERR = `${path} · ${tag + step} · ${x?.message || x}`; if (x && typeof x === 'object') try { x.hs = { path, step: tag + step, ms: Date.now() - t0 }; } catch { /* rien */ } throw x; };
       return fetch(API + path, o).then(sw).then(r => r.ok ? r.json().catch(mark('corps')) : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)), mark('en-têtes')); };
     // 10/12 (CHEF : « Les raids n'ont pas pu être chargés » sur mobile vers 05:00 UTC, serveur sain) : coupure réseau ou délai
     // dépassé (réseau mobile, onglet repris après veille) → second essai 2 s plus tard pour toutes les adresses (aussitôt pour les
@@ -7420,8 +7445,8 @@ const Raids = (() => {
       box.innerHTML = !raidsOpen() ? raidBanner() + pageB(j, jo, me, p, lv) : apiOpen(j) ? pageB(j, jo, me, p, lv) : waitPage(j, me, p);
       // copie gardée : note discrète en haut, diagnostic en petit dessous ; nouvel essai tout seul (visibilitychange, online, 60 s)
       if (stale) { const h = stale.at ? new Date(stale.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
-        box.insertAdjacentHTML('afterbegin', `<div class="rd-stale" role="status"><p class="snote">${esc(h ? t('rdStale', { h }) : t('rdNoApi'))}</p><p class="snote rd-why"></p></div>`);
-        if (stale.e) diag(stale.e, box.querySelector('.rd-why'), k); }
+        box.insertAdjacentHTML('afterbegin', `<div class="rd-stale" role="status"><p class="snote">${h ? esc(t('rdStale', { h })) : ''}${waitDot('raids')}</p>${Bnet.admin?.() ? '<p class="snote rd-why"></p>' : ''}</div>`);
+        if (stale.e && Bnet.admin?.()) diag(stale.e, box.querySelector('.rd-why'), k); }
       $('#raids-panel .rb-pills')?.addEventListener('scroll', rbPw, { passive: true }); rbPw();
       clearInterval(tick);
       tick = setInterval(() => {
@@ -7431,8 +7456,7 @@ const Raids = (() => {
       }, 1e3);
     } catch (e) {
       if (k !== n) return;
-      box.innerHTML = `<div class="lempty"><p>${t('rdErr')}</p><button type="button" class="btn" data-rdretry>${t('rdRetry')}</button><p class="snote"></p></div>`;
-      diag(e, box.querySelector('.lempty .snote'), k);
+      LAST_ERR = String(e?.hs ? `${e.hs.path} · ${e.hs.step}` : e?.message || e); box.innerHTML = waitBox('raids');
     }
   }
   // diagnostic d'un échec, en petit dans s (écran d'erreur ou sous la note de la copie gardée)
