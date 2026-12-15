@@ -41,6 +41,8 @@
     } catch (e) { document.documentElement.classList.add('nosplash'); }
     // lisibilité B (09/12) : d'abord pour les admins, dès le premier rendu (classe lx, voir scripts/typo-d2.mjs)
     try { document.documentElement.classList.add('cc'); if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'); } catch (e) { /* rien */ }
+    // Noël (15/12, CLS) : la place de la guirlande est réservée dès le premier rendu (avant app.js, qui pose .xm-gap) ; mêmes règles que Xmas
+    try { if (Date.now() < Date.UTC(2027, 0, 7)) { var xk = localStorage.getItem('dropXmas'); document.documentElement.classList.add('xm'); if (xk ? xk !== '1' : matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('xm-off'); } } catch (e) { /* rien */ }
     // accueil 2 (14/12) : ouvert à tous le 14/12 au soir : la classe dès le premier rendu (HOME2_OPEN dans app.js)
     document.documentElement.classList.add('h2');
     // joueur connecté sur l'accueil : l'image de son personnage part tout de suite, sans attendre app.js ni l'API (adresse gardée par Home2.hero)

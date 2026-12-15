@@ -3514,6 +3514,8 @@ body.hdr-tight2 .nav-brand{gap:6px}body.hdr-tight2 .nav-brand img{width:28px;hei
 /* ============ Noël (14/12) : bonnet et guirlande, voir Xmas dans app.js ============ */
 .xmas{--xt:5px;position:absolute;left:0;right:0;top:100%;height:46px;pointer-events:none}   /* dans .nav : les attaches touchent le ruban coloré */
 .xm-gap{height:44px;transition:height .35s ease}.xm-gap.off{height:8px}
+/* 15/12 (CLS) : avant app.js, la place de .xm-gap est tenue par la marge du menu (classe xm posée dans index.html) */
+html.xm:not(.xm-on) nav.nav{margin-bottom:44px}html.xm.xm-off:not(.xm-on) nav.nav{margin-bottom:8px}
 .xm-line{position:absolute;left:0;top:var(--xt);display:block;overflow:visible}
 .xm-line{transition:opacity .6s ease,visibility .6s}.xmas.off .xm-line{opacity:0;visibility:hidden}
 .xmas.down :is(.xm-line,.xm-btn){opacity:0;visibility:hidden;transition-duration:.25s}   /* en descendant : rangée, jamais sur le texte */
@@ -3532,7 +3534,7 @@ body:has(>.xm-snow){isolation:isolate}   /* la neige passe au-dessus du fond de 
 .xm-hat{position:absolute;z-index:2;transform:rotate(9deg);pointer-events:none}
 .brand-logo .xm-hat{left:24%;top:-13%;width:74%}
 .nav-brand .xm-hat{left:9px;top:-5px;width:24px}
-@media (max-width:760px){.xmas{--xt:-1px;height:38px}.xm-gap{height:38px}.xm-gap.off{height:0}.xm-btn{top:4px}}
+@media (max-width:760px){.xmas{--xt:-1px;height:38px}.xm-gap{height:38px}.xm-gap.off{height:0}.xm-btn{top:4px}html.xm:not(.xm-on) nav.nav{margin-bottom:38px}html.xm.xm-off:not(.xm-on) nav.nav{margin-bottom:0}}
 @media (prefers-reduced-motion:reduce){.xm-gap,.xm-btn,.xm-line,.xm-sel,.xm-btn svg{transition:none}.xm-snow{display:none}}
 
 /* Dropamine Client (14/12) : relier un PC */

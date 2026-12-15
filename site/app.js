@@ -953,7 +953,8 @@ const Xmas = (() => {
   function label() { if (btn) { btn.setAttribute('aria-label', t('xmLights')); btn.title = t('xmTitle'); } }
   function show(yes) {
     yes = yes && Date.now() < END;
-    if (!yes) { host?.remove(); gap?.remove(); snow?.remove(); host = btn = gap = snow = cv = ctx = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
+    document.documentElement.classList.toggle('xm-on', !!yes);   // la vraie .xm-gap prend le relais de la marge réservée (index.html)
+    if (!yes) { document.documentElement.classList.remove('xm'); host?.remove(); gap?.remove(); snow?.remove(); host = btn = gap = snow = cv = ctx = null; width = 0; document.querySelectorAll('.xm-hat').forEach(e => e.remove()); return; }
     if (host) return;
     host = document.createElement('div'); host.className = 'xmas';
     host.innerHTML = '<button type="button" role="switch" class="xm-btn">' + SW + '</button>';
@@ -4015,7 +4016,8 @@ const GuildHead = (() => {
   const sil = b => imgs[b] ??= new Promise(r => { const i = new Image(), [w, h, cx, foot] = SIL[b]; i.onload = () => r({ img: i, w, h, cx, foot }); i.onerror = () => r(null); i.src = `/img/gph/race/race-${b}.webp`; });
   const sils = async L => Object.fromEntries((await Promise.all([...new Set([...L.map(x => x.body), 'inconnue'])].filter(b => SIL[b]).map(async b => [b, await sil(b)]))).filter(x => x[1]));
 
-  const words = G => `<div class="ge-h"><h2>${esc(G.name)}</h2><p class="ge-s">${G.faction ? `<i class="${G.faction === 'HORDE' ? 'h' : ''}"></i>${G.faction === 'HORDE' ? 'Horde' : 'Alliance'}` : ''}${G.faction && G.rank ? ' · ' : ''}${G.rank ? t('geRank', { r: ord(G.rank), s: esc(rsLabel(G.rs)), g: esc(state.region.toUpperCase()) }) : ''}${G.total != null ? `<br>${capF(t('gTotalOf'))} <b>${fmt(G.total)}</b>` : ''}</p></div>
+  // 15/12 (CLS) : la ligne « Total de la guilde » toujours là (« … » tant que /hs/guild manque) : le bandeau ne grandit plus à l'arrivée
+  const words = G => `<div class="ge-h"><h2>${esc(G.name)}</h2><p class="ge-s">${G.faction ? `<i class="${G.faction === 'HORDE' ? 'h' : ''}"></i>${G.faction === 'HORDE' ? 'Horde' : 'Alliance'}` : ''}${G.faction && G.rank ? ' · ' : ''}${G.rank ? t('geRank', { r: ord(G.rank), s: esc(rsLabel(G.rs)), g: esc(state.region.toUpperCase()) }) : ''}<br>${capF(t('gTotalOf'))} <b>${G.total != null ? fmt(G.total) : '…'}</b></p></div>
     <ul class="ge-n">${G.kpis.map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>`;
   // G : { key, name, slug, faction, rank, rs, total, kpis, players } ; sans players : la liste des membres arrive encore
   function show(G) {
