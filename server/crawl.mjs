@@ -944,6 +944,13 @@ export function crawlCounts(db, today = dayOf()) {
   const waitingBy = {};
   countTree(db, 'chars INDEXED BY chars_pending', 'data IS NULL AND gone = 0', ['region', 'prs', 'level'], { split: 2,
     onGroup: (v, n) => { if (v.length === 1 && n > 0) waitingBy[v[0]] = n; } });
+  // 16/12 (CHEF, /admin/vigie) : lus par région (fiches non effacées), un parcours de l'index chars_read (comme « read ») ;
+  // connus par région = lus + non lus (waitingBy, déjà compté) : fiches non effacées, sans nouvelle lecture de la table
+  const readBy = {};
+  for (const x of db.prepare(`SELECT region, COUNT(*) AS n FROM chars${R} WHERE data IS NOT NULL AND gone = 0 GROUP BY region`).all()) if (x.region != null && x.n > 0) readBy[x.region] = x.n;
+  const knownBy = {};
+  for (const k of new Set([...Object.keys(waitingBy), ...Object.keys(readBy)])) knownBy[k] = (waitingBy[k] ?? 0) + (readBy[k] ?? 0);
+  const sorted = o => Object.fromEntries(Object.entries(o).sort((a, b) => cmpSql(a[0], b[0])));
   return {
     known,
     read: db.prepare(`SELECT COUNT(*) AS n FROM chars${R} WHERE data IS NOT NULL`).get().n,
@@ -957,7 +964,8 @@ export function crawlCounts(db, today = dayOf()) {
     // guildes distinctes parmi les personnages lus (accueil du site), toutes régions : même nom dans deux régions = deux guildes
     guildsRead: db.prepare(`SELECT COUNT(DISTINCT region || '/' || gname) AS n FROM chars${R} WHERE data IS NOT NULL AND gone = 0 AND gname IS NOT NULL`).get().n,
     // 30/11 (nuit) : non-lus par région (index partiel chars_pending), pour la part de chaque région dans la découverte
-    waitingBy: Object.fromEntries(Object.entries(waitingBy).sort((a, b) => cmpSql(a[0], b[0]))),
+    waitingBy: sorted(waitingBy),
+    knownBy: sorted(knownBy), readBy: sorted(readBy),
   };
 }
 

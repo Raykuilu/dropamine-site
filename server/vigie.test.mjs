@@ -12,6 +12,11 @@ test('vigie : régions tirées de waitingBy, known et read à null', () => {
   assert.deepEqual(vigieRegions(null), []);
 });
 
+test('vigie : known et read par région tirés de knownBy / readBy (16/12), 0 pour une région absente', () => {
+  assert.deepEqual(vigieRegions({ waitingBy: { us: 12, eu: 5 }, knownBy: { eu: 105, us: 12, kr: 3 }, readBy: { eu: 100, kr: 3 } }), [
+    { region: 'eu', known: 105, read: 100, waiting: 5 }, { region: 'kr', known: 3, read: 3, waiting: 0 }, { region: 'us', known: 12, read: 0, waiting: 12 }]);
+});
+
 test('vigie : impulsions = événements char après since, 60 s au plus, sans nom ni guilde', () => {
   const feed = [ev(1, 'char', 'eu/a', 90e3), ev(2, 'brake', null, 5e3), ev(3, 'char', 'us/b', 10e3, { first: true, guild: 'G' }), ev(4, 'gone', 'eu/c', 1e3), ev(5, 'char', 'eu/d', 2e3)];
   const r = vigiePulses(feed, 0, NOW);

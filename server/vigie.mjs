@@ -1,6 +1,6 @@
 // 15/12 (ADMIN 2.0, admin-vigie/DONNEES.md) : GET /admin/vigie, admin seulement, lecture seule.
-// Régions : tirées du statut du relevé (waitingBy, déjà compté par le job « counts ») ; known et read par région ne sont pas
-// encore comptés (nouvelles lectures en base, à mesurer sur une copie de la prod avant) : null, l'admin affiche « — ».
+// Régions : tirées du statut du relevé (waitingBy, knownBy, readBy, comptés par le job « counts » du fil des statistiques) ;
+// known = fiches non effacées, read = fiches lues non effacées ; null si le statut ne les a pas encore (l'admin affiche « — »).
 // Impulsions : les événements « char » de l'anneau du fil du relevé (200 derniers, en mémoire), 60 s au plus, 200 au plus.
 // grp (groupe de royaumes) : null tant que la table royaume → groupe n'existe pas.
 export const VIGIE = { TTL: 30e3, WINDOW: 60e3, MAX: 200 };
@@ -8,8 +8,9 @@ export const VIGIE = { TTL: 30e3, WINDOW: 60e3, MAX: 200 };
 const regionOf = key => { const r = String(key ?? '').split('/')[0]; return r || null; };
 
 export function vigieRegions(status) {
-  const w = status?.waitingBy ?? {};
-  return Object.keys(w).sort().map(region => ({ region, known: null, read: null, waiting: Number(w[region]) || 0 }));
+  const w = status?.waitingBy ?? {}, k = status?.knownBy, r = status?.readBy;
+  const num = (o, x) => o && typeof o === 'object' ? Number(o[x]) || 0 : null;
+  return [...new Set([...Object.keys(w), ...Object.keys(k ?? {})])].sort().map(region => ({ region, known: num(k, region), read: num(r, region), waiting: Number(w[region]) || 0 }));
 }
 
 // since : dernier id reçu par l'admin (0 au départ) ; cursor : le plus grand id vu dans l'anneau (l'admin le renvoie ensuite)

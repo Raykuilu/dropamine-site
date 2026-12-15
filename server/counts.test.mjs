@@ -41,3 +41,20 @@ test('comptes : sans les index (base pas encore migrée), requêtes d’avant, m
   db.exec('DROP INDEX chars_read; DROP INDEX chars_pk_due');
   assert.deepEqual(crawlCounts(db, TODAY), want);
 });
+
+// 16/12 (CHEF, /admin/vigie) : connus et lus par région = la requête simple « COUNT(*), SUM(data IS NOT NULL) … WHERE gone = 0 GROUP BY region »
+test('comptes : knownBy et readBy = fiches non effacées par région (requête simple), avec et sans index', () => {
+  for (const drop of [false, true]) {
+    const db = sample();
+    if (drop) db.exec('DROP INDEX chars_read');
+    const c = crawlCounts(db, TODAY), want = { knownBy: {}, readBy: {} };
+    for (const x of db.prepare('SELECT region, COUNT(*) AS k, SUM(data IS NOT NULL) AS r FROM chars NOT INDEXED WHERE gone = 0 GROUP BY region ORDER BY region').all()) {
+      want.knownBy[x.region] = x.k; if (x.r) want.readBy[x.region] = x.r;
+    }
+    assert.deepEqual(c.knownBy, want.knownBy, 'knownBy ' + drop); assert.deepEqual(c.readBy, want.readBy, 'readBy ' + drop);
+    assert.ok(c.knownBy.eu > c.readBy.eu && c.readBy.us > 0, JSON.stringify(c));
+    for (const r of Object.keys(c.knownBy)) assert.equal(c.knownBy[r], (c.waitingBy[r] ?? 0) + (c.readBy[r] ?? 0), r);
+  }
+  const db = sample(), plan = db.prepare('EXPLAIN QUERY PLAN SELECT region, COUNT(*) AS n FROM chars INDEXED BY chars_read WHERE data IS NOT NULL AND gone = 0 GROUP BY region').all().map(r => r.detail).join(' | ');
+  assert.match(plan, /COVERING INDEX chars_read/, plan);
+});
