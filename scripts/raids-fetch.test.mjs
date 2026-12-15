@@ -10,7 +10,7 @@ const block = src.slice(src.indexOf('let HS_429 = 0;'), src.indexOf('return { ge
 
 function make(fetch) {
   const ctx = { fetch, API: 'https://x', tmo: ms => ({ signal: 'S' + ms }), rkMeta: () => Promise.resolve(null), rkStatic: () => null,
-    setTimeout: f => f(), Promise, TypeError, Date: { now: () => 0 }, Map, Math, String };
+    setTimeout: f => f(), clearTimeout: () => {}, queueMicrotask, document: { getElementById: () => null }, Promise, JSON, TypeError, Date: { now: () => 0 }, Map, Math, String };
   vm.createContext(ctx);
   vm.runInContext(block + '\nthis.Hs = Hs;', ctx);
   return ctx.Hs;

@@ -13,7 +13,7 @@ function load(answers) {
   const calls = [], waits = [];
   const fetch = url => { calls.push(url); const x = answers.shift();
     return x instanceof Error ? Promise.reject(x) : Promise.resolve({ ok: x === 200, status: x, json: async () => ({ ok: 1 }) }); };
-  const ctx = vm.createContext({ fetch, API: 'https://api', tmo: () => ({}), rkMeta: async () => null, rkStatic: () => null, Date, Promise, Map,
+  const ctx = vm.createContext({ queueMicrotask, document: { getElementById: () => null }, fetch, API: 'https://api', tmo: () => ({}), rkMeta: async () => null, rkStatic: () => null, Date, Promise, Map,
     setTimeout: (f, ms) => { waits.push(ms); return setTimeout(f, 0); } });
   vm.runInContext(src.slice(a, b) + ';globalThis.Hs = Hs;', ctx);
   return { Hs: ctx.Hs, calls, waits };

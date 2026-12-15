@@ -114,3 +114,16 @@ test('fiche gardée (8, 400 ko, 7 j) montrée tout de suite ; chiffres changés 
   assert.match(app, /old = box\.dataset\.fx === k \? NumFx\.snap\(box\) : null, r = renderDashNow\(box\);/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.num-fx\{animation:none\}\}/);
 });
+
+// 15/12 (CHEF, étape 3) : toutes les lectures publiques de l'API (classements, rangs, guildes…) gardées et montrées tout de suite
+test('Hs : copie gardée (30, 300 ko, 14 j, jamais le compte), réponse neuve animée si elle diffère, « données de hh:mm » (3 s, échec, X-Dropamine-Cache)', () => {
+  assert.match(app, /NEVER = \/\^\\\/hs\\\/\(me\|lookup\|search\|refresh\|char\)\\b\//); assert.match(app, /if \(x\.length > 3e5\) return;/); assert.match(app, /while \(ix\.length > 30\)/);
+  assert.match(app, /const kept = !hit && HsKeep\.get\(path\);/);
+  assert.match(app, /const slow = setTimeout\(\(\) => Stale\.mark\(path, kept\.at\), 3e3\);/);
+  assert.match(app, /if \(JSON\.stringify\(d\) !== JSON\.stringify\(kept\.d\)\) fresh\(path\);/);
+  assert.match(app, /const c = r\?\.headers\?\.get\?\.\('X-Dropamine-Cache'\); swAt = c \?/); assert.match(app, /if \(swAt\) Stale\.mark\(path, swAt\); else \{ Stale\.clear\(path\); HsKeep\.put\(path, d\); \}/);
+  assert.match(app, /const peek = path => \{ Stale\.use\(path\); return mem\.get\(path\)\?\.data \?\? \(HsKeep\.get\(path\)/);
+  assert.match(app, /HsKeep\.put\(path, data\); \} \};/);   // seed : gardée aussi sous l'adresse choisie par le serveur
+  assert.match(app, /applyStatic\(\);\r?\n  Stale\.reset\(\);/);
+  assert.match(css, /\.stale-pill\{position:fixed;[^}]*pointer-events:none\}/);
+});

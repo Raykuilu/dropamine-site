@@ -3228,6 +3228,9 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
    Deux images superposées, éteinte et allumée : l'interrupteur de la guirlande (.xmas.off) efface la seconde. */
 body:has(#noel.on),.gd-page:has(.xsC){overflow-x:clip}
 /* compteur de Noël sous le titre (15/12) : visible sans défiler au téléphone */
+/* copie montrée faute d'API (15/12) : discret, en bas à gauche, au-dessus de la barre d'onglets du téléphone */
+.stale-pill{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;margin:0;padding:4px 10px;border-radius:999px;font-size:var(--fs-12);color:var(--muted);background:rgba(20,16,12,.88);border:1px solid rgba(232,192,112,.25);pointer-events:none}
+@media (max-width:900px){.stale-pill{bottom:calc(76px + env(safe-area-inset-bottom))}}
 /* chiffre mis à jour après la copie gardée (15/12) : bref éclat doré, sans changer la mise en page */
 .num-fx{animation:numfx .6s ease-out;font-variant-numeric:tabular-nums}@keyframes numfx{from{color:var(--gold);text-shadow:0 0 10px rgba(232,192,112,.6)}}
 @media (prefers-reduced-motion:reduce){.num-fx{animation:none}}
@@ -4474,6 +4477,7 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .xn-pj b{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .xn-rh span{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 @media(max-width:700px){.xn-tabs button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}}
+.stale-pill{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}
 .h2-f .btn{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .h2-gl button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .h2-gl small{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}

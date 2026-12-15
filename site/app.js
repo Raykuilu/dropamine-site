@@ -424,7 +424,7 @@ const I18N = {
   updated: ['Hiscores updated {d}.', 'Hiscores mis à jour le {d}.'], meta: ['Version {v} · free · open source (MIT) · 7 languages', 'Version {v} · gratuit · open source (MIT) · 7 langues'],
   loading: ['Loading…', 'Chargement…'],
   oopsT: ['Something went wrong', 'Un souci d’affichage'], oopsD: ['This part of the page could not be shown. Try again; the rest of the site still works.', 'Cette partie de la page n’a pas pu s’afficher. Réessaie ; le reste du site fonctionne.'],
-  srvT: ['Server unavailable', 'Serveur indisponible'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
+  srvT: ['Server unavailable', 'Serveur indisponible'], staleAt: ['Data from {h}', 'Données de {h}'], dashSlow: ['The server is slow: your characters will show up here by themselves.', 'Le serveur est lent : tes personnages s’afficheront ici tout seuls.'], dashOld: ['Data from {h}: the server is slow, the page will update by itself.', 'Données de {h} : le serveur est lent, la page se mettra à jour toute seule.'], retry: ['Try again', 'Réessayer'], apiSlow: ['The server is not answering right now. Try again in a few minutes.', 'Le serveur ne répond pas pour l’instant. Réessaie dans quelques minutes.'],
   readingT: ['Reading in progress…', 'Lecture en cours…'], readingD: ['Not read from the armory yet. Try again in a few minutes.', 'Pas encore relevé dans l’armurerie. Réessaie dans quelques minutes.'],
   metaChar: ['Skills, progress and rank on the Dropamine Hiscores for WoW Forever {r}, checked against the official armory.', "Compétences, progression et rang sur les Hiscores Dropamine de WoW Forever {r}, vérifiés sur l'armurerie officielle."],
   metaGuild: ['{n}: members, levels and progress of the week on the Dropamine Hiscores for WoW Forever {r}.', '{n} : membres, niveaux et progression de la semaine sur les Hiscores Dropamine de WoW Forever {r}.'],
@@ -6260,19 +6260,57 @@ function rkUpd(j) {
 // liste d'attente, images, lookup) : un 429 reçu fait dire « Trop de requêtes, réessaie dans une minute » aux messages d'échec
 let HS_429 = 0;
 const limited = () => Date.now() - HS_429 < 90e3;
+// 15/12 (user : « toujours afficher les chiffres, animer ce qui change, jamais de page blanche ») : dernière réponse publique de l'API
+// gardée sur ce navigateur, par adresse (30 au plus, 300 ko au plus chacune, 14 jours). Jamais le compte, les recherches ni les fiches
+// (gardées à part, keepChar). La copie est dessinée tout de suite ; la réponse neuve, si elle diffère, redessine la page (NumFx).
+const HsKeep = (() => {
+  const P = 'dropHs:', IX = 'dropHsIx', NEVER = /^\/hs\/(me|lookup|search|refresh|char)\b/;
+  const ok = path => !NEVER.test(path);
+  const get = path => { if (!ok(path)) return null; try { const c = JSON.parse(localStorage.getItem(P + path) || 'null'); return c && c.d && Date.now() - c.at < 14 * 864e5 ? c : null; } catch { return null; } };
+  function put(path, d) {
+    if (!ok(path)) return;
+    try {
+      const x = JSON.stringify({ at: Date.now(), d }); if (x.length > 3e5) return;
+      const ix = (JSON.parse(localStorage.getItem(IX) || '[]') || []).filter(y => y !== path); ix.push(path);
+      while (ix.length > 30) localStorage.removeItem(P + ix.shift());
+      for (;;) { try { localStorage.setItem(P + path, x); break; } catch { if (ix.length < 2) return; localStorage.removeItem(P + ix.shift()); } }   // plein : les plus anciennes partent
+      localStorage.setItem(IX, JSON.stringify(ix));
+    } catch { /* rien */ }
+  }
+  return { get, put };
+})();
+// « Données de hh:mm » : discret, en bas de l'écran, seulement si la page montre une copie (API muette ou lente de plus de 3 s, ou
+// copie servie par le service worker : en-tête X-Dropamine-Cache). Les adresses lues depuis le dernier dessin sont celles de la page.
+const Stale = (() => {
+  const at = new Map(); let used = new Set(), q = false;
+  function show() {
+    q = false; const ts = [...used].map(p => at.get(p)).filter(Boolean);
+    let el = document.getElementById('stale-pill'); if (!ts.length) { if (el) el.hidden = true; return; }
+    if (!el) { document.body.insertAdjacentHTML('beforeend', '<p id="stale-pill" class="stale-pill" role="status" hidden></p>'); el = document.getElementById('stale-pill'); }
+    el.textContent = t('staleAt', { h: new Date(Math.min(...ts)).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); el.hidden = false;
+  }
+  const later = () => { if (!q) { q = true; queueMicrotask(show); } };
+  return { use: p => { used.add(p); later(); }, uses: p => used.has(p), mark: (p, ts) => { at.set(p, ts); later(); }, clear: p => { if (at.delete(p)) later(); }, reset: () => { used = new Set(); later(); } };
+})();
 const Hs = (() => {
   const mem = new Map(), TTL = 5 * 60e3;
+  // réponse neuve différente de la copie montrée : la page qui l'utilise est redessinée, les chiffres changés s'animent
+  const fresh = path => { if (!Stale.uses(path)) return; const v = $("#" + state.view), old = NumFx.snap(v); SOFT = true; render(false); SOFT = false; NumFx.play(v, old); };   // SOFT : les barres ne repartent pas de zéro
   function get(path, ttl = TTL) {
+    Stale.use(path);
     const hit = mem.get(path);
     if (hit && (hit.pending || Date.now() - hit.at < ttl)) return hit.p;
-    const e = { pending: true, at: 0, data: hit?.data };
+    const kept = !hit && HsKeep.get(path);
+    const e = kept ? { pending: false, at: Date.now(), data: kept.d, p: Promise.resolve(kept.d) } : { pending: true, at: 0, data: hit?.data };
+    let swAt = 0;   // copie servie par le service worker (X-Dropamine-Cache) : date de la copie
+    const sw = r => { const c = r?.headers?.get?.('X-Dropamine-Cache'); swAt = c ? Date.parse(c) || Date.now() : 0; return r; };
     // classements, guildes et page d'une guilde (03/12) : l'API a mis jusqu'à 30 s (mesuré le 03/12) ; 40 s d'attente et un second essai
     // avant de renoncer ; erreur du serveur (503 « relevé indisponible », 429) : 3 s de pause avant le second essai
     // 10/12 (CHEF : « Failed to fetch » persistant sur un téléphone, sondes réussies juste après) : une erreur réseau porte .hs =
     // { path, step (en-têtes ou corps), ms écoulées avant l'échec }, affiché par le diagnostic de la page
     const long = /^\/hs\/(rank|guilds?)\?/.test(path), once = (o = tmo(long ? 40e3 : 12e3), tag = '') => {
       const t0 = Date.now(), mark = step => x => { if (x && typeof x === 'object') try { x.hs = { path, step: tag + step, ms: Date.now() - t0 }; } catch { /* rien */ } throw x; };
-      return fetch(API + path, o).then(r => r.ok ? r.json().catch(mark('corps')) : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)), mark('en-têtes')); };
+      return fetch(API + path, o).then(sw).then(r => r.ok ? r.json().catch(mark('corps')) : Promise.reject((r.status === 429 && (HS_429 = Date.now()), r.status)), mark('en-têtes')); };
     // 10/12 (CHEF : « Les raids n'ont pas pu être chargés » sur mobile vers 05:00 UTC, serveur sain) : coupure réseau ou délai
     // dépassé (réseau mobile, onglet repris après veille) → second essai 2 s plus tard pour toutes les adresses (aussitôt pour les
     // classements, qui ont déjà attendu 40 s) ; jamais sur 4xx/429 ; 5xx : second essai pour les classements seulement.
@@ -6282,17 +6320,23 @@ const Hs = (() => {
       : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : long ? 0 : 2e3))
         .then(() => err?.name === 'TypeError' ? once({ cache: 'no-store' }, '2e essai no-store, ') : once())
         .catch(e2 => { if (e2 && typeof e2 === 'object' && err?.hs) try { e2.hs1 = err.hs; } catch { /* rien */ } throw e2; }));
-    e.p = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
-      .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
-      .then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
+    const net = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
+      .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(sw).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
+      .then(d => { if (swAt) Stale.mark(path, swAt); else { Stale.clear(path); HsKeep.put(path, d); } return d; });
+    if (kept) {   // copie déjà montrée : la réponse neuve la remplace ; muette ou plus de 3 s : « données de hh:mm »
+      const slow = setTimeout(() => Stale.mark(path, kept.at), 3e3);
+      net.then(d => { clearTimeout(slow); e.data = d; e.p = Promise.resolve(d); e.at = Date.now(); if (JSON.stringify(d) !== JSON.stringify(kept.d)) fresh(path); },
+        () => { clearTimeout(slow); Stale.mark(path, kept.at); e.at = Date.now() - ttl + 60e3; });   // nouvel essai dans une minute
+    } else e.p = net.then(d => { e.pending = false; e.at = Date.now(); e.data = d; return d; }, err => { mem.delete(path); throw err; });
     mem.set(path, e);
     return e.p;
   }
-  const peek = path => mem.get(path)?.data;   // déjà reçu : dessiné tout de suite, sans attendre
+  // déjà reçu, ou gardé sur ce navigateur : dessiné tout de suite, sans attendre (la copie lance aussi la lecture neuve)
+  const peek = path => { Stale.use(path); return mem.get(path)?.data ?? (HsKeep.get(path) ? (get(path), mem.get(path)?.data) : undefined); };
   // une ligne d'une liste déjà reçue (page d'une guilde : ce qu'on en sait avant que /hs/guild réponde) ; { row, list }
   const find = ok => { for (const e of mem.values()) for (const row of [...(e.data?.rows || []), ...(e.data?.players || []), ...(e.data?.members || []), ...(e.data?.results || [])]) if (row && ok(row, e.data)) return { row, list: e.data }; return null; };
   // même réponse connue sous une autre adresse (type de royaume choisi par le serveur) : pas de deuxième requête
-  const seed = (path, data) => { if (!mem.has(path)) mem.set(path, { pending: false, at: Date.now(), data, p: Promise.resolve(data) }); };
+  const seed = (path, data) => { if (!mem.has(path)) { mem.set(path, { pending: false, at: Date.now(), data, p: Promise.resolve(data) }); HsKeep.put(path, data); } };   // gardée aussi sous l'adresse choisie
   return { get, peek, seed, find };
 })();
 // joueurs reçus de l'API (classements, tableau de bord…) : ajoutés aux joueurs connus, sans remplacer une fiche complète
@@ -7767,6 +7811,7 @@ function render(push) {
   if (document.documentElement.dataset.boot) delete document.documentElement.dataset.boot;
   $('#bootsk')?.remove();
   applyStatic();
+  Stale.reset();   // « données de hh:mm » : seulement pour les adresses lues par la page dessinée
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
   if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
   if (state.view === 'get') Home2.place();

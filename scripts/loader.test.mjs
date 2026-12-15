@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
-const hsSrc = app.slice(app.indexOf('const Hs = (() => {'), app.indexOf('\n})();\n', app.indexOf('const Hs = (() => {')) + 6);
+const hsSrc = 'const Stale = { use() {}, uses: () => false, mark() {}, clear() {}, reset() {} }, HsKeep = { get: () => null, put() {} };\n' + app.slice(app.indexOf('const Hs = (() => {'), app.indexOf('\n})();\n', app.indexOf('const Hs = (() => {')) + 6);
 const makeHs = fetchImpl => {
   const times = [];
   const Hs = new Function('fetch', 'API', 'tmo', 'rkMeta', 'rkStatic', 'setTimeout', hsSrc + 'return Hs;')(fetchImpl, 'https://api.x', ms => { times.push(ms); return {}; }, async () => null, () => null, (fn, ms) => { times.push('pause ' + ms); fn(); });
