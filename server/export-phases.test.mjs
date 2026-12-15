@@ -19,7 +19,7 @@ test('export : mêmes octets avec ou sans mesure ; phases en ms entières, fiche
 
 test('export : phases envoyées par le fil des statistiques et montrées dans /hs/status (export.phases, 6 derniers exports)', () => {
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null, Date\.now\(\), prof, h, nd\)/);
+  assert.match(sw, /buildExportGz\(base\(\), m\.status \?\? null, at, prof, h, nd, sink\)/);
   assert.match(sw, /type: 'export:prof', phases:/);
   assert.match(srv, /m\.type === 'export:prof'\) \{ EXPORT_PHASES\.push\(m\.phases\); if \(EXPORT_PHASES\.length > 6\)/);
   assert.match(srv, /phases: EXPORT_PHASES \}; r\.growth = growthAlerts\(EXPORT_PHASES\);/);
@@ -86,4 +86,24 @@ test('export (rg18) : copie privée de l\'historique, mêmes octets même si la 
     assert.equal(h.prepare("SELECT COUNT(*) AS n FROM sqlite_temp_master WHERE name = 'hist'").get().n, 0);
   } finally { try { h?.close(); } catch {} try { db?.close(); } catch {} rmSync(dir, { recursive: true, force: true }); }
   assert.match(readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), /prof\.copied = copyHist\(h, EXPORT_HIST_CACHE_KB\)/);
+});
+
+test('export en flux (15/12, mémoire) : mêmes octets écrits dans le fichier, .part renommé, export vide ou en erreur : rien ne remplace l’ancien', async () => {
+  const { mkdtempSync, rmSync, writeFileSync, existsSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const { writeExportFile } = await import('./export-file.mjs');
+  const db = openCrawlDb(':memory:');
+  const P = i => ({ key: `eu/f-${i}`, region: 'eu', slug: `f-${i}`, name: 'x', surname: 'y', level: 40, total: 900 + i, rulesetId: 1, classId: 1, defense: 200, weaponList: [], professions: [], stats: {} });
+  for (let i = 0; i < 30; i++) saveChar(db, P(i), 20800);
+  const dir = mkdtempSync(join(tmpdir(), 'expf-')), f = join(dir, 'all.gz');
+  try {
+    const plain = buildExportGz(db, { a: 1 }, 0), prof = exportPhases();
+    const n = writeExportFile(f, sink => buildExportGz(db, { a: 1 }, 0, prof, db, null, sink));
+    assert.equal(n, readFileSync(f).length); assert.equal(prof.bytes, n);
+    assert.equal(gunzipSync(readFileSync(f)).toString(), gunzipSync(plain).toString());
+    assert.ok(!existsSync(f + '.part'));
+    writeFileSync(f, 'ancien');
+    assert.throws(() => writeExportFile(f, () => { throw new Error('boum'); }), /boum/);
+    assert.throws(() => writeExportFile(f, () => 0), /export vide/);
+    assert.equal(readFileSync(f, 'utf8'), 'ancien'); assert.ok(!existsSync(f + '.part'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -290,8 +290,14 @@ return Object.assign(async function crawlRoute(req, res, url) {
     else if (p === '/hs/feed') { const f = await crawl.call('feed', Math.max(0, Math.floor(+url.searchParams.get('since') || 0))); sendPublic(req, res, { ...f, status: publicStatus(f?.status) }, 0); }
     else if (p === '/hs/all.gz') {
       // le fichier compressé tel quel (le proxy d'Infomaniak retire la compression HTTP « Content-Encoding »)
-      const gz = Buffer.from(await crawl.call('allGz'));
-      res.writeHead(200, { ...cors, 'Content-Type': 'application/gzip', 'Content-Length': gz.length, 'Cache-Control': 'public, max-age=300' }); res.end(gz);
+      // 15/12 (mémoire) : { file } → lu sur le disque, ouvert avant d'être mesuré (un nouvel export renommé pendant l'envoi ne coupe rien) ;
+      // un Buffer (local, essais) : envoyé tel quel
+      const v = await crawl.call('allGz'), head = n => ({ ...cors, 'Content-Type': 'application/gzip', 'Content-Length': n, 'Cache-Control': 'public, max-age=300' });
+      if (v?.file) {
+        let fd = null, s = null; try { fd = openSync(v.file, 'r'); s = fstatSync(fd); } catch { s = null; }
+        if (!s?.size) { if (fd != null) try { closeSync(fd); } catch {} send(res, 503, { error: 'export absent' }, { ...cors, 'Cache-Control': 'no-store' }); }
+        else { res.writeHead(200, head(s.size)); createReadStream(null, { fd }).on('error', () => res.destroy()).pipe(res); }
+      } else { const gz = Buffer.from(v); res.writeHead(200, head(gz.length)); res.end(gz); }
     }
     else if (p === '/hs/all.ndjson.gz') {
       // 12/12 (rg19) : export allégé, une fiche par ligne (export-format.mjs), écrit par le fil des statistiques avec all.gz ; absent ou

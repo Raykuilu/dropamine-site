@@ -7,7 +7,8 @@ import { timedJob } from './job-msg.mjs';
 import { performance } from 'node:perf_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, statSync } from 'node:fs';
+import { writeExportFile } from './export-file.mjs';
 import { heapInfo } from './mem-watch.mjs';
 import { buildExportGz, exportPhases, crawlCounts, metaAge } from './crawl.mjs';
 import { scoreCompute, pendingCompute } from './hs-stats.mjs';
@@ -76,6 +77,9 @@ setTimeout(() => { rebuild(); setInterval(rebuild, EVERY).unref?.(); }, Math.max
 // il reçoit toujours un export neuf, mais une autre lecture (essais, relances du build) ne relance plus une construction complète.
 export const EXPORT_KEEP = 50 * 60e3;
 let exp = null;
+// 15/12 (mémoire) : all.gz écrit ici, en flux (membres gzip ajoutés au fichier .part puis renommé) ; plus de copie en mémoire dans ce fil
+// ni dans le fil principal : seul { file, bytes, at } voyage, le fichier est servi depuis le disque (hs-routes.mjs)
+const GZ_FILE = join(workerData.stateDir, 'all.gz');
 const ND_FILE = join(workerData.stateDir, 'all.ndjson.gz');   // 12/12 (rg19) : export allégé, servi depuis le disque (hs-routes.mjs)
 // 30/11 : calculs lourds sortis du fil du relevé (status.tasks : Score global 59 s, comptes 4 à 14 s, en attente 9 s, guildes 3 s).
 // Faits ici en lecture seule, puis envoyés au fil principal, qui les transmet au relevé pour l'écriture par lots.
@@ -177,15 +181,17 @@ parentPort.on('message', m => {
   }
   if (m?.type !== 'export') return;
   try {
-    if (!exp || Date.now() - exp.at > EXPORT_KEEP) {
+    let there = false; try { there = !!exp && statSync(GZ_FILE).size === exp.bytes; } catch { there = false; }
+    if (!exp || !there || Date.now() - exp.at > EXPORT_KEEP) {
       // 11/12 (P1) : temps par phase de l'export, envoyé au fil principal (/hs/status : export.phases)
       const prof = exportPhases(), a = Date.now(), nd = makeNdjsonWriter(ND_FILE, { at: a, now: a, status: m.status ?? null });
       try {
-      exp = { at: Date.now(), gz: timed('export', () => withHistConn(() => new DatabaseSync(FILE, { readOnly: true }), EXPORT_HIST_CACHE_KB, h => { const c = performance.now(); prof.copied = copyHist(h, EXPORT_HIST_CACHE_KB); prof.copy = Math.round(performance.now() - c); return withCache(base(), EXPORT_CHARS_CACHE_KB, () => buildExportGz(base(), m.status ?? null, Date.now(), prof, h, nd)); })) };   // 11/12 (rg17) : historique sur sa propre connexion ; 12/12 (rg18) : copie privée
+      const at = Date.now();
+      exp = { at, bytes: timed('export', () => withHistConn(() => new DatabaseSync(FILE, { readOnly: true }), EXPORT_HIST_CACHE_KB, h => { const c = performance.now(); prof.copied = copyHist(h, EXPORT_HIST_CACHE_KB); prof.copy = Math.round(performance.now() - c); return withCache(base(), EXPORT_CHARS_CACHE_KB, () => writeExportFile(GZ_FILE, sink => buildExportGz(base(), m.status ?? null, at, prof, h, nd, sink))); })) };   // 11/12 (rg17) : historique sur sa propre connexion ; 12/12 (rg18) : copie privée
       } catch (err) { nd.abort(); throw err; }
       prof.nd = nd.finish();
       parentPort.postMessage({ type: 'export:prof', phases: { ...prof, ms: Date.now() - a, at: new Date(a).toISOString() } });
     }
-    parentPort.postMessage({ type: 'export:res', id: m.id, gz: exp.gz });
+    parentPort.postMessage({ type: 'export:res', id: m.id, file: GZ_FILE, bytes: exp.bytes, at: exp.at });
   } catch (err) { parentPort.postMessage({ type: 'export:res', id: m.id, err: err.message }); }
 });

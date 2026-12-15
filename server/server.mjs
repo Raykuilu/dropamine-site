@@ -49,7 +49,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
   loginState, loginStateRead, loginNonces, loginNoncesAdd,
   sealSecret, openSecret, openRegistry, sealRegistry, applyRunCreate, applyRunJoin, applyRunLeave, applyRunEdit, publicRuns, applyHuntEdit, keepSiteHunt, mergeCollection, mergeRaid, makeStaleCache, loadExportFile, exportFileAt, saveExportFile, parseScoutLine, applyScout, applySettings, applyGuildFollow, queueDue, makeOauthFetch, makeBnet, relayFromEnv, watchdogVerdict, addonSummary, preferIPv4, relayCheck, relayRetry, makeLimiter, LOGIN_INFLIGHT, loginOrigin, loginReturn, blizzardWaitMin, cfStale, CF_EVERY_MS, CF_FRESH_MS, EXPORT_PLAN, exportHoursOf, exportTtl } from './lib.mjs';
 import { onSlots } from './crawl-lib.mjs';
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
 import { makeUploadLine } from './upload.mjs';
@@ -744,7 +744,9 @@ async function exportGz() {
 // 10/12 (CHEF : /hs/all.gz vide ≈ 30 min après chaque redémarrage, le fil des statistiques recalculant tout) : le dernier export est
 // gardé sur le disque (.state/all.gz) et servi dès le démarrage, comme un export ancien (le nouveau se construit en fond) ; plus de 24 h : ignoré.
 const EXPORT_FILE = STATE_DIR + 'all.gz';
-const EXPORT = makeStaleCache(exportGz, { ttl: exportTtl(EXPORT_PLAN.HOURS), wait: 2000, initial: loadExportFile(EXPORT_FILE), initialAt: exportFileAt(EXPORT_FILE), onLoad: gz => saveExportFile(EXPORT_FILE, gz) });
+// 15/12 (mémoire) : le fil des statistiques écrit lui-même .state/all.gz ; ici, seulement { file, bytes, at } (plus de copie de ≈ 100 Mo)
+const exportMeta = () => { const at = exportFileAt(EXPORT_FILE); if (!at) return undefined; try { return { file: EXPORT_FILE, bytes: statSync(EXPORT_FILE).size, at }; } catch { return undefined; } };
+const EXPORT = makeStaleCache(exportGz, { ttl: exportTtl(EXPORT_PLAN.HOURS), wait: 2000, initial: exportMeta(), initialAt: exportFileAt(EXPORT_FILE) });
 // 10/12 : reconstruction à heure fixe toutes les exportHours h (réglage de l'admin, 2 par défaut), réglable à chaud
 let EXPORT_HOURS = null, exportSlots = null;
 function setExportHours(h) {
@@ -768,7 +770,7 @@ function startStats() {
     else if (m.type === 'slow') { STATS_SLOW.push({ job: m.job, ms: m.ms, at: new Date(m.at).toISOString() }); if (STATS_SLOW.length > 20) STATS_SLOW.shift(); }   // 09/12 : travaux longs du fil des statistiques
     else if (m.type === 'job' && !STATS_COMPUTE && m.job !== 'counts' && m.job !== 'pop') { /* interrupteur à 0 : gros calculs ignorés ; les comptes et la population passent toujours */ }
     else if (m.type === 'job') { const c = jobCall(m); if (c && crawlWorker) crawlCall(...c).catch(err => console.warn(`relevé (${m.job}) :`, err.message)); }   // 03/12 : gros calculs en { file }, voir job-msg.mjs
-    else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.gz); } }
+    else if (m.type === 'export:res') { const c = exportCalls.get(m.id); if (c) { exportCalls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res({ file: m.file, bytes: m.bytes, at: m.at }); } }
   });
   w.on('error', err => { console.warn('statistiques (fil) :', err.message); EXITS.record('erreur du fil', { thread: 'statistiques', message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); });
   w.on('exit', code => { statsW = null; EXITS.record('fil arrêté', { thread: 'statistiques', code, mem: memNow() }); const wait = code || STATS_TRIPPED ? 15 * 60e3 : 30e3; STATS_TRIPPED = false; console.warn(`statistiques : fil arrêté (${code}), relance dans ${wait / 1000} s`); setTimeout(startStats, wait).unref(); });

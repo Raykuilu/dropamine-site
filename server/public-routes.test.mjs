@@ -224,3 +224,25 @@ test('/hs/char : encadré « En live » (live objet en direct, null hors ligne, 
   assert.deepEqual(['live' in none.body, none.headers['Cache-Control']], [false, 'public, max-age=300']);
   assert.equal((await get('/hs/char?k=eu/inconnu')).code, 404);
 });
+
+test('/hs/all.gz (15/12, mémoire) : { file } servi depuis le disque, en flux ; fichier absent → 503, rien en mémoire', async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
+  const { Writable } = await import('node:stream');
+  const dir = mkdtempSync(join(tmpdir(), 'allgz-')), file = join(dir, 'all.gz'), gz = gzipSync(JSON.stringify({ at: 'y', status: {}, players: [1] }));
+  writeFileSync(file, gz);
+  const run = async meta => {
+    const crawl = { call: async fn => (fn === 'allGz' ? meta : null) }; let code = 0, headers = {}, body = null;
+    const route = hsRoutes({ getCrawl: () => crawl, send: (r, c, b) => { code = c; body = b; r.end(); }, cors: {}, validKey: () => true, regions: ['eu'] });
+    const chunks = [];
+    const res = new Writable({ write(c, e, cb) { chunks.push(c); cb(); } }); res.writeHead = (c, h) => { code = c; headers = h; };
+    const ended = new Promise(r => res.on('finish', r));
+    await route({ method: 'GET', headers: {} }, res, new URL('https://api.dropamine.app/hs/all.gz'));
+    await ended; return { code, headers, body, raw: Buffer.concat(chunks) };
+  };
+  try {
+    const a = await run({ file, bytes: gz.length, at: 1 });
+    assert.equal(a.code, 200); assert.equal(a.headers['Content-Length'], gz.length); assert.ok(a.raw.equals(gz));
+    const b = await run({ file: join(dir, 'absent.gz'), bytes: 9, at: 1 });
+    assert.equal(b.code, 503); assert.deepEqual(b.body, { error: 'export absent' });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

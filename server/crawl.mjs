@@ -413,7 +413,9 @@ export function exportPhases() { return { score: 0, rows: 0, parse: 0, hist: 0, 
 // 11/12 (rg17) : histDb, connexion à part pour l'historique (son propre cache) : sur la même connexion que chars, la lecture des fiches
 // (≈ 1,4 Go en rowid) chassait les pages de hist du cache, relues sur le disque à chaque fiche (export.phases : hist 555 s sur 660 s).
 // prof.raw : taille du texte avant compression (alerte de croissance : plafond V8 d'une chaîne)
-export function buildExportGz(db, status, now = Date.now(), prof = null, histDb = db, nd = null) {   // nd (12/12, rg19) : écriture de l'export allégé en même temps (export-ndjson.mjs)
+// 15/12 (mémoire : export ≈ +650 Mo de rss) : sink(buffer), membres gzip écrits au fil de l'eau (fichier) au lieu d'être gardés ; avec sink,
+// la fonction rend le nombre d'octets écrits (sans sink : le Buffer entier, comme avant)
+export function buildExportGz(db, status, now = Date.now(), prof = null, histDb = db, nd = null, sink = null) {   // nd (12/12, rg19) : écriture de l'export allégé en même temps (export-ndjson.mjs)
   const clock = prof ? () => performance.now() : () => 0;
   let t0 = clock();
   const sc = scoreRanks(db);   // 30/11 : rang officiel = Score global (aperçus de liens du site)
@@ -423,7 +425,8 @@ export function buildExportGz(db, status, now = Date.now(), prof = null, histDb 
   // membres gzip mis bout à bout (format gzip valide, lu tel quel par gunzipSync et par curl), jamais de chaîne géante.
   const out = [], header = '{"at":' + JSON.stringify(new Date(now).toISOString()) + ',"status":' + JSON.stringify(status) + ',"players":[';
   let buf = [header], size = header.length;
-  const flush = () => { if (buf.length) { const a = clock(); out.push(gzipSync(buf.join(''), { level: 6 })); if (prof) prof.gzip += clock() - a; buf = []; size = 0; } };
+  let written = 0;
+  const flush = () => { if (buf.length) { const a = clock(), g = gzipSync(buf.join(''), { level: 6 }); if (prof) prof.gzip += clock() - a; buf = []; size = 0; if (sink) { sink(g); written += g.length; } else out.push(g); } };
   const hq = histDb.prepare('SELECT d, t, s, hk, r, ll FROM hist WHERE key = ? ORDER BY d');
   let first = true;
   // 08/12 : par tranches de rowid (read-slices.mjs) : une seule lecture de toutes les fiches bloquait la recopie du WAL (26 s sur la
@@ -449,9 +452,9 @@ export function buildExportGz(db, status, now = Date.now(), prof = null, histDb 
   }
   if (prof) prof.raw += header.length + 2;
   buf.push(']}'); flush();
-  const gz = Buffer.concat(out);
-  if (prof) { prof.bytes = gz.length; for (const k of ['score', 'rows', 'parse', 'hist', 'assemble', 'json', 'gzip']) prof[k] = Math.round(prof[k]); }
-  return gz;
+  const gz = sink ? null : Buffer.concat(out);
+  if (prof) { prof.bytes = sink ? written : gz.length; for (const k of ['score', 'rows', 'parse', 'hist', 'assemble', 'json', 'gzip']) prof[k] = Math.round(prof[k]); }
+  return sink ? written : gz;
 }
 // histogramme perf_hooks (nanosecondes) → millisecondes arrondies au dixième
 export const loopSnapshot = h => { const ms = v => (Number.isFinite(v) ? Math.round(v / 1e5) / 10 : null); return { p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max), mean: ms(h.mean) }; };
