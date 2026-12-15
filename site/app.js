@@ -5248,12 +5248,13 @@ function renderGuildListNew() {
   const facChips = `<div class="chips gfacs seg" role="group">${['', 'ALLIANCE', 'HORDE'].map(f => `<span class="chip${gf === f ? ' on' : ''}" data-gfac="${f}" role="button" tabindex="0">${f ? `<i class="cdot" style="background:${f === 'HORDE' ? 'var(--horde)' : 'var(--alliance)'}"></i>${f === 'HORDE' ? 'Horde' : 'Alliance'}` : t('gFacAll')}</span>`).join('')}</div>`;
   const empty = `<div class="empty"><b>${t('noGuildT')}</b>${t(gains ? (state.gdw ? 'dwNone' : 'dgNone') : state.glq || gf ? 'gNoMatchG' : gm ? 'noGuild' : 'gNoRanked', { n: j.min })}</div>`;
   const title = gm ? gmLabel(gm) : sk.label();
-  const tip = gm ? '' : qtip(capF(t('gAvgNote', { top: j.top, min: j.min })));
+  // 15/12 (user) : plus de « ? » seul après le titre (lu comme une donnée manquante) ; la note reste en infobulle du titre
+  const tip = gm ? '' : ` title="${esc(capF(t('gAvgNote', { top: j.top, min: j.min })))}"`;
   const readD = DATA.updated && !isNaN(Date.parse(DATA.updated)) ? new Date(DATA.updated).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) : '';
   const kpi = (n, l) => `<div class="rk-kpi"><b>${n}</b><span>${l}</span></div>`;
   const band = `<div class="rk-band">
       <p class="rk-eye">${esc(t('tab.rank'))} · ${esc(t('tab.guild'))} · Forever ${state.region.toUpperCase()} · ${esc(rsLabel(rs))}</p>
-      <h2>${esc(title)}${tip}</h2>
+      <h2${tip}>${esc(title)}</h2>
       <p class="rk-sub">${t(gm ? 'gBandSubGm' : 'gBandSub')}${rkUpd(j)}</p>
       <div class="rk-kpis">${kpi(fmt(j.total), t('gKfRanked'))}${best != null ? kpi(gv(best), t(gm ? 'gKfBestGm' : 'gKfBest')) : ''}${!gm && j.min ? kpi(fmt(j.min), t('gKfMin')) : ''}${readD ? kpi(esc(readD), t('rkKfRead') + (Pause.paused() ? ' ' + t('rkKfPaused') : '')) : ''}</div>
     </div>`;
