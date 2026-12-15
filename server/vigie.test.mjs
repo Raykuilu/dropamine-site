@@ -49,3 +49,11 @@ test('vigie : route admin seulement, en GET, sans cache navigateur', () => {
   assert.match(block, /'Cache-Control': 'no-store'/);
   assert.match(src, /'\/admin\/health', '\/admin\/vigie'/);
 });
+
+test('vigie : status demandé seulement quand les régions ont plus de 30 s (économie DEV PERF)', async () => {
+  let t = NOW; const asked = [];
+  const get = makeVigie({ getFeed: async (s, withStatus) => { asked.push(withStatus); return withStatus ? { status: { waitingBy: { eu: 1 } }, events: [] } : { events: [ev(5, 'char', 'eu/q', 1)] }; }, now: () => t });
+  await get(0); t += 3e3; const b = await get(0); t += 3e3; await get(0); t += 25e3; await get(0);
+  assert.deepEqual(asked, [true, false, false, true]);
+  assert.equal(b.regions[0].waiting, 1); assert.equal(b.pulses.length, 1);
+});

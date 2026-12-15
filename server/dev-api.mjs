@@ -64,6 +64,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const API = {
     status: () => ({ ...crawlCounts(db), dev: true }),
     feed: () => ({ status: crawlCounts(db), events: [] }),
+    feedEvents: () => ({ events: [] }),
     search: (q, limit, rs) => searchChars(db, q, limit, rs),
     rsinfo: r => ({ region: r, ...rulesetCounts(db, r) }),
     rankList: o => rankList(db, o),

@@ -35,6 +35,7 @@ import { createLimiter, clientIp, setClientIpHook, SECURITY_HEADERS, readBody } 
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
 import { makeVigie } from './vigie.mjs';
+import { makeSeries, makeEvents, makeVisitors, buildLive, pills, apiSummary, AUDIT_EVENTS, LIVE as ADMIN_LIVE } from './admin-live.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
 import { guildRace } from './raid-guild.mjs';
@@ -332,6 +333,13 @@ const COMMIT = (() => { try {
 } catch { return null; } })();
 // mesure d'audience maison (sans cookie ni IP) et journal des actions des comptes (30 jours), pour la page admin
 const AUDIT = createAnalytics(STATE_DIR);
+// 15/12 (nuit, centre de contrôle, admin-live.mjs) : journal unifié, séries 24 h, visiteurs en direct (adresses hachées, sel du processus)
+const EVENTS = makeEvents(), LIVE_SERIES = makeSeries({ file: STATE_DIR + 'admin-series.json' });
+const VISIT_SALT = randomBytes(16), VISITORS = makeVisitors({ hash: ip => createHmac('sha256', VISIT_SALT).update(ip).digest('base64url').slice(0, 16) });
+{ const log = AUDIT.log.bind(AUDIT);   // action admin : chemin seulement (jamais le corps de la requête)
+  AUDIT.log = (type, who, detail = null) => { if (AUDIT_EVENTS[type]) EVENTS.push(type, AUDIT_EVENTS[type], `${String(who ?? '').trim()} ${type === 'admin' ? String(detail ?? '').split(' ')[0] : type === 'login' || type === 'login-fail' ? '' : String(detail ?? '').slice(0, 60)}`.trim()); return log(type, who, detail); }; }
+{ const rec = ERRORS.record.bind(ERRORS);
+  ERRORS.record = (level, source, msg, ...r) => { if (level === 'warn' || level === 'error' || level === 'fatal') EVENTS.push('erreur', level === 'warn' ? 'warn' : 'crit', `${source} : ${String(msg ?? '').slice(0, 120)}`); return rec(level, source, msg, ...r); }; }
 const PASSKEYS = makePasskeyStore(STATE_DIR + 'passkeys.json');
 const PK_CHALLENGES = makeChallenges({ ttl: 120e3 });
 const PK_TRIES = new Map();   // adresse → dates des essais (10 par minute au plus)
@@ -475,7 +483,7 @@ async function adminDeliver(msg, { owner = null, force = false } = {}) {
   }
   return r;
 }
-const alertOut = msg => { if (msg) { console.warn(new Date().toISOString(), 'alerte admin :', msg.title, '—', msg.body); adminDeliver(msg).catch(err => console.warn('alerte admin :', err.message)); } };
+const alertOut = msg => { if (msg) { EVENTS.push('alerte', msg.level === 'critical' ? 'crit' : msg.level === 'info' ? 'info' : 'warn', `${msg.title} — ${msg.body}`); console.warn(new Date().toISOString(), 'alerte admin :', msg.title, '—', msg.body); adminDeliver(msg).catch(err => console.warn('alerte admin :', err.message)); } };
 // résumés « info » : à chaque changement d'heure, par compte (ses types actifs) ; pendant ses heures calmes ils attendent
 async function flushInfo(force = false) {
   const items = ALERTS.takeHour(force), now = Date.now();
@@ -541,7 +549,10 @@ async function health() {
     admin: { devices: APUSH.count(), lastSendAt: APUSH_STATE.lastSendAt, lastSendOk: APUSH_STATE.lastSendOk, openIncidents: ALERTS.openKeys() } };
   const e = ERRORS.last24h();
   c.errors = { state: e.fatal24h ? 'down' : e.errors24h ? 'warn' : 'ok', last24h: e.last24h, unseen: e.unseen, fatal24h: e.fatal24h };
-  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, streamers: STREAMERS.counts() };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
+  // 15/12 (nuit) : pastilles de la salle de contrôle (admin 4.8), mêmes vérifications présentées en liste
+  const cf = { state: !cfStats.at ? 'unknown' : Date.now() - Date.parse(cfStats.at) < 2 * 3600e3 ? 'ok' : 'warn' };
+  const pl = pills({ ...c, curseforge: cf, backup: { state: 'unknown' } }, apiSummary(ROUTE_LOG.all()));
+  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, pills: pl, streamers: STREAMERS.counts() };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
 }
 // ---------------------------------------------------------------- pilote automatique (30/11)
 // Chien de garde du relevé : chaque minute, statut demandé au fil (30 s au plus). 3 silences d'affilée, ou aucune activité depuis
@@ -567,6 +578,7 @@ setInterval(async () => {
   if (!crawl || !crawlWorker) return;
   const st = await Promise.race([crawl.call('status').catch(() => null), new Promise(r => setTimeout(r, WATCHDOG.TIMEOUT, null))]);
   WATCHDOG.misses = st ? 0 : WATCHDOG.misses + 1;
+  try { LIVE_SERIES.sample(st, cfStats.downloads); } catch { /* séries de l'admin : jamais bloquant */ }
   const why = watchdogVerdict(st, { misses: WATCHDOG.misses, startedAt: crawlStartedAt });   // silence répété, ou inactif alors que rien n'est en pause
   if (why) watchdogRestart(why);
   if (!st) return;
@@ -628,7 +640,21 @@ try {
 // relevé continu de tout le serveur WoW Forever (crawl.mjs), dans son propre fil (crawl-worker.mjs) pour ne jamais
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
 // 15/12 : /admin/vigie (vigie.mjs) : un appel « feed » au fil du relevé (comme /hs/feed), régions recalculées toutes les 30 s
-const VIGIE_GET = makeVigie({ getFeed: since => (crawl ? Promise.race([crawl.call('feed', since), new Promise(r => setTimeout(r, 3000, null))]) : null) });
+// 15/12 (nuit) : /admin/live, une réponse commune à tous les onglets pendant ADMIN_LIVE.CACHE_MS (statut du relevé lu une fois)
+const LIVE_CACHE = { at: 0, p: null };
+function liveData() {
+  if (LIVE_CACHE.p && Date.now() - LIVE_CACHE.at < ADMIN_LIVE.CACHE_MS) return LIVE_CACHE.p;
+  LIVE_CACHE.at = Date.now();
+  LIVE_CACHE.p = (async () => {
+    const st = crawl ? await Promise.race([crawl.call('status').catch(() => null), new Promise(r => setTimeout(r, 5000, null))]) : null, now = Date.now();
+    const rl = relayCheck(bnet.accessRefusals(now), st?.blizzard?.relay?.access ?? null, { on: bnet.via === 'relay' || st?.blizzard?.relay?.via === 'relay' });
+    return buildLive({ st, series: LIVE_SERIES, routes: ROUTE_LOG.all(), now, visitorsLive: VISITORS.count(), downloads: cfStats.downloads,
+      nextTask: st?.export?.nextAt ? { label: 'Export complet', at: st.export.nextAt } : null,
+      relay: { ok: rl.state === 'ok', state: rl.state, on: rl.on, refusalsLastHour: rl.refusalsLastHour, lastOkAt: null, latencyMs: null } });
+  })().catch(() => null);
+  return LIVE_CACHE.p;
+}
+const VIGIE_GET = makeVigie({ getFeed: (since, withStatus) => (crawl ? Promise.race([crawl.call(withStatus ? 'feed' : 'feedEvents', since), new Promise(r => setTimeout(r, 3000, null))]) : null) });
 let crawl = null, crawlWorker = null;
 // 30/11 : interrupteur des calculs du fil des statistiques (réglage statsCompute, 1 par défaut), sans redémarrage
 let STATS_COMPUTE = true;
@@ -895,6 +921,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '', { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });
 
     if (url.pathname === '/hit' && req.method === 'POST') {
+      try { VISITORS.hit(ipOf(req)); } catch { /* compteur en direct */ }
       try { AUDIT.hit(ipOf(req), req.headers['user-agent'] || '', await readBody(req, 2000)); } catch { /* visite ignorée */ }
       return send(res, 204, '', cors);
     }
@@ -1115,7 +1142,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -1219,6 +1246,13 @@ const server = createServer(async (req, res) => {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
         return send(res, 200, STREAMERS.view(), { ...cors, 'Cache-Control': 'no-store' });
+      }
+      // 15/12 (nuit, ADMIN 2.0 4.8) : chiffres animés (un appel toutes les 5 s) et journal unifié ; lecture seule
+      if ((url.pathname === '/admin/live' || url.pathname === '/admin/events') && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        const body = url.pathname === '/admin/events' ? EVENTS.since(url.searchParams.get('since')) : await liveData();
+        return send(res, 200, body, { ...cors, 'Cache-Control': 'no-store' });
       }
       // 15/12 (ADMIN 2.0) : globe de la Vigie, régions et impulsions des fiches lues (vigie.mjs), lecture seule
       if (url.pathname === '/admin/vigie' && req.method === 'GET') {

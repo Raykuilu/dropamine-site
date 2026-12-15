@@ -11,6 +11,7 @@ export function makeRouteLog({ routes = LOGGED_ROUTES, windowMs = 30 * 60e3, max
       const list = by.get(route); if (!list) return;
       const t = now(); list.push({ at: t, ms: Math.round(ms), code }); prune(list, t);
     },
+    all() { const t = now(), out = []; for (const list of by.values()) { prune(list, t); out.push(...list); } return out; },   // 15/12 : /admin/live (toutes routes)
     summary() {
       const t = now(), out = {};
       for (const [route, list] of by) {

@@ -44,6 +44,7 @@ const API = {
   applyGuilds: l => crawl.applyGuilds(l),
   applyPop: v => crawl.applyPop(v),
   feed: since => ({ status: crawl.status(), events: crawl.feed(since) }),
+  feedEvents: since => ({ events: crawl.feed(since) }),   // 15/12 : /admin/vigie sans status() complet (régions encore fraîches)
   search: (q, limit, rs) => crawl.search(q, limit, rs),
   rsinfo: r => crawl.rsinfo(r),
   rankList: o => crawl.rankList(o),

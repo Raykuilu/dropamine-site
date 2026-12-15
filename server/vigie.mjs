@@ -24,14 +24,14 @@ export function vigiePulses(feed, since = 0, now = Date.now(), { window = VIGIE.
   return { pulses, cursor };
 }
 
-// getFeed(since) → { status, events } (crawl.call('feed', since), comme /hs/feed) : un seul appel au fil du relevé ;
-// les régions sont recalculées depuis status au plus toutes les TTL
+// getFeed(since, withStatus) → { status?, events } : withStatus seulement quand les régions ont plus de TTL (DEV PERF, 15/12 :
+// status() complet à chaque lecture coûtait ~25 s de fil du relevé par heure à 5 onglets) ; sinon events seuls
 export function makeVigie({ getFeed, ttl = VIGIE.TTL, now = () => Date.now() }) {
   let regions = [], at = -Infinity;
   return async (since = 0) => {
-    const s = Math.max(0, Math.floor(+since || 0));
-    const f = await Promise.resolve().then(() => getFeed(s)).catch(() => null);
-    if (f?.status && now() - at >= ttl) { regions = vigieRegions(f.status); at = now(); }
+    const s = Math.max(0, Math.floor(+since || 0)), stale = now() - at >= ttl;
+    const f = await Promise.resolve().then(() => getFeed(s, stale)).catch(() => null);
+    if (f?.status && stale) { regions = vigieRegions(f.status); at = now(); }
     const { pulses, cursor } = vigiePulses(f?.events, s, now());
     return { at: new Date(now()).toISOString(), regions, pulses, cursor };
   };
