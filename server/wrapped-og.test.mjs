@@ -140,7 +140,7 @@ test('/w/ : rangée de partage (wrShareRow) sous l’image, lien /w/ public, nom
     const h = sharePage(w, { key: 'eu/ana-fam', lang, siteUrl: 'https://dropamine.app', publicUrl: 'https://api.dropamine.app' });
     assert.ok(h.includes('class="wr-soc wsoc"'), lang);
     assert.ok(h.indexOf('class="wr-soc wsoc"') > h.indexOf('class="wl-img"'), 'sous l’image');
-    assert.ok(h.includes(`data-u="https://api.dropamine.app/w/eu/ana-fam${lang === 'fr' ? '' : '?l=en'}"`), lang);
+    assert.ok(h.includes(`data-u="https://api.dropamine.app/w/eu/ana-fam${lang === 'fr' ? '?l=fr' : '?l=en'}"`), lang);
     assert.ok(!h.includes('A<b>"na') && h.includes('A&lt;b&gt;&quot;na'), 'nom échappé');
     assert.ok(/data-soc="whatsapp"[\s\S]*rel="noopener noreferrer"/.test(h));
   }

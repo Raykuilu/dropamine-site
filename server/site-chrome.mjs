@@ -68,7 +68,7 @@ const SOC_W = [['whatsapp', 'WhatsApp', (u, x) => 'https://wa.me/?text=' + encod
 // wrShareRow({ region, slug, name, title, lang }) : le HTML de la rangée et son petit script (Partager sur téléphone, Copier le lien)
 export function wrShareRow({ region, slug, name, title, lang = 'en' }) {
   const fr = lang === 'fr', e = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const u = `${WR_PUB}/w/${encodeURIComponent(region)}/${encodeURIComponent(slug)}${fr ? '' : '?l=en'}`;
+  const u = `${WR_PUB}/w/${encodeURIComponent(region)}/${encodeURIComponent(slug)}${fr ? '?l=fr' : '?l=en'}`;   // 15/12 : /w/ est en anglais sans ?l, le lien français le dit
   const x = fr ? `Mon Forever Wrapped 2026 : ${name}, ${title}` : `My Forever Wrapped 2026: ${name}, ${title}`;
   const on = n => (fr ? 'Partager sur ' : 'Share on ') + n, ico = d => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
   const copy = fr ? 'Copier le lien' : 'Copy link', copied = fr ? 'Lien copié' : 'Link copied';
