@@ -25,10 +25,30 @@ test('memo : un échec n’est pas gardé, borne du nombre de clés', async () =
 
 test('memo : /hs/raids et /hs/raids/guild passent par la mémoire de 60 s, 503 non gardé', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const RAIDS_MEMO = makeMemo\(\{ ttl: 60e3, max: 400 \}\)/);
+  assert.match(src, /const RAIDS_MEMO = makeMemo\(\{ ttl: 60e3, max: 8 \}\)/);
   assert.match(src, /RAIDS_MEMO\.get\('raids:' \+ region/);
   assert.match(src, /if \(!body\) \{ RAIDS_MEMO\.clear\(\); return send\(res, 503/);
   assert.match(src, /RAIDS_MEMO\.get\('kills'/);
-  assert.match(src, /RAIDS_MEMO\.get\(`guild:\$\{region\}:\$\{name\}`/);
+  assert.match(src, /GUILD_MEMO\.get\(guildKey\(region, name\)/);
   assert.ok(!src.includes('raids-avant-memo'));
+});
+
+// 15/12 (DEV PERF, kit eebd4074 b et c) : raids/kills et fiches de guilde dans deux mémoires ; clé de guilde normalisée
+test('server.mjs : mémoire des guildes séparée, clé normalisée', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /RAIDS_MEMO = makeMemo\(\{ ttl: 60e3, max: 8 \}\), GUILD_MEMO = makeMemo\(\{ ttl: 60e3, max: 400 \}\)/);
+  assert.match(src, /RAIDS_MEMO\.get\('raids:' \+ region/);
+  assert.match(src, /RAIDS_MEMO\.get\('kills'/);
+  assert.match(src, /GUILD_MEMO\.get\(guildKey\(region, name\)/);
+  assert.doesNotMatch(src, /RAIDS_MEMO\.get\(`guild:/);
+  assert.match(src, /\.trim\(\)\.replace\(\/\\s\+\/g, ' '\)\.slice\(0, 60\)/);
+});
+
+test('makeMemo : 400 clés dans une mémoire ne chassent rien dans une autre', async () => {
+  const a = makeMemo({ max: 8 }), b = makeMemo({ max: 400 });
+  await a.get('raids:eu', () => 1);
+  for (let i = 0; i < 450; i++) await b.get('g' + i, () => i);
+  let ran = 0; await a.get('raids:eu', () => { ran++; return 2; });
+  assert.equal(ran, 0); assert.equal(b.stats().keys, 400);
 });

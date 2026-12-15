@@ -39,7 +39,7 @@ import { makeMemo } from './memo.mjs';
 import { makeSeries, makeEvents, makeVisitors, buildLive, pills, apiSummary, AUDIT_EVENTS, LIVE as ADMIN_LIVE } from './admin-live.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
-import { guildRace } from './raid-guild.mjs';
+import { guildRace, guildKey } from './raid-guild.mjs';
 import { makeNoel } from './noel.mjs';
 import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
@@ -624,7 +624,8 @@ setInterval(() => { if (RUNS) notify(dueReminders(RUNS.runs ?? [], reminded, Dat
 // ---------------------------------------------------------------- HTTP
 // 15/12 (nuit) : corps déjà en JSON (réponses gardées en mémoire, sérialisées une seule fois)
 function sendJsonText(res, status, text, headers = {}) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }); res.end(text); }
-const RAIDS_MEMO = makeMemo({ ttl: 60e3, max: 400 });
+// 15/12 (DEV PERF, kit eebd4074 b) : deux mémoires, pour que 400 fiches de guilde ne chassent pas raids:eu/us ni kills
+const RAIDS_MEMO = makeMemo({ ttl: 60e3, max: 8 }), GUILD_MEMO = makeMemo({ ttl: 60e3, max: 400 });
 function send(res, status, body, headers = {}) {
   const json = typeof body !== 'string';
   res.writeHead(status, { 'Content-Type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
@@ -949,12 +950,13 @@ const server = createServer(async (req, res) => {
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {
-      const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu', name = String(url.searchParams.get('g') ?? '').trim().slice(0, 60);
+      const region = url.searchParams.get('r') === 'us' ? 'us' : 'eu', name = String(url.searchParams.get('g') ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
       if (!name) return send(res, 400, { error: 'guilde manquante' }, cors);
       const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
       if (!uploads) return send(res, 503, { error: 'raids indisponibles' }, cors);
       const kills = await RAIDS_MEMO.get('kills', () => ['eu', 'us'].flatMap(r => mergeKills(raidKills(uploads, r), WCLT ? WCLT.killsFor(r) : []).map(k => ({ ...k, region: r }))));
-      const v = await RAIDS_MEMO.get(`guild:${region}:${name}`, () => guildRace({ kills, region, guild: name, table: raidTable(), bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) }));
+      // clé normalisée (casse, espaces) : « Everybody Knows » et « everybody  knows » partagent un calcul (kit eebd4074 c)
+      const v = await GUILD_MEMO.get(guildKey(region, name), () => guildRace({ kills, region, guild: name, table: raidTable(), bosses: WCLT?.bosses() ?? null, streamers: STREAMERS.guildStreamers(LIVE.watchOf) }));
       if (!v) return send(res, 404, { error: 'guilde inconnue' }, { ...cors, 'Cache-Control': 'public, max-age=60' });
       return send(res, 200, v, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
