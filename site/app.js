@@ -7178,7 +7178,7 @@ const Raids = (() => {
     const addonV = p?.dropamine?.version, addonNeed = newerVersion(addonLatest(), '3.16.0'), addonOk = addonV && newerVersion(addonV, addonNeed) === addonV;
     const prep = p ? `<section class="rd-c rd-prep"><p class="rd-k">${t('rdPrep')} · ${esc(p.name)}</p>
       <dl class="rd-dl"><div><dt>${t('rdLvl60')}</dt><dd class="${p.level >= 60 ? 'ok' : ''}">${p.level >= 60 ? t('rdReady') : t('rdLvlLeft', { n: 60 - p.level })}</dd></div>
-      <div><dt>${t('rdGuild')}</dt><dd>${p.guild ? esc(p.guild.name) : t('rdNoGuildMine')}</dd></div>
+      <div><dt>${t('rdGuild')}</dt><dd>${p.guild ? RGuild.link(p.guild.name, p.region || 'eu') : t('rdNoGuildMine')}</dd></div>
       <div><dt>${t('rdAddonL', { v: esc(addonNeed) })}</dt><dd class="${addonOk ? 'ok' : ''}">${addonOk ? t('rdAddonOk') : t('rdAddonTodo', { d: dShort })}</dd></div></dl>
       ${hunt.length ? `<p class="rd-k">${t('rdHunt')}</p><ul class="rd-wh">${hunt.slice(0, 4).map(h => `<li>${itemImg(h.id, 36)}<b ${itemCol(h.id)}>${esc(itemName(h.id))}</b></li>`).join('')}</ul>` : ''}</section>`
       : `<section class="rd-c rd-prep"><p class="rd-k">${t('rdPrep')}</p><p class="rd-sub">${t('rdWaitIn')}</p><a class="btn" href="?p=join" data-view-link="join">${t('acct.in')}</a></section>`;
@@ -7222,7 +7222,7 @@ const Raids = (() => {
       const x = bx.get(e.e), first = e.type === 'first';
       const ic = e.type === 'item' && e.item ? itemImg(e.item) : first ? (isOny(x?.b) ? medal(x) : `<span class="rd-md cr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17h16l-1.5-9-4.5 4-2-6-2 6-4.5-4z"/></svg></span>`) : medal(x);
       const what = e.type === 'item' && e.item ? `<b ${itemCol(e.item)}>${esc(itemName(e.item))}</b><span>${esc(e.char || '')} · ${stS(e.status)}</span>`
-        : `<b>${t(first ? 'rdFirst' : 'rdKill')} · ${x ? (x.known ? esc(x.b.name) : esc(x.r.name)) : ''}</b><span>${esc(e.guild || e.char || '')}${first ? '' : ` · ${stS(e.status)}`}</span>`;
+        : `<b>${t(first ? 'rdFirst' : 'rdKill')} · ${x ? (x.known ? esc(x.b.name) : esc(x.r.name)) : ''}</b><span>${e.guild ? RGuild.link(e.guild, e.reg || state.region) : esc(e.char || '')}${first ? '' : ` · ${stS(e.status)}`}</span>`;
       return `<li class="${first ? 'f' : ''}">${ic}<div><time class="num">${hm(e.t)}</time>${what}</div></li>`;
     }).join('');
     const band = live ? `<section class="rd-live" aria-label="${t('rdLive')}"><div class="rd-lh"><b><span class="rd-dot"></span>${t('rdLive')}</b><a href="#rd-loot" data-rdjump="rd-loot">${t('rdSeeAll')} →</a></div><ol>${live}</ol></section>` : '';
@@ -7234,7 +7234,7 @@ const Raids = (() => {
     const fEU = new Map(((state.region === 'eu' ? j : jo)?.firsts || []).map(f => [f.e, f])), fUS = new Map(((state.region === 'us' ? j : jo)?.firsts || []).map(f => [f.e, f]));
     const all = shown.flatMap(r => (r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => bx.get(b.e)));
     const known = all.filter(x => x.known || fEU.has(x.b.e) || fUS.has(x.b.e)), unk = all.filter(x => !known.includes(x));
-    const cell = (f, lab) => f ? `<div class="rd-fk"><span class="rd-rg">${lab}</span><b>${esc(f.guild)}</b> <time class="num">${day(f.t)} · ${hm(f.t)}</time><small>${esc(f.realmName || f.realm || '')}</small>${badge(f.status)}</div>`
+    const cell = (f, lab) => f ? `<div class="rd-fk"><span class="rd-rg">${lab}</span><b>${RGuild.link(f.guild, f.reg || state.region)}</b> <time class="num">${day(f.t)} · ${hm(f.t)}</time><small>${esc(f.realmName || f.realm || '')}</small>${badge(f.status)}</div>`
       : `<div class="rd-fk none"><span class="rd-rg">${lab}</span>${t('rdNobody')}</div>`;
     const raceRow = x => `<li class="${x.known ? '' : 'unk'}"><div class="rd-bo">${medal(x)}<div><b>${bname(x)}</b><small>${esc(x.r.name)}</small></div></div>${cell(fEU.get(x.b.e), 'EU')}${cell(fUS.get(x.b.e), 'US')}</li>`;
     const race = `<section class="rd-c rd-race"><p class="rd-k">${t('rdRace')}</p><p class="rd-sub">${t('rdRaceSub')}</p>
@@ -7321,7 +7321,7 @@ const Raids = (() => {
           <span class="rb-tag">${t('rbLiveTag')}</span><span class="rb-pl" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
           ${main.viewers != null ? `<span class="rb-vw">${RB_EYE}${fmt(main.viewers)}</span>` : ''}</button>`;
     const tt = rbTitle(main.title);
-    const sub = [main.guild?.name ? `<b>${esc(main.guild.name)}</b>${rbRegChip(main.guild.region)}` : '', main.raid ? esc(main.raid) : ''].filter(Boolean).join(' · ');
+    const sub = [main.guild?.name ? `<b>${RGuild.link(main.guild.name, main.guild.region || state.region)}</b>${rbRegChip(main.guild.region)}` : '', main.raid ? esc(main.raid) : ''].filter(Boolean).join(' · ');
     const card = `<section class="rb-player"><div class="rb-scr">${screen}</div>
       <div class="rb-pi"><div><p class="rb-ln">${esc(main.name || main.login)}${demo ? ` <span class="rb-demo" title="${esc(t('rbDemoTip'))}">${t('rbDemo')}</span>` : ` <span class="rb-live">${t('rbLiveTag')}</span>`}</p>${sub ? `<p class="rb-ps">${sub}</p>` : ''}${tt ? `<p class="rb-tt" title="${esc(tt)}">${esc(tt)}</p>` : ''}</div>
       ${demo ? '' : `<a class="rb-tw" href="https://www.twitch.tv/${encodeURIComponent(main.login)}" target="_blank" rel="noopener">${t('rbOpenTw')}</a>`}</div></section>`;
@@ -7341,7 +7341,7 @@ const Raids = (() => {
     const nDown = raids.reduce((n, r) => n + r.bosses.filter(b => down.has(b.e)).length, 0);
     const bName = e => { const x = bx.get(e); return x?.known ? esc(x.b.name) : t('rdUnk'); }, rName = e => esc(bx.get(e)?.r.name || '');
     const chrono = all.filter(f => first.get(f.e) === f).sort((a, b) => b.t - a.t);
-    const fRow = f => `<li><time class="num"><small>${day(f.t)}</small><b>${hm(f.t)}</b></time><div><p><b>${esc(f.guild || '')}</b>${rbRegChip(f.reg)} ${t('rbFirstOf', { b: `<b>${bName(f.e)}</b>` })}</p><small>${rName(f.e)}${rbSrc(f)}</small></div></li>`;
+    const fRow = f => `<li><time class="num"><small>${day(f.t)}</small><b>${hm(f.t)}</b></time><div><p><b>${RGuild.link(f.guild || '', f.reg)}</b>${rbRegChip(f.reg)} ${t('rbFirstOf', { b: `<b>${bName(f.e)}</b>` })}</p><small>${rName(f.e)}${rbSrc(f)}</small></div></li>`;
     // lives
     const demo = !lv, L = (lv ? lv.live : RB_DEMO).slice().sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
     const lp = livePart(L, demo);
@@ -7356,7 +7356,7 @@ const Raids = (() => {
           ${nextB.length ? `<p class="rd-k rb-lk">${t('rbNext')}</p><ol class="rb-nb">${nextB.map(({ b, r }) => `<li><b>${bName(b.e)}</b><small>${esc(r.name)}</small></li>`).join('')}</ol>` : ''}</section>`
       : `<div class="rb-hd"><h2>${t('rbRace')}</h2><p class="rb-sub">${t('rbDownR', { n: nDown, t: tot })}</p></div><div class="rb-sum">${raids.map(r => `<section class="rd-c">${(() => { const n = r.bosses.filter(b => down.has(b.e)).length, last = chrono.find(f => bx.get(f.e)?.r.id === r.id);
           if (raidShut(r)) return `<div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${roHtml(r)}</div>`;
-          return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>${last ? `<p class="rb-lt">${t('rbLatestOne', { b: `<b>${bName(last.e)}</b>`, g: `<b>${esc(last.guild || '')}</b>` })}${rbRegChip(last.reg)}</p>` : `<p class="rb-lt rb-ny">${t('rbNoneYet')}</p>`}`; })()}</section>`).join('')}</div>`;
+          return `<div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}</div>${last ? `<p class="rb-lt">${t('rbLatestOne', { b: `<b>${bName(last.e)}</b>`, g: `<b>${RGuild.link(last.guild || '', last.reg)}</b>` })}${rbRegChip(last.reg)}</p>` : `<p class="rb-lt rb-ny">${t('rbNoneYet')}</p>`}`; })()}</section>`).join('')}</div>`;
     const top = lp.top ? `<div class="rb-top"><div class="rb-lv"><div class="rb-stk">${lp.top}</div></div>${race}</div>` : `${lp.none}${race}`;
     // la course en détail : une carte par raid, une ligne par boss
     const det = !nDown ? `<p class="rb-nokill">${t('rbNoKill')}</p>` : `<div class="rb-hd"><h2>${t('rbDetail')}</h2><p class="rb-sub">${t('rbPerBoss')}</p></div>
@@ -7364,7 +7364,7 @@ const Raids = (() => {
         if (raidShut(r)) return `<section class="rd-c rb-rc"><div class="rb-sr rb-shut"><p><b>${esc(r.name)}</b></p>${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}${roHtml(r)}</div></section>`;
         return `<section class="rd-c rb-rc"><div class="rb-sr"><p><b>${esc(r.name)}</b><em class="num">${n}<small>/${r.bosses.length}</small></em></p>${rbSq(r, down)}${size(r) ? `<p class="rb-sub">${t('rbPlayers', { n: size(r) })}</p>` : ''}</div>
           <ol class="rb-bl">${r.bosses.slice().sort((a, b) => a.order - b.order).map(b => { const f = first.get(b.e);
-            return f ? `<li><div><b>${bName(b.e)}</b><small class="num">${rbWhen(f.t)}${rbSrc(f)}</small></div><div class="rb-gw"><b title="${esc(f.guild || '')}">${esc(f.guild || '')}</b>${rbRegChip(f.reg)}</div></li>`
+            return f ? `<li><div><b>${bName(b.e)}</b><small class="num">${rbWhen(f.t)}${rbSrc(f)}</small></div><div class="rb-gw"><b title="${esc(f.guild || '')}">${RGuild.link(f.guild || '', f.reg)}</b>${rbRegChip(f.reg)}</div></li>`
               : `<li class="ny"><div><b>${bName(b.e)}</b><small>${t('rbNotYet')}</small></div><span aria-hidden="true">—</span></li>`; }).join('')}</ol></section>`; }).join('')}</div>`;
     // top guildes : les deux régions, filtres région et type de royaume ; podium (2, 1, 3) puis la suite
     const gl = [...(j.guilds || []).map(g => ({ ...g, reg })), ...(jo?.guilds || []).map(g => ({ ...g, reg: other }))]
@@ -7442,7 +7442,7 @@ const Raids = (() => {
     const race = `<div class="hr-race">${raids.map(r => { const n = r.bosses.filter(b => down.has(b.e)).length, len = r.bosses.length;
       if (raidShut(r)) return `<div class="hr-r hr-shut"><p class="hr-rn">${esc(r.name)}</p><p class="hr-c ro-s">${roWhen(raidAt(r))}</p></div>`;
       return `<div class="hr-r"><p class="hr-rn">${esc(r.name)}</p><p class="hr-c num"><b>${n}</b><small>/${len}</small></p><span class="hr-bar"><i style="width:${len ? Math.round(n / len * 100) : 0}%"></i></span></div>`; }).join('')}</div>`;
-    const foot = last ? t('hrLatest', { b: `<b>${bx.get(last.e)?.known ? esc(bx.get(last.e).b.name) : t('rdUnk')}</b>`, g: `<b>${esc(last.guild || '')}</b>` }) + rbRegChip(last.reg) : t('hrNoKill');
+    const foot = last ? t('hrLatest', { b: `<b>${bx.get(last.e)?.known ? esc(bx.get(last.e).b.name) : t('rdUnk')}</b>`, g: `<b>${RGuild.link(last.guild || '', last.reg)}</b>` }) + rbRegChip(last.reg) : t('hrNoKill');
     return `<section class="hr-card${main ? '' : ' hr-nolive'}" aria-label="${esc(t('rdTitle'))}">
       <div class="hr-hd"><p class="hr-k">${t('hrKick', { n: nDown, t: tot })}</p><a class="hr-go" href="?p=raids" data-view-link="raids">${t('rdTitle')}${ARROW}</a></div>
       <div class="hr-bd">${lv}${race}</div>
@@ -7708,7 +7708,8 @@ const RGuild = (() => {
     try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); $('span', b).textContent = t('rgCopied'); setTimeout(() => { $('span', b).textContent = t('rgShare'); }, 2000); } } catch { /* partage annulé */ }
   });
   // lien vers la page d'une guilde (admins seulement tant que la page n'est pas validée) ; texte seul pour les autres
-  const link = (name, reg) => Bnet.admin?.() || DEMO === 'rg' ? `<a href="?p=guild&r=${reg}&g=${encodeURIComponent(slug(name))}#raids" data-rg="${esc(name)}" data-rgr="${reg}">${esc(name)}</a>` : esc(name);
+  // 15/12 (user) : chaque mention d'une guilde sur la page Raids (et le bloc Raids de l'accueil) mène à sa page guilde #raids ; admins d'abord
+  const link = (name, reg = state.region) => !name ? '' : Bnet.admin?.() || DEMO === 'rg' ? `<a href="?p=guild&r=${reg || state.region}&g=${encodeURIComponent(slug(name))}#raids" data-rg="${esc(name)}" data-rgr="${reg}">${esc(name)}</a>` : esc(name);
 
   // démo (localhost) : la guilde des maquettes, sur les 22 boss de la table
   function demo(reg, g) {
