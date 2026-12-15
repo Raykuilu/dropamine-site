@@ -104,3 +104,13 @@ test('/me muet : premier dessin au bout de 4 s avec la liste gardée, redessin q
   const tmo = new Function('AbortSignal', 'AbortController', 'return ' + app.match(/const tmo = (ms => [^\n]*\n[^\n]*)/)[1].replace(/;$/, ''))(undefined, AbortController);
   const s = tmo(20).signal; assert.ok(s && !s.aborted); return new Promise(r => setTimeout(() => { assert.ok(s.aborted); r(); }, 60));
 });
+
+// 15/12 (user : « toujours afficher les chiffres, et les modifier en AJAX avec une animation si la vraie version chargée diffère du cache »)
+test('fiche gardée (8, 400 ko, 7 j) montrée tout de suite ; chiffres changés animés (NumFx), rien si identique, rien en prefers-reduced-motion', () => {
+  assert.match(app, /const charCached = k => \{ try \{ const c = JSON\.parse\(localStorage\.getItem\(CHARC \+ k\)/); assert.match(app, /if \(x\.length > 4e5\) return;/); assert.match(app, /while \(ix\.length > 8\) localStorage\.removeItem/);
+  assert.match(app, /if \(c\) \{ DETAIL\.set\(k, Promise\.resolve\(c\.d\)\); api\.then\(a => a && lateChar\(k, a\)\); \}/);
+  assert.match(app, /const c = charCached\(k\); if \(!c\) return req;/);
+  assert.match(app, /if \(!root \|\| !old \|\| calm\.matches \|\| document\.hidden\) return;/); assert.match(app, /if \(o == null \|\| o === n\) continue;/);
+  assert.match(app, /old = box\.dataset\.fx === k \? NumFx\.snap\(box\) : null, r = renderDashNow\(box\);/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.num-fx\{animation:none\}\}/);
+});

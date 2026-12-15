@@ -13,7 +13,7 @@ const fn = name => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 
 const make = () => {
   let release; const gate = new Promise(r => { release = r; });
   const Hs = { get: () => gate.then(() => ({ key: 'eu/ray-kuilu', skills: { cooking: 1 } })) };
-  const env = new Function('Hs', 'fetch', 'tmo', 'DATA', 'pkey', `const DETAIL = new Map();\n${fn('loadDetail')}return loadDetail;`);
+  const env = new Function('Hs', 'fetch', 'tmo', 'DATA', 'pkey', `const DETAIL = new Map(), charCached = () => null, keepChar = () => {}, lateChar = () => {};\n${fn('loadDetail')}return loadDetail;`);
   const loadDetail = env(Hs, () => Promise.reject(new Error('pas de fetch')), () => ({}), { updated: '' }, p => `${p.region}/${p.slug}`);
   return { loadDetail, release };
 };
@@ -37,7 +37,7 @@ test('index remplacé pendant la lecture : le nouvel objet reçoit aussi la fich
 
 test('fiche introuvable : _full quand même (on montre ce que l\'index sait)', async () => {
   const Hs = { get: () => Promise.reject(new Error('500')) };
-  const loadDetail = new Function('Hs', 'fetch', 'tmo', 'DATA', 'pkey', `const DETAIL = new Map();\n${fn('loadDetail')}return loadDetail;`)(
+  const loadDetail = new Function('Hs', 'fetch', 'tmo', 'DATA', 'pkey', `const DETAIL = new Map(), charCached = () => null, keepChar = () => {}, lateChar = () => {};\n${fn('loadDetail')}return loadDetail;`)(
     Hs, () => Promise.reject(new Error('hors ligne')), () => ({}), { updated: '' }, p => `${p.region}/${p.slug}`);
   const p = { region: 'eu', slug: 'x', total: 5 };
   assert.equal((await loadDetail(p))._full, true);

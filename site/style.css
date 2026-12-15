@@ -3228,6 +3228,9 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
    Deux images superposées, éteinte et allumée : l'interrupteur de la guirlande (.xmas.off) efface la seconde. */
 body:has(#noel.on),.gd-page:has(.xsC){overflow-x:clip}
 /* compteur de Noël sous le titre (15/12) : visible sans défiler au téléphone */
+/* chiffre mis à jour après la copie gardée (15/12) : bref éclat doré, sans changer la mise en page */
+.num-fx{animation:numfx .6s ease-out;font-variant-numeric:tabular-nums}@keyframes numfx{from{color:var(--gold);text-shadow:0 0 10px rgba(232,192,112,.6)}}
+@media (prefers-reduced-motion:reduce){.num-fx{animation:none}}
 .xn-cnt{margin:6px 0 10px;font-size:var(--fs-18);line-height:1.35;color:var(--cream)}.xn-cnt b{font-family:var(--num);font-weight:600;font-size:var(--fs-28);color:var(--gold);margin-right:4px}
 .xn-lead{font-family:var(--num);font-weight:600;font-size:var(--fs-28);line-height:1.2;color:var(--gold);text-wrap:balance}.xn-how>div{display:grid;gap:10px;align-content:start}
 .xs-sc{pointer-events:none;user-select:none}.xs-sc img{display:block}.xs{-webkit-mask:linear-gradient(#000 91%,transparent);mask:linear-gradient(#000 91%,transparent)}.xs img{width:100%;height:100%}.xs .xs-on{position:absolute;inset:0;transition:opacity .9s ease}

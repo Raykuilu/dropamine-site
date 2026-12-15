@@ -463,17 +463,56 @@ function loadDetail(p) {
   // 15/12 (« version cachée en cas de bug ») : 3 s pour l'API ; au-delà, la fiche statique (data/c/…, relevé du jour) est montrée tout de
   // suite et la réponse de l'API, si elle finit par venir, la remplace (fusion dans le même objet, puis la page est redessinée)
   if (!DETAIL.has(k)) {
-    const api = Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).catch(() => null).then(d => d?.key === k ? d : null);
-    DETAIL.set(k, Promise.race([api, new Promise(r => setTimeout(r, 3e3, 'late'))]).then(d => d !== 'late' ? d || stat()
+    const api = Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).catch(() => null).then(d => { if (d?.key !== k) return null; keepChar(k, d); return d; });
+    // 15/12 (user : « toujours afficher les chiffres ») : dernière fiche vue sur ce navigateur montrée tout de suite, la neuve la remplace
+    const c = charCached(k);
+    if (c) { DETAIL.set(k, Promise.resolve(c.d)); api.then(a => a && lateChar(k, a)); }
+    else DETAIL.set(k, Promise.race([api, new Promise(r => setTimeout(r, 3e3, 'late'))]).then(d => d !== 'late' ? d || stat()
       : stat().catch(() => null).then(st => { if (st?.key !== k) return api.then(a => a || stat()); api.then(a => a && lateChar(k, a)); return st; })).catch(() => null));
   }
   return DETAIL.get(k).then(d => { if (!p._full && d && d.key === k) Object.assign(p, d); p._full = true; return p; });   // fiche introuvable : on montre ce que l'index sait
 }
-// réponse de l'API arrivée après la fiche statique : versée dans les objets déjà montrés, puis la page en cours est redessinée
+// fiches gardées : les 8 dernières vues, 400 ko au plus chacune, 7 jours
+const CHARC = 'dropChar:', CHARIX = 'dropCharIx';
+const charCached = k => { try { const c = JSON.parse(localStorage.getItem(CHARC + k) || 'null'); return c?.d?.key === k && Date.now() - c.at < 7 * 864e5 ? c : null; } catch { return null; } };
+function keepChar(k, d) {
+  try {
+    const x = JSON.stringify({ at: Date.now(), d }); if (x.length > 4e5) return;
+    const ix = (JSON.parse(localStorage.getItem(CHARIX) || '[]') || []).filter(y => y !== k); ix.push(k);
+    while (ix.length > 8) localStorage.removeItem(CHARC + ix.shift());
+    localStorage.setItem(CHARIX, JSON.stringify(ix)); localStorage.setItem(CHARC + k, x);
+  } catch { /* plein : pas de copie */ }
+}
+// 15/12 (user : « modifier en AJAX avec une animation si la vraie version chargée diffère du cache ») : avant un redessin dû à des
+// données neuves, on relève les petits textes chiffrés de la zone ; après, ceux qui ont changé défilent vers la nouvelle valeur (nombre
+// seul) ou brillent brièvement (~600 ms). Identique : rien ne bouge. prefers-reduced-motion : mise à jour directe.
+const NumFx = (() => {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const path = (e, root) => { let s = ''; for (; e && e !== root; e = e.parentElement) s = e.tagName + (e.parentElement ? [...e.parentElement.children].indexOf(e) : '') + '/' + s; return s; };
+  const leaves = root => [...root.querySelectorAll('b,span,strong,em,p,dd,td,i,small,h2,h3,div')].filter(e => !e.children.length && /\d/.test(e.textContent) && e.textContent.length < 48);
+  const snap = root => root && !root.querySelector('.pskel') ? new Map(leaves(root).map(e => [path(e, root), e.textContent])) : null;
+  const num = s => /^[\s+\-−]*[\d\s\u00a0\u202f,.]+$/.test(s) ? +s.replace(/[^\d.\-−]/g, '').replace('−', '-') : NaN;
+  function play(root, old) {
+    if (!root || !old || calm.matches || document.hidden) return;
+    for (const e of leaves(root)) {
+      const o = old.get(path(e, root)), n = e.textContent; if (o == null || o === n) continue;
+      const a = num(o), b = num(n), sign = /^\s*\+/.test(n) ? '+' : '';
+      if (Number.isInteger(a) && Number.isInteger(b) && Math.abs(b - a) < 1e9) {
+        const t0 = performance.now(), step = now => { const k = Math.min(1, (now - t0) / 600), v = Math.round(a + (b - a) * (1 - (1 - k) ** 3));
+          if (e.isConnected) e.textContent = k < 1 ? sign + fmt(v) : n; if (k < 1 && e.isConnected) requestAnimationFrame(step); };
+        e.textContent = sign + fmt(a); requestAnimationFrame(step);
+      }
+      e.classList.remove('num-fx'); void e.offsetWidth; e.classList.add('num-fx'); setTimeout(() => e.classList.remove('num-fx'), 700);
+    }
+  }
+  return { snap, play };
+})();
+// réponse de l'API arrivée après la fiche statique ou gardée : versée dans les objets déjà montrés, puis la page en cours est redessinée
 function lateChar(k, a) {
   DETAIL.set(k, Promise.resolve(a));
   for (const p of DATA.players) if (pkey(p) === k) Object.assign(p, a, { _full: true });
-  if ((state.view === 'char' && state.c === k) || state.view === 'home') render(false);
+  if (state.view === 'char' && state.c === k) { const v = $('#char'), old = NumFx.snap(v); render(false); NumFx.play(v, old); }
+  else if (state.view === 'home') render(false);
 }
 // Accueil léger : data/home.json (inscrits, joueurs qui ont bougé, top 5, totaux) suffit à l'accueil ;
 // l'index complet (data/hiscores.json) n'est chargé qu'une fois, en ouvrant une autre page, en cherchant ou une fois connecté.
@@ -1348,7 +1387,9 @@ function renderDash() {
   try {
     const now = Date.now(); if (now - dashT > 3000) { dashT = now; dashN = 0; }
     if (++dashN > 40) throw new Error('renderDash en boucle');
-    return renderDashNow(box);
+    // même personnage, données neuves : les chiffres changés s'animent (NumFx) ; autre personnage choisi : pas d'animation
+    const k = selKey?.() || '', old = box.dataset.fx === k ? NumFx.snap(box) : null, r = renderDashNow(box);
+    box.dataset.fx = box.querySelector('.pskel') ? '' : k; NumFx.play(box, old); return r;
   } catch (e) {
     console.error(e);
     $('#home').classList.remove('logged'); box.hidden = false;
@@ -3216,9 +3257,15 @@ const anyPlayer = k => DATA.players.find(x => pkey(x) === k) || SERVER_CHARS.get
 function loadServerChar(k) {
   if (SERVER_CHARS.has(k)) return Promise.resolve(SERVER_CHARS.get(k));
   // 404 : pas (encore) dans le relevé, retenu ; serveur muet ou trop lent : rien de retenu, message et nouvel essai possible
-  return Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).then(p => p, err => err === 404 ? null : undefined)
-    .then(p => { if (p === undefined) { SERVER_FAIL.add(k); return null; } SERVER_FAIL.delete(k);
-      const v = p && p.key === k ? Object.assign(p, { _full: true, _server: true }) : null; SERVER_CHARS.set(k, v); return v; });
+  const req = Hs.get(`/hs/char?k=${encodeURIComponent(k)}&ranks=1`).then(p => p, err => err === 404 ? null : undefined)
+    .then(p => { if (p === undefined) { if (!SERVER_CHARS.get(k)) SERVER_FAIL.add(k); return SERVER_CHARS.get(k) || null; } SERVER_FAIL.delete(k);
+      if (p?.key === k) keepChar(k, p);
+      const old = SERVER_CHARS.get(k), v = p && p.key === k ? Object.assign(p, { _full: true, _server: true }) : null; SERVER_CHARS.set(k, v);
+      if (old && v && state.view === 'char' && state.c === k) { const w = $('#char'), o = NumFx.snap(w); render(false); NumFx.play(w, o); }   // copie gardée déjà montrée
+      return v; });
+  // 15/12 : dernière fiche vue sur ce navigateur : montrée tout de suite, la réponse de l'API la remplace (chiffres changés animés)
+  const c = charCached(k); if (!c) return req;
+  const v = Object.assign(c.d, { _full: true, _server: true }); SERVER_CHARS.set(k, v); return Promise.resolve(v);
 }
 const SERVER_FAIL = new Set();
 // Bouton « Rafraîchir » de la fiche (02/12, admins d'abord) : la relecture passe par la file du serveur (POST /hs/refresh?k=),
