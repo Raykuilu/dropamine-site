@@ -715,9 +715,9 @@ function startCrawlWorker() {
 }
 // fil de lecture : connexion SQLite en lecture seule, jamais bloquée par les écritures du relevé
 const READ_FNS = new Set(['ovKeys', 'search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'marks', 'meDash', 'ranks', 'guildFull', 'guildTop', 'char', 'guild', 'rank']);
-let reader = null, statsW = null, STATS = null, readSlow = null, readFast = null;
+let reader = null, statsW = null, STATS = null, readSlow = null, readFast = null, readMid = null;
 const READ_SLOW = makeSlowLog(1000);   // 15/12 : lectures de plus d'1 s (les 20 dernières), dans /hs/status
-const setReaders = () => { reader = readerMux(readFast, readSlow); };
+const setReaders = () => { reader = readerMux(readFast, readSlow, readMid); };
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {
   const msg = String(m.msg ?? '');
@@ -797,6 +797,7 @@ if (process.env.CRAWL !== 'off') {
   try { startHelper('./hs-reader.mjs', 'lecture du relevé', x => { readSlow = x; setReaders(); }); } catch (err) { console.warn('lecture du relevé indisponible :', err.message); }
   // 15/12 : second fil de lecture, réservé aux lectures d'un visiteur par clé (reader-mux.mjs), cache SQLite de 4 Mo
   try { startHelper('./hs-reader.mjs', 'lecture rapide', x => { readFast = x; setReaders(); }, { cacheKb: 4096, fast: true }); } catch (err) { console.warn('lecture rapide indisponible :', err.message); }
+  try { startHelper('./hs-reader.mjs', 'lecture accueil', x => { readMid = x; setReaders(); }, { cacheKb: 4096, fast: true }); } catch (err) { console.warn('lecture accueil indisponible :', err.message); }
   try { startStats(); } catch (err) { console.warn('statistiques indisponibles :', err.message); }
 }
 // 02/12 (Forever Wrapped) : image d'aperçu de lien /wrapped/<région>/<slug>.png ; moteur chargé au premier rendu, cache .state/og
