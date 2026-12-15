@@ -148,18 +148,33 @@ test('GET : gardé 5 min, sans jamais mettre en file ; retrait et fin de photo a
   const call = async (fn, k, h) => { if (fn === 'guildPhotoStatus') { if (muet) throw new Error('muet'); return etat; } assert.equal(fn, 'guildTop', 'GET ne met jamais en file'); lu.push(k); await attente; return k === 'eu/inconnue' ? null : [0, 1, 2, 3, 4].map(pers).filter(x => !h.includes(x.key)); };
   const route = hsRoutes({ getCrawl: () => ({ call }), cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => retires, send: (r, code, body, h) => Object.assign(r, { code, body, h }) });
   const get = async (k = G) => { const res = {}; await route({ method: 'GET', headers: {} }, res, new URL('https://api/hs/guildphoto?k=' + k)); return res; };
-  for (const s of [{ state: 'idle' }, { state: 'queued', pos: 2, eta: 9 }, { state: 'running', done: 1, total: 4 }]) { etat = s; assert.deepEqual((await get()).body, { ...s, renders: ['r0', 'r1', 'r2'], bodies: ['1M', '1M', '1M'], missing: 2, known: 3, expected: 5 }); }
+  for (const s of [{ state: 'idle' }, { state: 'queued', pos: 2, eta: 9 }, { state: 'running', done: 1, total: 4 }]) { etat = s; assert.deepEqual((await get()).body, { ...s, renders: ['r0', 'r1', 'r2'], bodies: ['1M', '1M', '1M'], missing: 2, known: 3, expected: 5, set: 'top:score', reason: 'auto' }); }
   assert.equal(lu.length, 1, 'une seule lecture pour trois visites'); t.mock.timers.tick(3100); await get(); assert.equal(lu.length, 2, 'en cours : relu toutes les 3 s'); lu.length = 1; etat = { state: 'idle' }; assert.equal((await get()).h['Cache-Control'], 'no-store');
   retires = new Set(['eu/p-1']); assert.deepEqual((await get()).body.renders, ['r0', 'r2'], 'retiré : tout de suite'); assert.equal(lu.length, 2); await get(); assert.equal(lu.length, 2);
   etat = { state: 'done', at: new Date().toISOString(), nextAt: 'x' }; t.mock.timers.tick(1000); await get(); assert.equal(lu.length, 3, 'photo finie depuis : relu'); await get(); assert.equal(lu.length, 3);
   t.mock.timers.tick(5 * 60e3); await get(); assert.equal(lu.length, 4, '5 min passées');
   let libre; attente = new Promise(r => { libre = r; }); t.mock.timers.tick(5 * 60e3); const a = get(), b = get(); await new Promise(r => setImmediate(r)); retires = new Set(['eu/p-1', 'eu/p-2']); const c = get(); await new Promise(r => setImmediate(r)); libre(); attente = null;
   await Promise.all([a, b]); assert.equal(lu.length, 5, 'deux visites ensemble : une lecture'); assert.deepEqual((await c).body.renders, ['r0'], 'retiré pendant la lecture : pas rendu');
-  assert.deepEqual((await get('eu/inconnue')).body, { ...etat, renders: [], bodies: [], missing: 0, known: 0, expected: 0 });
+  assert.deepEqual((await get('eu/inconnue')).body, { ...etat, renders: [], bodies: [], missing: 0, known: 0, expected: 0, set: 'top:score', reason: 'nodata' });
   muet = true; const m = await get(); assert.deepEqual([m.code, m.body.state, m.body.renders.length], [200, 'idle', 1], 'relevé muet : portraits rendus');
   muet = false; etat = { state: 'unavailable' }; assert.deepEqual([(await get()).code, (await get()).body], [503, { state: 'unavailable' }]);
 });
 test('liste des retraits inconnue : rien n’est rendu', async () => {
   const res = {}, route = hsRoutes({ getCrawl: () => ({ call: async () => assert.fail('aucune lecture') }), cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => null, send: (r, code, body) => Object.assign(r, { code, body }) });
   await route({ method: 'POST', headers: {} }, res, new URL('https://api/hs/guildphoto?k=eu/guilde')); assert.deepEqual([res.code, res.body], [503, { state: 'unavailable' }]);
+});
+
+// 15/12 (photo « Top 20 by <stat> », contrat avec DEV SITE) : set=top:<stat> ; set et reason dans la réponse ; inconnu → top:score
+test('set=top:<stat> : ordre par la compétence, set et reason rendus, pas de découverte automatique hors score', async () => {
+  const db = base(), parNiveau = guildTop(db, G, [], 25, undefined, 'total').map(x => x.key);
+  db.prepare("UPDATE sk SET v = 99999 WHERE skill = 'total' AND key = ?").run(parNiveau.at(-1));
+  assert.equal(guildTop(db, G, [], 25, undefined, 'total')[0].key, parNiveau.at(-1), 'ordre de la compétence demandée');
+  const vus = [], call = async (fn, k, h, stat) => { vus.push([fn, stat]); if (fn === 'guildPhotoStatus') return { state: 'idle' }; if (fn === 'guildPhotoAuto') return { state: 'queued' };
+    return [{ key: 'eu/a', render: 'r', body: '1M', missing: false }, { key: 'eu/b', render: null, body: '1M', missing: true }]; };
+  const route = hsRoutes({ getCrawl: () => ({ call }), cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => new Set(), send: (r, code, body) => Object.assign(r, { code, body }) });
+  const go = async (q, m = 'GET') => { const res = {}; await route({ method: m, headers: {}, socket: {} }, res, new URL('https://api/hs/guildphoto?k=' + G + q)); return res.body; };
+  let b = await go('&set=top:hk'); assert.deepEqual([b.set, b.reason, b.known, b.expected], ['top:hk', 'click', 1, 2]); assert.ok(vus.some(([f, s]) => f === 'guildTop' && s === 'hk'));
+  b = await go('&set=top:rien%20de%20connu'); assert.equal(b.set, 'top:score'); assert.equal(b.reason, 'auto');
+  b = await go('&set=roster:ony'); assert.equal(b.set, 'top:score', 'autres sets : pas encore, top:score');
+  vus.length = 0; b = await go('&set=top:level&auto=1', 'POST'); assert.deepEqual([b.set, b.reason], ['top:level', 'click']); assert.ok(!vus.some(([f]) => f === 'guildPhotoAuto'), 'pas de découverte auto hors score');
 });

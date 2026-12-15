@@ -716,10 +716,11 @@ export function guildFull(db, gkey) {
 
 // photo de guilde (14/12) : les n meilleurs membres lus, dans l'ordre de la page guilde (Score global, puis niveau total), du type de
 // royaume de la guilde ; hidden : clés retirées du site. Seules les fiches retenues sont ouvertes. → [{ key, render, missing }] ou null
-export function guildTop(db, gkey, hidden = [], n = 25, today = Math.floor(Date.now() / 864e5)) {
+// 15/12 (photo « Top 20 by <stat> ») : stat = compétence du classement (score par défaut), même ordre que la page guilde sinon
+export function guildTop(db, gkey, hidden = [], n = 25, today = Math.floor(Date.now() / 864e5), stat = 'score') {
   const rs = st(db, 'SELECT rs FROM gagg WHERE key = ? ORDER BY n DESC LIMIT 1').get(gkey)?.rs ?? null, out = [], hid = new Set(hidden);
-  const rows = st(db, `SELECT c.key FROM chars c LEFT JOIN ${skFor(db, 'score')} s ON s.key = c.key AND s.skill = 'score' AND s.rs = c.rs
-    WHERE c.guild = ? AND c.data IS NOT NULL AND c.gone = 0${rs == null ? '' : ' AND c.rs = ?'} ORDER BY COALESCE(s.v, -1) DESC, c.total DESC, c.key`).all(...(rs == null ? [gkey] : [gkey, rs]));
+  const rows = st(db, `SELECT c.key FROM chars c LEFT JOIN ${skFor(db, stat)} s ON s.key = c.key AND s.skill = ? AND s.rs = c.rs
+    WHERE c.guild = ? AND c.data IS NOT NULL AND c.gone = 0${rs == null ? '' : ' AND c.rs = ?'} ORDER BY COALESCE(s.v, -1) DESC, c.total DESC, c.key`).all(...(rs == null ? [stat, gkey] : [stat, gkey, rs]));
   if (!rows.length) return null;
   for (const { key } of rows) {
     if (out.length >= n) break;
