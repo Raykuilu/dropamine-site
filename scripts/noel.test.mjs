@@ -67,7 +67,8 @@ test('lettre du jeu : en anglais, mot pour mot, dans toutes les langues', () => 
 
 // 15/12 (user : « redirige tout vers christmas », « ne laisse pas de pages anciennes ») : une seule page, ?p=christmas
 test('une seule page Noël, ?p=christmas : anciennes adresses = redirection immédiate sans contenu, hors du plan du site', () => {
-  assert.deepEqual(NOEL_TARGET, { en: '/?p=christmas', fr: '/?p=christmas&lang=fr' });
+  assert.deepEqual(NOEL_TARGET, { en: '/?p=christmas&lang=en', fr: '/?p=christmas&lang=fr' });
+  assert.match(mod, /<h1>\$\{t\('xnTitle'\)\}<\/h1><p class="xn-cnt" id="xn-cnt" role="status" hidden><\/p>/); assert.match(mod, /c\.innerHTML = cntHtml\(elves\); c\.hidden = !c\.innerHTML;/);
   for (const l of ['en', 'fr']) { const h = noelPage(l, app, data), to = NOEL_TARGET[l];
     assert.ok(h.includes(`<link rel="canonical" href="https://dropamine.app${to.replace('&', '&amp;')}">`)); assert.ok(h.includes(`<meta http-equiv="refresh" content="0;url=${to.replace('&', '&amp;')}">`));
     assert.ok(h.includes(`<script>location.replace(${JSON.stringify(to)} + location.hash)</script>`)); assert.match(h, /<body><\/body>/);

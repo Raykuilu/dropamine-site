@@ -67,7 +67,7 @@ ${logo ? `<image x="58" y="40" width="64" height="64" xlink:href="${logo}"/>` : 
 // ?p=christmas (?p=christmas&lang=fr en français). Les anciennes adresses (/secret-stranger/, lien du post Reddit, et
 // /fr/illustre-inconnu/) ne gardent qu'une redirection immédiate, sans contenu : refresh + location.replace + canonical.
 // Elles gardent title, description et balises de partage (le compteur dans l'aperçu du lien) ; hors du plan du site.
-export const NOEL_TARGET = { en: '/?p=christmas', fr: '/?p=christmas&lang=fr' };
+export const NOEL_TARGET = { en: '/?p=christmas&lang=en', fr: '/?p=christmas&lang=fr' };   // langue toujours précisée (15/12 : un navigateur déjà en FR voyait la page en français)
 export function noelPage(lang, app, gifts = null, count = null, ogImg = null) {
   const fr = lang === 'fr', x = M[lang], to = NOEL_TARGET[lang], url = SITE + to, img = ogImg || SITE + (fr ? '/img/og.jpg' : '/img/og-en.jpg'), og = noelOg(lang, app, count);
   return `<!doctype html>

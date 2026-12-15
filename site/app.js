@@ -7535,7 +7535,7 @@ const Noel = (() => {
     return `<div class="xn-mail"><dl><dt>${t('xnFrom')}</dt><dd>${t('xnFromV')}</dd><dt>${t('xnObj')}</dt><dd lang="en-GB">${esc(NOEL_MAIL[0])}</dd></dl>
       <p class="xn-word" lang="en-GB">${esc(NOEL_MAIL[1])}<br><br>${esc(NOEL_MAIL[2])}</p><div class="xn-pj"><span>${img('inv_fabric_wool_01', '')}<b aria-hidden="true">20</b></span><p>${g ? `${esc(name(g))} × 20` : ''}<small>${t('xnGift')}</small></p></div></div>`; };
   const html = () => `<div class="xn xsC">
-    <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-lead">${t('xnH')}</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
+    <section class="xn-top"><div><h1>${t('xnTitle')}</h1><p class="xn-cnt" id="xn-cnt" role="status" hidden></p><p class="xn-lead">${t('xnH')}</p><p>${t('xnP1')}</p><p>${t('xnP2')}</p>
       <div class="xn-act"><a class="btn gold" href="?p=get" data-view-link="get">${t('xnGo')}</a><span>${t('xnDates')}</span></div>${NOEL_TRIAL ? `<p class="xn-note">${t('xnTrial')}</p>` : ''}</div>${letter()}<div class="xs-sc" aria-hidden="true"><img class="xs-bg" src="/img/noel/remparts-v1.webp" alt="" width="1100" height="700" decoding="async"><div class="xs"><img src="/img/noel/sapin-eteint-v1.webp" alt="" width="700" height="764" decoding="async"><img class="xs-on" src="/img/noel/sapin-allume-v1.webp" alt="" width="700" height="764" decoding="async"></div></div></section>
     <section class="xn-how xn-el" id="xn-elves" hidden></section>
     <section class="xn-how"><div><h2>${t('xnHow')}</h2><p>${t('xnBoss')}</p></div><ol>${[1, 2, 3].map(i => `<li><h3>${t('xnS' + i)}</h3><p>${t('xnS' + i + 'P')}</p></li>`).join('')}</ol></section>
@@ -7553,7 +7553,9 @@ const Noel = (() => {
       <div>${total ? `<h3>${t('xnElT')}</h3>` : ''}<ol style="--r:${Math.ceil(top.length / 2)}">${top.map((x, i) => `<li><i aria-hidden="true">${i + 1}</i><b${CLASS_COL[x.cls] ? ` style="color:${CLASS_COL[x.cls]}"` : ''}>${esc(x.name)}</b><span>${fmt(x.d)}<span class="sr"> ${pl('xnElU', x.d)}</span></span></li>`).join('')}</ol>
       <p class="xn-note">${t('xnElN')} ${t('xnElO')}</p></div>`;
   }
-  const putElves = () => { const s = $('#xn-elves'); if (!s) return; s.innerHTML = elvesHtml(elves); s.hidden = !s.innerHTML; };
+  // 15/12 (CHEF : compteur sous deux paragraphes au téléphone, « page Noël sans compteur ») : une ligne compacte sous le titre, visible sans défiler
+  const cntHtml = j => { const n = count(j?.open === true && j.gifts), by = count(j?.open === true && j.givers); return n >= NOEL_MIN && by ? `<b>${fmt(n)}</b> ${pl('xnElG', n)} · ${pl('xnElB', by)}` : ''; };
+  const putElves = () => { const s = $('#xn-elves'), c = $('#xn-cnt'); if (c) { c.innerHTML = cntHtml(elves); c.hidden = !c.innerHTML; } if (!s) return; s.innerHTML = elvesHtml(elves); s.hidden = !s.innerHTML; };
   async function loadElves() {
     if (!NOEL_ELVES_OPEN) { if (!Bnet.ready?.()) await Bnet.whenReady?.(); if (!Bnet.admin?.()) { elves = null; return putElves(); } }
     if (Date.now() - elvesAt < 60e3) return putElves();   // le serveur garde sa réponse 60 s
