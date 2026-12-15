@@ -29,7 +29,7 @@ const API_TTL = { '/hs/rank': 3 * H, '/hs/guilds': 3 * H, '/hs/pending': 3 * H, 
 // jamais en cache : compte et données personnelles, écritures, santé du serveur, recherches (une par lettre tapée)
 const API_NEVER = /^\/(me\b|hs\/me|hs\/lookup|hs\/search|hs\/refresh|auth|bnet|admin|push|client|runs|hunt|upload|hit|health|stats|shot)/;
 const API_MAX = 120, IMG_MAX = 150, DATA_MAX = 40, BUDGET = 20e6;
-const PRECACHE = ['./', 'index.html', 'Dropamine-Logo.png', 'icons/icon-192.png', 'manifest.webmanifest'];
+const PRECACHE = ['./', 'index.html', 'img/logo-64.webp', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   // fichier par fichier : un échec (réseau coupé) n'empêche pas la nouvelle version de s'installer
