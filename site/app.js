@@ -6642,14 +6642,19 @@ const Bnet = (() => {
       catch (err) { if (i >= RETRY.length) throw err; await pause(RETRY[i]); }
     }
   }
+  // 15/12 (sonde de santé : GET /me en 401 sur chaque page, erreur dans la console de tout le monde) : /me seulement s'il existe un indice
+  // de session sur cet appareil (marqueur posé à la connexion, retour de Battle.net, connexion en cours, compte gardé) ; sinon « non connecté » sans appel
+  const sessHint = () => { if (BNET_RET === 'ok' || bnPend() || !/^https:\/\/api\.dropamine\.app\b/.test(API)) return true;   // API locale ou de test (check-layout, essais) : toujours lue
+    try { return ['dropSess', 'dropMe', 'dropChars'].some(k => localStorage.getItem(k)) || localStorage.getItem('dropAdm') === '1'; } catch { return true; } };
   async function load() {
     try {
-      let r = await fetchMe();
+      let r = sessHint() ? await fetchMe() : { status: 401, ok: false, none: true };
       // retour de Battle.net : la session vient d'être posée ; un 401 est relu 3 fois à 1 s avant de conclure (une seule fois par visite)
       if (r.status === 401 && BNET_RET === 'ok' && !retDone) { for (let k = 0; k < 3 && r.status === 401; k++) { await pause(1e3); r = await fetchMe(); } lost = r.status === 401; }
       retDone = true;
       me = r.ok ? await r.json() : null;
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
+      try { if (me) localStorage.setItem('dropSess', '1'); else if (r.status === 401) localStorage.removeItem('dropSess'); } catch { /* rien */ }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
       document.documentElement.classList.toggle('lx', !!me?.admin);
       document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
@@ -6720,7 +6725,7 @@ const Bnet = (() => {
     const el = e.target.closest('[data-bn]'); if (!el) return;
     e.preventDefault(); const act = el.dataset.bn;
     if (act === 'retry') { el.disabled = true; el.setAttribute('aria-busy', 'true'); await load(); render(false); if (me) Ribbon.swell(.8); return; }
-    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv', 'dropHero']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
+    if (act === 'logout') { await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv', 'dropHero', 'dropSess']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = ''; draw(); header(); return; }
     if (act === 'scout') {   // outil privé de l'administrateur
       const line = $('#scoutline')?.value.trim(); if (!line) return;
       el.setAttribute('disabled', '');
@@ -6814,7 +6819,7 @@ const Bnet = (() => {
   }
   // déconnexion depuis la barre de navigation
   $('#acct-out')?.addEventListener('click', async () => {
-    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv', 'dropHero']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
+    await call('/logout', {}).catch(() => {}); try { for (const k of ['dropChars', 'dropMe', 'wrMe', 'wrChars', 'dropSel', 'dropAv', 'dropHero', 'dropSess']) localStorage.removeItem(k); } catch {} me = null; msg = ''; upMsg = '';
     render(false); Ribbon.swell(.6);
   });
   async function refresh() { await load(); render(false); }
