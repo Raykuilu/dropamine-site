@@ -34,6 +34,7 @@ import { jobCall } from './job-msg.mjs';
 import { createLimiter, clientIp, setClientIpHook, SECURITY_HEADERS, readBody } from './ratelimit.mjs';
 import { consumeAdminLink } from './admin-link.mjs';
 import { createErrorLog, worst } from './errors.mjs';
+import { makeVigie } from './vigie.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { raidsView, myRaids, raidKills, mergeKills, RAIDS, tableManual, makeBossFile } from './raids.mjs';
 import { guildRace } from './raid-guild.mjs';
@@ -626,6 +627,8 @@ try {
 
 // relevé continu de tout le serveur WoW Forever (crawl.mjs), dans son propre fil (crawl-worker.mjs) pour ne jamais
 // ralentir les réponses au site ; CRAWL=off dans server/.env pour le couper
+// 15/12 : /admin/vigie (vigie.mjs) : un appel « feed » au fil du relevé (comme /hs/feed), régions recalculées toutes les 30 s
+const VIGIE_GET = makeVigie({ getFeed: since => (crawl ? Promise.race([crawl.call('feed', since), new Promise(r => setTimeout(r, 3000, null))]) : null) });
 let crawl = null, crawlWorker = null;
 // 30/11 : interrupteur des calculs du fil des statistiques (réglage statsCompute, 1 par défaut), sans redémarrage
 let STATS_COMPUTE = true;
@@ -1112,7 +1115,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -1216,6 +1219,12 @@ const server = createServer(async (req, res) => {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
         return send(res, 200, STREAMERS.view(), { ...cors, 'Cache-Control': 'no-store' });
+      }
+      // 15/12 (ADMIN 2.0) : globe de la Vigie, régions et impulsions des fiches lues (vigie.mjs), lecture seule
+      if (url.pathname === '/admin/vigie' && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        return send(res, 200, await VIGIE_GET(url.searchParams.get('since')), { ...cors, 'Cache-Control': 'no-store' });
       }
       if ((url.pathname === '/admin/errors' || url.pathname === '/admin/health') && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
