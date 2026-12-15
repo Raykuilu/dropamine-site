@@ -78,7 +78,7 @@ test('cache gardé au redémarrage : relu du disque, servi périmé après le d�
 // 15/12 (CHEF, accueil connecté en squelette) : fiche et accueil connecté : la dernière réponse au bout de 0,5 s, gardée sur disque
 test('fiche et accueil connecté : la dernière réponse en 0,5 s, gardée sur disque et relue au démarrage ; un retrait l’efface', async () => {
   const { HS_WAITS, HS_PERSIST } = await import('./hs-routes.mjs');
-  assert.deepEqual(HS_WAITS, { char: 500, medash: 500 }); assert.ok(HS_PERSIST.includes('char') && HS_PERSIST.includes('medash'));
+  assert.deepEqual(HS_WAITS, { char: 500, medash: 500, guilds: 0, heavy: 0 }); assert.ok(HS_PERSIST.includes('char') && HS_PERSIST.includes('medash'));
   const { mkdtempSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path');
   const file = join(mkdtempSync(join(tmpdir(), 'hsw-')), 'c.tsv');
   let t = 0; const C = makeHsCache({ file, now: () => t });
@@ -115,7 +115,8 @@ test('routes lourdes : groupe heavy gardé sur disque, pending sans cache', asyn
   assert.ok(HS_PERSIST.includes('heavy') && HS_PERSIST.includes('medash'));
   const s = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
   assert.match(s, /'\/hs\/marks': 'heavy', '\/hs\/movers': 'heavy', '\/hs\/compare': 'heavy', '\/hs\/pending': 'heavy'/);
-  assert.match(s, /if \(r\.pending\) \{ res\.writeHead\(200, \{ \.\.\.cors, 'Content-Type': 'application\/json; charset=utf-8', 'Cache-Control': 'no-store' \}\)/);
+  assert.match(s, /function sendPending\(res, r\) \{ res\.writeHead\(200, \{ \.\.\.cors, 'Content-Type': 'application\/json; charset=utf-8', 'Cache-Control': 'no-store' \}\)/);
+  assert.match(s, /if \(r\.pending\) return sendPending\(res, r\);/);
 });
 test('première réponse en échec (délai du fil) : pending, jamais d’erreur', async () => {
   const c = makeHsCache();
@@ -141,4 +142,39 @@ test('calcul de 40 s : pending, puis le résultat à sa fin, puis tout de suite'
   assert.match(r, /guild: \{ body: \{ pending: true, retryIn: 3000 \} \} \};/, '/hs/guild?full=1 : pending au bout de 2 s');
   assert.match(r, /if \(url\.searchParams\.get\('full'\) === '1'\) await sendHs\(/, 'full=1 passe par sendHs (groupe guild)');
   assert.match(s, /rej\(new Error\('délai dépassé'\)\); \}, LONG_READS\.has\(fn\) \? LONG_READ_MS : 30e3\);/);
+});
+
+// 15/12 soir (sonde prod DEV PERF sur b5d299d4) : guilds à 1,5 s même à chaud, guilde sans full=1 à 12–20 s à froid, pending de 2 s
+// pendant un calcul déjà en cours, me-dash jamais mesuré
+test('listes et agrégats lourds : copie expirée servie tout de suite, rafraîchie en fond', async () => {
+  let t = 0, n = 0, hold = null;
+  const c = makeHsCache({ now: () => t });
+  const fn = () => { n++; return n === 1 ? { v: 1 } : new Promise(r => { hold = r; }); };
+  for (const g of ['guilds', 'heavy']) {
+    t = 0; n = 0; await c.get(g, 'x', 120, fn);
+    t = 200e3; const a = Date.now(); const r = await c.get(g, 'x', 120, fn);
+    assert.deepEqual(r.body, { v: 1 }); assert.ok(Date.now() - a < 100, g + ' : pas d’attente de 1,5 s'); assert.equal(n, 2, 'rafraîchie en fond');
+    hold({ v: 2 }); await sleep(0); assert.deepEqual((await c.get(g, 'x', 120, fn)).body, { v: 2 });
+  }
+});
+test('calcul déjà en vol : pending au bout de 250 ms, pas 2 s', async () => {
+  const { HS_FLY_MS } = await import('./hs-routes.mjs');
+  assert.equal(HS_FLY_MS, 250);
+  const c = makeHsCache(), first = { ms: 300, flyMs: 30, body: { pending: true, retryIn: 2000 } };
+  const slow = () => new Promise(r => setTimeout(r, 2000, { ok: 1 }));
+  let a = Date.now(); assert.equal((await c.get('medash', 'z', 120, slow, first)).pending, true); assert.ok(Date.now() - a >= 290, 'premier appel : délai normal');
+  a = Date.now(); assert.equal((await c.get('medash', 'z', 120, slow, first)).pending, true); assert.ok(Date.now() - a < 150, 'en vol : délai court');
+  const fast = () => new Promise(r => setTimeout(r, 10, { ok: 2 }));
+  assert.deepEqual((await c.get('medash', 'y', 120, fast, first)).body, { ok: 2 }, 'calcul rapide : la vraie réponse');
+});
+test('durées des calculs par groupe dans les stats (/hs/status, champ hsCache)', async () => {
+  let t = 0; const c = makeHsCache({ now: () => t });
+  for (const d of [100, 300, 200]) await c.get('medash', 'k' + d, 120, () => { t += d; return { d }; });
+  assert.deepEqual(c.stats().medash.ms, { n: 3, p50: 200, max: 300 });
+  const s = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(s, /hsCache: HS\.stats\(\)/);
+});
+test('guilde sans full=1 : même pending rapide que full=1', () => {
+  const s = readFileSync(new URL('./hs-routes.mjs', import.meta.url), 'utf8');
+  assert.match(s, /hsCached\('\/hs\/guild\?' \+ k, 300, \(\) => crawl\.call\('guild', k\), 'guild', FIRST\.guild\); g\.pending \? sendPending\(res, g\)/);
 });

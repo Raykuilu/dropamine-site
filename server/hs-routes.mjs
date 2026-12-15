@@ -23,11 +23,16 @@ export const SWR_WAIT_MS = 1500;
 export const HS_CAPS = { rank: 16e6, guilds: 8e6, guild: 10e6, search: 4e6, char: 16e6, medash: 8e6, heavy: 4e6, other: 12e6 };   // 15/12 : marks, movers, compare, pending sortis de « other »
 // 15/12 (CHEF : accueil connecté en squelette, « infinite loading ») : la fiche et l'accueil connecté servent leur dernière réponse
 // au bout de 0,5 s (et non 1,5 s) quand le calcul tarde ; elles sont gardées sur disque, donc servies aussi juste après un redémarrage.
-export const HS_WAITS = { char: 500, medash: 500 };
+// 15/12 soir (sonde prod DEV PERF : /hs/guilds à 1,5 s même à chaud, marks 1,53 s un tour sur deux) : listes et agrégats lourds servent
+// leur copie expirée tout de suite (0 ms) et se rafraîchissent en fond ; le visiteur ne paie plus l'attente de 1,5 s.
+export const HS_WAITS = { char: 500, medash: 500, guilds: 0, heavy: 0 };
 // 15/12 (prod, DEV PERF : /hs/marks et /hs/me-dash en 503 au bout de 30 s, même après le redémarrage) : une réponse jamais vue (ni en
 // mémoire ni sur disque) n'est plus attendue jusqu'au délai du fil : au bout de HS_FIRST_MS, { pending: true, retryIn } (no-store), le
 // calcul continue une seule fois par clé et sert l'appel suivant. Groupe « heavy » (marks, movers, compare, pending) gardé sur disque.
 export const HS_FIRST_MS = 2000;
+// 15/12 soir (DEV PERF : 10 appels pending de 2 s chacun pendant un calcul de 40 s) : si le calcul de la clé est déjà en vol, pending au
+// bout de HS_FLY_MS seulement. HS_TIMES : durées des derniers calculs par groupe (/hs/status, champ hsCache), pour mesurer me-dash à froid.
+export const HS_FLY_MS = 250, HS_TIMES = 20;
 // 15/12 (DEV PERF : fiche avec rangs au p95 de 32 s sous charge) : les rangs d'une fiche attendus 1,5 s au plus ; au-delà, la fiche part
 // avec les derniers rangs connus de ce personnage (ou sans rangs : le site les remplace par « — »), et le calcul continue pour la suivante.
 // 15/12 (DEV PERF : file « accueil » jamais vidée) : des rangs calculés il y a moins de 10 min sont servis sans relancer de calcul.
@@ -56,7 +61,9 @@ export const HS_PERSIST = ['rank', 'guilds', 'guild', 'char', 'medash', 'heavy']
 export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAITS, now = Date.now, file = null, persist = HS_PERSIST, maxAge = HS_PERSIST_MAX_MS } = {}) {
   const groups = new Map();
   let dirty = false;
-  const grp = name => groups.get(name) ?? groups.set(name, { name, map: new Map(), pending: new Map(), bytes: 0, cap: caps[name] ?? caps.other }).get(name);
+  const grp = name => groups.get(name) ?? groups.set(name, { name, map: new Map(), pending: new Map(), bytes: 0, cap: caps[name] ?? caps.other, ms: [] }).get(name);
+  const timed = (G, t0) => { G.ms.push(now() - t0); if (G.ms.length > HS_TIMES) G.ms.shift(); };
+  const msOf = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return { n: s.length, p50: s[s.length >> 1], max: s[s.length - 1] }; };
   const pack = body => { const text = JSON.stringify(body) ?? 'null'; return { body, text, etag: '"' + createHash('sha1').update(text).digest('base64url').slice(0, 20) + '"', gz: gzipSync(text) }; };
   function store(G, key, val) {
     const old = G.map.get(key); if (old) { G.bytes -= old.size; G.map.delete(key); }
@@ -70,15 +77,18 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
       const G = grp(group), e = G.map.get(key);
       if (e && now() - e.at < ttl * 1000) { G.map.delete(key); G.map.set(key, e); return Promise.resolve(e.val); }
       let p = G.pending.get(key);
+      const flying = !!p;
       if (!p) {
-        p = Promise.resolve().then(fn).then(body => { const v = pack(body); store(G, key, v); return v; });
+        const t0 = now();
+        p = Promise.resolve().then(fn).then(body => { timed(G, t0); const v = pack(body); store(G, key, v); return v; });
         G.pending.set(key, p); p.then(() => G.pending.delete(key), () => G.pending.delete(key));
       }
       if (!e) {
         if (!first) return p;
         // 15/12 (DEV PERF) : un calcul qui échoue (délai du fil de 30 s) pendant l'attente rend aussi pending, jamais 503
         const pend = { ...pack(first.body), pending: true };
-        return Promise.race([p.catch(() => pend), new Promise(r => { const t = setTimeout(r, first.ms ?? HS_FIRST_MS, pend); t.unref?.(); })]);
+        const ms = flying ? Math.min(first.flyMs ?? HS_FLY_MS, first.ms ?? HS_FIRST_MS) : first.ms ?? HS_FIRST_MS;
+        return Promise.race([p.catch(() => pend), new Promise(r => { const t = setTimeout(r, ms, pend); t.unref?.(); })]);
       }
       G.map.delete(key); G.map.set(key, e);   // servie : reste parmi les récentes
       return Promise.race([p.catch(() => e.val), new Promise(r => { const t = setTimeout(r, waits[group] ?? wait, e.val); t.unref?.(); })]);
@@ -90,7 +100,7 @@ export function makeHsCache({ caps = HS_CAPS, wait = SWR_WAIT_MS, waits = HS_WAI
       if (n) dirty = true;
       return n;
     },
-    stats: () => Object.fromEntries([...groups].map(([k, G]) => [k, { n: G.map.size, mo: Math.round(G.bytes / 1e5) / 10, pending: G.pending.size }])),
+    stats: () => Object.fromEntries([...groups].map(([k, G]) => [k, { n: G.map.size, mo: Math.round(G.bytes / 1e5) / 10, pending: G.pending.size, ms: msOf(G.ms) }])),
     // une ligne par réponse : groupe, clé, heure, texte JSON (sans saut de ligne) ; fichier temporaire puis renommage
     async save(force = false) {
       if (!file || (!dirty && !force)) return 0;
@@ -207,9 +217,10 @@ const SKILL_RE = /^(score|total|level|defense|hk|kd|duels|hpk|pvprank|killingBlo
 // browser : durée de cache du navigateur (BROWSER_TTL) ; sans elle, au plus 120 s comme avant. ttl : cache interne (HS_CACHE), inchangé
 // 15/12 (sonde prod de DEV PERF : /hs/guild?full=1 en 503 à 30 s, 29 s à froid) : page de guilde complète, même traitement
 const FIRST = { medash: { body: { pending: true, retryIn: 2000 } }, heavy: { body: { pending: true, retryIn: 5000 } }, guild: { body: { pending: true, retryIn: 3000 } } };
+function sendPending(res, r) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(r.text); }
 async function sendHs(req, res, url, ttl, fn, browser = 0) {
   const g = groupOf(url.pathname), r = await hsCached(hsKey(url), ttl, fn, g, FIRST[g]);
-  if (r.pending) { res.writeHead(200, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(r.text); }
+  if (r.pending) return sendPending(res, r);
   sendPublic(req, res, r.body, browser || Math.min(ttl, 120), r, browser);
 }
 const lookups = { hour: 0, n: 0, by: new Map() };   // quotas de la recherche directe chez Blizzard
@@ -301,7 +312,7 @@ return Object.assign(async function crawlRoute(req, res, url) {
     if (p === '/hs/status') {
       const fresh = crawl.call('status').then(st => { if (st) lastStatus = { st, at: Date.now() }; return st; });
       const st = await within(fresh, statusWaitMs, null);
-      const extra = (() => { try { return extraStatus(); } catch { return null; } })();
+      const extra = { ...(() => { try { return extraStatus(); } catch { return null; } })(), hsCache: HS.stats() };   // 15/12 soir : tailles et durées des calculs par groupe
       if (st) sendPublic(req, res, { ...publicStatus(st), ...extra }, 30);
       else if (lastStatus) sendPublic(req, res, { ...publicStatus(lastStatus.st), ...extra, stale: true, staleAt: new Date(lastStatus.at).toISOString() }, 5);
       else send(res, 503, { error: 'relevé occupé, réessayer dans un instant' }, { ...cors, 'Cache-Control': 'no-store' });
@@ -408,7 +419,8 @@ return Object.assign(async function crawlRoute(req, res, url) {
       if (!GUILD_KEY.test(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
       // full=1 : fiches complètes des membres lus (onglets Membres, Stats et Semaine de la page guilde) et rang de la guilde
       if (url.searchParams.get('full') === '1') await sendHs(req, res, url, 120, async () => ({ ...(await crawl.call('guild', k)), ...(await crawl.call('guildFull', k)) }));
-      else { const g = await hsCached('/hs/guild?' + k, 300, () => crawl.call('guild', k), 'guild'); sendPublic(req, res, g.body, 300, g); }
+      // 15/12 soir (sonde DEV PERF : 12 à 20 s à froid sur 6 tours de 12) : même pending rapide que full=1
+      else { const g = await hsCached('/hs/guild?' + k, 300, () => crawl.call('guild', k), 'guild', FIRST.guild); g.pending ? sendPending(res, g) : sendPublic(req, res, g.body, 300, g); }
     }
     // 02/12 (Forever Wrapped 2026) : carte de l'année d'un personnage ; 1 h en cache interne, 6 h dans le navigateur ; aucun appel Blizzard
     else if (p === '/hs/wrapped') {
