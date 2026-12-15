@@ -719,6 +719,7 @@ function startCrawlWorker() {
 const READ_FNS = new Set(['ovKeys', 'search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'marks', 'meDash', 'ranks', 'guildFull', 'guildTop', 'char', 'guild', 'rank']);
 let reader = null, statsW = null, STATS = null, readSlow = null, readFast = null, readMid = null;
 const READ_SLOW = makeSlowLog(1000);   // 15/12 : lectures de plus d'1 s (les 20 dernières), dans /hs/status
+const READER_SMALL = { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 };   // 15/12 : fils rapide et accueil
 const setReaders = () => { reader = readerMux(readFast, readSlow, readMid); };
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {
@@ -774,8 +775,9 @@ function startStats() {
   w.postMessage({ type: 'config', compute: STATS_COMPUTE, scoreDb: SCORE_DB });
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
-function startHelper(file, label, set, extra = {}) {
-  const w = new Worker(new URL(file, import.meta.url), { workerData: { stateDir: STATE_DIR, ...extra } });
+// 15/12 : limits = resourceLimits du fil (les deux fils de lecture ajoutés : tas plafonné à 64 Mo)
+function startHelper(file, label, set, extra = {}, limits = undefined) {
+  const w = new Worker(new URL(file, import.meta.url), { workerData: { stateDir: STATE_DIR, ...extra }, ...(limits ? { resourceLimits: limits } : {}) });
   const calls = new Map(), fns = new Map(); let n = 0;   // fns : nom de chaque lecture en cours, même abandonnée (journal des lectures longues)
   w.on('message', m => { if (m.type !== 'res') return; if (m.ms != null) READ_SLOW.add(label, fns.get(m.id) ?? '?', m.ms); fns.delete(m.id); const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); });
   w.on('error', err => console.warn(`${label} (fil) :`, err.message));
@@ -784,7 +786,7 @@ function startHelper(file, label, set, extra = {}) {
     calls.clear(); fns.clear(); set(null);
     EXITS.record('fil arrêté', { thread: label, code, mem: memNow() });
     console.warn(`${label} : fil arrêté (${code}), relance dans 30 s`);
-    setTimeout(() => startHelper(file, label, set, extra), 30e3).unref();
+    setTimeout(() => startHelper(file, label, set, extra, limits), 30e3).unref();
   });
   set({
     call: (fn, ...args) => new Promise((res, rej) => {
@@ -798,8 +800,8 @@ if (process.env.CRAWL !== 'off') {
   try { startCrawlWorker(); } catch (err) { console.warn('relevé serveur indisponible :', err.message); }
   try { startHelper('./hs-reader.mjs', 'lecture du relevé', x => { readSlow = x; setReaders(); }); } catch (err) { console.warn('lecture du relevé indisponible :', err.message); }
   // 15/12 : second fil de lecture, réservé aux lectures d'un visiteur par clé (reader-mux.mjs), cache SQLite de 4 Mo
-  try { startHelper('./hs-reader.mjs', 'lecture rapide', x => { readFast = x; setReaders(); }, { cacheKb: 4096, fast: true }); } catch (err) { console.warn('lecture rapide indisponible :', err.message); }
-  try { startHelper('./hs-reader.mjs', 'lecture accueil', x => { readMid = x; setReaders(); }, { cacheKb: 4096, fast: true }); } catch (err) { console.warn('lecture accueil indisponible :', err.message); }
+  try { startHelper('./hs-reader.mjs', 'lecture rapide', x => { readFast = x; setReaders(); }, { cacheKb: 4096, fast: true }, READER_SMALL); } catch (err) { console.warn('lecture rapide indisponible :', err.message); }
+  try { startHelper('./hs-reader.mjs', 'lecture accueil', x => { readMid = x; setReaders(); }, { cacheKb: 4096, fast: true }, READER_SMALL); } catch (err) { console.warn('lecture accueil indisponible :', err.message); }
   try { startStats(); } catch (err) { console.warn('statistiques indisponibles :', err.message); }
 }
 // 02/12 (Forever Wrapped) : image d'aperçu de lien /wrapped/<région>/<slug>.png ; moteur chargé au premier rendu, cache .state/og
