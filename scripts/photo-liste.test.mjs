@@ -1,0 +1,30 @@
+// 15/12 (CHEF) : liste « Photo » dans la barre du bas du bandeau de guilde, à gauche de « Télécharger la photo » ; sous la photo sur téléphone.
+// Admins d'abord ; seulement « Top 20 par <stat> » (roster et kills attendent /hs/guildlogs) ; montrée seulement quand le serveur renvoie « set ».
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+const gh = app.slice(app.indexOf('const GuildHead = (() => {'), app.indexOf('const Portrait = (() => {'));
+
+test('place : barre du bas, après « Voir sur l\'armurerie », avant le bouton de téléchargement ; cachée au départ', () => {
+  assert.match(gh, /<span>\$\{t\('geArm'\)\}<\/span><\/a>\$\{pickHtml\(\)\}<span class="ge-w" role="status"><\/span>/);
+  assert.match(gh, /<label class="ge-pk" hidden>/);
+  assert.match(css, /\.ge-pk\[hidden\]\{display:none\}/);
+  assert.match(css, /@media\(max-width:700px\)\{\.ge-a:has\(\.ge-pk:not\(\[hidden\]\)\)\{height:auto;flex-direction:row;flex-wrap:wrap/);
+});
+
+test('choix : Top 20 seulement, ni roster ni kill ; ensemble inconnu → top:score', () => {
+  assert.doesNotMatch(gh, /['"`](roster|kill):|\/hs\/guildlogs\?/); assert.match(gh, /<option value="top:\$\{x\}"/);
+  const ids = eval(gh.match(/const PSETS = (\[[^\]]*\])/)[1]);
+  assert.equal(ids[0], 'score'); assert.ok(ids.length >= 4 && ids.every(x => /^[a-z]+$/.test(x)));
+  for (const x of ids) assert.match(app, x === 'score' ? /id === 'score' \? SCORE_SK/ : new RegExp(`\\{ id: '${x}'`), 'stat inconnue : ' + x);
+  assert.match(gh, /return PSETS\.some\(x => 'top:' \+ x === v\) \? v : 'top:score'/);
+});
+
+test('serveur : set= seulement hors top:score ; auto=1 seulement pour top:score ; liste montrée aux admins quand la réponse porte set', () => {
+  assert.match(gh, /q = set === 'top:score' \? '' : '&set=' \+ encodeURIComponent\(set\)/);
+  assert.match(gh, /GuildPhoto\.call\(G\.key, 'GET', q\)/);
+  assert.match(gh, /GuildPhoto\.call\(G\.key, 'POST', q \|\| '&auto=1'\)/);
+  assert.match(gh, /if \(j\?\.set && Bnet\.admin\?\.\(\)\) \{ const pk = \$\('#ge \.ge-pk'\); if \(pk\) pk\.hidden = false; \}/);
+  assert.match(gh, /id = G\.key \+ \(tel \? '\|tel' : ''\) \+ \(q \? '\|' \+ set : ''\)/, 'photo gardée à part pour chaque choix');
+});

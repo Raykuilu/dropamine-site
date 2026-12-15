@@ -3359,6 +3359,9 @@ html.h2 #home :is(.wk-head h2,.a2-raid h2,.h2-sy h3,.lv-feed h3,.lv-side h3,.lv-
 @keyframes geShim{from{background-position:130% 0}to{background-position:-130% 0}}
 @media (prefers-reduced-motion:reduce){.ge-prog{animation:none}.ge.ge-busy .ge-ph::after{animation:none;display:none}}
 .ge-nrs,.ge-ss{display:none}@media (max-width:700px){.ge-nr,.ge-sl{display:none}.ge-nrs,.ge-ss{display:inline}.ge .ge-a{position:relative}.ge-stop{position:absolute;left:0;bottom:calc(100% + 2px);margin:0;font-size:var(--fs-14);text-shadow:0 1px 4px #000}}
+/* 15/12 : liste « Photo » (admins d'abord), à gauche de « Télécharger la photo » ; sous la photo sur téléphone */
+.ge-pk{display:inline-flex;align-items:center;gap:8px;margin-left:auto;margin-right:-8px;color:#d9c7a3}.ge-pk[hidden]{display:none}.ge-pk select{background:rgba(18,13,8,.85);color:var(--cream);border:1px solid var(--rim-lo);border-radius:8px;min-height:36px;padding:4px 10px;font:inherit;font-size:var(--fs-14);max-width:260px}
+@media(max-width:700px){.ge-a:has(.ge-pk:not([hidden])){height:auto;flex-direction:row;flex-wrap:wrap;row-gap:8px}.ge-a:has(.ge-pk:not([hidden])) .ge-ar{order:2;margin-left:auto}.ge-pk{order:-1;flex:1 0 100%;min-width:0;margin:0}.ge-pk select{flex:1;min-width:0;max-width:none;min-height:44px}}
 .ge-ar{display:inline-flex;align-items:center;min-height:44px;color:#d9c7a3;text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(217,199,163,.45)}.ge-ar:hover{color:var(--gold)}.ge-ar span+span{display:none}
 .ge-dl{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 20px;border:0;border-radius:999px;background:rgba(14,10,7,.82);color:var(--gold);font:500 var(--fs-16) var(--serif);box-shadow:inset 0 0 0 1px rgba(232,200,138,.45);cursor:pointer}.ge-dl:hover{background:rgba(30,22,14,.92)}.ge-dl:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.ge-dl[disabled]{opacity:.6;cursor:progress}
 body:has(#ge){overflow-x:clip;isolation:isolate}.ge-bg{position:absolute;z-index:-1;top:-124px;left:50%;width:100vw;height:566px;transform:translateX(-50%);overflow:hidden;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 22%,#000 89%,transparent);mask:linear-gradient(transparent,#000 22%,#000 89%,transparent)}
@@ -4516,6 +4519,7 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .ge-n li{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .ge-a{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 @media (max-width:700px){.ge-stop{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}}
+.ge-pk select{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media(min-width:701px) and (max-width:900px){.ge-s{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media(max-width:700px){.ge-s{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 @media(max-width:700px){.ge-n li{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}}
