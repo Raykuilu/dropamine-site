@@ -11,11 +11,11 @@ test('fil de lecture : appel expiré sauté sans exécuter la lecture ; à temps
   handleCall({ type: 'call', id: 1, fn: 'a', args: [21], until: 999 }, reads, post, now);
   assert.equal(ran, 0); assert.deepEqual(out.pop(), { type: 'res', id: 1, err: 'expiré' });
   handleCall({ type: 'call', id: 2, fn: 'a', args: [21], until: 1000 }, reads, post, now);
-  assert.equal(ran, 1); assert.deepEqual(out.pop(), { type: 'res', id: 2, r: 42 });
+  assert.equal(ran, 1); assert.deepEqual(out.pop(), { type: 'res', id: 2, r: 42, ms: 0 });
   handleCall({ type: 'call', id: 3, fn: 'a', args: [1] }, reads, post, now);   // sans until (ancien appelant) : exécuté
-  assert.deepEqual(out.pop(), { type: 'res', id: 3, r: 2 });
+  assert.deepEqual(out.pop(), { type: 'res', id: 3, r: 2, ms: 0 });
   handleCall({ type: 'call', id: 4, fn: 'boom', until: 2000 }, reads, post, now);
-  assert.deepEqual(out.pop(), { type: 'res', id: 4, err: 'KO' });
+  assert.deepEqual(out.pop(), { type: 'res', id: 4, err: 'KO', ms: 0 });
   handleCall({ type: 'other' }, reads, post, now); assert.equal(out.length, 0);
 });
 

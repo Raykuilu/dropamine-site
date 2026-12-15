@@ -19,7 +19,7 @@ let db = null;
 function base() {
   if (!db) {
     db = withUnz(new DatabaseSync(FILE, { readOnly: true }));   // unz(data) : fiches compressées (zdata.mjs)
-    db.exec('PRAGMA busy_timeout = 5000; PRAGMA cache_size = -16384;');   // 30/11 (soir) : 32 → 16 Mo, marge mémoire du conteneur (1 536 Mo)
+    db.exec(`PRAGMA busy_timeout = 5000; PRAGMA cache_size = -${workerData.cacheKb ?? 16384};`);   // 15/12 : fil rapide, 4 Mo   // 30/11 (soir) : 32 → 16 Mo, marge mémoire du conteneur (1 536 Mo)
   }
   return db;
 }
@@ -28,7 +28,7 @@ import { heapInfo } from './mem-watch.mjs';
 let gsc = null;
 const guildSkills = () => (gsc ??= makeGuildSkillCache(base()));
 // 10/12 : les classements de guildes les plus vus, préparés en fond 60 s après le démarrage (par tranches de 20 ms)
-setTimeout(() => { try { guildSkills().warm().catch(() => {}); } catch { /* base pas encore créée */ } }, 60e3).unref();
+if (!workerData.fast) setTimeout(() => { try { guildSkills().warm().catch(() => {}); } catch { /* base pas encore créée */ } }, 60e3).unref();   // 15/12 : pas dans le fil rapide (mémoire)
 import { handleCall } from './reader-call.mjs';
 export const READS = {
   mem: () => heapInfo(),   // 30/11 : tas de ce fil (statut)

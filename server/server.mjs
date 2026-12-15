@@ -20,6 +20,7 @@ import { createServer } from 'node:http';
 import { stallVerdict } from './crawl-lib.mjs';
 import { growthAlerts } from './growth.mjs';   // 11/12 (CHEF) : alertes de croissance
 import { makeWrappedMemo } from './wrapped-memo.mjs';
+import { readerMux, makeSlowLog } from './reader-mux.mjs';
 import { gzipSync } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import { createAnalytics } from './analytics.mjs';
@@ -693,7 +694,7 @@ function startCrawlWorker() {
       if (fn === 'codex') return codexOf(STATS, ...args);   // Codex : tout en une réponse, depuis le même cache
       // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
       if (fn === 'wrapped') return WR_MEMO(args[0]);   // 15/12 : mémoire commune à /hs/wrapped, /w/ et l'image .png
-      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
+      if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r) r.readSlow = READ_SLOW.list; if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
       if (EXTRA_FNS.has(fn) && STATS?.x) { const r = fromExtras(STATS.x, fn, args[0]); if (r !== undefined) return r; }
@@ -714,7 +715,9 @@ function startCrawlWorker() {
 }
 // fil de lecture : connexion SQLite en lecture seule, jamais bloquée par les écritures du relevé
 const READ_FNS = new Set(['ovKeys', 'search', 'rsinfo', 'rankList', 'guilds', 'guildSkills', 'wall', 'weekSkill', 'quantiles', 'compare', 'scoreParts', 'charLocal', 'pending', 'movers', 'marks', 'meDash', 'ranks', 'guildFull', 'guildTop', 'char', 'guild', 'rank']);
-let reader = null, statsW = null, STATS = null;
+let reader = null, statsW = null, STATS = null, readSlow = null, readFast = null;
+const READ_SLOW = makeSlowLog(1000);   // 15/12 : lectures de plus d'1 s (les 20 dernières), dans /hs/status
+const setReaders = () => { reader = readerMux(readFast, readSlow); };
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {
   const msg = String(m.msg ?? '');
@@ -769,28 +772,31 @@ function startStats() {
   w.postMessage({ type: 'config', compute: STATS_COMPUTE, scoreDb: SCORE_DB });
 }
 // un fil en lecture seule (lectures du site, ou statistiques en tâche de fond), relancé 30 s après un arrêt
-function startHelper(file, label, set) {
-  const w = new Worker(new URL(file, import.meta.url), { workerData: { stateDir: STATE_DIR } });
-  const calls = new Map(); let n = 0;
-  w.on('message', m => { if (m.type !== 'res') return; const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); });
+function startHelper(file, label, set, extra = {}) {
+  const w = new Worker(new URL(file, import.meta.url), { workerData: { stateDir: STATE_DIR, ...extra } });
+  const calls = new Map(), fns = new Map(); let n = 0;   // fns : nom de chaque lecture en cours, même abandonnée (journal des lectures longues)
+  w.on('message', m => { if (m.type !== 'res') return; if (m.ms != null) READ_SLOW.add(label, fns.get(m.id) ?? '?', m.ms); fns.delete(m.id); const c = calls.get(m.id); if (!c) return; calls.delete(m.id); clearTimeout(c.t); m.err ? c.rej(new Error(m.err)) : c.res(m.r); });
   w.on('error', err => console.warn(`${label} (fil) :`, err.message));
   w.on('exit', code => {
     for (const c of calls.values()) { clearTimeout(c.t); c.rej(new Error(`${label} arrêté`)); }
-    calls.clear(); set(null);
+    calls.clear(); fns.clear(); set(null);
     EXITS.record('fil arrêté', { thread: label, code, mem: memNow() });
     console.warn(`${label} : fil arrêté (${code}), relance dans 30 s`);
-    setTimeout(() => startHelper(file, label, set), 30e3).unref();
+    setTimeout(() => startHelper(file, label, set, extra), 30e3).unref();
   });
   set({
     call: (fn, ...args) => new Promise((res, rej) => {
       const id = ++n, t = setTimeout(() => { calls.delete(id); rej(new Error('délai dépassé')); }, 30e3);
       calls.set(id, { res, rej, t }); w.postMessage({ type: 'call', id, fn, args, until: Date.now() + 30e3 });   // 03/12 : sauté par le fil s'il arrive après
+      if (fns.size < 5000) fns.set(id, fn);
     }),
   });
 }
 if (process.env.CRAWL !== 'off') {
   try { startCrawlWorker(); } catch (err) { console.warn('relevé serveur indisponible :', err.message); }
-  try { startHelper('./hs-reader.mjs', 'lecture du relevé', x => { reader = x; }); } catch (err) { console.warn('lecture du relevé indisponible :', err.message); }
+  try { startHelper('./hs-reader.mjs', 'lecture du relevé', x => { readSlow = x; setReaders(); }); } catch (err) { console.warn('lecture du relevé indisponible :', err.message); }
+  // 15/12 : second fil de lecture, réservé aux lectures d'un visiteur par clé (reader-mux.mjs), cache SQLite de 4 Mo
+  try { startHelper('./hs-reader.mjs', 'lecture rapide', x => { readFast = x; setReaders(); }, { cacheKb: 4096, fast: true }); } catch (err) { console.warn('lecture rapide indisponible :', err.message); }
   try { startStats(); } catch (err) { console.warn('statistiques indisponibles :', err.message); }
 }
 // 02/12 (Forever Wrapped) : image d'aperçu de lien /wrapped/<région>/<slug>.png ; moteur chargé au premier rendu, cache .state/og

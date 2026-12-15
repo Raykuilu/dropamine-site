@@ -84,10 +84,10 @@ test('copie gardée : pas de relecture avant 10 min ; plus vieille : servie tout
 });
 
 test('fil de lecture : une lecture qui rend une promesse répond à sa fin ; branché sur /hs/guilds?skill=', async () => {
-  const out = [];
-  handleCall({ type: 'call', id: 1, fn: 'a', args: [2] }, { a: async x => x * 21 }, r => out.push(r));
-  handleCall({ type: 'call', id: 2, fn: 'b', args: [] }, { b: async () => { throw new Error('non'); } }, r => out.push(r));
-  handleCall({ type: 'call', id: 3, fn: 'c', args: [] }, { c: () => 7 }, r => out.push(r));
+  const out = [], push = r => { const { ms, ...x } = r; assert.equal(typeof ms, 'number'); out.push(x); };   // 15/12 : durée jointe (journal des lectures longues)
+  handleCall({ type: 'call', id: 1, fn: 'a', args: [2] }, { a: async x => x * 21 }, push);
+  handleCall({ type: 'call', id: 2, fn: 'b', args: [] }, { b: async () => { throw new Error('non'); } }, push);
+  handleCall({ type: 'call', id: 3, fn: 'c', args: [] }, { c: () => 7 }, push);
   assert.deepEqual(out, [{ type: 'res', id: 3, r: 7 }]);
   await new Promise(r => setImmediate(r));
   assert.deepEqual(out.slice(1).sort((a, b) => a.id - b.id), [{ type: 'res', id: 1, r: 42 }, { type: 'res', id: 2, err: 'non' }]);

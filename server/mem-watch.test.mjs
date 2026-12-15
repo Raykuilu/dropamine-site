@@ -77,7 +77,7 @@ test('marge mémoire : statistiques identiques avec les fiches allégées ; cach
   assert.deepEqual(noAt(computeStats(allPlayers(db, { history: false, trim: true, region: 'eu' }), 'eu')), noAt(computeStats(allPlayers(db, { history: false, trim: true }), 'eu')), 'une région seule : mêmes statistiques');
   const cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8'), rd = readFileSync(new URL('./hs-reader.mjs', import.meta.url), 'utf8');
   const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8');
-  assert.match(cr, /PRAGMA cache_size = -16384;/); assert.match(rd, /PRAGMA cache_size = -16384;/);
+  assert.match(cr, /PRAGMA cache_size = -16384;/); assert.match(rd, /PRAGMA cache_size = -\$\{workerData\.cacheKb \?\? 16384\};/);   // 15/12 : 4 Mo pour le fil rapide
   assert.match(srv, /const STATS_HEAP_MB = 600;/); assert.match(srv, /maxYoungGenerationSizeMb: 16/);
   assert.match(sw, /buildStats\(base\(\), \{ popx: POPX \}\)/);
 });
