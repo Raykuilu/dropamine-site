@@ -19,6 +19,7 @@
 import { createServer } from 'node:http';
 import { stallVerdict } from './crawl-lib.mjs';
 import { growthAlerts } from './growth.mjs';   // 11/12 (CHEF) : alertes de croissance
+import { makeWrappedMemo } from './wrapped-memo.mjs';
 import { gzipSync } from 'node:zlib';
 import { Worker } from 'node:worker_threads';
 import { createAnalytics } from './analytics.mjs';
@@ -669,6 +670,20 @@ function startCrawlWorker() {
   });
   crawlCall = call;   // 30/11 : résultats du fil des statistiques transmis au relevé
   setTimeout(() => call('setStatsJobs', STATS_COMPUTE).catch(() => {}), 5e3).unref?.();   // interrupteur statsCompute
+  // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
+  // 15/12 : calculé une fois par heure et par personnage (wrapped-memo.mjs) ; 6 à 8 s au fil de lecture
+  const WR_MEMO = makeWrappedMemo(async k => {
+    // 03/12 : un délai dépassé du fil de lecture remonte en erreur (page « réessaie », 503), jamais « pas de Wrapped »
+    const c = await (reader ? reader.call('char', k) : call('char', k));
+    if (!c) return null;
+    // 03/12 (lot Wrapped) : Score global et niveau seulement (plus de rang par compétence), et rang dans la guilde au Score global
+    // 03/12 (« tous mes potes sont aventurier ») : rangs dans la guilde stat par stat, en plus (facultatif : null si erreur)
+    const [r, g, gs] = await Promise.all([(reader ? reader.call('ranks', k, ['score', 'level']) : call('ranks', k)).catch(() => null),
+      reader ? reader.call('guildRank', k).catch(() => null) : null,
+      reader && c.guild?.name ? reader.call('guildStats', k).catch(() => null) : null]);
+    // 03/12 : render (portrait déjà connu de la fiche, jamais lu chez Blizzard ici) pour le bloc « Derniers Wrapped »
+    return { ...wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null, { guildRank: g, guildStats: gs }), render: c.render ?? null };
+  });
   crawl = {
     // lectures du site : fil de lecture séparé (hs-reader.mjs), sinon le relevé lui-même
     call: async (fn, ...args) => {
@@ -677,18 +692,7 @@ function startCrawlWorker() {
       if (fn === 'stats') return statsOf(...args);   // 30/11 (soir) : jamais de repli dans le relevé (tout l'historique en mémoire)
       if (fn === 'codex') return codexOf(STATS, ...args);   // Codex : tout en une réponse, depuis le même cache
       // 02/12 (Forever Wrapped) : fiche et rangs par le fil de lecture, centiles de son type depuis le cache des statistiques
-      if (fn === 'wrapped') {
-        // 03/12 : un délai dépassé du fil de lecture remonte en erreur (page « réessaie », 503), jamais « pas de Wrapped »
-        const k = args[0], c = await (reader ? reader.call('char', k) : call('char', k));
-        if (!c) return null;
-        // 03/12 (lot Wrapped) : Score global et niveau seulement (plus de rang par compétence), et rang dans la guilde au Score global
-        // 03/12 (« tous mes potes sont aventurier ») : rangs dans la guilde stat par stat, en plus (facultatif : null si erreur)
-        const [r, g, gs] = await Promise.all([(reader ? reader.call('ranks', k, ['score', 'level']) : call('ranks', k)).catch(() => null),
-          reader ? reader.call('guildRank', k).catch(() => null) : null,
-          reader && c.guild?.name ? reader.call('guildStats', k).catch(() => null) : null]);
-        // 03/12 : render (portrait déjà connu de la fiche, jamais lu chez Blizzard ici) pour le bloc « Derniers Wrapped »
-        return { ...wrappedOf(c, r, STATS?.pct?.[`${c.region || 'eu'}/${c.rulesetId}`] ?? null, { guildRank: g, guildStats: gs }), render: c.render ?? null };
-      }
+      if (fn === 'wrapped') return WR_MEMO(args[0]);   // 15/12 : mémoire commune à /hs/wrapped, /w/ et l'image .png
       if (fn === 'status') { const r = await call(fn, ...args); if (r) { MEM.crawl = r.heap ?? null; r.mem = memNow(); } if (r) r.statsSlow = STATS_SLOW; if (r && PHOTO) r.photo = PHOTO; if (r) { const g = EXPORT.peek(); r.export = { hours: EXPORT_HOURS, builtAt: g?.at ? new Date(g.at).toISOString() : null, nextAt: exportSlots ? new Date(exportSlots.next()).toISOString() : null, phases: EXPORT_PHASES }; r.growth = growthAlerts(EXPORT_PHASES); } return r; }   // 30/11 : mémoire du processus et de chaque fil
       if (fn === 'allGz') return await EXPORT.get();   // 30/11 (soir) : plus de repli dans le fil du relevé (≈ 1 Go) ; 03/12 : dernier export servi pendant qu'un nouveau se construit
       // page Stats (mur, semaine, centiles, face-à-face) : le précalcul du même fil, s'il a ce type ; sinon le fil de lecture
