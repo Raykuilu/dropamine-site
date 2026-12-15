@@ -490,10 +490,25 @@ const NumFx = (() => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const path = (e, root) => { let s = ''; for (; e && e !== root; e = e.parentElement) s = e.tagName + (e.parentElement ? [...e.parentElement.children].indexOf(e) : '') + '/' + s; return s; };
   const leaves = root => [...root.querySelectorAll('b,span,strong,em,p,dd,td,i,small,h2,h3,div')].filter(e => !e.children.length && /\d/.test(e.textContent) && e.textContent.length < 48);
-  const snap = root => root && !root.querySelector('.pskel') ? new Map(leaves(root).map(e => [path(e, root), e.textContent])) : null;
+  const BARS = '.tri i,.prof .bar i,.mbar i,.gpv-b i,.st-bar i,.rd-bar i';
+  // clé stable d'une barre : sa ligne (personnage data-c, libellé), sa section et son rang dans la barre ; la position seule change quand la liste se réordonne
+  const bkey = (e, root) => { const h = e.closest('[data-c],li,.row'), id = h?.dataset.c || h?.querySelector('.gpv-l,.nm b,.k')?.textContent; return id ? (e.closest('section')?.querySelector('h3')?.firstChild?.textContent || '') + '|' + id + '|' + [...e.parentElement.children].indexOf(e) : path(e, root); };
+  const pct = e => { const w = e.parentElement?.getBoundingClientRect().width; return w ? (100 * e.getBoundingClientRect().width / w).toFixed(2) + '%' : null; };
+  const snap = root => { if (!root || root.querySelector('.pskel')) return null; const m = new Map(leaves(root).map(e => [path(e, root), e.textContent]));
+    m.bars = new Map([...root.querySelectorAll(BARS)].map(e => [bkey(e, root), pct(e)])); return m; };
+  // barres : de l'ancienne largeur (copie, index) vers la nouvelle ; sans ancienne valeur : depuis 0
+  function bars(root, old) {
+    for (const e of root.querySelectorAll(BARS)) {
+      const from = old.bars?.get(bkey(e, root)) || '0%', to = e.style.width || '';
+      e.style.transition = 'none'; e.style.width = from; void e.offsetWidth;
+      e.style.transition = 'width .6s cubic-bezier(.33,1,.68,1)'; e.style.width = to;
+      setTimeout(() => { if (e.isConnected) e.style.transition = ''; }, 700);
+    }
+  }
   const num = s => /^[\s+\-−]*[\d\s\u00a0\u202f,.]+$/.test(s) ? +s.replace(/[^\d.\-−]/g, '').replace('−', '-') : NaN;
   function play(root, old) {
     if (!root || !old || calm.matches || document.hidden) return;
+    bars(root, old);
     for (const e of leaves(root)) {
       const o = old.get(path(e, root)), n = e.textContent; if (o == null || o === n) continue;
       const a = num(o), b = num(n), sign = /^\s*\+/.test(n) ? '+' : '';
@@ -5304,7 +5319,7 @@ function renderGuild() {
   const here = () => state.view === 'guild' && state.g === gk.split('/')[1];
   if (!real && !GWAIT.has(gpath)) {
     GWAIT.add(gpath); GFAIL.delete(gpath);
-    Hs.get(gpath).then(j => { GWAIT.delete(gpath); remember(j.players); if (here()) { const v = $('#guild'), old = NumFx.snap(v); SOFT = true; try { renderGuild(); } finally { SOFT = false; } NumFx.play(v, old); animate(v); } })
+    Hs.get(gpath).then(j => { GWAIT.delete(gpath); remember(j.players); if (here()) { const v = $('#guild'), old = NumFx.snap(v); SOFT = true; try { renderGuild(); } finally { SOFT = false; } NumFx.play(v, old); } })
       .catch(() => { GWAIT.delete(gpath); GFAIL.add(gpath); if (here()) renderGuild(); });
   }
   const fromApi = (known.players || []).filter(p => (p.region || 'eu') === state.region);
