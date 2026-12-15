@@ -115,7 +115,7 @@ test('classements toutes les 6 h (03/12, décision du user) : créneaux fixes UT
 
 test('créneaux branchés : fil des statistiques (guildes + scores), repli du relevé, ménage, plus de minuteries de 10/30 min', () => {
   const sw = readFileSync(new URL('./stats-worker.mjs', import.meta.url), 'utf8'), cr = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
-  assert.match(sw, /onSlots\(jobRanks, SLOTS\.RANKS_AT_MS\)/); assert.doesNotMatch(sw, /setInterval\(job(Guilds|Scores)/);
+  assert.match(sw, /onSlots\(jobRanks, SLOTS\.RANKS_AT_MS\)/); assert.doesNotMatch(sw, /setInterval\(job(Guilds|Scores)[,)]/);   // 15/12 : jobScoresSoon (toutes les 2 h, voulu)
   assert.match(sw, /if \(age != null && age > SLOTS\.STALE_MS\) jobRanks\(\);/, 'au démarrage : seulement si le dernier classement est en retard');
   assert.match(cr, /onSlots\(\(\) => \{ guildsAgg\(\); scores\(\); \}, SLOTS\.RANKS_AT_MS\), onSlots\(\(\) => \{ purgeJob\(\); \}, SLOTS\.PURGE_AT_MS\)/);
   assert.doesNotMatch(cr, /setInterval\((guildsAgg|scores|purgeJob),/);
