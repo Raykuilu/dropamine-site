@@ -3115,6 +3115,8 @@ a.rg-src:hover{color:var(--gold);border-color:var(--gold)}
 .rg-log li div small{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font:500 16px var(--serif);color:var(--cream)}
 .rg-prev img{display:block;width:100%;height:auto;border-radius:var(--r-card);border:1px solid var(--line-2)}
 .rg-foot{margin:var(--sp-6) 0 0;font:500 16px/1.6 var(--serif);color:var(--cream)}
+/* 15/12 : fusion guilde–raids : section « Raids » de la page guilde (admins d'abord), sous le bandeau */
+.gpv-raids{margin:0 0 var(--sp-6)}.gpv-raids>.rg-hd{flex-wrap:wrap;align-items:center}.gpv-raids .rg-hd h3{margin:0;font:600 var(--fs-20) var(--display);color:var(--gold);letter-spacing:.04em}.gpv-raids[aria-busy] .ld-wait{min-height:120px}
 .rb-pod b a[data-rg],.rb-tg b a[data-rg],.rd-gn b a[data-rg]{text-decoration:underline;text-decoration-color:rgba(232,200,138,.4);text-underline-offset:3px}
 .rb-pod b a[data-rg]:hover,.rb-tg b a[data-rg]:hover,.rd-gn b a[data-rg]:hover{color:var(--gold)}
 @media (max-width:1100px){.rg-grid{grid-template-columns:minmax(0,1fr)}.rg-grid>.rg-aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.rg-log{min-height:0}.rg-log>ol.rg-card{max-height:520px}}

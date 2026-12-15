@@ -5438,6 +5438,7 @@ function renderGuild() {
         <h2>${esc(g.name)}</h2>
         <p class="rk-sub">${facDot}${t('gTotalOf')} <b class="gpv-tot" data-n="${g.total}">${fmt(g.total)}</b></p>${(() => { GuildPhoto.set({ key: gk, name: g.name, slug: g.slug, faction, players: members }); const l = (armLink('guild', state.region, g.slug) || '') + GuildPhoto.btn(); return l ? `<p class="gpv-act">${l}</p>` : ''; })()}
         <div class="rk-kpis">${kpi(fmt(everyone.length), t('gKnown'))}${kpi(fmt(n60), t('stLvl60'))}${kpi(avgLvl ? avgLvl.toLocaleString(locale(), { maximumFractionDigits: 1 }) : '—', t('stColLvl'))}${kpi(fmt(hk), t('stHk'))}</div></section>`}
+      ${Bnet.admin?.() ? RGuild.slot(state.region, g.name) : ''}
       <div class="gpv-nav"><button type="button" class="back" data-g="">${t('allGuilds')}</button>${real ? '' : GFAIL.has(gpath) ? waitDot('guild') : ringDot()}${tabs.replace('class="gtabs"', 'class="gtabs rtabs seg"')}</div>
       <div class="gbody">${body}</div>`;
   }
@@ -7621,7 +7622,7 @@ const RGuild = (() => {
   const ago = iso => { const ms = Date.parse(iso); if (!ms) return ''; const d = Math.round((Date.now() - ms) / 864e5);
     return d <= 0 ? new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-d, 'day'); };
 
-  function page(j) {
+  function bits(j) {
     const reg = j.guild.region || state.region, R = reg.toUpperCase(), z = (TZ[reg] || TZ.eu)[1], rk = j.rank || {}, fi = j.firsts || {};
     const pills = [rk.world ? t('rgWorld', { n: rk.world, e: ord(rk.world) }) : '', rk.region ? t('rgReg', { n: rk.region, e: ord(rk.region), r: R }) : '',
       rk.realm && j.guild.realmName ? t('rgReg', { n: rk.realm, e: ord(rk.realm), r: esc(j.guild.realmName) }) : '',
@@ -7659,13 +7660,28 @@ const RGuild = (() => {
     const ogImg = `/img/rg/${reg}/${slug(j.guild.name)}-${LANG === 'fr' ? 'fr' : 'en'}.png`;
     const prev = `<section class="rg-side rg-prev" hidden><div class="rg-hd"><h2>${t('rgPreview')}</h2><p class="rg-sub snote">${t('rgPrevSub')}</p></div>
       <img src="${ogImg}" alt="" width="1200" height="630" loading="lazy" onload="this.closest('.rg-prev').hidden=false"></section>`;
-    return `<div class="rg"><p class="rg-back"><a href="/?p=raids" data-view-link="raids"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${t('rgBack')}</a></p>
-      <div class="rg-top"><div><p class="rg-kick">${[t('rgKick'), j.guild.realmName ? esc(j.guild.realmName) : R].join(' · ')}${DEMO === 'rg' ? ` <span class="adm-b rg-demo">${t('rgDemo')}</span>` : ''}</p><h1>${esc(j.guild.name)}</h1>
-      ${pills.length ? `<p class="rg-pills">${pills.map(p => `<span>${p}</span>`).join('')}</p>` : ''}</div>
-      <button type="button" class="btn ghost rg-share" data-rgshare="${esc(reg + '/' + slug(j.guild.name))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span>${t('rgShare')}</span></button></div>
-      ${liveBox(Array.isArray(j.live) ? j.live.map(s => ({ ...s, live: true })) : j.streamers)}<div class="rg-grid"><div class="rg-main">${prog}<div class="rg-hd"><h2>${t('rgBosses')}</h2><p class="rg-sub snote">${t('rgTimes', { d: P.down, t: P.total, z })}</p></div><div class="rg-cols">${cols}</div></div>
-      <aside class="rg-aside">${streams}${log}${prev}</aside></div><p class="rg-foot">${t('rgFoot', { z })}</p></div>`;
+    return { reg, z, pills, prog, cols, log, P };
   }
+  // 15/12 (CHEF, fusion guilde–raids, admins d'abord) : la course aux raids devient la section « Raids » de la page guilde des Hiscores,
+  // sous le bandeau : rangs, progression par raid, boss tombés avec leurs dates, journal des kills. Une seule page par sujet.
+  function section(j) {
+    const B = bits(j);
+    return `<section id="raids" class="rg gpv-raids"><div class="rg-hd"><h2>${t('rdTitle')}${DEMO === 'rg' ? ` <span class="adm-b rg-demo">${t('rgDemo')}</span>` : ''}</h2>${B.pills.length ? `<p class="rg-pills">${B.pills.map(p => `<span>${p}</span>`).join('')}</p>` : ''}</div>
+      ${liveBox(Array.isArray(j.live) ? j.live.map(s => ({ ...s, live: true })) : j.streamers)}<div class="rg-grid"><div class="rg-main">${B.prog}<div class="rg-hd"><h3>${t('rgBosses')}</h3><p class="rg-sub snote">${t('rgTimes', { d: B.P.down, t: B.P.total, z: B.z })}</p></div><div class="rg-cols">${B.cols}</div></div>
+      <aside class="rg-aside">${B.log}</aside></div><p class="rg-foot">${t('rgFoot', { z: B.z })}</p></section>`;
+  }
+  // emplacement dans la page guilde : la réponse gardée tout de suite, sinon l'anneau puis la section à l'arrivée ; guilde sans kill : rien
+  const wait = new Map(); let jump = location.hash === '#raids';   // lien …#raids (Raids, page de partage, ancienne adresse) : la section à l'écran
+  function slot(reg, name) {
+    const k = reg + '|' + String(name).toLowerCase(), c = cache.get(k);
+    const done = () => { if (jump) requestAnimationFrame(() => $('#raids')?.scrollIntoView({ block: 'start' })); jump = false; };
+    if (c && c.j !== undefined && Date.now() - c.at < 60e3) { requestAnimationFrame(done); return c.j?.guild ? section(c.j) : ''; }
+    if (!wait.has(k)) wait.set(k, load(reg, name).then(j => { if (!j) cache.set(k, { at: Date.now(), j: null }); return j; })
+      .then(j => { const el = $('#raids.gpv-raids'); if (el) { el.outerHTML = j?.guild ? section(j) : ''; done(); } }, err => { LAST_ERR = `/hs/raids/guild · ${err?.message || err}`; const el = $('#raids.gpv-raids'); if (el) el.innerHTML = waitBox('guild'); })
+      .finally(() => wait.delete(k)));
+    return `<section id="raids" class="rg gpv-raids" aria-busy="true">${ringBox()}</section>`;
+  }
+
 
   async function load(reg, g) {
     const k = reg + '|' + g.toLowerCase(), c = cache.get(k);
@@ -7677,27 +7693,17 @@ const RGuild = (() => {
     const j = await r.json(); cache.set(k, { at: Date.now(), j }); return j;
   }
   let n = 0;
-  function render() {
-    const box = $('#rguild-panel'); if (!box) return;
-    if (!Bnet.ready?.()) { if (!box.querySelector('.rg')) box.innerHTML = loadingBox(); Bnet.whenReady?.().then(() => { if (state.view === 'rguild') render(); }); return; }
-    if (!Bnet.admin?.() && DEMO !== 'rg') { go({ view: 'raids' }); return; }   // réservée aux admins jusqu'à validation
-    const g = state.rg || '', reg = state.region, k = ++n;
-    if (!g) { go({ view: 'raids' }); return; }
-    if (!box.querySelector('.rg')) box.innerHTML = loadingBox();
-    load(reg, g).then(j => { if (k !== n || state.view !== 'rguild') return;
-      if (!j?.guild) { box.innerHTML = `<div class="rg"><p class="rg-back"><a href="/?p=raids" data-view-link="raids">${t('rgBack')}</a></p><h1 class="rg-h0">${esc(g)}</h1><p class="rd-none">${t('rgNone')}</p></div>`; return; }
-      box.innerHTML = page(j); document.title = `${j.guild.name} · ${t('rgTitle')} · Dropamine`; })
-      .catch(() => { if (k === n && state.view === 'rguild') box.innerHTML = failed(); });
-  }
+  // ancienne adresse ?p=rguild&r=…&g=<nom> : la page guilde des Hiscores, section Raids (#raids)
+  function render() { const g = state.rg || ''; if (!g) { go({ view: 'raids' }); return; } jump = true; history.replaceState(null, '', location.pathname + location.search + '#raids'); go({ view: 'guild', g: slug(g), rg: '' }); }
   document.addEventListener('click', async e => {
     const a = e.target.closest('a[data-rg]');
-    if (a && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); go({ view: 'rguild', region: a.dataset.rgr || state.region, rg: a.dataset.rg }); return; }
+    if (a && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); jump = true; history.replaceState(null, '', location.pathname + location.search + '#raids'); go({ view: 'guild', region: a.dataset.rgr || state.region, g: slug(a.dataset.rg) }); return; }
     const b = e.target.closest('[data-rgshare]'); if (!b) return;
     const url = `${location.origin}${LANG === 'fr' ? '/fr' : ''}/raids/guild/${b.dataset.rgshare}`;
     try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); $('span', b).textContent = t('rgCopied'); setTimeout(() => { $('span', b).textContent = t('rgShare'); }, 2000); } } catch { /* partage annulé */ }
   });
   // lien vers la page d'une guilde (admins seulement tant que la page n'est pas validée) ; texte seul pour les autres
-  const link = (name, reg) => Bnet.admin?.() || DEMO === 'rg' ? `<a href="?p=rguild&r=${reg}&g=${encodeURIComponent(name)}" data-rg="${esc(name)}" data-rgr="${reg}">${esc(name)}</a>` : esc(name);
+  const link = (name, reg) => Bnet.admin?.() || DEMO === 'rg' ? `<a href="?p=guild&r=${reg}&g=${encodeURIComponent(slug(name))}#raids" data-rg="${esc(name)}" data-rgr="${reg}">${esc(name)}</a>` : esc(name);
 
   // démo (localhost) : la guilde des maquettes, sur les 22 boss de la table
   function demo(reg, g) {
@@ -7716,7 +7722,7 @@ const RGuild = (() => {
         { login: 'gromvar_tv', name: 'Gromvar_TV', role: null, char: { key: 'eu/gromvar', name: 'Gromvar', cls: 1, level: 60 }, live: true, viewers: 64, title: '', thumb: null, lastLive: null },
         { login: 'bram_tanks', name: 'bram_tanks', role: 'Main tank', live: false, viewers: null, title: null, thumb: null, lastLive: new Date(Date.now() - 864e5).toISOString() }] };
   }
-  return { render, link, slug };
+  return { render, link, slug, slot };
 })();
 /* ---------- Page Noël (14/12) : ?p=christmas (?p=noel jusqu'au 15/12, gardé comme alias) ----------
    La lettre reçue, les trois gestes pour en envoyer une, puis quoi offrir selon le métier (data/noel.json). Ni compteur, ni classement.

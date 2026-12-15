@@ -97,7 +97,8 @@ export function guildPageHtml(lang, st, img) {
   const T = TXT[lang] || TXT.en, slug = guildSlug(st.name), url = SITE + guildPath(lang, st.region, slug), o = lang === 'fr' ? 'en' : 'fr';
   const title = T.title(st.name, st.down, st.total), desc = T.desc(st, lang), alt = T.alt(st.name, st.down, st.total);
   const q = `r=${st.region}&g=${encodeURIComponent(st.name)}${lang === 'fr' ? '&lang=fr' : ''}`;
-  const go = `/?p=rguild&${q}`, raids = `/?p=raids${lang === 'fr' ? '&lang=fr' : ''}`;
+  const go = `/?p=guild&r=${st.region}&g=${slug}${lang === 'fr' ? '&lang=fr' : ''}#raids`,   // 15/12 : fusion guilde–raids
+    raids = `/?p=raids${lang === 'fr' ? '&lang=fr' : ''}`;
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

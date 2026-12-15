@@ -41,7 +41,7 @@ test('titre et description du lien (LISEZMOI des maquettes)', () => {
 test('admins seulement : la page de lien ouvre la page guilde pour un admin (dropAdm), la page Raids sinon', () => {
   const h = guildPageHtml('en', guildState(J, 'en'), 'x');
   assert.match(h, /localStorage\.getItem\('dropAdm'\)==='1'/);
-  assert.match(h, /location\.replace\(a\?"\/\?p=rguild&r=eu&g=Les%20Veilleurs":"\/\?p=raids"\)/);
+  assert.match(h, /location\.replace\(a\?"\/\?p=guild&r=eu&g=les-veilleurs#raids":"\/\?p=raids"\)/);
   assert.doesNotMatch(h, /http-equiv="refresh"/);
 });
 

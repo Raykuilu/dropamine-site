@@ -19,8 +19,14 @@ test('vue rguild : déclarée, panneau, adresse ?p=rguild&r=…&g=<nom>, onglet 
   assert.match(rg, /\/hs\/raids\/guild\?r=\$\{reg\}&g=\$\{encodeURIComponent\(g\)\}/);
 });
 
-test('admins seulement : les autres retombent sur la page Raids, liens de guilde réservés aux admins', () => {
-  assert.match(rg, /if \(!Bnet\.admin\?\.\(\) && DEMO !== 'rg'\) \{ go\(\{ view: 'raids' \}\); return; \}/);
+// 15/12 (CHEF) : fusion guilde–raids ; ?p=rguild n'est plus une page : la section « Raids » de la page guilde des Hiscores (admins d'abord)
+test('fusion : ?p=rguild → page guilde #raids ; section sous le bandeau, admins seulement ; liens de guilde vers la page guilde', () => {
+  assert.match(rg, /function render\(\) \{ const g = state\.rg \|\| ''; if \(!g\) \{ go\(\{ view: 'raids' \}\); return; \} jump = true;[^\n]*go\(\{ view: 'guild', g: slug\(g\), rg: '' \}\); \}/);
+  assert.match(app, /\$\{Bnet\.admin\?\.\(\) \? RGuild\.slot\(state\.region, g\.name\) : ''\}\n      <div class="gpv-nav">/);
+  assert.match(rg, /href="\?p=guild&r=\$\{reg\}&g=\$\{encodeURIComponent\(slug\(name\)\)\}#raids"/);
+  assert.match(rg, /return \{ render, link, slug, slot \};/);
+  assert.ok(!rg.includes('function page(j)'), 'plus de page à part');
+  assert.match(rg, /el\.outerHTML = j\?\.guild \? section\(j\) : ''/, 'guilde sans kill : pas de section');
   assert.match(rg, /const link = \(name, reg\) => Bnet\.admin\?\.\(\) \|\| DEMO === 'rg' \?/);
   assert.equal(app.split('RGuild.link(g.guild').length - 1, 3, 'podium, suite du classement (page B), liste de l’ancienne page');
 });

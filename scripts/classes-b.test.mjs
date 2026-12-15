@@ -45,7 +45,7 @@ test('partout où un personnage apparaît : nom coloré (nmC) dans le classement
 });
 
 test('page guilde : les données de démo (localhost, ?demo=rg) portent le badge « Maquette »', () => {
-  assert.ok(app.includes("${DEMO === 'rg' ? ` <span class=\"adm-b rg-demo\">${t('rgDemo')}</span>` : ''}</p>"));
+  assert.ok(app.includes("${DEMO === 'rg' ? ` <span class=\"adm-b rg-demo\">${t('rgDemo')}</span>` : ''}</h2>"));
   assert.match(app, /rgDemo: \['Mockup', 'Maquette'\]/);
   assert.match(app, /const DEMO = location\.hostname === 'localhost' \?/);   // jamais en production
 });
