@@ -6426,8 +6426,13 @@ const Hs = (() => {
       : new Promise(res => setTimeout(res, typeof err === 'number' ? 3e3 : long ? 0 : 2e3))
         .then(() => err?.name === 'TypeError' ? once({ cache: 'no-store' }, '2e essai no-store, ') : once())
         .catch(e2 => { if (e2 && typeof e2 === 'object' && err?.hs) try { e2.hs1 = err.hs; } catch { /* rien */ } throw e2; }));
+    // 15/12 (DEV SERVEUR) : /hs/marks, movers, compare, pending peuvent répondre 200 { pending: true, retryIn } (calcul en cours, no-store) :
+    // jamais gardé (ni mémoire ni copie locale) ; un nouvel essai après retryIn (1 à 30 s, 5 s par défaut) ; encore en calcul → traité comme
+    // un 503 (anneau et relance de la page). /hs/me-dash garde son propre traitement (MEDASH_PEND)
+    const pend = d => d && d.pending === true && !/^\/hs\/me-dash/.test(path);
     const net = (/^\/hs\/(rank|guilds)\?/.test(path) ? rkMeta() : Promise.resolve(null))
       .then(m => { const s = rkStatic(path, m); return s ? fetch(s, tmo(8e3)).then(sw).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(api) : api(); })
+      .then(d => pend(d) ? new Promise(r => setTimeout(r, Math.min(30e3, Math.max(1e3, +d.retryIn || 5e3)))).then(api).then(d2 => pend(d2) ? (LAST_ERR = `${path} · calcul en cours (pending)`, Promise.reject(503)) : d2) : d)
       .then(d => { if (swAt) Stale.mark(path, swAt); else { Stale.clear(path); HsKeep.put(path, d); } return d; });
     if (kept) {   // copie déjà montrée : la réponse neuve la remplace ; muette ou plus de 3 s : « données de hh:mm »
       const slow = setTimeout(() => Stale.mark(path, kept.at), 3e3);
