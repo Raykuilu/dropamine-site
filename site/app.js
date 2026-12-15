@@ -1516,7 +1516,7 @@ function renderDashNow(box) {
       box.innerHTML = Bnet.noList?.() ? `<div class="empty oops bn-nolist" role="status">${noListHtml(false)}</div>` + startCard(me) : Bnet.blocked?.() ? `<div class="empty oops" role="status">${t('bnBlocked')}</div>`
         : (MEDASH_ERR ? oops('dash', 'apiSlow') : none ? notRead('dash') : !MEDASH && DASH_LATE ? `<p class="snote dash-old" role="status">${t('dashSlow')}</p>` : '') + startCard(me); return true;
     }
-    if (SK_ON && !Bnet.ready?.() && Bnet.hint?.()) { box.hidden = false; $('#home').classList.add('logged'); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash'); return true; }
+    if (SK_ON && !Bnet.ready?.() && Bnet.hint?.() && performance.now() < 4e3) { box.hidden = false; $('#home').classList.add('logged'); if (!box.querySelector('.pskel')) box.innerHTML = pageSkel('dash'); return true; }
     box.hidden = true; return false;
   }
   box.hidden = false;
@@ -6185,7 +6185,9 @@ const API = (location.hostname === 'localhost' && (() => { try { const q = new U
 // Lectures publiques du relevé (/hs/*) : une seule requête en cours par adresse, réponse gardée 5 min pour la session ;
 // au-delà, le navigateur revalide avec l'ETag (304 sans corps si rien n'a changé). Jamais de relève en boucle.
 // délai max d'une requête : passé ce temps, elle échoue et la page affiche un message au lieu d'attendre sans fin
-const tmo = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? { signal: AbortSignal.timeout(ms) } : {};
+// délai dépassé = requête coupée, même sans AbortSignal.timeout (Safari < 16) : sinon un fetch muet pouvait attendre sans fin (15/12)
+const tmo = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? { signal: AbortSignal.timeout(ms) }
+  : typeof AbortController !== 'undefined' ? (c => { setTimeout(() => c.abort(), ms); return { signal: c.signal }; })(new AbortController()) : {};
 // Classements statiques (03/12) : le top 1000 de chaque liste, publié avec le site à chaque recalcul de 6 h (data/rk,
 // scripts/static-ranks.mjs), est lu d'abord ; l'API sert le reste (filtres classe ou faction, tri par gains, pages au-delà,
 // « ma position ») et prend le relais si un fichier manque
@@ -6553,7 +6555,7 @@ const Bnet = (() => {
   });
   // Compte connecté : bouton de l'en-tête, onglet « Mon personnage », fiches à soi
   // un seul passage sur l'index (≈ 50 000 personnages une fois l'index complet chargé) : appelées à chaque dessin
-  const mine = () => { if (!me) return []; const ks = new Set((me.characters || []).map(c => c.key)); return DATA.players.filter(p => !p.optout && ks.has(pkey(p))); };
+  const mine = () => { const m = me || (!done && lastMe()); if (!m) return []; const ks = new Set((m.characters || []).map(c => c.key)); return DATA.players.filter(p => !p.optout && ks.has(pkey(p))); };
   const best = () => { let b = null; for (const p of mine()) if (!b || p.total > b.total) b = p; return b ? pkey(b) : ''; };
   const isMine = key => mine().some(p => pkey(p) === key);
   function header() {
@@ -8197,13 +8199,15 @@ const homeLoad = LIGHT_VIEWS.includes(state.view) && !BOOT_HSIMG
 const newsLoad = fetch('data/changelog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(d => { NEWS = d; })
   .catch(() => { NEWS = { versions: [] }; });
 if (SK_ON) Promise.all([homeLoad, newsLoad, Promise.race([loadLang(LANG), new Promise(r => setTimeout(r, 8e3))])]).then(() => { if (!Bnet.ready?.()) { SOFT = true; render(false); SOFT = false; } });
+// compte lu après le premier dessin (plus de 4 s) : redessin, puis /hs/me-dash
+let BOOTED = false; const BNET_INIT = Bnet.init().then(() => { if (!BOOTED) return; SOFT = SK_ON; render(false); SOFT = false; if (Bnet.logged?.()) loadMeDash().then(() => { if (state.view === 'home') render(false); }); });
 Promise.all([
   homeLoad,
   newsLoad,
-  Bnet.init(),
+  Promise.race([BNET_INIT, new Promise(r => setTimeout(r, 4e3))]),   // 15/12 : /me lent ou muet → on dessine avec la liste gardée
   Promise.race([loadLang(LANG), new Promise(r => setTimeout(r, 8e3))]),   // langue lente : on démarre quand même (en anglais), elle suit
 ]).then(() => { Ribbon.load(false); return Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 3e3))]); })
-  .then(() => { if (Draft.resume()) writeUrl(false); SOFT = SK_ON; render(false); SOFT = false; if (Bnet.logged?.()) loadMeDash().then(() => { if (state.view === 'home') render(false); }); freshenNews(); Ribbon.swell(.7); const hs = BOOT_HSIMG; const hp = hs && DATA.players.find(x => pkey(x) === hs); if (hp) HsImage.open(hp); });
+  .then(() => { BOOTED = true; if (Draft.resume()) writeUrl(false); SOFT = SK_ON; render(false); SOFT = false; if (Bnet.logged?.()) loadMeDash().then(() => { if (state.view === 'home') render(false); }); freshenNews(); Ribbon.swell(.7); const hs = BOOT_HSIMG; const hp = hs && DATA.players.find(x => pkey(x) === hs); if (hp) HsImage.open(hp); });
 
 /* ---------- Application installable (PWA) ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

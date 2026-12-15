@@ -92,3 +92,15 @@ test('API lente ou en panne : copie de /hs/me-dash, fiche statique après 3 s, d
   assert.match(app, /if \(Bnet\.logged\?\.\(\) && !MEDASH && !DASH_LATE && \(Bnet\.keys/); assert.match(app, /!MEDASH && DASH_LATE \? `<p class="snote dash-old" role="status">\$\{t\('dashSlow'\)\}/);
   assert.match(app, /if \(!B && kept && kept !== x\.render\) \{ i = await load\(url\(kept\)\);/);
 });
+
+// 15/12 (CHEF, urgent) : /me ou /hs/me-dash qui ne répondent jamais ne bloquent pas l'accueil plus de 4 s
+test('/me muet : premier dessin au bout de 4 s avec la liste gardée, redessin quand le compte arrive ; délai réel même sans AbortSignal.timeout', () => {
+  assert.match(app, /Promise\.race\(\[BNET_INIT, new Promise\(r => setTimeout\(r, 4e3\)\)\]\)/);
+  assert.match(app, /const BNET_INIT = Bnet\.init\(\)\.then\(\(\) => \{ if \(!BOOTED\) return; SOFT = SK_ON; render\(false\);/);
+  assert.match(app, /const mine = \(\) => \{ const m = me \|\| \(!done && lastMe\(\)\); if \(!m\) return \[\];/);
+  assert.match(app, /Bnet\.hint\?\.\(\) && performance\.now\(\) < 4e3\) \{/);
+  assert.match(app, /: typeof AbortController !== 'undefined' \? \(c => \{ setTimeout\(\(\) => c\.abort\(\), ms\); return \{ signal: c\.signal \}; \}\)\(new AbortController\(\)\)/);
+  // tmo réel : un fetch qui ne répond jamais est coupé
+  const tmo = new Function('AbortSignal', 'AbortController', 'return ' + app.match(/const tmo = (ms => [^\n]*\n[^\n]*)/)[1].replace(/;$/, ''))(undefined, AbortController);
+  const s = tmo(20).signal; assert.ok(s && !s.aborted); return new Promise(r => setTimeout(() => { assert.ok(s.aborted); r(); }, 60));
+});
