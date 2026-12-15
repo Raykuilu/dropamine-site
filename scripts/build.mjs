@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { homeAgg } from './home-agg.mjs';
 import { parseNdjsonBuf } from '../server/export-format.mjs';   // P1 (11/12) : module sans import, partagé avec le serveur
 
@@ -678,15 +679,23 @@ export function sitemapUrls(players) {
 
 // Un navigateur ne doit jamais mélanger une page neuve avec un vieux app.js / style.css en cache :
 // index.html les appelle avec l'empreinte de leur contenu (app.js?v=xxxxxxxx).
+// service worker : BUILD = empreinte du site (app.js, share.js, style.css et sw.js lui-même), ASSETS = ses fichiers à empreinte.
+// Il ne change qu'avec le site : un relevé horaire ne relance pas une installation (ni le rechargement d'un onglet en arrière-plan).
+export function stampSw(src, hashes) {
+  const bare = src.replace(/^const BUILD = '[^']*';/m, "const BUILD = 'dev';").replace(/^const ASSETS = \[[^\]]*\];/m, 'const ASSETS = [];');
+  const build = createHash('sha256').update(Object.values(hashes).join('') + bare).digest('hex').slice(0, 10);
+  const assets = Object.entries(hashes).map(([f, h]) => `'${f}?v=${h}'`).join(', ');
+  return bare.replace(/^const BUILD = 'dev';/m, `const BUILD = '${build}';`).replace(/^const ASSETS = \[\];/m, `const ASSETS = [${assets}];`);
+}
 export function stampHtml(html, hashes) {
   return html.replace(/(src|href)="(app\.js|share\.js|style\.css)(\?v=[0-9a-f]+)?"/g, (_, attr, file) => `${attr}="${file}?v=${hashes[file]}"`);
 }
 async function stampAssets() {
-  const { createHash } = await import('node:crypto');
   const hashes = {};
   for (const f of ['app.js', 'share.js', 'style.css']) hashes[f] = createHash('sha256').update(await readFile(join(ROOT, 'site', f))).digest('hex').slice(0, 8);
   const file = join(ROOT, 'site/index.html');
   await writeFile(file, stampHtml(await readFile(file, 'utf8'), hashes));
+  const sw = join(ROOT, 'site/sw.js'); await writeFile(sw, stampSw(await readFile(sw, 'utf8'), hashes));
   console.log(`empreintes : ${Object.entries(hashes).map(([f, h]) => f + ' ' + h).join(', ')}`);
 }
 

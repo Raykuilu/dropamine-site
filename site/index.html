@@ -572,6 +572,9 @@
   </div>
 </footer>
 
+<!-- service worker (sw.js) : enregistré ici, pas seulement par app.js, pour que la version en cache serve même si app.js casse ; jamais en local (contrôles de mise en page) -->
+<script>if ('serviceWorker' in navigator && isSecureContext && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))
+  addEventListener('load', function () { navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {}); });</script>
 <script src="share.js"></script>
 <script src="app.js?v=9377deef"></script>
 </body>

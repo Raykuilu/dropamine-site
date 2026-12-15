@@ -1,33 +1,44 @@
-// Dropamine : application installable. Démarrage rapide et consultation hors connexion.
-// - pages et données (data/*.json) : réseau d'abord, copie en cache si le réseau manque ; la page est relue sans le cache HTTP
-//   (GitHub Pages : max-age=600), pour qu'une mise en ligne soit vue tout de suite (app.js?v=… et style.css?v=… changent avec elle) ;
+// Dropamine : application installable. Démarrage rapide, et une version en cache si le site ou l'API a un problème.
+// - pages et données (data/*.json) : réseau d'abord, relu sans le cache HTTP (une mise en ligne est vue tout de suite) ; si le
+//   réseau échoue ou met plus de 3 s : la dernière copie (la réponse du réseau, si elle arrive ensuite, remplace la copie) ;
 //   une seule version gardée par fichier de données (data/x.json?v=… remplace la précédente), 40 fichiers au plus ;
-// - fichiers du site (css, js, polices, icônes) : cache d'abord, rafraîchi en arrière-plan ;
-// - lectures publiques de l'API (classements page par page, guildes, Codex, fiches…) : tranches gardées en cache avec un
-//   rafraîchissement espacé (API_TTL) ; rien n'est redemandé avant l'échéance, puis la tranche est relue (304 si rien n'a changé
-//   grâce à l'ETag du serveur) ; sans réseau, la dernière tranche reste servie ;
-// - le reste de l'API (compte, tableau de bord, sorties, envois) et Battle.net : jamais en cache (toujours en direct).
+// - fichiers du site (css, js, polices, images) : cache d'abord, rafraîchi en arrière-plan (stale-while-revalidate) ;
+// - lectures publiques de l'API : tranches à rafraîchissement espacé (API_TTL, validé par le user) ; toutes les autres lectures
+//   publiques : la dernière réponse réussie par adresse (sans le paramètre anti-cache nc=), servie si l'API échoue ou met plus de
+//   3 s ; jamais le compte (/me…, /hs/me-dash), ni une requête avec cookie, ni une écriture, ni Battle.net ;
+// - une réponse servie faute de réseau porte « X-Dropamine-Cache: <date ISO de la copie> » : la page peut écrire « données du hh:mm ».
 // Taille (02/12, 200 Mo vus sur un téléphone) : les portraits et icônes de Blizzard chargés sans CORS sont des réponses « opaques »,
 // que Chrome compte environ 7 Mo chacune dans le quota, quelle que soit leur vraie taille : elles ne sont plus gardées (le cache
-// HTTP du navigateur s'en charge). Images lues en CORS (cartes à partager) : 150 au plus. Tranches de l'API : 120 au plus.
+// HTTP du navigateur s'en charge). Images lues en CORS (cartes à partager) : 150 au plus. Réponses de l'API : 120 au plus.
 // Budget total : 20 Mo (navigator.storage.estimate) ; au-delà, les plus anciennes entrées partent (images, puis API, puis données).
-// À l'activation : tous les caches d'une autre version supprimés, puis le budget appliqué.
-const VERSION = 'v6';   // v6 (02/12) : cache plafonné (20 Mo) ; v5 : aucun ancien app.js gardé ; v4 : tranches de l'API en cache (01/12)
-const SHELL = `shell-${VERSION}`, DATA = `data-${VERSION}`, IMG = `img-${VERSION}`, API = `api-${VERSION}`;
+// Versions (15/12) : BUILD est écrit par scripts/build.mjs (empreinte de app.js, share.js, style.css et de ce fichier) : il ne
+// change qu'avec le site, pas à chaque relevé horaire. Le cache des fichiers du site porte BUILD ; à l'activation, tout cache d'une
+// autre version est supprimé (données et API changent seulement avec SCHEMA). skipWaiting + clients.claim : jamais bloqué sur une
+// vieille version ; la nouvelle sert au chargement suivant. Tout défaut ici retombe sur le réseau seul.
+const SCHEMA = 'v7';   // v7 (15/12) : copie servie après 3 s ; v6 : cache plafonné (20 Mo) ; v5 : aucun ancien app.js ; v4 : tranches de l'API
+const BUILD = 'dev';   // remplacé à la publication
+const ASSETS = [];     // app.js?v=…, share.js?v=…, style.css?v=… de cette version : mis en cache dès l'installation
+const VERSION = `${SCHEMA}-${BUILD}`;
+const SHELL = `shell-${VERSION}`, DATA = `data-${SCHEMA}`, IMG = `img-${SCHEMA}`, API = `api-${SCHEMA}`;
+const SLOW = 3e3;   // au-delà : la copie en cache
 // fréquence de rafraîchissement par type de données (validée par le user : classements toutes les 3 h, Codex une fois par jour,
-// fiches et guildes à l'heure) ; une route absente n'est jamais gardée
+// fiches et guildes à l'heure)
 const H = 36e5;
 const API_TTL = { '/hs/rank': 3 * H, '/hs/guilds': 3 * H, '/hs/pending': 3 * H, '/hs/codex': 24 * H, '/hs/rsinfo': 24 * H, '/hs/marks': 3 * H,
   '/hs/guild': H, '/hs/char': H, '/hs/status': H };
+// jamais en cache : compte et données personnelles, écritures, santé du serveur, recherches (une par lettre tapée)
+const API_NEVER = /^\/(me\b|hs\/me|hs\/lookup|hs\/search|hs\/refresh|auth|bnet|admin|push|client|runs|hunt|upload|hit|health|stats|shot)/;
 const API_MAX = 120, IMG_MAX = 150, DATA_MAX = 40, BUDGET = 20e6;
 const PRECACHE = ['./', 'index.html', 'Dropamine-Logo.png', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  // fichier par fichier : un échec (réseau coupé) n'empêche pas la nouvelle version de s'installer
+  e.waitUntil(caches.open(SHELL).then(c => Promise.allSettled([...PRECACHE, ...ASSETS].map(u => c.add(new Request(new URL(u, location.href), { cache: 'no-cache' })))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![SHELL, DATA, IMG, API].includes(k)).map(k => caches.delete(k))))
-    .then(() => trim(true)).then(() => self.clients.claim()));
+    .then(() => trim(true)).catch(() => {}).then(() => self.clients.claim()));
 });
 // les plus anciennes entrées d'un cache au-delà de max (les clés sont rangées par ordre d'ajout)
 async function cap(name, max) { const c = await caches.open(name), keys = await c.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - max))) await c.delete(k); }
@@ -42,23 +53,45 @@ async function trim(force) {
   }
 }
 
-async function networkFirst(req, cacheName) {
-  const cache = await caches.open(cacheName);
-  try {
-    // page : revalidée auprès du serveur (304 si rien n'a changé) au lieu d'une copie HTTP de 10 min
-    const res = await fetch(req, req.mode === 'navigate' ? { cache: 'no-cache' } : undefined);
+// copie gardée : la réponse, plus la date à laquelle elle a été reçue (x-sw-at)
+async function keep(cache, key, res) {
+  const headers = new Headers(res.headers); headers.set('x-sw-at', String(Date.now()));
+  await cache.put(key, new Response(await res.clone().blob(), { status: res.status, statusText: res.statusText, headers }));
+}
+// copie servie faute de réseau : marquée pour la page (« données du hh:mm »)
+async function stale(hit) {
+  const headers = new Headers(hit.headers), at = +hit.headers.get('x-sw-at') || Date.parse(hit.headers.get('date') || '') || 0;
+  headers.set('X-Dropamine-Cache', at ? new Date(at).toISOString() : 'unknown');
+  return new Response(await hit.blob(), { status: hit.status, statusText: hit.statusText, headers });
+}
+// réseau d'abord ; s'il échoue, ou s'il met plus de SLOW alors qu'une copie existe : la copie (la réponse arrivée ensuite la remplace)
+function raceCopy(e, net, hit) {
+  if (!hit) return net;
+  const late = net.then(res => res, () => null);
+  e.waitUntil(late);
+  let timer;
+  const slow = new Promise(r => { timer = setTimeout(() => r(null), SLOW); });
+  return Promise.race([late, slow]).then(res => { clearTimeout(timer); return res && (res.ok || res.status === 404) ? res : stale(hit); });
+}
+
+async function networkFirst(e, req, cacheName) {
+  const cache = await caches.open(cacheName), nav = req.mode === 'navigate';
+  // données : la copie d'une autre version du fichier vaut mieux que rien ; page : l'accueil sert pour /?p=… (application d'une page)
+  const root = nav && new URL(req.url).pathname === '/';
+  const hit = (await cache.match(req, { ignoreSearch: !nav || root })) || (root ? await cache.match('index.html') || await cache.match('./') : null);
+  // page : revalidée auprès du serveur (304 si rien n'a changé) au lieu d'une copie HTTP de 10 min
+  const net = fetch(req, nav ? { cache: 'no-cache' } : undefined).then(async res => {
     if (res.ok && res.type !== 'opaque') {
-      await cache.put(req, res.clone());
+      await keep(cache, root ? new Request(new URL('./', location.href).href) : req, res);   // accueil : une seule copie, quelle que soit ?p=…
       // données : une seule version par fichier (data/x.json?v=… remplace la précédente)
       if (cacheName === DATA) { const u = new URL(req.url); for (const k of await cache.keys()) { const o = new URL(k.url); if (o.pathname === u.pathname && o.search !== u.search) await cache.delete(k); } }
       trim();
     }
     return res;
-  } catch {
-    return (await cache.match(req, { ignoreSearch: req.mode === 'navigate' })) || (await caches.match('index.html')) || Response.error();
-  }
+  });
+  return raceCopy(e, net, hit);
 }
-async function staleWhileRevalidate(req, cacheName, max = 0) {
+async function staleWhileRevalidate(e, req, cacheName, max = 0) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(req);
   const net = fetch(req).then(async res => {
@@ -71,37 +104,42 @@ async function staleWhileRevalidate(req, cacheName, max = 0) {
       trim();
     }
     return res;
-  }).catch(() => hit);
-  return hit || net;
+  });
+  if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+  return net;
 }
 
-// tranche de l'API : servie du cache tant qu'elle est fraîche ; ensuite relue, et l'ancienne sert si le réseau manque
-async function apiSlice(req, ttl) {
-  const cache = await caches.open(API), hit = await cache.match(req);
+// adresse de l'API sans le paramètre anti-cache (nc=…) : une seule copie par lecture
+function apiKey(url) { const u = new URL(url); u.searchParams.delete('nc'); return new Request(u.href); }
+// lecture publique de l'API : servie du cache tant qu'elle est fraîche (API_TTL) ; sinon relue, et la dernière copie sert
+// si l'API échoue ou met plus de SLOW
+async function apiRead(e, req, ttl) {
+  const cache = await caches.open(API), key = apiKey(req.url), hit = await cache.match(key);
   const at = hit ? +hit.headers.get('x-sw-at') || 0 : 0;
-  if (hit && Date.now() - at < ttl) return hit;
-  try {
-    const res = await fetch(req);
-    if (res.ok && res.type !== 'opaque') {
-      const body = await res.clone().blob(), headers = new Headers(res.headers); headers.set('x-sw-at', String(Date.now()));
-      await cache.put(req, new Response(body, { status: res.status, statusText: res.statusText, headers }));
-      await cap(API, API_MAX); trim();
-    }
+  if (hit && ttl && !new URL(req.url).searchParams.has('nc') && Date.now() - at < ttl) return hit;
+  const net = fetch(req).then(async res => {
+    if (res.ok && res.type !== 'opaque') { await keep(cache, key, res); await cap(API, API_MAX); trim(); }
     return res;
-  } catch (err) { if (hit) return hit; throw err; }
+  });
+  return raceCopy(e, net, hit);
 }
 
+// tout défaut du service worker retombe sur le réseau seul : jamais une page bloquée par lui
+const safe = (req, p) => p.catch(() => fetch(req));
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname === 'api.dropamine.app') { const ttl = API_TTL[url.pathname]; if (ttl) e.respondWith(apiSlice(req, ttl)); return; }   // le reste : en direct
+  if (url.hostname === 'api.dropamine.app') {
+    if (req.credentials === 'include' || API_NEVER.test(url.pathname)) return;   // compte, cookie : en direct
+    e.respondWith(safe(req, apiRead(e, req, API_TTL[url.pathname] || 0))); return;
+  }
   if (url.hostname.endsWith('battle.net')) return;            // en direct
   // icônes et portraits : sans CORS (balises img), laissés au navigateur ; en CORS (cartes à partager), 150 gardés au plus
-  if (url.hostname === 'render.worldofwarcraft.com') { if (req.mode === 'cors') e.respondWith(staleWhileRevalidate(req, IMG, IMG_MAX)); return; }
+  if (url.hostname === 'render.worldofwarcraft.com') { if (req.mode === 'cors') e.respondWith(safe(req, staleWhileRevalidate(e, req, IMG, IMG_MAX))); return; }
   if (url.origin !== location.origin) return;
-  if (req.mode === 'navigate' || url.pathname.startsWith('/data/')) { e.respondWith(networkFirst(req, req.mode === 'navigate' ? SHELL : DATA)); return; }
-  e.respondWith(staleWhileRevalidate(req, SHELL));
+  if (req.mode === 'navigate' || url.pathname.startsWith('/data/')) { e.respondWith(safe(req, networkFirst(e, req, req.mode === 'navigate' ? SHELL : DATA))); return; }
+  e.respondWith(safe(req, staleWhileRevalidate(e, req, SHELL)));
 });
 
 // notifications push (sorties de la chasse en groupe)
