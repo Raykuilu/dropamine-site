@@ -127,3 +127,15 @@ test('tri du classement (16/12, « Le tri superpose » à 390) : chaque tri va a
   assert.match(mod, /boards\.done = false; side2\(\); trends\(\);\n {4}boards\.forEach\(B => paint\(B, reduce \? 1 : 0, 0, 0\)\);/, 'position avant la première image');
   assert.match(mod, /const play = \(fresh = true, tr = TR\) => \{[\s\S]{0,1200}cancelAnimationFrame\(raf\); raf = 0; wake\(\);/, 'un nouveau tri annule le précédent');
 });
+
+test('percentile (16/12, 95e sous la moyenne) : percentile et moyenne de référence sur les mêmes boss, communs à toutes les spés', () => {
+  assert.match(app, /dpPctB: \['based on \{n\} of \{t\} bosses', 'basé sur \{n\} boss sur \{t\}'\]/);
+  assert.match(mod, /W = L\.filter\(x => es\.some\(e => qOk\(x\.per\?\.\[e\]\)\)\); qb = W\.length \? es\.filter\(e => W\.every\(x => qOk\(x\.per\?\.\[e\]\)\)\) : \[\];/, 'boss communs à toutes les spés qui ont des percentiles');
+  assert.match(mod, /pv\(x, ms\.P, qb\); return o \? \{ \.\.\.x, prev: ref\(x\), avg: o\.v, est: o\.e \}/, 'pastille ↑/↓ : moyenne sur les mêmes boss');
+  assert.match(mod, /L\.qb && !boss \? t\('dpPctB', \{ n: L\.qb, t: M\.bosses\.length \}\)/, 'note « basé sur N boss sur 13 »');
+  // calcul : un boss sans percentiles ne compte ni dans le percentile ni dans la référence
+  const qf = o => ({ med: o?.med ?? null, p75: o?.p75 ?? null, p95: o?.p95 ?? null, q: null }), qOk = p => { const o = p && qf(p); return !!o && (!!o.q || (o.med != null && o.p75 != null && o.p95 != null)); };
+  const L = [{ per: { a: { avg: 1100 }, b: { avg: 920, med: 912, p75: 940, p95: 975 } } }, { per: { a: { avg: 900 }, b: { avg: 800, med: 790, p75: 810, p95: 850 } } }];
+  const es = [...new Set(L.flatMap(x => Object.keys(x.per)))], W = L.filter(x => es.some(e => qOk(x.per[e]))), qb = es.filter(e => W.every(x => qOk(x.per[e])));
+  assert.deepEqual(qb, ['b']); assert.ok(L[0].per.b.p95 > L[0].per.b.avg, 'le 95e reste au-dessus de la moyenne du même boss');
+});
