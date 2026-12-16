@@ -307,7 +307,9 @@ const LIVE = makeTwitchLive({
 });
 setTimeout(() => { LIVE.run(); setInterval(() => LIVE.run(), TWITCH.EVERY_MS).unref(); }, TWITCH.FIRST_MS).unref();
 // 16/12 : la mesure unique du prix (WCLM, plus bas) part juste APRÈS chaque passe du suivi, tant qu'elle n'a pas abouti (prix non gonflés par le suivi)
-const wclPass = () => WCLT.run().catch(() => {}).then(() => (WCLM && !WCLM.result()?.done ? WCLM.run() : null)).catch(() => {});
+// 16/12 nuit (CHEF, DEV PERF) : puis le lecteur DPS (WCLD), dans la même chaîne, seulement une fois la mesure faite et la file du suivi vide
+const wclPass = () => WCLT.run().catch(() => {}).then(() => (WCLM && !WCLM.result()?.done ? WCLM.run() : null)).catch(() => {})
+  .then(() => (WCLD && WCLM?.result()?.done ? WCLD.run() : null)).catch(() => {});
 if (WCLT) setTimeout(() => { wclPass(); setInterval(wclPass, WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
 // 16/12 (CHEF, go du user « page DPS ») : mesure UNIQUE du prix des requêtes WCL (quelques points), juste après une passe du suivi,
 // sautée si une passe tourne, reprise à la passe suivante tant qu'elle n'a pas abouti ; réglage wclMeasure = 0 → jamais. Prix seul dans /hs/raids.
@@ -322,19 +324,19 @@ const WCLM = WCLT ? makeWclMeasure({
   settings: () => SETTINGS.get(),
   log: m => console.log(m),
 }) : null;
-// 16/12 (CHEF, go du user « page DPS ») : classement DPS / Heal par spé de Hyjal (wcl-dps.mjs), chiffres seulement, dans /hs/dps.
-// Toutes les 10 min, 5 min après le démarrage ; boss avec de nouveaux kills d'abord ; plafond propre 600 pts/h ; réglage wclDps = 0 → arrêté.
+// 16/12 (CHEF, go du user « page DPS ») : classement DPS / Heal / Tank par spé des 3 raids (wcl-dps.mjs), chiffres seulement, dans /hs/dps.
+// 16/12 nuit : lancé par wclPass après le suivi (file vide), arrêt à 70 % du quota, seuls les boss avec de nouveaux kills ; réglage wclDps = 0 → arrêté.
 const WCL_DPS_FILE = STATE_DIR + 'wcl-dps.json';
 const WCLD = WCLT ? makeWclDps({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
-  zone: () => WCLT.info().zones.find(z => z.raid === WCL_DPS.RAID)?.zone ?? null,
+  zones: () => Object.fromEntries(WCLT.info().zones.map(z => [z.raid, z.zone])),
   kills: () => ['eu', 'us'].flatMap(r => WCLT.killsFor(r)),
+  ready: () => { const i = WCLT.info(); return !i.running && i.todo === 0; },
   load: () => { try { return existsSync(WCL_DPS_FILE) ? JSON.parse(readFileSync(WCL_DPS_FILE, 'utf8')) : null; } catch { return null; } },
   save: v => { writeFileSync(WCL_DPS_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_DPS_FILE + '.tmp', WCL_DPS_FILE); },
   settings: () => SETTINGS.get(),
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
 }) : null;
-if (WCLD) setTimeout(() => { const go = () => WCLD.run().catch(() => {}); go(); setInterval(go, WCL_DPS.EVERY_MS).unref(); }, WCL.FIRST_MS + 300e3).unref();
 // 16/12 (CHEF, page DPS, étape 3) : veilleur des notes de patch Forever (forum, sujets du staff) → propositions « à valider » (admin)
 const PATCH_FILE = STATE_DIR + 'patch-watch.json';
 const PATCHW = makePatchWatch({
@@ -1001,11 +1003,13 @@ const server = createServer(async (req, res) => {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
       const q = url.searchParams, metric = ['dps', 'hps', 'tank'].includes(q.get('metric')) ? q.get('metric') : 'dps';
       const region = q.get('region') === 'US' || q.get('region') === 'us' ? 'US' : 'EU', range = ['7d', '30d', 'all'].includes(q.get('range')) ? q.get('range') : '30d';
-      return send(res, 200, WCLD.history({ metric, region, range }), { ...cors, 'Cache-Control': 'public, max-age=600' });
+      const raid = WCL_DPS.RAIDS.includes(q.get('raid')) ? q.get('raid') : WCL_DPS.RAIDS[0];
+      return send(res, 200, WCLD.history({ raid, metric, region, range }), { ...cors, 'Cache-Control': 'public, max-age=600' });
     }
     if (url.pathname === '/hs/dps' && req.method === 'GET') {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
-      return send(res, 200, { ...WCLD.view(), info: WCLD.info(), estimates: PATCHW.estimates(x => WCLD.measured(x)) }, { ...cors, 'Cache-Control': 'public, max-age=300' });
+      const raid = WCL_DPS.RAIDS.includes(url.searchParams.get('raid')) ? url.searchParams.get('raid') : WCL_DPS.RAIDS[0];   // ?raid=hyjal|barrow|ony
+      return send(res, 200, { ...WCLD.view({ raid }), info: { at: WCLD.info().at }, estimates: PATCHW.estimates(x => WCLD.measured(x)) }, { ...cors, 'Cache-Control': 'public, max-age=300' });
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {
@@ -1348,7 +1352,7 @@ const server = createServer(async (req, res) => {
       if (url.pathname === '/admin/wcl' && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
-        return send(res, 200, WCLT ? { hourly: WCLT.hourly(), tracker: WCLT.info(), measure: WCLM?.result() ?? null } : { hourly: [], tracker: null, measure: null }, { ...cors, 'Cache-Control': 'no-store' });
+        return send(res, 200, WCLT ? { hourly: WCLT.hourly(), tracker: WCLT.info(), measure: WCLM?.result() ?? null, dps: WCLD?.info() ?? null } : { hourly: [], tracker: null, measure: null }, { ...cors, 'Cache-Control': 'no-store' });
       }
       if (url.pathname === '/admin/vigie' && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);

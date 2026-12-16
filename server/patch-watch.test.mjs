@@ -47,8 +47,8 @@ test('patch-watch : forum en erreur → noté, sans exception', async () => {
 });
 
 test('wcl-dps : measured() compare le dernier jour avant le patch à un jour au moins 2 jours après', () => {
-  const hist = { '2026-12-10': { EU: { 'Shaman/Restoration': 100 }, US: { 'Shaman/Restoration': 100 } }, '2026-12-13': { EU: { 'Shaman/Restoration': 120 } }, '2026-12-15': { EU: { 'Shaman/Restoration': 110 }, US: { 'Shaman/Restoration': 106 } } };
-  const d = makeWclDps({ client: { gql: async () => ({}) }, load: () => ({ hist }) });
+  const hist = { '2026-12-10': { hyjal: { EU: { 'Shaman/Restoration': 100 }, US: { 'Shaman/Restoration': 100 } } }, '2026-12-13': { hyjal: { EU: { 'Shaman/Restoration': 120 } } }, '2026-12-15': { hyjal: { EU: { 'Shaman/Restoration': 110 }, US: { 'Shaman/Restoration': 106 } } } };
+  const d = makeWclDps({ client: { gql: async () => ({}) }, load: () => ({ v: 2, hist }) });
   assert.equal(d.measured({ class: 'Shaman', spec: 'Restoration', patchDate: '2026-12-12' }), 8);
   assert.equal(d.measured({ class: 'Shaman', spec: 'Restoration', patchDate: '2026-12-14' }), null, 'pas encore 2 jours de logs après');
 });
