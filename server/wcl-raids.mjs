@@ -30,6 +30,7 @@ export const WCL = {
   RAIDS: [{ id: 'ony', re: /onyxia/i }, { id: 'barrow', re: /barrow/i }, { id: 'hyjal', re: /hyjal/i }],
   REGIONS: ['eu', 'us', 'tw'],
   HOT: ['barrow', 'hyjal'],                    // raids lus en premier (16/12)
+  COLD_EVERY: 10,                              // … mais 1 rapport sur 10 pour les autres zones (Onyxia), jamais affamées
   // 10/12 (CHEF, logs « raiding all day » des streamers) : un rapport lu alors qu'il venait de bouger (fin < 30 min) est suivi comme « en cours »
   // et relu à chaque passe, même sorti de la fenêtre de 4 h ; abandonné après 3 passes sans nouvelle fin, ou 18 h après son premier suivi
   ACTIVE: { RECENT_MS: 30 * 60e3, IDLE_PASSES: 3, MAX_AGE_MS: 18 * 3600e3, MAX: 300 },
@@ -248,6 +249,10 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       // de la progression en cours) ; puis les autres zones, les plus anciens d'abord (10/12). mergeFirsts garde de toute façon le kill le plus ancien.
       const hot = new Set((st.zones ?? []).filter(z => WCL.HOT.includes(z.raid)).map(z => z.zone));
       st.todo.sort((a, b) => (hot.has(b.zone) - hot.has(a.zone)) || (hot.has(a.zone) ? b.end - a.end : a.end - b.end));
+      // 16/12 (CHEF, DEV PERF : famine possible d'Onyxia) : 1 place sur COLD_EVERY réservée aux autres zones, les plus anciens d'abord
+      { const h = st.todo.filter(x => hot.has(x.zone)), c = st.todo.filter(x => !hot.has(x.zone)), out = [];
+        while (h.length || c.length) out.push((out.length % WCL.COLD_EVERY === WCL.COLD_EVERY - 1 && c.length) || !h.length ? c.shift() : h.shift());
+        st.todo = out; }
       let read = 0, added = 0, refused = 0;
       let readErr = null;
       try {

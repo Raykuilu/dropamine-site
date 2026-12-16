@@ -450,6 +450,10 @@ test('wcl : file — Barrow et Hyjal d abord (plus récents en tête), puis les 
   assert.deepEqual(order, ['b2', 'h1', 'b1', 'o1', 'o2']);
 });
 
+test('wcl : file — 1 place sur 10 réservée aux zones froides (Onyxia jamais affamée)', () => {
+  assert.equal(WCL.COLD_EVERY, 10);
+});
+
 test('wcl : consommation par heure de quota — une ligne par fenêtre, le plus haut relevé, 24 gardées, sur disque', async () => {
   let t = T0, spent = 5, reset = 3000;
   const f = async (url, opt) => {
@@ -464,4 +468,21 @@ test('wcl : consommation par heure de quota — une ligne par fenêtre, le plus 
   for (let i = 0; i < 30; i++) { t += 3600e3; spent = i; await tr.run(); }
   assert.equal(tr.hourly().length, 24); assert.equal(saved.hourly.length, 24);
   assert.ok(!/code|guild/.test(JSON.stringify(tr.hourly())));
+});
+
+test('wcl : file chaude pleine → Onyxia lue à la 10e place de chaque dizaine', async () => {
+  const t = T0; const order = [];
+  const zones = { data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [
+    { id: 3001, name: 'Onyxia', encounters: [{ id: 251084, name: 'Onyxia' }] }, { id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'R' }] }] } } };
+  const L = { 3001: [['o1', 1], ['o2', 2]], 3002: Array.from({ length: 25 }, (_, i) => [`h${i}`, 3 + i / 10]) };
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => zones };
+    if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); order.push(...codes); return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: null }]))); }
+    return ok({ reportData: { reports: { has_more_pages: false, data: (L[variables.zone] ?? []).map(([code, h]) => ({ code, endTime: T0 - 10 * 3600e3 + h * 3600e3 })) } } });
+  };
+  await makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t }).run();
+  assert.equal(order.length, 27); assert.equal(order[9], 'o1'); assert.equal(order[19], 'o2'); assert.equal(order[0], 'h24');
 });
