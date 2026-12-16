@@ -23,7 +23,8 @@ export const WCL = {
   // à la première page sans rien de nouveau
   LIST_SHARE: 0.2,
   // 16/12 (CHEF, photo de roster) : kills par guilde avec leurs joueurs (lus dans la même requête des combats)
-  GLOG_KILLS: 20, GLOG_GUILDS: 1500, GLOG_PLAYERS: 40,
+  GLOG_KILLS: 20, GLOG_SAVE_MS: 10 * 60e3,      // journal des guildes : fichier à part, écrit au plus toutes les 10 min s'il a changé (et à l'arrêt)
+  GLOG_GUILDS: 1500, GLOG_PLAYERS: 40,
   // 16/12 (CHEF : journal figé des guildes qui ont déjà tous leurs premiers kills) : relecture légère, file du suivi vide seulement,
   // au plus 1 rapport récent par guilde, par raid et par semaine, guildes les plus actives d'abord, REFRESH_PASS rapports par passe au plus
   REFRESH_MS: 7 * 86400e3, REFRESH_PASS: 10, REFRESH_KEEP: 3000,
@@ -60,7 +61,8 @@ export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters {
 export const Q_LIST = `query($zone: Int!, $start: Float!, $end: Float, $page: Int!, $limit: Int!) { ${RATE}
   reportData { reports(zoneID: $zone, startTime: $start, endTime: $end, page: $page, limit: $limit) { has_more_pages last_page data { code startTime endTime guild { name server { region { slug } } } } } } }`;
 // combats de plusieurs rapports en une requête : r0, r1… (codes Warcraft Logs : lettres et chiffres seulement)
-export const qFights = codes => `query { ${RATE} ` + codes.map((c, i) => `r${i}: reportData { report(code: "${String(c).replace(/[^A-Za-z0-9]/g, '')}") { code startTime endTime guild { name server { name slug region { slug } } } fights(killType: Kills) { id encounterID endTime kill friendlyPlayers } masterData { actors(type: "Player") { id name server } } } }`).join(' ') + ' }';
+// 16/12 (CHEF, DEV PERF : prix des lectures) : joueurs (friendlyPlayers, acteurs) demandés seulement pour les rapports marqués (zones chaudes)
+export const qFights = (codes, actors = codes.map(() => true)) => `query { ${RATE} ` + codes.map((c, i) => `r${i}: reportData { report(code: "${String(c).replace(/[^A-Za-z0-9]/g, '')}") { code startTime endTime guild { name server { name slug region { slug } } } fights(killType: Kills) { id encounterID endTime kill${actors[i] ? ' friendlyPlayers' : ''} }${actors[i] ? ' masterData { actors(type: "Player") { id name server } }' : ''} } }`).join(' ') + ' }';
 export const Q_REPORTS = `query($zone: Int!, $start: Float!, $page: Int!, $limit: Int!) { ${RATE}
   reportData { reports(zoneID: $zone, startTime: $start, page: $page, limit: $limit) { has_more_pages
     data { code startTime guild { name server { name slug region { slug } } } fights(killType: Kills) { encounterID endTime kill } } } } }`;
@@ -205,7 +207,8 @@ function rosterOf(st, gk, set) {
   return n.size ? [...n.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, WCL.GLOG_PLAYERS).map(([i]) => g.names[i]) : null;
 }
 
-export function makeWclTracker({ client, now = Date.now, load = () => null, save = () => {}, log = () => {} }) {
+// share : part du quota que le suivi s'autorise (16/12 : MAX_SHARE moins la part réservée au DPS) ; loadGlogs / saveGlogs : journal des guildes à part
+export function makeWclTracker({ client, now = Date.now, load = () => null, save = () => {}, log = () => {}, share = () => WCL.MAX_SHARE, loadGlogs = () => null, saveGlogs = null }) {
   // 10/12 02:40 : rateAt = heure du dernier quota lu. Avant, un quota dépassé restait en mémoire : la passe suivante s'arrêtait avant
   // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
   // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
@@ -230,7 +233,9 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Number.isFinite(s?.listAt)) st.listAt = s.listAt;
     if (Array.isArray(s?.refresh)) st.refresh = new Map(s.refresh.filter(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1]?.code === 'string'));
     if (s?.refreshAt && typeof s.refreshAt === 'object') st.refreshAt = s.refreshAt;
-    if (Array.isArray(s?.glogs)) st.glogs = new Map(s.glogs.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]?.kills) && Array.isArray(x[1]?.names)));
+    const gl = saveGlogs ? loadGlogs() : null;   // fichier à part s'il existe ; sinon l'ancien champ du fichier d'état (reprise)
+    const glArr = Array.isArray(gl?.glogs) ? gl.glogs : s?.glogs; st.glLegacy = !!saveGlogs && !Array.isArray(gl?.glogs) && Array.isArray(s?.glogs);
+    if (Array.isArray(glArr)) st.glogs = new Map(glArr.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]?.kills) && Array.isArray(x[1]?.names)));
     if (Array.isArray(s?.hourly)) st.hourly = s.hourly.filter(x => Number.isFinite(x?.end) && Number.isFinite(x?.spent)).slice(-24);
     if (s?.rescan && typeof s.rescan === 'object') for (const [z, v] of Object.entries(s.rescan)) if (Number.isFinite(v)) st.rescan[z] = v;
     if (s?.zoneAt && typeof s.zoneAt === 'object') for (const [z, v] of Object.entries(s.zoneAt)) if (Number.isFinite(v)) st.zoneAt[z] = v;
@@ -239,7 +244,14 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, listAt: st.listAt, hourly: st.hourly, glogs: [...st.glogs.entries()], refresh: [...st.refresh.entries()], refreshAt: st.refreshAt, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, listAt: st.listAt, hourly: st.hourly, ...(saveGlogs ? {} : { glogs: [...st.glogs.entries()] }), refresh: [...st.refresh.entries()], refreshAt: st.refreshAt, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  let glDirty = st.glLegacy === true, glAt = now() - (st.glLegacy ? WCL.GLOG_SAVE_MS : 0);   // reprise de l'ancien champ : écrit dès la 1re passe
+  const glAdd = k => { addGuildKill(st.glogs, k); glDirty = true; };
+  function flushGlogs(force = false) {
+    if (!saveGlogs || !glDirty || (!force && now() - glAt < WCL.GLOG_SAVE_MS)) return false;
+    try { saveGlogs({ v: 1, glogs: [...st.glogs.entries()] }); glDirty = false; glAt = now(); return true; }
+    catch (err) { log('Warcraft Logs (journal des guildes, disque) : ' + err.message, 'warn'); return false; }
+  }
   // candidat à la relecture légère : le rapport le plus récent par guilde et par zone (rapport sans intérêt pour les premiers kills)
   function noteRefresh(x, zone) {
     const region = String(x.guild?.server?.region?.slug ?? '').toLowerCase(); if (!x.guild?.name || !WCL.REGIONS.includes(region)) return;
@@ -274,7 +286,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       // 16/12 (DEV PERF) : quota non gardé sur disque → après un redémarrage, relevé seul (sans coût) avant le plafond, jamais une liste sans plafond
       if (!freshRate()) { try { setRate((await client.gql(`query { ${RATE} }`)).rateLimitData); } catch { /* sans relevé : plafond prudent ci-dessous */ } }
       const rl0 = freshRate(), spent0 = rl0 ? +rl0.pointsSpentThisHour || 0 : 0;
-      const listCap = rl0?.limitPerHour > 0 ? Math.max(1, (rl0.limitPerHour * WCL.MAX_SHARE - spent0) * WCL.LIST_SHARE) : WCL.LIST_CAP_BLIND;
+      const listCap = rl0?.limitPerHour > 0 ? Math.max(1, (rl0.limitPerHour * share() - spent0) * WCL.LIST_SHARE) : WCL.LIST_CAP_BLIND;
       const busy = st.todo.length > 0 && t0 - (st.listAt ?? 0) < WCL.LIST_BUSY_MS;
       const listZones = [...st.zones].filter(z => !busy || st.rescan[z.zone]).sort((a, b) => (st.zoneAt[a.zone] ?? 0) - (st.zoneAt[b.zone] ?? 0));
       if (busy && !listZones.length) stopped = 'liste espacée';
@@ -289,7 +301,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
           while (spans.length && !stopped) {
             const [from, to] = spans.pop();
             for (let page = 1; ; page++) {
-              if (!underBudget(freshRate())) { stopped = 'quota'; break; }
+              if (!underBudget(freshRate(), share())) { stopped = 'quota'; break; }
               if (n >= WCL.LIST_PAGES) { stopped = 'pages'; break; }
               if (pages >= listCap) { stopped = 'plafond liste'; break; }   // une page de liste ≈ 1 point (mesuré 10/12)
               const d = await client.gql(Q_LIST, { zone: z.zone, start: from, end: to, page, limit: WCL.LIMIT });
@@ -340,20 +352,20 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       let readErr = null;
       try {
         while (st.todo.length && read < WCL.READ_MAX) {
-          if (!underBudget(freshRate())) { stopped ??= 'quota'; break; }
+          if (!underBudget(freshRate(), share())) { stopped ??= 'quota'; break; }
           const batch = st.todo.slice(0, WCL.BATCH);
           // 10/12 03:50 : un rapport privé (« You do not have permission to view this report ») faisait échouer tout le lot et toute la passe,
           // à chaque passe → lot en échec relu rapport par rapport ; un rapport refusé est noté vu et sauté
           let reps;
           try {
-            const d = await client.gql(qFights(batch.map(x => x.code)));
+            const d = await client.gql(qFights(batch.map(x => x.code), batch.map(x => hot.has(x.zone))));
             setRate(d.rateLimitData);
             reps = batch.map((x, i) => d[`r${i}`]?.report ?? null);
           } catch (err) {
             if (!/permission|not exist|no report/i.test(String(err?.message))) throw err;
             reps = [];
             for (const x of batch) {
-              try { const d1 = await client.gql(qFights([x.code])); setRate(d1.rateLimitData); reps.push(d1.r0?.report ?? null); }
+              try { const d1 = await client.gql(qFights([x.code], [hot.has(x.zone)])); setRate(d1.rateLimitData); reps.push(d1.r0?.report ?? null); }
               catch (e1) { if (!/permission|not exist|no report/i.test(String(e1?.message))) throw e1; reps.push(null); refused++; }
             }
           }
@@ -361,7 +373,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
             const rep = reps[i];
             const encs = encsOf.get(x.zone);
             if (rep) added += mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null));
-            if (rep) for (const k of rosterKills(rep, encs?.size ? encs : null)) addGuildKill(st.glogs, k);
+            if (rep && hot.has(x.zone)) for (const k of rosterKills(rep, encs?.size ? encs : null)) glAdd(k);
             st.seen.set(x.code, x.end);
             if (rep) trackActive(st.active, x.code, x.zone, Number.isFinite(rep.endTime) ? rep.endTime : x.end, now());
           });
@@ -378,22 +390,22 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
         const due = [...st.refresh.entries()].filter(([id, c]) => !(t0 - (st.refreshAt[id] ?? 0) < WCL.REFRESH_MS) && !st.seen.has(c.code))
           .sort((a, b) => b[1].n - a[1].n || b[1].end - a[1].end).slice(0, WCL.REFRESH_PASS);
         try {
-          for (let i = 0; i < due.length && underBudget(freshRate()); i += WCL.BATCH) {
-            const part = due.slice(i, i + WCL.BATCH), d = await client.gql(qFights(part.map(([, c]) => c.code))); setRate(d.rateLimitData);
+          for (let i = 0; i < due.length && underBudget(freshRate(), share()); i += WCL.BATCH) {
+            const part = due.slice(i, i + WCL.BATCH), d = await client.gql(qFights(part.map(([, c]) => c.code), part.map(([, c]) => hot.has(c.zone)))); setRate(d.rateLimitData);
             part.forEach(([id, c], k) => { const rep = d[`r${k}`]?.report, encs = encsOf.get(c.zone);
-              if (rep) { mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null)); for (const x of rosterKills(rep, encs?.size ? encs : null)) addGuildKill(st.glogs, x); }
+              if (rep) { mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null)); if (hot.has(c.zone)) for (const x of rosterKills(rep, encs?.size ? encs : null)) glAdd(x); }
               st.seen.set(c.code, c.end); st.refreshAt[id] = t0; st.refresh.delete(id); refreshed++; });
           }
         } catch (err) { log('Warcraft Logs (relecture roster) : ' + String(err?.message ?? err).slice(0, 200), 'warn'); }
       }
       if (st.refresh.size > WCL.REFRESH_KEEP) st.refresh = new Map([...st.refresh.entries()].sort((a, b) => b[1].end - a[1].end).slice(0, WCL.REFRESH_KEEP));
       for (const id of Object.keys(st.refreshAt)) if (t0 - st.refreshAt[id] > WCL.REFRESH_MS) delete st.refreshAt[id];
-      if (st.glogs.size > WCL.GLOG_GUILDS) { const keep = [...st.glogs.entries()].sort((a, b) => (b[1].kills[0]?.t ?? 0) - (a[1].kills[0]?.t ?? 0)).slice(0, WCL.GLOG_GUILDS); st.glogs = new Map(keep); }
+      if (st.glogs.size > WCL.GLOG_GUILDS) { const keep = [...st.glogs.entries()].sort((a, b) => (b[1].kills[0]?.t ?? 0) - (a[1].kills[0]?.t ?? 0)).slice(0, WCL.GLOG_GUILDS); st.glogs = new Map(keep); glDirty = true; }
       // rapports oubliés après SEEN_TTL (fenêtre de 12 h largement couverte)
       if (st.seen.size > WCL.SEEN_MAX) { const keep = [...st.seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, WCL.SEEN_MAX); st.seen = new Map(keep); }
       st.err = listErr ?? readErr;
       if (!st.err || read) st.at = new Date(now()).toISOString();   // passe en échec sans rien lire : l'heure affichée ne bouge pas
-      persist();
+      persist(); flushGlogs();
       const rl = st.rate;
       log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s) dont ${useless} sans intérêt, ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${refreshed ? `, ${refreshed} relu(s) pour les rosters` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
       return { pages, reports: listed, useless, read, todo: st.todo.length, added, refused, refreshed, stopped };
@@ -405,6 +417,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   }
   return {
     run,
+    // 16/12 : écriture du journal des guildes (force : à l'arrêt du serveur)
+    flushGlogs,
     // kills d'une région, au format de raids.mjs (source wcl)
     killsFor: region => [...st.firsts.values()].filter(k => k.region === region),
     // 16/12 (roster) : journal d'une guilde (clé région/guilde du site) → { raids: [{ id, name, size, done, of, kills }] } ; null si rien

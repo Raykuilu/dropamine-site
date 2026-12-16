@@ -616,3 +616,45 @@ test('serveur : arrêt garanti sur signal, sans passe WCL ensuite, heure journal
   assert.match(src, /if \(!orphanSeen && process\.ppid !== PPID0\) \{ orphanSeen = true; console\.log\(`parent disparu/, 'orphelin : noté une fois');
   assert.doesNotMatch(src, /PPID0\) shutdown\(/, 'orphelin : jamais d arrêt (DEV PERF)');
 });
+
+test('wcl : joueurs lus seulement en zone chaude ; journal des guildes dans son propre fichier (10 min au plus, à l arrêt, reprise de l ancien champ) ; part réservée (16/12 matin)', async () => {
+  const { qFights } = await import('./wcl-raids.mjs');
+  assert.match(qFights(['A', 'B'], [true, false]), /r0: [^]*friendlyPlayers[^]*masterData[^]*r1: reportData \{ report\(code: "B"\) \{ code startTime endTime guild \{[^}]*\{[^}]*\{[^}]*\} \} \} fights\(killType: Kills\) \{ id encounterID endTime kill \} \} \}/);
+  assert.match(qFights(['A']), /friendlyPlayers/, 'par défaut : joueurs demandés');
+  let t = T0 + 3600e3;
+  const rep = (code, start, e) => ({ code, startTime: start, guild: { name: 'La Guilde', server: { slug: 's', name: 'S', region: { slug: 'eu' } } },
+    masterData: { actors: [{ id: 1, name: 'Bob' }] }, fights: [{ id: 4, encounterID: e, endTime: 60e3, kill: true, friendlyPlayers: [1] }] });
+  const R = { H1: rep('H1', T0, 253337), O1: rep('O1', T0, 251084) }, byZone = { 3002: ['H1'], 3001: ['O1'] };
+  const rl = { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 };
+  const zones = { data: { rateLimitData: rl, worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'Rage' }] }, { id: 3001, name: 'Onyxia', encounters: [{ id: 251084, name: 'Onyxia' }] }] } } };
+  const asked = {};
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rl, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => zones };
+    if (query.includes('r0:')) { const parts = query.split(/r\d+: reportData/).slice(1); const codes = parts.map(p => p.split('report(code: "')[1].split('"')[0]);
+      codes.forEach((c, i) => { asked[c] = /friendlyPlayers/.test(parts[i]); }); return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: R[c] }]))); }
+    if (query.includes('reports(')) return ok({ reportData: { reports: { has_more_pages: false, data: (byZone[variables?.zone] ?? []).map(c => ({ code: c, endTime: R[c].startTime + 60e3 })) } } });
+    return ok({});
+  };
+  let saved = null, gl = null, glWrites = 0;
+  const mk = (o = {}) => makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: s => { saved = s; },
+    loadGlogs: () => gl, saveGlogs: v => { gl = JSON.parse(JSON.stringify(v)); glWrites++; }, ...o });
+  const tr = mk();
+  await tr.run();
+  assert.deepEqual(asked, { H1: true, O1: false }, 'Onyxia lue sans les joueurs');
+  assert.deepEqual(tr.guildLogs('eu/la guilde').raids.map(r => r.id), ['hyjal'], 'pas de roster Onyxia (pas de joueurs)');
+  assert.equal(saved.glogs, undefined, 'le fichier d état principal ne porte plus le journal');
+  assert.equal(glWrites, 0, 'pas plus d une écriture toutes les 10 min');
+  assert.equal(tr.flushGlogs(true), true, 'écrit à l arrêt'); assert.equal(glWrites, 1); assert.equal(tr.flushGlogs(true), false, 'rien de changé → rien écrit');
+  assert.deepEqual(mk().roster('eu/la guilde', 'kill:H1-4'), ['bob'], 'relu depuis son fichier au redémarrage');
+  // reprise : ancien champ glogs du fichier d'état, fichier à part absent → écrit dès la passe suivante
+  const legacy = { ...saved, glogs: gl.glogs }; gl = null; glWrites = 0;
+  const tr3 = mk({ load: () => legacy }); assert.deepEqual(tr3.roster('eu/la guilde', 'kill:H1-4'), ['bob']);
+  await tr3.run(); assert.equal(glWrites, 1, 'ancien journal recopié dans son fichier'); assert.ok(Array.isArray(gl.glogs));
+  // part réservée : le suivi s'arrête à share() (ici 0 → aucune lecture de combats)
+  R.H2 = rep('H2', T0 + 1e3, 253337); byZone[3002] = ['H2']; t += 3600e3; Object.keys(asked).forEach(k => delete asked[k]);
+  const r4 = await mk({ load: () => saved, share: () => 0 }).run();
+  assert.equal(asked.H2, undefined); assert.equal(r4.read, 0);
+});

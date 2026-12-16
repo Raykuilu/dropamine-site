@@ -6,11 +6,15 @@
 //  - lancé juste APRÈS une passe du suivi, et seulement si sa file est vide (ready) : il ne prend jamais de points au suivi ;
 //  - arrêt dès que le quota de l'heure atteint MAX_SHARE (70 %, le suivi va jusqu'à 80 %) ;
 //  - un boss n'est relu QUE s'il a de nouveaux kills de guilde depuis sa dernière lecture (pas de relecture « périmée »).
+// 16/12 matin (user : « Dps toujours en sample » ; CHEF) : plus d'attente de la file vide ni de la mesure WM. Tant que la file du suivi
+// n'est pas vide, le DPS a une part réservée : RESERVE du quota sur l'heure glissante (le suivi s'arrête à MAX_SHARE suivi − RESERVE),
+// jamais pendant une passe du suivi. File vide : comme avant, jusqu'à MAX_SHARE. Une lecture interrompue reprend où elle s'était arrêtée
+// (cellules déjà lues depuis la dernière lecture complète du boss sautées). Prix mesuré sur ses propres lectures (points avant/après).
 // Historique : une valeur par jour UTC, par raid, région et spé (moyenne des boss lus) ; les jours d'avant le premier relevé sont
 // reconstruits sans coût à partir de la date des combats du top actuel (startTime) : points marqués rec (biais : meilleurs scores actuels seulement).
 import { underBudget, wclGameId } from './wcl-raids.mjs';
 
-export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, CLASSES_H: 24, DAYS_MAX: 90,
+export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, RESERVE: 0.08, SLICE_TOP: 0.8, CLASSES_H: 24, DAYS_MAX: 90,
   HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
   RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
@@ -102,28 +106,38 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
     bosses: encounters.map(e => ({ e, name: R.names?.[e] ?? null, readAt: st.readAt?.[e] ? new Date(st.readAt[e]).toISOString() : null })), rows };
 }
 
-// zones : () => { hyjal: <zone WCL>, barrow: …, ony: … } ; kills : kills du suivi (numéros du jeu) ; ready : file du suivi vide et aucune passe en cours
-export function makeWclDps({ client, zones = () => ({}), kills = () => [], ready = () => true, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_DPS }) {
+// zones : () => { hyjal: <zone WCL>, barrow: …, ony: … } ; kills : kills du suivi (numéros du jeu) ; busy : passe du suivi en cours ; queued : file du suivi non vide
+export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy = () => false, queued = () => false, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_DPS }) {
   const loaded = load();
   const st = { v: 2, at: null, specs: null, specsAt: 0, raids: {}, regions: opts.REGIONS, cells: {}, readAt: {}, hist: {}, spent: [], err: null, ...(loaded?.v === 2 ? loaded : {}) };
-  let running = false, lastRate = null;
+  let running = false, lastRate = null, pending = true;
+  st.price ??= { n: 0, p: 0 };   // lots lus et points dépensés (prix moyen d'un lot de BATCH cellules)
   const persist = () => { try { save(st); } catch (err) { log('Warcraft Logs (DPS, disque) : ' + err.message, 'warn'); } };
   const spentHour = () => { const t0 = now() - 3600e3; st.spent = st.spent.filter(x => x.t > t0); return r1(st.spent.reduce((a, x) => a + x.p, 0)); };
-  async function call(query) {
+  // base : relevé de départ d'une passe (les points du suivi entre deux passes ne sont pas comptés au DPS)
+  async function call(query, base = false) {
     const d = await client.gql(`query { ${RATE} ${query} }`);
     const rl = d?.rateLimitData ?? null;
-    if (rl && lastRate && Number.isFinite(+rl.pointsSpentThisHour) && +rl.pointsSpentThisHour >= +lastRate.pointsSpentThisHour) st.spent.push({ t: now(), p: +rl.pointsSpentThisHour - +lastRate.pointsSpentThisHour });
+    if (rl && lastRate && !base && Number.isFinite(+rl.pointsSpentThisHour) && +rl.pointsSpentThisHour >= +lastRate.pointsSpentThisHour) st.spent.push({ t: now(), p: +rl.pointsSpentThisHour - +lastRate.pointsSpentThisHour });
     if (rl) lastRate = rl;
     return d;
   }
-  const canSpend = () => underBudget(lastRate, opts.MAX_SHARE);
+  // file pleine : part réservée (RESERVE sur l'heure glissante, quota total sous SLICE_TOP) ; file vide : jusqu'à MAX_SHARE
+  const dirtyAll = () => { const all = kills() ?? []; return opts.RAIDS.flatMap(raid => { const enc = st.raids[raid]?.encounters ?? []; if (!enc.length) return [];
+    const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt }); }); };
+  const canSpend = () => queued()
+    ? underBudget(lastRate, opts.SLICE_TOP) && !(lastRate?.limitPerHour > 0 && spentHour() >= lastRate.limitPerHour * opts.RESERVE)
+    : underBudget(lastRate, opts.MAX_SHARE);
   async function run() {
-    if (running || (await settings())?.wclDps === 0 || !ready()) return;
-    running = true;
+    if (running || (await settings())?.wclDps === 0 || busy()) return;
+    running = true; let lots = 0, pts = 0; const sp0 = () => st.spent.reduce((a, x) => a + x.p, 0); let s0 = 0;
     try {
       const zs = zones() ?? {}; const known = opts.RAIDS.filter(r => Number.isInteger(+zs[r]) && +zs[r] > 0);
       if (!known.length) return;
-      await call('');   // quota relu à chaque passe : jamais de décision sur un vieux relevé
+      await call('', true);   // quota relu à chaque passe : jamais de décision sur un vieux relevé
+      s0 = sp0();
+      // nouveaux kills à lire → part réservée demandée au suivi dès sa prochaine passe (même si ce tour-ci n'a plus de quota)
+      if (dirtyAll().length) pending = true;
       if (!canSpend()) return;
       const stale = !st.specs?.length || now() - st.specsAt > opts.CLASSES_H * 3600e3 || known.some(r => st.raids[r]?.zone !== +zs[r] || !st.raids[r]?.encounters?.length);
       if (stale) {
@@ -135,27 +149,33 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], ready
         }
       }
       if (!st.specs?.length) return;
-      const allKills = kills() ?? [];
+      const allKills = kills() ?? []; let left = false;
       for (const raid of opts.RAIDS) {
         const encounters = st.raids[raid]?.encounters ?? []; if (!encounters.length) continue;
         const toWcl = new Map(encounters.map(id => [wclGameId(id), id]));
         const k2 = allKills.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null);
         for (const e of dirtyBosses({ encounters, kills: k2, readAt: st.readAt })) {
-          const cells = opts.REGIONS.flatMap(region => st.specs.map(s => ({ e, region, s })));
+          const since = st.readAt[e] ?? 0;   // reprise : cellules déjà lues depuis la dernière lecture complète du boss sautées
+          const cells = opts.REGIONS.flatMap(region => st.specs.map(s => ({ e, region, s }))).filter(c => !(st.cells[cellKey(c.e, c.region, c.s)]?.at > since));
           for (let i = 0; i < cells.length; i += opts.BATCH) {
             // 16/12 (DEV PERF) : le suivi a la priorité — une passe du suivi démarrée (ou une file revenue) arrête le DPS entre deux lots
-            if (!canSpend() || !ready()) { persist(); return; }
+            if (!canSpend() || busy()) { left = true; snapshot(raid); persist(); return; }
             const part = cells.slice(i, i + opts.BATCH);
             const q = part.map((c, k) => `c${k}: worldData { encounter(id: ${e}) { characterRankings(className: "${c.s.className}", specName: "${c.s.specName}", metric: ${c.s.metric}, serverRegion: "${slug(c.region)}") } }`).join(' ');
-            const d = await call(q);
+            const d = await call(q); lots++;
             part.forEach((c, k) => { st.cells[cellKey(c.e, c.region, c.s)] = { ...pageStats(d?.[`c${k}`]?.encounter?.characterRankings, opts.DAYS_MAX), at: now() }; });
           }
           st.readAt[e] = now(); st.at = new Date(now()).toISOString(); st.err = null;
           snapshot(raid); persist();
         }
       }
+      pending = left;
     } catch (err) { st.err = String(err?.message ?? err).slice(0, 200); log('Warcraft Logs (DPS) : ' + st.err, 'warn'); persist(); }
-    finally { running = false; }
+    finally {
+      running = false;
+      if (lots) { pts = r1(sp0() - s0); st.price.n += lots; st.price.p = r1(st.price.p + pts); persist();
+        log(`Warcraft Logs (DPS) : ${lots} lot(s), ${pts} point(s) (${r1(pts / lots)} par lot)${queued() ? ', part réservée (file du suivi non vide)' : ''}`); }
+    }
   }
   // valeur du jour d'un raid : moyenne des boss lus (a) et meilleur (b), par région et spé ; gardé sans limite de durée
   function snapshot(raid) {
@@ -176,9 +196,11 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], ready
     return null;
   }
   return { run, measured,
+    // le DPS a-t-il encore à lire ? (le suivi lui laisse alors RESERVE du quota)
+    wants: () => pending,
     history: o => history(st, { now: now(), opts, ...o }),
     view: o => view(st, { now: now(), opts, ...o }),
     // admin seulement (points dépensés) ; le public n'a que at
-    info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), specs: st.specs?.length ?? 0,
+    info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), perLot: st.price.n ? r1(st.price.p / st.price.n) : null, lots: st.price.n, specs: st.specs?.length ?? 0,
       raids: Object.fromEntries(Object.entries(st.raids).map(([r, x]) => [r, x.encounters.length])) }) };
 }

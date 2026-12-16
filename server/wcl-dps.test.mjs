@@ -57,7 +57,7 @@ test('wcl-dps : 3 raids — Hyjal d abord, boss lus dans les zones, seuls les bo
 
 test('wcl-dps : suivi prioritaire — file du suivi non vide → aucun appel ; arrêt à 70 % du quota ; wclDps = 0', async () => {
   const t = Date.UTC(2026, 11, 16, 3), kills = [kill(3337, t - 60e3), kill(3338, t - 60e3)];
-  const busy = fakeClient(); await makeWclDps({ client: busy, zones: () => ZONES, kills: () => kills, ready: () => false, now: () => t, opts }).run();
+  const busy = fakeClient(); await makeWclDps({ client: busy, zones: () => ZONES, kills: () => kills, busy: () => true, now: () => t, opts }).run();
   assert.equal(busy.calls.length, 0);
   const c = fakeClient({ start: 690, perPage: 2 });
   await makeWclDps({ client: c, zones: () => ZONES, kills: () => kills, now: () => t, opts }).run();
@@ -118,8 +118,10 @@ test('wcl-dps : historique par rôle, région et période (avg et best)', () => 
 
 test('server.mjs : lecteur DPS lancé dans la chaîne du suivi (après la mesure, file vide), routes ?raid=, points dépensés seulement en admin', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /\.then\(\(\) => \(WCLD && WCLM\?\.result\(\)\?\.done \? WCLD\.run\(\) : null\)\)/);
-  assert.match(src, /ready: \(\) => \{ const i = WCLT\.info\(\); return !i\.running && i\.todo === 0; \}/);
+  assert.match(src, /\.then\(\(\) => \(WCLD \? WCLD\.run\(\) : null\)\)\.catch\(\(\) => \{\}\);   \/\/ 16\/12 matin/, 'plus d attente de la mesure WM');
+  assert.match(src, /busy: \(\) => WCLT\.info\(\)\.running === true,\n  queued: \(\) => WCLT\.info\(\)\.todo > 0,/);
+  assert.match(src, /share: \(\) => WCL\.MAX_SHARE - \(WCLD\?\.wants\(\) \? WCL_DPS\.RESERVE : 0\),/);
+  assert.match(src, /try \{ WCLT\?\.flushGlogs\(true\); \} catch/, 'journal des guildes écrit à l arrêt');
   assert.ok(!/WCLD\.run\(\)\.catch\(\(\) => \{\}\); go\(\); setInterval/.test(src), 'plus de minuterie propre');
   assert.match(src, /info: \{ at: WCLD\.info\(\)\.at \}/);
   assert.match(src, /const dpsRaid = q => \{ const v = String\(q\.get\('raid'\) \?\? q\.get\('zone'\)/, '?raid= et ?zone= acceptés');
@@ -131,5 +133,31 @@ test('server.mjs : lecteur DPS lancé dans la chaîne du suivi (après la mesure
 
 test('dps : une passe du suivi qui démarre arrête le DPS entre deux lots (16/12, DEV PERF)', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('./wcl-dps.mjs', import.meta.url), 'utf8');
-  assert.match(src, /if \(!canSpend\(\) \|\| !ready\(\)\) \{ persist\(\); return; \}/);
+  assert.match(src, /if \(!canSpend\(\) \|\| busy\(\)\) \{ left = true; snapshot\(raid\); persist\(\); return; \}/);
+});
+
+test('dps (16/12 matin) : part réservée quand la file du suivi n est pas vide, jamais pendant une passe du suivi, reprise sans relire, prix par lot', async () => {
+  const t = Date.UTC(2026, 11, 16, 6), kills = [kill(3337, t - 60e3), kill(3338, t - 60e3)];
+  const o = { ...WCL_DPS, BATCH: 2 }; const logs = [];
+  const busy = fakeClient(); await makeWclDps({ client: busy, zones: () => ZONES, kills: () => kills, busy: () => true, now: () => t, opts: o }).run();
+  assert.equal(busy.calls.length, 0, 'passe du suivi en cours → aucun appel');
+  const top = fakeClient({ start: 800 }); await makeWclDps({ client: top, zones: () => ZONES, kills: () => kills, queued: () => true, now: () => t, opts: o }).run();
+  assert.equal(pagesOf(top).length, 0, 'quota total à 80 % → rien, même avec la part');
+  // file pleine : 2 points par cellule, part = 8 % de 1000 = 80 → arrêt vers 80 points ; Hyjal en premier
+  let saved = null; const c = fakeClient({ start: 500, perPage: 10 });
+  const d = makeWclDps({ client: c, zones: () => ZONES, kills: () => kills, queued: () => true, now: () => t, opts: o, save: s => { saved = JSON.parse(JSON.stringify(s)); }, log: m => logs.push(m) });
+  assert.equal(d.wants(), true);
+  await d.run();
+  const n1 = pagesOf(c).length; assert.ok(n1 >= 3 && n1 <= 5, 'quelques lots, dans la part : ' + n1);
+  assert.ok(pagesOf(c).every(q => /encounter\(id: 25333[78]\)/.test(q)), 'Hyjal d abord');
+  assert.equal(d.wants(), true, 'reste à lire → part toujours demandée au suivi');
+  assert.match(logs.at(-1), /lot\(s\), \d+(\.\d)? point\(s\) \(20\.3 par lot\), part réservée/, "prix avec la lecture des classes (1 point)");
+  assert.equal(d.info().perLot, 20.3);
+  // heure suivante : la lecture reprend sans relire les cellules déjà lues
+  const c2 = fakeClient({ start: 0, perPage: 1 });
+  const d2 = makeWclDps({ client: c2, zones: () => ZONES, kills: () => kills, now: () => t + 3600e3, load: () => saved, opts: o });
+  await d2.run();
+  const cellsOf = cl => pagesOf(cl).flatMap(q => [...q.matchAll(/encounter\(id: (\d+)\) \{ characterRankings\(className: "(\w+)", specName: "(\w+)"[^)]*serverRegion: "(\w+)"/g)].map(m => m.slice(1).join('|')));
+  const first = new Set(cellsOf(c)), again = cellsOf(c2).filter(x => first.has(x));
+  assert.deepEqual(again, [], 'aucune cellule relue'); assert.equal(d2.wants(), false, 'tout lu → part rendue au suivi');
 });

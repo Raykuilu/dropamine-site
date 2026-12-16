@@ -270,11 +270,16 @@ const WCL_FILE = STATE_DIR + 'wcl-raids.json';
 // 09/12 (ouverture des raids) : boss ajoutés à chaud dans .state/raid-bosses.json (voir raids.mjs, tableManual), sans redémarrage
 const RAID_BOSSES = makeBossFile(STATE_DIR + 'raid-bosses.json', { stat: p => nodeFs.statSync(p), read: p => readFileSync(p, 'utf8') });
 const raidTable = () => tableManual(RAIDS, RAID_BOSSES.get());
+const WCL_GLOGS_FILE = STATE_DIR + 'guild-logs.json';
 const WCLT = process.env.WCL_CLIENT_ID && process.env.WCL_CLIENT_SECRET ? makeWclTracker({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
   load: () => existsSync(WCL_FILE) ? JSON.parse(readFileSync(WCL_FILE, 'utf8')) : null,
   save: st => { try { writeFileSync(WCL_FILE + '.tmp', JSON.stringify(st)); renameSync(WCL_FILE + '.tmp', WCL_FILE); } catch (err) { console.warn('Warcraft Logs (disque) :', err.message); } },
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
+  // 16/12 matin (CHEF) : part réservée au DPS tant qu'il a à lire ; journal des guildes dans son propre fichier (10 min au plus, et à l'arrêt)
+  share: () => WCL.MAX_SHARE - (WCLD?.wants() ? WCL_DPS.RESERVE : 0),
+  loadGlogs: () => { try { return existsSync(WCL_GLOGS_FILE) ? JSON.parse(readFileSync(WCL_GLOGS_FILE, 'utf8')) : null; } catch { return null; } },
+  saveGlogs: v => { writeFileSync(WCL_GLOGS_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_GLOGS_FILE + '.tmp', WCL_GLOGS_FILE); },
 }) : null;
 // 08/12 (CHEF, page Raids) : lives Twitch de WoW Forever ; API Helix si TWITCH_CLIENT_ID et TWITCH_CLIENT_SECRET sont dans server/.env,
 // sinon logins du réglage twitchLogins (sans état en direct). Seul le format public est gardé (.state/twitch-live.json).
@@ -311,7 +316,7 @@ setTimeout(() => { LIVE.run(); setInterval(() => LIVE.run(), TWITCH.EVERY_MS).un
 // 16/12 (EADDRINUSE au redémarrage de 03:30) : pas de passe WCL tant que le port n'est pas à nous (un 2e processus ne dépense rien)
 let LISTENING = false;
 const wclPass = () => !LISTENING ? Promise.resolve() : WCLT.run().catch(() => {}).then(() => (WCLM && !WCLM.result()?.done ? WCLM.run() : null)).catch(() => {})
-  .then(() => (WCLD && WCLM?.result()?.done ? WCLD.run() : null)).catch(() => {});
+  .then(() => (WCLD ? WCLD.run() : null)).catch(() => {});   // 16/12 matin (CHEF) : la mesure WM n'est plus un préalable du DPS
 if (WCLT) setTimeout(() => { wclPass(); setInterval(wclPass, WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
 // 16/12 (CHEF, go du user « page DPS ») : mesure UNIQUE du prix des requêtes WCL (quelques points), juste après une passe du suivi,
 // sautée si une passe tourne, reprise à la passe suivante tant qu'elle n'a pas abouti ; réglage wclMeasure = 0 → jamais. Prix seul dans /hs/raids.
@@ -335,7 +340,8 @@ const WCLD = WCLT ? makeWclDps({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
   zones: () => Object.fromEntries(WCLT.info().zones.map(z => [z.raid, z.zone])),
   kills: () => ['eu', 'us'].flatMap(r => WCLT.killsFor(r)),
-  ready: () => { const i = WCLT.info(); return !i.running && i.todo === 0; },
+  busy: () => WCLT.info().running === true,
+  queued: () => WCLT.info().todo > 0,
   load: () => { try { return existsSync(WCL_DPS_FILE) ? JSON.parse(readFileSync(WCL_DPS_FILE, 'utf8')) : null; } catch { return null; } },
   save: v => { writeFileSync(WCL_DPS_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_DPS_FILE + '.tmp', WCL_DPS_FILE); },
   settings: () => SETTINGS.get(),
@@ -384,6 +390,7 @@ function shutdown(why, code) {
   setTimeout(() => process.exit(code), 4e3).unref();
   try { EXITS.record(why, { mem: memNow() }); } catch { /* disque */ }
   try { AUDIT.save(); } catch { /* disque */ } try { sessions.save(); } catch { /* disque */ }
+  try { WCLT?.flushGlogs(true); } catch { /* disque */ }
   process.exit(code);
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => shutdown('signal ' + sig, 128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]));
