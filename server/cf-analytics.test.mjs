@@ -5,12 +5,13 @@ import { makeCfAnalytics, makeBudget, CF_ANALYTICS } from './cf-analytics.mjs';
 
 const TOKEN = 'tok-SECRET-0123456789abcdef', ZONE = '0123456789abcdef0123456789abcdef';
 const settingsAll = { httpRequests1hGroups: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_bytes', 'sum_cachedBytes', 'sum_threats', 'sum_pageViews', 'sum_responseStatusMap_edgeResponseStatus', 'sum_responseStatusMap_requests', 'sum_countryMap_clientCountryName', 'sum_countryMap_requests', 'dimensions_datetime'] },
-  httpRequests1dGroups: { enabled: true, maxDuration: 31539600, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_threats', 'sum_pageViews', 'dimensions_date'] },
-  httpRequestsAdaptiveGroups: { enabled: true, maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['count', 'dimensions_userAgent', 'dimensions_verifiedBotCategory', 'dimensions_clientRequestPath', 'sum_edgeResponseBytes'] },
+  httpRequests1dGroups: { enabled: true, maxDuration: 31539600, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_threats', 'sum_bytes', 'sum_pageViews', 'dimensions_date'] },
+  httpRequestsAdaptiveGroups: { enabled: true, maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['count', 'dimensions_userAgent', 'dimensions_verifiedBotCategory', 'dimensions_clientRequestPath', 'dimensions_clientRequestHTTPHost', 'sum_edgeResponseBytes'] },
   firewallEventsAdaptive: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['action', 'source', 'datetime', 'clientRequestPath', 'clientCountryName'] } };
 const data = { h: [{ dimensions: { datetime: '2026-12-16T01:00:00Z' }, sum: { requests: 1000, cachedRequests: 600, bytes: 5e6, cachedBytes: 3e6, threats: 3, pageViews: 80, countryMap: [{ clientCountryName: 'FR', requests: 700 }, { clientCountryName: 'US', requests: 300 }], responseStatusMap: [{ edgeResponseStatus: 200, requests: 900 }, { edgeResponseStatus: 429, requests: 60 }, { edgeResponseStatus: 502, requests: 40 }] } },
   { dimensions: { datetime: '2026-12-16T00:00:00Z' }, sum: { requests: 500, cachedRequests: 100, bytes: 1e6, cachedBytes: 0, threats: 0, pageViews: 20, countryMap: [{ clientCountryName: 'US', requests: 500 }], responseStatusMap: [{ edgeResponseStatus: 200, requests: 500 }] } }],
-  d: [{ dimensions: { date: '2026-12-15' }, sum: { requests: 9000, cachedRequests: 400, threats: 1, pageViews: 700 } }],
+  d: [{ dimensions: { date: '2026-12-15' }, sum: { requests: 9000, cachedRequests: 400, threats: 1, bytes: 5e8, pageViews: 700 } }],
+  vh: [{ count: 900, dimensions: { verifiedBotCategory: 'AI Crawler', clientRequestHTTPHost: 'dropamine.app', clientRequestPath: '/w/eu/x' } }, { count: 200, dimensions: { verifiedBotCategory: 'AI Crawler', clientRequestHTTPHost: 'api.dropamine.app', clientRequestPath: '/hs/x' } }],
   vc: [{ count: 1100, dimensions: { verifiedBotCategory: 'AI Crawler' } }, { count: 60, dimensions: { verifiedBotCategory: 'Search Engine Crawler' } }],
   ot: [{ count: 140 }],
   vb: [{ count: 700, dimensions: { verifiedBotCategory: 'Search Engine Crawler', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' } }, { count: 50, dimensions: { verifiedBotCategory: 'Search Engine Crawler', userAgent: 'bingbot/2.0' } }, { count: 40, dimensions: { verifiedBotCategory: 'Social Media Bot', userAgent: 'Discordbot/2.0' } }],
@@ -56,8 +57,9 @@ test('cloudflare : totaux, cache, codes, user-agents, pare-feu ; clé seulement 
   assert.deepEqual(r.hourly24.map(h => h.t), ['2026-12-16T00:00:00Z', '2026-12-16T01:00:00Z']);
   assert.deepEqual(r.hourly24[1], { t: '2026-12-16T01:00:00Z', requests: 1000, cached: 600, threats: 3, s4xx: 60, s5xx: 40 });
   assert.deepEqual(r.countries, [{ c: 'US', n: 800 }, { c: 'FR', n: 700 }]); assert.equal(r.pageViews, 100);
-  assert.deepEqual(r.daily30, [{ d: '2026-12-15', requests: 9000, cached: 400, threats: 1, pageViews: 700 }]);
+  assert.deepEqual(r.daily30, [{ d: '2026-12-15', requests: 9000, cached: 400, threats: 1, bytes: 5e8, pageViews: 700 }]);
   assert.match(f.calls[1].body.query, /date_geq: \$dFrom/); assert.equal(f.calls[1].body.variables.dFrom.length, 10);
+  assert.deepEqual(r.bots.verifiedTargets[1], { category: 'AI Crawler', host: 'api.dropamine.app', path: '/hs/x', n: 200 });
   assert.deepEqual([r.bots.total, r.bots.verifiedTotal, r.bots.unverifiedBotTotal, r.bots.humansEstimate, r.bots.humansShare], [1500, 1160, 140, 200, 0.133]);
   assert.deepEqual(r.sources, { totals: 'httpRequests1hGroups', userAgents: 'httpRequestsAdaptiveGroups', firewall: 'firewallEventsAdaptive' });
   assert.deepEqual(r.window, { hours: 24, totalsHours: 24, userAgentsHours: 24, firewallHours: 24 });
@@ -132,7 +134,7 @@ test('cloudflare : budget écrit et tenu (MAX_5MIN nœuds / 5 min, MAX_HOUR / h)
   t = 300e3; assert.equal(b.charge(2), true); assert.equal(b.charge(1), false);   // 6 sur l'heure
   t = 3600e3 + 1; assert.equal(b.charge(4), true);
   assert.ok(CF_ANALYTICS.MAX_5MIN <= 300 && CF_ANALYTICS.MAX_HOUR <= 300, 'bien sous les 300 / 5 min de Cloudflare');
-  // en usage : 1 nœud settings (6 h) + 8 nœuds de données toutes les 5 min au plus → 97 / h < MAX_HOUR (120)
+  // en usage : 1 nœud settings (6 h) + 9 nœuds de données toutes les 5 min au plus → 109 / h < MAX_HOUR (120)
   let n = 0; const f = fakeFetch(), cf = makeCfAnalytics({ token: TOKEN, zoneId: ZONE, fetch: f, now: () => t });
   for (t = 0; t < 3600e3; t += 10e3) { await cf.get(); await new Promise(res => setImmediate(res)); }
   for (const c of f.calls) n += c.body.query.includes('settings') ? 1 : (c.body.query.match(/: (httpRequests|firewall)\w+\(/g) ?? []).length;

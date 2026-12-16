@@ -85,7 +85,7 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
     if (D1?.enabled && has(D1, 'sum_requests')) {
       const days = Math.min(limits.DAYS, D1.maxDuration ? Math.floor(D1.maxDuration / 86400) : limits.DAYS);
       vars.dFrom = new Date(to - days * 86400e3).toISOString().slice(0, 10); vars.dTo = new Date(to).toISOString().slice(0, 10); decl.push('$dFrom: Date', '$dTo: Date');
-      nodes.push(`d: httpRequests1dGroups(limit: ${days + 1}, orderBy: [date_ASC], filter: { date_geq: $dFrom, date_leq: $dTo }) { dimensions { date } sum { ${['requests', 'cachedRequests', 'threats', 'pageViews'].filter(x => has(D1, 'sum_' + x)).join(' ')} } }`);
+      nodes.push(`d: httpRequests1dGroups(limit: ${days + 1}, orderBy: [date_ASC], filter: { date_geq: $dFrom, date_leq: $dTo }) { dimensions { date } sum { ${['requests', 'cachedRequests', 'threats', 'bytes', 'pageViews'].filter(x => has(D1, 'sum_' + x)).join(' ')} } }`);
     }
     if (A?.enabled) {
       span.a = win(A); vars.aFrom = isoMin(to - span.a); vars.aTo = isoMin(to); decl.push('$aFrom: Time', '$aTo: Time');
@@ -94,6 +94,8 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
         nodes.push(`vb: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory userAgent } }`);
         nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "" }) { count dimensions { userAgent } }`);
         nodes.push(`vc: httpRequestsAdaptiveGroups(limit: 20, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory } }`);
+        if (has(A, 'dimensions_clientRequestHTTPHost') && has(A, 'dimensions_clientRequestPath'))   // 16/12 (CHEF/DEV PERF) : où frappent les robots vérifiés (GitHub Pages ou Node)
+          nodes.push(`vh: httpRequestsAdaptiveGroups(limit: ${limits.PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory clientRequestHTTPHost clientRequestPath } }`);
         nodes.push(`ot: httpRequestsAdaptiveGroups(limit: 1, filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count }`);
         if (has(A, 'dimensions_clientRequestPath')) nodes.push(`op: httpRequestsAdaptiveGroups(limit: ${limits.PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count dimensions { clientRequestPath } }`);
       } else if (has(A, 'dimensions_userAgent')) nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W} }) { count dimensions { userAgent } }`);
@@ -147,7 +149,7 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
       if (z.as) { const m = {}; for (const r of z.as) m[r.dimensions?.edgeResponseStatus] = (m[r.dimensions?.edgeResponseStatus] ?? 0) + (num(r.count) ?? 0); out.status = statusOf(m); }
       if (z.ac) { const hit = z.ac.filter(r => ['hit', 'stale', 'revalidated', 'updating'].includes(String(r.dimensions?.cacheStatus))).reduce((a, r) => a + (num(r.count) ?? 0), 0); out.cachedRequests = hit; }
     }
-    if (z.d) out.daily30 = z.d.map(g => ({ d: g?.dimensions?.date ?? null, requests: num(g?.sum?.requests), cached: num(g?.sum?.cachedRequests), threats: num(g?.sum?.threats), pageViews: num(g?.sum?.pageViews) }));
+    if (z.d) out.daily30 = z.d.map(g => ({ d: g?.dimensions?.date ?? null, requests: num(g?.sum?.requests), cached: num(g?.sum?.cachedRequests), threats: num(g?.sum?.threats), bytes: num(g?.sum?.bytes), pageViews: num(g?.sum?.pageViews) }));
     if (out.requests && out.cachedRequests != null) out.cachedShare = Math.round((out.cachedRequests / out.requests) * 1000) / 1000;
     if (z.vb || z.ou) {
       out.sources.userAgents = 'httpRequestsAdaptiveGroups'; out.window.userAgentsHours = Math.round(span.a / 3600e3);
@@ -161,6 +163,7 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
       const vTot = z.vc ? out.bots.verifiedByCategory.reduce((a, c) => a + c.n, 0) : null, uTot = z.ot ? num(z.ot[0]?.count) ?? 0 : null;
       Object.assign(out.bots, { total: out.requests, verifiedTotal: vTot, unverifiedBotTotal: uTot,
         humansEstimate: out.requests != null && vTot != null && uTot != null ? Math.max(0, out.requests - vTot - uTot) : null });
+      out.bots.verifiedTargets = z.vh ? z.vh.map(r => ({ category: String(r.dimensions?.verifiedBotCategory ?? '?'), host: String(r.dimensions?.clientRequestHTTPHost ?? '').slice(0, 80), path: String(r.dimensions?.clientRequestPath ?? '').slice(0, 160), n: num(r.count) ?? 0 })) : null;
       out.bots.humansShare = out.bots.humansEstimate != null && out.requests ? Math.round((out.bots.humansEstimate / out.requests) * 1000) / 1000 : null;
     }
     if (z.fw) {
