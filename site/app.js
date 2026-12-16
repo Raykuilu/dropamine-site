@@ -8262,9 +8262,12 @@ const Dps = (() => {
         <input type="range" min="0" max="1000" step="1" value="${Math.round(p2x(P) * 10)}" data-dpsl aria-label="${esc(t('dpMPct'))}" aria-valuetext="${esc(ordPlain(P))}"${on ? '' : ' disabled'}></div>
       <div class="dp-mtk">${[[50, t('dpMed')], [75, '75'], [95, '95'], [99, '99']].map(([v, l]) => `<button type="button" data-dpp="${v}" style="left:${p2x(v)}%"${on ? '' : ' disabled'}${P === v ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</div>
       <p class="dp-mnote" data-mnote>${note()}</p></div>`; };
-  const syncCard = c => { const m = meas(), on = m.k === 'pct', P = on ? m.P : curP, s = $('[data-dpsl]', c); c.classList.toggle('off', !on);
+  // 16/12 (user via CHEF : « reste en position 95 mais affiche 99 ») : une seule source de vérité, state.dpm (via meas) ; le pouce, la bulle,
+  // le grand chiffre, la valeur du curseur et les crans sont tous recalculés d'après elle ici (le réglage de --x était tombé dans un commentaire)
+  const syncCard = c => { const m = meas(), on = m.k === 'pct', P = on ? m.P : curP, s = $('[data-dpsl]', c); c.classList.toggle('off', !on); if (on) curP = P;
     $$('[data-dpm]', c).forEach(b => { const v = b.dataset.dpm === m.k; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
-    $('[data-mbig]', c).innerHTML = ordP(P); $('[data-mrd]', c).textContent = t(P === 99 ? 'dpPctR1' : P === 0 ? 'dpPctR0' : 'dpPctR', { n: 100 - P }); $('[data-mbu]', c).textContent = ordS(P); $('[data-mbu]', c).style.transform = P < 8 ? 'translateX(-12%)' : '';   // près du bord gauche, la bulle ne déborde pas de la carte $('.dp-msl', c).style.setProperty('--x', p2x(P).toFixed(2) + '%');
+    $('[data-mbig]', c).innerHTML = ordP(P); $('[data-mrd]', c).textContent = t(P === 99 ? 'dpPctR1' : P === 0 ? 'dpPctR0' : 'dpPctR', { n: 100 - P }); $('[data-mbu]', c).textContent = ordS(P); $('[data-mbu]', c).style.transform = P < 8 ? 'translateX(-12%)' : '';   // près du bord gauche, la bulle ne déborde pas de la carte
+    $('.dp-msl', c).style.setProperty('--x', p2x(P).toFixed(2) + '%');
     s.disabled = !on; if (s !== drag) s.value = Math.round(p2x(P) * 10); s.setAttribute('aria-valuetext', ordPlain(P));
     $$('[data-dpp]', c).forEach(b => { b.disabled = !on; b.classList.toggle('on', +b.dataset.dpp === P); }); $('[data-mnote]', c).innerHTML = note(); };
   const setM = (m, url = true) => { state.dpm = m; if (/^p\d/.test(m)) curP = +m.slice(1); if (url) writeUrl(false); };
@@ -8277,7 +8280,7 @@ const Dps = (() => {
     const t1 = performance.now(), step = now => { const k = Math.min(1, (now - t1) / 600), P = x2p(x0 + (x1 - x0) * ez(k)); if (state.dpm !== `p${P}`) { setM(`p${P}`, false); remeasure(); }
       anim = k < 1 ? requestAnimationFrame(step) : 0; if (!anim) { setM(`p${to}`); remeasure(); } }; anim = requestAnimationFrame(step); };
   document.addEventListener('input', e => { const sl = e.target.closest?.('#dps-panel [data-dpsl]'); if (!sl) return; cancelAnimationFrame(anim); anim = 0; drag = sl; const P = x2p(+sl.value / 10);
-    if (state.dpm === `p${P}`) { sl.closest('.dp-msl').style.setProperty('--x', p2x(P).toFixed(2) + '%'); return; } setM(`p${P}`, false); $$('#dps-panel .dp-mc').forEach(syncCard); if (!rq) rq = requestAnimationFrame(remeasure); });
+    if (state.dpm === `p${P}`) return; setM(`p${P}`, false); $$('#dps-panel .dp-mc').forEach(syncCard); if (!rq) rq = requestAnimationFrame(remeasure); });
   document.addEventListener('change', e => { const sl = e.target.closest?.('#dps-panel [data-dpsl]'); if (!sl) return; drag = null; writeUrl(false); $$('#dps-panel .dp-mc').forEach(syncCard); });
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps-panel [data-dpm],#dps-panel [data-dpp]'); if (!b || b.disabled) return;
     if (b.dataset.dpm) { const k = b.dataset.dpm, m = k === 'best' ? 'best' : k === 'pct' ? `p${curP}` : ''; if (m === (state.dpm || '') && meas().k === k) return; setM(m); remeasure(); return; }

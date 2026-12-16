@@ -167,3 +167,17 @@ test('historique « Toutes » (16/12) : un jour à une seule région est marqué
   assert.match(mod, /stroke-dasharray="5 5"/); assert.match(mod, /\$\{p\.only \? `<p>\$\{esc\(t\('dpOnly', \{ r: p\.only \}\)\)\}<\/p>` : ''\}/);
   assert.match(app, /dpOnly: \['\{r\} only', '\{r\} seulement'\]/);
 });
+
+test('curseur de percentile (16/12, « reste en position 95 mais affiche 99 ») : syncCard replace le pouce d’après state.dpm, une seule source', () => {
+  const sync = mod.match(/const syncCard = c => \{[\s\S]*?\n  const setM/)[0];
+  const live = sync.split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');   // code hors commentaires
+  assert.match(live, /\$\('\.dp-msl', c\)\.style\.setProperty\('--x', p2x\(P\)\.toFixed\(2\) \+ '%'\);/, 'le pouce (--x) est replacé hors commentaire');
+  assert.match(live, /const m = meas\(\), on = m\.k === 'pct', P = on \? m\.P : curP/, 'P vient de state.dpm via meas()');
+  assert.match(live, /if \(on\) curP = P;/, 'curP suit l’URL');
+  assert.match(live, /s\.value = Math\.round\(p2x\(P\) \* 10\)/);
+  assert.equal((mod.match(/setProperty\('--x'/g) ?? []).length, 1, 'seul syncCard place le pouce');
+  // P → position → P : chaque percentile revient sur lui-même (pas de dérive au relâcher)
+  const SCL = [[0, 0], [50, 40], [75, 62], [95, 85], [99, 100]];
+  const p2x = new Function('SCL', 'return ' + mod.match(/const p2x = (P => \{[^\n]*?\});/)[1])(SCL), x2p = new Function('SCL', 'return ' + mod.match(/const x2p = (x => \{[^\n]*?\});/)[1])(SCL);
+  for (let P = 0; P <= 99; P++) assert.equal(x2p(Math.round(p2x(P) * 10) / 10), P, `P=${P}`);
+});
