@@ -3757,6 +3757,8 @@ html.adm .tabs [data-view="dps"][hidden]{display:unset}html.adm .tabbar [data-go
 a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim);text-underline-offset:3px}a.bslink:hover{color:var(--gold)}
 /* DPS : bandeau « Données d'exemple » en haut de la page tant que /hs/dps n'a pas de lignes (16/12, CHEF) */
 .dp-exb{margin:0 0 14px;padding:10px 14px;border:1px solid var(--gold);border-radius:6px;color:var(--cream);font-size:var(--fs-16);line-height:1.4}.dp-exb b{color:var(--gold);font-weight:600}
+/* DPS : lecture partielle (16/12) : « Basé sur 1 boss sur 13 · lecture en cours » ; boss pas encore lus grisés dans la liste */
+.dp-part{margin:0 0 14px;color:var(--muted);font-size:var(--fs-16);line-height:1.4}.dp-dd select option:disabled{color:var(--faint)}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4762,4 +4764,5 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .rb-src{font-family:var(--serif);font-weight:500;font-style:normal}
 .rd-b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .dp-exb{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.dp-part{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */

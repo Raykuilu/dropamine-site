@@ -81,3 +81,10 @@ test('raid : Onyxia, Barrow Deeps, Hyjal lus dans /hs/raids (le plus récent par
   assert.match(mod, /\[`<option value="0">\$\{esc\(t\('dpAllB', \{ n: M\.bosses\.length \}\)\)\}<\/option>`, \.\.\.M\.bosses\.map/, 'nombre de boss : celui du raid');
   assert.match(app, /if \(state\.dpz\) q\.set\('z', state\.dpz\);/);
 });
+
+test('lecture partielle (16/12) : « raid » porte l’id, boss non lus grisés, « Basé sur 1 boss sur 13 · lecture en cours »', () => {
+  assert.match(mod, /const zz = j\.raid \?\? j\.zone,/, 'zone = numéro Warcraft Logs (3002) : l’id du raid est dans « raid »');
+  assert.match(mod, /read: !\('readAt' in b\) \|\| !!b\.readAt/);
+  assert.match(mod, /\$\{b\.read === false \? ' disabled' : ''\}/);
+  assert.match(app, /dpPart: \['Based on \{a\} of \{n\} bosses · reading in progress', 'Basé sur \{a\} boss sur \{n\} · lecture en cours'\]/);
+});
