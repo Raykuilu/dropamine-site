@@ -658,3 +658,44 @@ test('wcl : joueurs lus seulement en zone chaude ; journal des guildes dans son 
   const r4 = await mk({ load: () => saved, share: () => 0 }).run();
   assert.equal(asked.H2, undefined); assert.equal(r4.read, 0);
 });
+
+test('wcl (16/12, « reprends tous les rapports ») : rapports sans intérêt en liste d attente, seconde liste depuis SINCE, lecture seulement sur réglage, file vide et DPS sans travail', async () => {
+  let t = T0, spent = 10; const reads = [];
+  const rate = () => ({ limitPerHour: 3600, pointsSpentThisHour: spent, pointsResetIn: 3000 });
+  const E = 253337, ge = wclGameId(E);
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate(), ...data } }) });
+    if (query.includes('worldData')) return ok({ worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [{ id: E, name: 'R' }] }] } });
+    if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); reads.push(...codes); spent += codes.length; return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: null }]))); }
+    if (!query.includes('reportData')) return ok({});
+    spent += 1; const s0 = variables.start;
+    // chaque tranche : un rapport d'une guilde qui a déjà son premier kill (sans intérêt) et un d'une guilde nouvelle
+    const g = (name, region = 'eu') => ({ name, server: { region: { slug: region } } });
+    return ok({ reportData: { reports: { has_more_pages: false, last_page: 1, data: [
+      { code: `u${s0}`, startTime: s0 + 1, endTime: s0 + 60e3, guild: g('Vieux') }, { code: `w${s0}`, startTime: s0 + 1, endTime: s0 + 60e3, guild: g('Neuf') },
+      { code: `k${s0}`, startTime: s0 + 1, endTime: s0 + 60e3, guild: g('Loin', 'kr') }] } } });
+  };
+  let saved = { firsts: [{ region: 'eu', guild: 'Vieux', e: ge, t: (WCL.SINCE - 3600e3) / 1000 }], zoneAt: { 3002: T0 - 3600e3 }, lastRun: T0 - 3600e3 };
+  let on = false, idle = true;
+  const mk = () => makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load: () => saved, save: s => { saved = JSON.parse(JSON.stringify(s)); }, backlogOn: () => on, dpsIdle: () => idle });
+  let tr = mk(); await tr.run();
+  let b = tr.info().backlog;
+  const spans = Math.ceil((T0 - WCL.SINCE) / WCL.SPAN_MS);
+  assert.equal(b.done, true, 'seconde liste finie (une passe suffit ici)'); assert.equal(b.end, new Date(T0).toISOString());
+  assert.ok(b.size >= spans, `liste d'attente : ${b.size} rapports « sans intérêt » (≥ ${spans} tranches)`);
+  const u0 = reads.filter(c => c.startsWith('u')).length;
+  assert.ok(u0 <= 1, 'sans le réglage : au plus la relecture légère existante (1 rapport par guilde et par semaine)'); assert.ok(!reads.some(c => c.startsWith('k')), 'région hors suivi : ni lue ni gardée');
+  assert.ok(reads.filter(c => c.startsWith('w')).length >= spans, 'les rapports utiles trouvés par la seconde liste passent dans la file normale');
+  assert.equal(b.on, false); assert.equal(saved.back.length, b.size, 'gardée sur disque');
+  // réglage à 1 mais DPS au travail → rien ; DPS sans travail → lecture, les plus anciens d'abord
+  on = true; idle = false; t += 12 * 60e3; tr = mk(); await tr.run();
+  assert.equal(reads.filter(c => c.startsWith('u')).length, u0, 'DPS au travail : liste d attente non lue');
+  idle = true; t += 12 * 60e3; await tr.run();
+  const u = reads.filter(c => c.startsWith('u')).slice(u0); b = tr.info().backlog;
+  assert.ok(u.length > 0 && b.read === u.length && b.size === saved.back.length, JSON.stringify(b));
+  assert.deepEqual(u, [...u].sort((a, c) => +a.slice(1) - +c.slice(1)), 'les plus anciens d abord');
+  const src = (await import('node:fs')).readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /backlogOn: \(\) => SETTINGS\.get\(\)\?\.wclBacklog === 1, dpsIdle: \(\) => !WCLD\?\.wants\(\)/);
+});

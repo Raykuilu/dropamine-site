@@ -277,7 +277,9 @@ const WCLT = process.env.WCL_CLIENT_ID && process.env.WCL_CLIENT_SECRET ? makeWc
   save: st => { try { writeFileSync(WCL_FILE + '.tmp', JSON.stringify(st)); renameSync(WCL_FILE + '.tmp', WCL_FILE); } catch (err) { console.warn('Warcraft Logs (disque) :', err.message); } },
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
   // 16/12 matin (CHEF) : part réservée au DPS tant qu'il a à lire ; journal des guildes dans son propre fichier (10 min au plus, et à l'arrêt)
-  share: () => WCL.MAX_SHARE - (WCLD?.wants() ? WCLD.reserve() : 0),   // 16/12 : 20 % tant qu'Hyjal n'est pas complet, puis 8 %
+  share: () => WCL.MAX_SHARE - (WCLD?.wants() ? WCLD.reserve() : 0),
+  // 16/12 (user : « reprends tous les rapports wcl », CHEF) : liste d'attente lue seulement sur réglage wclBacklog = 1 et DPS sans travail
+  backlogOn: () => SETTINGS.get()?.wclBacklog === 1, dpsIdle: () => !WCLD?.wants(),   // 16/12 : 20 % tant qu'Hyjal n'est pas complet, puis 8 %
   loadGlogs: () => { try { return existsSync(WCL_GLOGS_FILE) ? JSON.parse(readFileSync(WCL_GLOGS_FILE, 'utf8')) : null; } catch { return null; } },
   saveGlogs: v => { writeFileSync(WCL_GLOGS_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_GLOGS_FILE + '.tmp', WCL_GLOGS_FILE); },
 }) : null;
