@@ -6,13 +6,14 @@ const rd = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const app = rd('site/app.js'), css = rd('site/style.css'), html = rd('site/index.html'), J = JSON.parse(rd('site/dps2-exemple.json'));
 const mod = app.slice(app.indexOf('const Dps2 = (() => {'), app.indexOf('const RENDER = {'));
 
-test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 est la page ?p=dps ; ?p=dps2 y renvoie sans entrée d’historique ; admins seulement', () => {
+test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 est la seule page DPS, ?p=dps ; ?p=dps2 y renvoie sans entrée d’historique ; admins seulement ; l’ancien est retiré', () => {
   assert.match(app, /const RENDER = \{ dps: \(\) => Dps2\.render\(\),/); assert.doesNotMatch(app, /VIEWS\.push\('dps2'\)|dps2: \(\) =>|dps2: 'dpsTitle'/);
   assert.match(app, /const P_ALIAS = \{[^}]*dps2: 'dps' \};/);
-  assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><div class="panel" id="dps-panel" hidden><\/div><\/section>/);
-  assert.doesNotMatch(html, /id="dps2"/);
+  assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><\/section>/);
+  assert.doesNotMatch(html, /id="dps2"|id="dps-panel"/); assert.doesNotMatch(app, /\bconst Dps = |\bDps\.render|#dps-panel|state\.dp[a-z]/);
+  assert.doesNotMatch(css, /(^|[}\s,])\.dp-[a-z]/m, 'plus de règles .dp-');
   assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) return home\(\);/, 'visiteurs et membres : accueil, comme avant ; jamais de données d’exemple');
-  assert.match(mod, /load\(z\)\.then\(j => \{ if \(state\.view === 'dps'\) \(j \? draw : old\)\(\); \}\)/, 'ni route ni exemple : ancien classement');
+  assert.match(mod, /load\(z\)\.then\(j => \{ if \(j && state\.view === 'dps'\) draw\(\); \}\); return; \}/, 'ni route ni exemple : l’attente (AutoRetry) reste, jamais de page blanche');
 });
 
 test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ; cl et v=hist sont sans effet ; un lien de boss du Codex arrive filtré', () => {
@@ -20,8 +21,8 @@ test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ;
   const d2 = u => new Function('q', 'return ' + rd)(new URLSearchParams(u));
   assert.deepEqual(d2('p=dps&rl=heal&z=hyjal&b=3343'), { rl: 'heal', z: 'hyjal', b: '3343' });
   assert.deepEqual(d2('p=dps&m=p75&cl=8&v=hist'), { pc: '75' }); assert.deepEqual(d2('p=dps&m=best'), {});
-  assert.match(app, /if \(state\.dpm\) q\.set\('m', state\.dpm\); for \(const \[k, v\] of Object\.entries\(state\.d2 \?\? \{\}\)\) if \(v\) q\.set\(k, v\); \}/);
-  assert.match(mod, /Object\.assign\(state, \{ dcl: 0, dprl: '', dpz: '', dpb: '', dpv: '', dpm: '' \}\)/, 'un réglage v2 efface les anciens paramètres');
+  assert.match(app, /if \(state\.view === 'dps'\) for \(const \[k, v\] of Object\.entries\(state\.d2 \?\? \{\}\)\) if \(v\) q\.set\(k, v\);/);
+  assert.match(app, /go\(\{ view: 'dps', d2: \{ z, b \} \}\)/);
 });
 
 test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route ne répond pas ; un seul appel, réglages côté page', () => {
@@ -62,7 +63,7 @@ test('clés FR/EN : toutes les clés dv* utilisées existent, en anglais et en f
 });
 
 test('style : bloc .dv avant la charte D2, pas de taille de police en px, pas d’animation', () => {
-  const i = css.indexOf('/* ---------- Classement DPS v2'), d2 = css.indexOf('/* ==== Charte typo D2');
+  const i = css.indexOf('/* ---------- Classement DPS (v2'), d2 = css.indexOf('/* ==== Charte typo D2');
   assert.ok(i > 0 && i < d2); const blk = css.slice(i, d2);
   assert.doesNotMatch(blk, /font(-size)?:[^;}]*\b\d+px/); assert.doesNotMatch(blk, /animation|transition/);
 });
