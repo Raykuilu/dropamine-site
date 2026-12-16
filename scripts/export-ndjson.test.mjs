@@ -46,7 +46,15 @@ test('ndjson incomplet (pas de ligne de fin, ou moins de fiches qu\'annoncé) : 
 test('ndjson et all.gz en échec à chaque essai : null (export absent, rien n\'est publié)', async () => {
   const { j, urls } = await run({ [ND]: () => ({ ok: false, status: 503 }), [GZ]: () => ({ ok: false, status: 503 }) });
   assert.equal(j, null);
-  assert.deepEqual(urls, [ND, GZ, ND, GZ, ND, GZ]);   // 503 : le ndjson est redemandé (seul un 404 le met de côté)
+  assert.deepEqual(urls, Array(8).fill([ND, GZ]).flat());   // 503 : le ndjson est redemandé (seul un 404 le met de côté)
+});
+
+test('serveur en redémarrage (16/12) : ndjson et all.gz en 404, le ndjson est redemandé à l\'essai suivant et lu dès son retour', async () => {
+  let back = false, n = 0;
+  const { j, urls, logs } = await run({ [ND]: () => (back ? res(ndBody()) : notFound()), [GZ]: () => { if (++n === 3) back = true; return notFound(); } });
+  assert.equal(j.format, 'ndjson');
+  assert.deepEqual(urls, [ND, GZ, ND, GZ, ND, GZ, ND]);
+  assert.ok(logs.some(l => /^serveur en redémarrage/.test(l)), logs.join(' | '));
 });
 
 test('readNdjsonExport : erreur HTTP avec son code (404 reconnu), gzip invalide expliqué', async () => {

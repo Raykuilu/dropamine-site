@@ -332,8 +332,14 @@ export function serverMode(srv) {
   return st && st.target > 0 && Array.isArray(srv.players) ? 'all' : 'off';
 }
 // export du relevé serveur (/hs/all.gz) : sa première construction après un redémarrage peut prendre ~55 s, et le proxy peut
-// répondre une erreur avant (03/12) : 120 s par essai, puis 2 nouveaux essais espacés de 30 s avant de conclure « export absent »
-export const EXPORT_TRY = { timeout: 120e3, retries: 2, wait: 30e3 };
+// répondre une erreur avant (03/12) : 120 s par essai.
+// 16/12 (runs 49714771790 et 49715718944) : 3 essais à 30 s ne suffisaient pas, le serveur répondait 404 le temps de son
+// redémarrage et de la reconstruction de l'export. Désormais 8 essais, délais croissants (15 s → 75 s, 6 min d'attente en tout),
+// et un message « serveur en redémarrage » ; toujours rien de publié si l'export manque à la fin (publishGuard).
+export const EXPORT_TRY = { timeout: 120e3, retries: 7, waits: [15e3, 30e3, 45e3, 60e3, 60e3, 75e3, 75e3] };
+// réponse typique d'un serveur qui redémarre : 404 (export pas encore reconstruit), 502/503/504 (proxy sans serveur), pas de réponse
+// (réseau, délai dépassé) ; un export reçu mais illisible (err.bad) n'en est pas une
+export const restarting = err => !!err && !err.bad && (err.status == null || [404, 502, 503, 504].includes(err.status));
 // 10/12 (soir) : l'export décompressé (454 Mo de texte pour 59 Mo de .gz le 09/12, environ 7,65 fois) approchait la taille maximale
 // d'une chaîne V8 (536 870 888 caractères) : toString levait une erreur, le .catch la changeait en « export absent » et plus rien
 // n'était publié. Lu désormais à partir du Buffer, valeur par valeur : les fiches de players une à une, jamais de chaîne de la taille
@@ -395,11 +401,12 @@ export function parseExportBuf(b, { maxString = Infinity, split = 'players' } = 
 }
 // une réponse → données, ou une erreur qui dit la vraie cause (journalisée par fetchExport avant de réessayer)
 export async function readExport(r) {
-  if (!r.ok) throw new Error(`HTTP ${r.status ?? '?'}`);
+  if (!r.ok) { const e = new Error(`HTTP ${r.status ?? '?'}`); e.status = r.status ?? 0; throw e; }
   let raw, b;
+  const bad = m => Object.assign(new Error(m), { bad: true });
   try { raw = Buffer.from(await r.arrayBuffer()); } catch (err) { throw new Error(`lecture de la réponse échouée : ${err.message}`); }
-  try { b = gunzipSync(raw); } catch (err) { throw new Error(`gunzip échoué (${raw.length} octets reçus) : ${err.message}`); }
-  try { return parseExportBuf(b); } catch (err) { throw new Error(`export illisible (${Math.round(b.length / 1e6)} Mo de texte) : ${err.message}`); }
+  try { b = gunzipSync(raw); } catch (err) { throw bad(`gunzip échoué (${raw.length} octets reçus) : ${err.message}`); }
+  try { return parseExportBuf(b); } catch (err) { throw bad(`export illisible (${Math.round(b.length / 1e6)} Mo de texte) : ${err.message}`); }
 }
 // P1 (11/12) : export allégé /hs/all.ndjson.gz (server/export-format.mjs : 1re ligne { v: 2, at, status }, une fiche par ligne,
 // dernière ligne { end: n }). Essayé d'abord ; absent (404 : serveur pas encore à jour), illisible ou incomplet (pas de ligne de fin,
@@ -414,22 +421,33 @@ export async function readNdjsonExport(r) {
 }
 export async function fetchExport({ fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, url = 'https://api.dropamine.app/hs/all.gz',
   ndjsonUrl = 'https://api.dropamine.app/hs/all.ndjson.gz' } = {}) {
-  let tryNd = !!ndjsonUrl;
+  let tryNd = !!ndjsonUrl, last = null;
+  const n = EXPORT_TRY.retries + 1;
   for (let i = 0; i <= EXPORT_TRY.retries; i++) {
-    if (i) { log(`export du serveur pas encore prêt : nouvel essai dans ${EXPORT_TRY.wait / 1e3} s (${i}/${EXPORT_TRY.retries})`); await sleep(EXPORT_TRY.wait); }
+    if (i) {
+      const w = EXPORT_TRY.waits[i - 1] ?? EXPORT_TRY.waits.at(-1);
+      log(restarting(last)
+        ? `serveur en redémarrage (export en reconstruction, ${last?.message ?? 'pas de réponse'}) : nouvel essai dans ${w / 1e3} s (${i}/${EXPORT_TRY.retries})`
+        : `export du serveur pas encore prêt : nouvel essai dans ${w / 1e3} s (${i}/${EXPORT_TRY.retries})`);
+      await sleep(w);
+    }
     if (tryNd) {
       const j = await fetchImpl(ndjsonUrl, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) }).then(readNdjsonExport)
         .catch(err => {
           if (err?.status === 404) { tryNd = false; log('export allégé (ndjson) absent du serveur : lecture de /hs/all.gz'); }
-          else log(`export allégé (ndjson) : essai ${i + 1}/${EXPORT_TRY.retries + 1} refusé : ${err?.message ?? err} ; lecture de /hs/all.gz`);
+          else log(`export allégé (ndjson) : essai ${i + 1}/${n} refusé : ${err?.message ?? err} ; lecture de /hs/all.gz`);
           return null;
         });
       if (j) { log(`export du serveur : format ndjson, ${j.players.length} fiches`); return j; }
     }
     const j = await fetchImpl(url, { signal: AbortSignal.timeout(EXPORT_TRY.timeout) }).then(readExport)
-      .catch(err => { log(`export du serveur : essai ${i + 1}/${EXPORT_TRY.retries + 1} échoué : ${err?.message ?? err}`); return null; });
+      .catch(err => { last = err; log(`export du serveur : essai ${i + 1}/${n} échoué : ${err?.message ?? err}`); return null; });
     if (j) return j;
+    // /hs/all.gz aussi en 404 : c'est le serveur entier qui redémarre, le ndjson sera redemandé à l'essai suivant
+    if (last?.status === 404 && ndjsonUrl) tryNd = true;
   }
+  const wait = EXPORT_TRY.waits.reduce((a, b) => a + b, 0) / 60e3;
+  log(`export du serveur toujours absent après ${n} essais (environ ${Math.round(wait)} min d'attente)${restarting(last) ? ' : serveur en redémarrage ou arrêté' : ''}`);
   return null;
 }
 // Garde-fou de publication (incident du 01/12, 13:22 UTC : l'export /hs/all.gz manquait, la mise à jour est passée en mode
