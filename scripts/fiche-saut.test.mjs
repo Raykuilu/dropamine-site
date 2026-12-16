@@ -124,7 +124,7 @@ test('Hs : copie gardée (30, 300 ko, 14 j, jamais le compte), réponse neuve an
   assert.match(app, /const c = r\?\.headers\?\.get\?\.\('X-Dropamine-Cache'\); swAt = c \?/); assert.match(app, /if \(swAt\) Stale\.mark\(path, swAt\); else \{ Stale\.clear\(path\); HsKeep\.put\(path, d\); \}/);
   assert.match(app, /const peek = path => \{ Stale\.use\(path\); return mem\.get\(path\)\?\.data \?\? \(HsKeep\.get\(path\)/);
   assert.match(app, /HsKeep\.put\(path, data\); \} \};/);   // seed : gardée aussi sous l'adresse choisie par le serveur
-  assert.match(app, /applyStatic\(\);\r?\n  Stale\.reset\(\);/);
+  assert.match(app, /tryStep\(applyStatic\);\r?\n  tryStep\(\(\) => Stale\.reset\(\)\);/);
   assert.match(css, /\.stale-pill\{position:fixed;[^}]*pointer-events:none\}/);
 });
 

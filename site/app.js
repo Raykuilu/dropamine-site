@@ -8264,19 +8264,23 @@ function hit(extra = {}) {
 // toutes les pages partent de l'accueil léger (data/home.json : inscrits, top, totaux) et demandent le reste à l'API
 // (/hs/*) : l'index complet (data/hiscores.json, 24 Mo) n'est plus lu que si home.json manque
 const LIGHT_VIEWS = VIEWS;
+// 16/12 (user : « Clic sur raid amené à l'accueil », « N'importe ») : une étape du dessin qui plante (données, script, déploiement en cours)
+// n'empêche plus le reste : la page demandée reste affichée (squelette ou attente et sa relance) et l'adresse suit, pour toutes les vues
+const tryStep = f => { try { f(); } catch (e) { console.error(e); } };
 function render(push) {
   // premier dessin : la structure de chargement statique (index.html, admins) laisse place à la vraie page
   if (document.documentElement.dataset.boot) delete document.documentElement.dataset.boot;
   $('#bootsk')?.remove();
-  applyStatic();
-  Stale.reset();   // « données de hh:mm » : seulement pour les adresses lues par la page dessinée
+  tryStep(applyStatic);
+  tryStep(() => Stale.reset());   // « données de hh:mm » : seulement pour les adresses lues par la page dessinée
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
   if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
-  if (state.view === 'get') Home2.place();
+  if (state.view === 'get') tryStep(() => Home2.place());
   const wait = DATA.partial && !LIGHT_VIEWS.includes(state.view);
   if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = pageSkel(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
   else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
-  markNav();
+  tryStep(markNav);
+  try {
   requestAnimationFrame(fitPh);   // 15/12 : textes d'aide des champs des pages (« Find a member… », LFG) : version courte s'il le faut
   requestAnimationFrame(secSpy);   // sous-menu de sections : l'onglet de la section visible
   Bnet.header();
@@ -8290,8 +8294,9 @@ function render(push) {
   // dons : seulement sur les pages de l'addon, jamais à côté des données Blizzard (classements, fiches, guildes)
   $('#foot-coffee').hidden = !['home', 'get', 'news'].includes(state.view);
   Pause.check();
-  writeUrl(push);
-  hit();
+  } catch (e) { console.error(e); }
+  tryStep(() => writeUrl(push));
+  tryStep(hit);
 }
 // changement de page : l'onglet est sélectionné et la page s'affiche tout de suite, avec la goutte de chargement ;
 // le contenu (classement, fiche…) est dessiné à l'image suivante, après que le navigateur a montré le bouton et la goutte
@@ -8326,7 +8331,7 @@ const Pause = (() => {
 const PANEL = { dps: '#dps2-panel', noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
-  QPop.hide();
+  tryStep(() => QPop.hide());
   // une fiche choisie dans la recherche plein écran (téléphone) : on la referme
   document.body.classList.remove('search-open'); $('#search-btn')?.setAttribute('aria-expanded', false);
   const changedView = patch.view && patch.view !== state.view;
@@ -8335,10 +8340,11 @@ function go(patch) {
   Object.assign(state, patch);
   const n = ++goN, box = newPage && PANEL[state.view] && $(PANEL[state.view]);
   if (box) {
-    markNav(); box.innerHTML = pageSkel();
-    requestAnimationFrame(() => setTimeout(() => { if (n === goN) render(true); }, 0));
+    tryStep(() => writeUrl(true)); tryStep(markNav); box.innerHTML = pageSkel();
+    let ran = false; const run = () => { if (ran || n !== goN) return; ran = true; render(false); };
+    requestAnimationFrame(() => setTimeout(run, 0)); setTimeout(run, 300);
   } else render(true);
-  Ribbon.swell(changedView ? 1 : .45);
+  tryStep(() => Ribbon.swell(changedView ? 1 : .45));
   // nouvelle page : on repart du haut, tout de suite (un défilement animé se faisait interrompre par le nouvel affichage)
   if (changedView) { scrollTo({ top: 0, behavior: 'auto' }); requestAnimationFrame(() => scrollTo({ top: 0, behavior: 'auto' })); }
 }
