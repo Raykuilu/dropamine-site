@@ -3649,6 +3649,8 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-prog{margin:0;font-size:var(--fs-14);color:var(--gold);display:flex;align-items:center;gap:6px}
 .dv-wt{grid-column:4/-1;justify-self:end;font-size:var(--fs-14);color:var(--muted)}
 @media (max-width:559px){.dv-r.dv-pnd>.dv-wt{grid-area:auto;grid-column:4/-1;grid-row:1}}
+/* pages wrapped (en-tête de site-chrome, .tools[data-alt]) : pas de version courte du texte d’aide (pas d’app.js) ; la recherche garde sa place (16/12) */
+.hero.has-tools .tools[data-alt] .search{flex:none;width:260px;min-width:260px}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
