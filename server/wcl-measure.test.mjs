@@ -93,7 +93,7 @@ test('wcl-measure : pickSpecs (repli), pageFacts et tableFacts tolérants', () =
 
 test('server.mjs : mesure lancée juste après la passe du suivi, sautée si une passe tourne ; prix seul en public', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const wclPass = \(\) => WCLT\.run\(\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \(WCLM && !WCLM\.result\(\)\?\.done \? WCLM\.run\(\) : null\)\)/);
+  assert.match(src, /const wclPass = \(\) => !LISTENING \? Promise\.resolve\(\) : WCLT\.run\(\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \(WCLM && !WCLM\.result\(\)\?\.done \? WCLM\.run\(\) : null\)\)/);
   assert.match(src, /busy: \(\) => WCLT\.info\(\)\.running === true/);
   assert.ok(!src.includes('WCL.FIRST_MS + 120e3'), 'plus de minuterie à part');
   const view = src.slice(src.indexOf('const wclMeasureView'), src.indexOf('\n', src.indexOf('const wclMeasureView')));
