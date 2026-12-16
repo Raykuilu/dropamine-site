@@ -18,7 +18,7 @@ export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'
   // 16/12 (user : « continue à feed le DPS pour rejoindre la réalité ») : tous les boss, pas seulement ceux tués par les guildes suivies.
   // Jamais lu, lu avant les quantiles (MIN_READ_AT, pose Q1) ou lu il y a plus de REFRESH_H → à relire. Part DPS portée à RESERVE_BOOST
   // tant qu'un boss du 1er raid (Hyjal) n'est pas lu depuis MIN_READ_AT, puis retour à RESERVE.
-  REFRESH_H: 24, MIN_READ_AT: Date.parse('2026-12-16T06:20:00Z'), RESERVE_BOOST: 0.2, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
+  REFRESH_H: 24, MIN_READ_AT: Date.parse('2026-12-16T06:20:00Z'), RESERVE_BOOST: 0.2, BOOST_MAX_MS: 6 * 3600e3, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
   HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
   RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
@@ -157,7 +157,9 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
   const fresh = () => ({ now: now(), refreshMs: opts.REFRESH_H * 3600e3, minReadAt: opts.MIN_READ_AT ?? 0 });
   // part réservée du moment : RESERVE_BOOST tant que le 1er raid (Hyjal) n'a pas tous ses boss lus depuis MIN_READ_AT
   const reserve = () => { const enc = st.raids[opts.RAIDS[0]]?.encounters ?? [];
-    return enc.length && enc.some(e => !((st.readAt[e] ?? 0) >= (opts.MIN_READ_AT ?? 0))) ? (opts.RESERVE_BOOST ?? opts.RESERVE) : opts.RESERVE; };
+    // (DEV PERF) boss en pause ignorés, et jamais plus de BOOST_MAX_MS après MIN_READ_AT : un boss en échec en boucle ne garde pas 20 %
+    if (now() - (opts.MIN_READ_AT ?? 0) > (opts.BOOST_MAX_MS ?? Infinity)) return opts.RESERVE;
+    return enc.length && enc.some(e => !paused(e) && !((st.readAt[e] ?? 0) >= (opts.MIN_READ_AT ?? 0))) ? (opts.RESERVE_BOOST ?? opts.RESERVE) : opts.RESERVE; };
   const dirtyAll = () => { const all = kills() ?? []; return opts.RAIDS.flatMap(raid => { const enc = st.raids[raid]?.encounters ?? []; if (!enc.length) return [];
     const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt, ...fresh() }).filter(e => !paused(e)); }); };
   // types d'un argument GraphQL : nom final (NON_NULL / LIST déroulés) et genre

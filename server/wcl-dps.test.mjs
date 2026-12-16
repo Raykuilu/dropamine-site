@@ -265,6 +265,10 @@ test('dps (16/12, « feed le DPS ») : tous les boss lus (même sans kill suivi)
   assert.equal(d.reserve(), WCL_DPS.RESERVE, 'Hyjal complet → 8 %');
   const d2 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 } }), save: () => {} });
   assert.equal(d2.reserve(), 0.2, 'un boss d Hyjal pas lu depuis la pose → 20 %');
+  const d3 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0 + 7 * 3600e3, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 } }), save: () => {} });
+  assert.equal(d3.reserve(), WCL_DPS.RESERVE, 'plus de 6 h après la pose → 8 % quoi qu il arrive');
+  const d4 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 }, pause: { 253338: t0 + 3600e3 } }), save: () => {} });
+  assert.equal(d4.reserve(), WCL_DPS.RESERVE, 'seul boss manquant en pause → 8 %');
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /WCLD\.reserve\(\)/);
 });
