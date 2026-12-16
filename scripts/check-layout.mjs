@@ -49,6 +49,9 @@ const SYNC_LUA = ['DropamineDB = {', '["export"] = {', '["Gue-Forever"] = {', '[
 // page Raids : attendre la page (ouverte ou d'attente), sinon window.__rdFail
 const rdWait = (sel = '#raids-panel .rd') => "js:new Promise(r => { const t0 = Date.now(); (function w() { if (document.querySelector('" + sel + "') || (Bnet.ready() && document.querySelector('.view.on')?.id !== 'raids') || Date.now() - t0 > 15e3) { window.__rdFail = !document.querySelector('#raids-panel .rd') && document.querySelector('.view.on')?.id === 'raids'; setTimeout(r, 400); } else setTimeout(w, 250); })(); })";
 const RD_WAIT = rdWait();
+// classement DPS (16/12, admins seulement) : première ligne attendue (ou renvoi à l'accueil, sinon window.__dpFail), puis 1,6 s
+// (lignes en position absolue, animation d'arrivée de 1,4 s) ; then : action après l'arrivée (clic d'un filtre), puis 1,6 s encore
+const dpWait = (then = '') => "js:new Promise(r => { const t0 = Date.now(); (function w() { const ok = document.querySelector('#dps-panel .dp-row'); if (ok || (Bnet.ready() && document.querySelector('.view.on')?.id !== 'dps') || Date.now() - t0 > 15e3) { if (!ok) window.__dpFail = 1; setTimeout(() => { " + then + " setTimeout(r, " + (then ? 1600 : 0) + "); }, 1600); } else setTimeout(w, 250); })(); })";
 // Wrapped (tous, depuis le 03/12) : la séquence s'ouvre seule (?w=1) une fois la fiche lue ; attendue jusqu'à 20 s, absente = faute, pour chaque mode
 const WR_WAIT = "js:new Promise(r => { const t0 = Date.now(); (function w() { const ok = document.querySelector('dialog.wr[open] .wr-s:not(.wr-load)'); if (ok || Date.now() - t0 > 20e3) { if (!ok) window.__wrFail = 1; setTimeout(r, 900); } else setTimeout(w, 250); })(); })";
 // Wrapped sans données (/hs/wrapped en 404) : un message propre dans la séquence, jamais un écran vide ; attendu jusqu'à 20 s
@@ -86,6 +89,10 @@ const PAGES = {
   // page Raids (admins) : fausses données au format de DEV SERVEUR (raids ouverts ; « &wait=1 » : avant l'ouverture), région US, tout le butin
   raids: ['/?p=raids', RD_WAIT], 'raids-wait': ['/?p=raids', "js:(Raids.q('&wait=1'), " + rdWait('#raids-panel .rd-wait').slice(3) + ')'],
   'raids-more': ['/?p=raids&r=us', "js:" + RD_WAIT.slice(3) + ".then(() => { document.querySelectorAll('[data-rdmore]').forEach(b => b.click()); return new Promise(r => setTimeout(r, 600)); })"],
+  // classement DPS (admins seulement : les visiteurs et les membres sont renvoyés à l'accueil, comme Noël avant l'ouverture) ;
+  // dps-heal : rôle Soins choisi ; dps-cl : une classe mise en avant (lien du Codex, cl=8)
+  dps: ['/?p=dps', dpWait()], 'dps-heal': ['/?p=dps', dpWait("document.querySelector('#dps-panel [data-dprl=\"heal\"]')?.click();")],
+  'dps-cl': ['/?p=dps&cl=8', dpWait()],
   'wrapped-none': ['/?p=char&c=eu%2Fgue-rrier', WR_NONE],
   // Forever Wrapped 2026 (tous) : chaque écran de la séquence (ws=n), l'écran de partage (8) ; variante sans fait marquant (ray-kuilu)
   ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => ['wrapped-' + n, ['/?p=char&c=eu%2Fgue-rrier&w=1&ws=' + n, WR_WAIT]])),
@@ -121,6 +128,7 @@ if (NOEL_PAGES) {
   for (const l of ['en', 'fr']) NOELHTML.set(NOEL_PAGES.NOEL_PATH[l] + 'index.html', NOEL_PAGES.noelPage(l, app, gifts));
 }
 const isStatic = pg => /^(wr|noel)-/.test(pg);   // page écrite d'avance : un seul mode, sans aperçu admin
+const adminOnly = pg => /^dps(-|$)/.test(pg);   // page réservée aux admins : contrôlée en modes admin seulement (les autres sont renvoyés à l'accueil)
 const BARS = /^noel/;   // pages aussi essayées avec une vraie barre de défilement (PC Windows), une fois par page
 const fakeNoel = { open: true, gifts: 1284, givers: 212, at: '2026-12-20T13:01:00.000Z', top: [['Miravel Sombreval', 8, 31], ['Phrimoxanthellus Shatterpulsevanguardian', 1, 27], ['Титхи Джиббериш', 11, 24], ['Orsko Longue-Barbe', 3, 19], ['Nymeria Feuillargent', 5, 17], ['Naprolom Bullheadedly', 4, 14], ['Sarielle Aubeclaire', 2, 12], ['Druvok Tonnerre', 7, 11], ['Ismène Lanterne', 9, 9], ['Kolbur Grand-Sac', null, 1]].map(([name, cls, d]) => ({ name, cls, d })) };
 const ALL_PAGES = Object.keys(PAGES), has = k => process.argv.includes('--' + k);
@@ -394,6 +402,7 @@ const CHECK = `(() => {
   // sous-menu de sections (fiche) : un seul onglet actif, marqué aria-current ; onglets cliqués restés inactifs (page char-tabs)
   for (const nav of document.querySelectorAll('.view.on .secnav')) { const on = nav.querySelectorAll('.on'); const r = nav.getBoundingClientRect(); if (on.length !== 1 || on[0].getAttribute('aria-current') !== 'true') out.push({ kind: 'onglet actif', el: path(nav), detail: on.length + ' onglet(s) actif(s)', rect: [r.left, r.top + scrollY, r.width, r.height] }); }
   if (window.__rdFail) out.push({ kind: 'Raids pas affichés', el: '#raids-panel', detail: 'ni page ouverte ni page d’attente', rect: null });
+  if (window.__dpFail) out.push({ kind: 'Classement DPS pas affiché', el: '#dps-panel', detail: 'aucune ligne .dp-row en 15 s (admin)', rect: null });
   if (window.__wrFail) out.push({ kind: 'Wrapped pas ouvert', el: 'dialog.wr', detail: 'la séquence ne s’est pas ouverte (?w=1), ou pas de message sans données', rect: null });
   if (window.__tabsFail?.length) out.push({ kind: 'onglet cliqué pas actif', el: 'secnav', detail: window.__tabsFail.join(', '), rect: null });
   // barres du Score global (fiche) : au moins 40 % de la largeur de leur carte (une barre collée à la note laisse un grand vide)
@@ -658,7 +667,7 @@ const { jobs: JOBS, asked: JOBS_ASKED, capped: JOBS_CAPPED } = gardeJobs(arg('jo
 if (JOBS_CAPPED) console.log(`--jobs=${JOBS_ASKED} ramené à ${JOBS} (règle du user : un seul navigateur à la fois)`);
 // priorité basse (le PC reste utilisable ; les navigateurs lancés ensuite en héritent) ; --priority=normal pour aller plus vite
 try { setPriority(constants.priority.PRIORITY_LOW); } catch { /* pas permis : tant pis */ }   // 15/12 (user) : priorité basse d'office, --priority=normal sans effet
-const queue = []; for (const pg of pages) for (const mode of MODES) if (!isStatic(pg) || mode === MODES[0]) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
+const queue = []; for (const pg of pages) for (const mode of MODES) if ((!isStatic(pg) || mode === MODES[0]) && (!adminOnly(pg) || mode.startsWith('admin-'))) queue.push({ pg, mode });   // page par page : un échec se voit tôt dans tous les modes
 const total = queue.length, t0 = Date.now(); let done = 0;
 const mmss = s => `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`;
 console.log(`${pages.length} page(s) × ${MODES.length} mode(s) × ${WIDTHS.length} largeurs = ${total * WIDTHS.length} contrôles, ${JOBS} navigateur(s) en parallèle${USE_REFS ? `, références ${existsSync(REFS) ? '' : '(aucune encore) '}${REFS}${replayed ? ` (${replayed} réponses d'API rejouées)` : ''}` : ''}`);
