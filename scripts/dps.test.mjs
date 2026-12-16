@@ -113,3 +113,9 @@ test('curseur de percentile (16/12, maquette B) : mesure ?m=best|pNN, interpolat
   assert.match(app, /dpPctT: \['Percentiles of the top 100', 'Percentiles du top 100'\]/);
   assert.match(mod, /if \(reduce \|\| P0 === to\) \{ setM/, 'mouvement réduit : pas de glissement');
 });
+
+test('curseur : 0 = « bas du top 100 » (le ~100e parse du top lu, pas le minimum de tous les joueurs)', () => {
+  assert.match(app, /dpLow: \['Bottom of the top 100', 'Bas du top 100'\]/);
+  assert.match(mod, /const ordS = P => P === 50 \? t\('dpMed'\) : P === 0 \? t\('dpLowS'\)/);
+  assert.doesNotMatch(app, /'[Mm]inimum'/);
+});

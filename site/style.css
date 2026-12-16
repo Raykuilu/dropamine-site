@@ -3767,6 +3767,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dp-mseg button:disabled{opacity:.45;cursor:not-allowed}
 .dp-mbig{margin:16px 0 4px;font:500 calc(var(--fs-20)*var(--s))/1.1 var(--serif);color:var(--cream)}
 .dp-mbig b{font:600 calc(var(--fs-40)*var(--s))/1 var(--serif);color:var(--gold-hi,#e8c88a)}.dp-mbig sup{font-size:calc(var(--fs-16)*var(--s));color:var(--gold-hi,#e8c88a);margin-right:6px}
+.dp-mbig b.w{font-size:calc(var(--fs-28)*var(--s))}
 .dp-mrd{margin:0;color:var(--muted);font-size:calc(var(--fs-14)*var(--s))}
 .dp-msl{position:relative;height:30px;margin:44px 10px 0}
 .dp-mtr{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:linear-gradient(90deg,#c49a5c,#e8c88a) 0 0/var(--x) 100% no-repeat,rgba(232,200,138,.16)}
