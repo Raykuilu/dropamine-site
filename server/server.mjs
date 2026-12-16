@@ -922,7 +922,7 @@ const server = createServer(async (req, res) => {
     const lim = LIMITER.hit(clientIp(req), url.pathname, req.method, url.searchParams);
     if (lim.limited) {
       // journal : une ligne au plus par adresse, compteur et minute (l'adresse elle-même n'est pas écrite)
-      if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, top: lim.top });   // top : chemins de la minute (02/12)
+      if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, ua: String(req.headers['user-agent'] || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) || null, top: lim.top });   // top : chemins de la minute (02/12) ; ua (16/12, accord du user) : nom du robot, tronqué, sans l'adresse IP, placé avant top (contexte coupé à 500 caractères)
       return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
     }
     if (req.method === 'OPTIONS') return send(res, 204, '', { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });

@@ -63,3 +63,10 @@ test('connexion admin par clé réussie : événement, pas une ligne du journal 
   assert.ok(!src.includes("ERRORS.record('warn', 'auth', `connexion admin par clé"));
   assert.ok(src.includes("AUDIT.log('login', stored.battletag, `clé d'accès"));
 });
+
+test('journal des 429 : user-agent tronqué à 120 caractères, sans adresse IP (16/12)', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  const line = src.split('\n').find(l => l.includes("ERRORS.record('warn', 'http', `429 trop de requêtes"));
+  assert.ok(line && line.includes(".slice(0, 120)") && line.includes("ua: "), line);
+  assert.ok(!/ipOf|clientIp|xff/.test(line.split('ERRORS.record')[1]), 'pas d’adresse dans la ligne');
+});
