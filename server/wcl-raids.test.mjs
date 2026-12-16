@@ -239,7 +239,7 @@ test('wcl : rattrapage — combats lus une fois, relus si le rapport grandit, fi
   spent = 795;
   const r1 = await tr.run();
   assert.equal(r1.stopped, 'quota'); assert.equal(r1.read, 10); assert.equal(r1.todo, 25);
-  assert.deepEqual(fightsRead.slice(0, 3), ['h0', 'h1', 'h2'], 'les plus anciens d abord');
+  assert.deepEqual(fightsRead.slice(0, 3), ['h34', 'h33', 'h32'], 'Hyjal : les plus récents d abord (16/12)');
   assert.equal(saved.todo.length, 25);
   assert.equal(saved.lastRun, T0, 'liste complète : fenêtre avancée, la file garde le reste');
   // redémarrage + quota revenu : la file reprend, rien n'est relu deux fois
@@ -431,4 +431,21 @@ test('wcl : boss ajouté à une zone → vu après 6 h, rapports déjà lus de c
   assert.deepEqual(tr2.killsFor('eu').map(k => k.e).sort(), [3490, 3492]);
   assert.deepEqual(saved.rescan, {}, 'relecture finie');
   t += 720e3; await tr2.run(); assert.equal(fightsRead.length, 2, 'plus relu ensuite');
+});
+
+test('wcl : file — Barrow et Hyjal d abord (plus récents en tête), puis les autres zones (plus anciens d abord)', async () => {
+  let t = T0; const order = [];
+  const zones = { data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [
+    { id: 3001, name: 'Onyxia', encounters: [{ id: 251084, name: 'Onyxia' }] }, { id: 3003, name: 'Barrow Deeps', encounters: [{ id: 253490, name: 'S' }] }, { id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'R' }] }] } } };
+  const L = { 3001: [['o1', 1], ['o2', 2]], 3003: [['b1', 3], ['b2', 5]], 3002: [['h1', 4]] };
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => zones };
+    if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); order.push(...codes); return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: null }]))); }
+    return ok({ reportData: { reports: { has_more_pages: false, data: (L[variables.zone] ?? []).map(([code, h]) => ({ code, endTime: T0 - 10 * 3600e3 + h * 3600e3 })) } } });
+  };
+  await makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t }).run();
+  assert.deepEqual(order, ['b2', 'h1', 'b1', 'o1', 'o2']);
 });

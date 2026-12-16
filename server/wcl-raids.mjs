@@ -29,6 +29,7 @@ export const WCL = {
   SEEN_MAX: 20000,                             // rapports déjà lus gardés (code → fin), les plus récents
   RAIDS: [{ id: 'ony', re: /onyxia/i }, { id: 'barrow', re: /barrow/i }, { id: 'hyjal', re: /hyjal/i }],
   REGIONS: ['eu', 'us', 'tw'],
+  HOT: ['barrow', 'hyjal'],                    // raids lus en premier (16/12)
   // 10/12 (CHEF, logs « raiding all day » des streamers) : un rapport lu alors qu'il venait de bouger (fin < 30 min) est suivi comme « en cours »
   // et relu à chaque passe, même sorti de la fenêtre de 4 h ; abandonné après 3 passes sans nouvelle fin, ou 18 h après son premier suivi
   ACTIVE: { RECENT_MS: 30 * 60e3, IDLE_PASSES: 3, MAX_AGE_MS: 18 * 3600e3, MAX: 300 },
@@ -235,7 +236,10 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       for (const [code, a] of st.active) if (!queued.has(code) && !listedCodes.has(code)) { st.todo.push({ code, zone: a.zone, end: a.end }); queued.add(code); }
       if (!stopped) st.lastRun = t0;   // fenêtre avancée seulement si la liste est complète
       // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus anciens d'abord
-      st.todo.sort((a, b) => a.end - b.end);   // 10/12 décision CHEF : les plus ANCIENS d'abord (course aux premiers kills juste au plus tôt)
+      // 16/12 (CHEF, quota 1 000/h, retard de 366 rapports) : rapports de Barrow et Hyjal d'abord, les plus RÉCENTS en tête (premiers kills
+      // de la progression en cours) ; puis les autres zones, les plus anciens d'abord (10/12). mergeFirsts garde de toute façon le kill le plus ancien.
+      const hot = new Set((st.zones ?? []).filter(z => WCL.HOT.includes(z.raid)).map(z => z.zone));
+      st.todo.sort((a, b) => (hot.has(b.zone) - hot.has(a.zone)) || (hot.has(a.zone) ? b.end - a.end : a.end - b.end));
       let read = 0, added = 0, refused = 0;
       let readErr = null;
       try {
