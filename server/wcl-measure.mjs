@@ -8,7 +8,7 @@
 //  - rejetée (done false, nouvel essai plus tard) si un relevé du quota seul coûte plus de 0 au début (R0 → R0b) ou à la fin (R4 → R4b) ;
 //  - boss introuvable dans la zone → done false, nouvel essai (jamais de repli sur le numéro du jeu, faux sur Forever) ;
 //  - arrondi à la fin seulement.
-export const WCL_MEASURE = { ENCOUNTER: 3337, OFFSET: 250000, REGION: 'EU', MAX_SHARE: 0.5,
+export const WCL_MEASURE = { ENCOUNTER: 3337, OFFSET: 250000, REGION: 'EU', MAX_SHARE: 0.5, NOISE: 0.05, MAX_TRIES: 10,
   WANT: [{ className: 'Mage', specName: 'Fire', metric: 'dps' }, { className: 'Priest', specName: 'Holy', metric: 'hps' }] };
 
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
@@ -47,7 +47,13 @@ export function tableFacts(json) {
 export function makeWclMeasure({ client, zone = () => null, kills = () => [], busy = () => false, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_MEASURE }) {
   let result = load() ?? null, running = false;
   async function rate() { return (await client.gql(`query { ${RATE} }`))?.rateLimitData ?? null; }
-  const later = (out, why) => { out.done = false; out.error = why; result = out; log('Warcraft Logs (mesure) : remise à plus tard : ' + why); return out; };
+  // remise à plus tard ; au bout de MAX_TRIES essais rejetés → done true avec l'erreur (plus de requêtes sans fin)
+  const later = (out, why) => {
+    out.tries = (+result?.tries || 0) + 1; out.error = why;
+    out.done = out.tries >= (opts.MAX_TRIES ?? 10);
+    result = out; if (out.done) { try { save(out); } catch { /* disque */ } }
+    log(`Warcraft Logs (mesure) : ${out.done ? 'abandon après ' + out.tries + ' essais' : 'remise à plus tard'} : ${why}`); return out; };
+  const still = (a, b) => diff(a, b) != null && diff(a, b) <= (opts.NOISE ?? 0);   // relevé du quota seul : bruit toléré
   async function run() {
     if (running || result?.done) return result;
     if ((await settings())?.wclMeasure === 0) return result;
@@ -59,7 +65,7 @@ export function makeWclMeasure({ client, zone = () => null, kills = () => [], bu
       const r0 = await rate();
       if (r0?.limitPerHour > 0 && spent(r0) >= r0.limitPerHour * opts.MAX_SHARE) return later(out, 'quota déjà haut');
       const r0b = await rate();
-      if (!(diff(r0, r0b) <= 0)) return later(out, 'quota qui bouge pendant la mesure (début)');
+      if (!still(r0, r0b)) return later(out, 'quota qui bouge pendant la mesure (début)');
       const g = await client.gql(`query { ${RATE} gameData { classes { id slug name specs { id slug name } } } worldData { zone(id: ${z}) { encounters { id } } } }`);
       const r1 = await rate();
       const ids = (g?.worldData?.zone?.encounters ?? []).map(x => +x?.id).filter(Number.isInteger);
@@ -73,15 +79,20 @@ export function makeWclMeasure({ client, zone = () => null, kills = () => [], bu
       const r3 = await rate();
       // C : table Threat d'un rapport où ce boss a été tué (kills suivis, numéro du jeu = ENCOUNTER) ; sautée si aucun kill connu
       const k = (kills() ?? []).filter(x => +x?.e === opts.ENCOUNTER && x?.code).sort((x, y) => (+y.t || 0) - (+x.t || 0))[0];
-      let c = null, r4 = r3;
-      if (k) { c = await client.gql(`query { reportData { report(code: "${slug(k.code)}") { table(dataType: Threat, encounterID: ${out.encounter}, killType: Kills) } } }`); r4 = await rate(); }
+      // un échec de C seul (rapport privé, table refusée) ne perd pas A, B et gameData : threat {error}, le reste gardé
+      let c = null, r4 = r3, cErr = null;
+      if (k) {
+        try { c = await client.gql(`query { reportData { report(code: "${slug(k.code)}") { table(dataType: Threat, encounterID: ${out.encounter}, killType: Kills) } } }`); }
+        catch (err) { cErr = String(err?.message ?? err).slice(0, 200); }
+        r4 = await rate();
+      }
       const r4b = await rate();
-      if (!(diff(r4, r4b) <= 0)) return later(out, 'quota qui bouge pendant la mesure (fin)');
+      if (!still(r4, r4b)) return later(out, 'quota qui bouge pendant la mesure (fin)');
       Object.assign(out, {
         limitPerHour: r0?.limitPerHour ?? null,
-        cost: { rateOnly: round(diff(r0, r0b)), gameData: round(diff(r0b, r1)), pageA: round(diff(r1, r2)), groupedB2: round(diff(r2, r3)), threatTable: k ? round(diff(r3, r4)) : null },
+        cost: { rateOnly: round(diff(r0, r0b)), gameData: round(diff(r0b, r1)), pageA: round(diff(r1, r2)), groupedB2: round(diff(r2, r3)), threatTable: k && !cErr ? round(diff(r3, r4)) : null },
         pageA: pageFacts(a?.a?.encounter?.characterRankings), pageB: [pageFacts(b?.b0?.encounter?.characterRankings), pageFacts(b?.b1?.encounter?.characterRankings)],
-        threat: k ? tableFacts(c?.reportData?.report?.table) : null,
+        threat: !k ? null : cErr ? { error: cErr } : tableFacts(c?.reportData?.report?.table),
         resetCrossed: [r0, r0b, r1, r2, r3, r4, r4b].some((r, i, arr) => i && spent(r) != null && spent(arr[i - 1]) != null && spent(r) < spent(arr[i - 1])),
       });
       if (out.resetCrossed) return later(out, 'heure du quota passée pendant la mesure');

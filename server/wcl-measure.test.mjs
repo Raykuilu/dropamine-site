@@ -103,3 +103,19 @@ test('server.mjs : mesure lancée juste après la passe du suivi, sautée si une
   assert.match(readFileSync(new URL('./wcl-raids.mjs', import.meta.url), 'utf8'), /info: \(\) => \(\{ at: st\.at, err: st\.err, running: st\.running,/);
   assert.match(readFileSync(new URL('./lib.mjs', import.meta.url), 'utf8'), /wclMeasure: \[0, 1\]/);
 });
+
+test('wcl-measure : échec de la table Threat seule → A, B et gameData gardés, threat {error}, done true', async () => {
+  const r = await mk(fakeClient({ fail: 'table(' })).run();
+  assert.equal(r.done, true); assert.equal(r.error, null);
+  assert.deepEqual(r.cost, { rateOnly: 0, gameData: 1, pageA: 2, groupedB2: 4, threatTable: null });
+  assert.match(r.threat.error, /HTTP 500/); assert.equal(r.pageA.rows, 100);
+});
+
+test('wcl-measure : relevé du quota qui coûte 0,01 → toléré ; rejets répétés → abandon au 10e essai, plus de requêtes', async () => {
+  const r = await mk(fakeClient({ costs: { rate: 0.01, gameData: 1, page: 2, table: 3 } })).run();
+  assert.equal(r.done, true); assert.equal(r.error, null);
+  let saved = null; const c = fakeClient({ noise: 3 }); const m = mk(c, { save: v => { saved = v; } });
+  for (let i = 1; i <= 9; i++) { const x = await m.run(); assert.equal(x.done, false); assert.equal(x.tries, i); }
+  const last = await m.run(); assert.equal(last.done, true); assert.equal(last.tries, 10); assert.match(last.error, /quota qui bouge/); assert.deepEqual(saved, last);
+  const n = c.calls.length; await m.run(); assert.equal(c.calls.length, n, 'plus aucune requête après abandon');
+});
