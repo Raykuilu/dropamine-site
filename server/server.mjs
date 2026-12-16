@@ -48,6 +48,7 @@ import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
 import { makeWclMeasure } from './wcl-measure.mjs';
 import { makeWclDps, WCL_DPS } from './wcl-dps.mjs';
+import { makePatchWatch, PATCH_WATCH } from './patch-watch.mjs';
 import { makeTwitchClient, makeTwitchLive, thumbExists, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
 import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
@@ -334,6 +335,14 @@ const WCLD = WCLT ? makeWclDps({
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
 }) : null;
 if (WCLD) setTimeout(() => { const go = () => WCLD.run().catch(() => {}); go(); setInterval(go, WCL_DPS.EVERY_MS).unref(); }, WCL.FIRST_MS + 300e3).unref();
+// 16/12 (CHEF, page DPS, étape 3) : veilleur des notes de patch Forever (forum, sujets du staff) → propositions « à valider » (admin)
+const PATCH_FILE = STATE_DIR + 'patch-watch.json';
+const PATCHW = makePatchWatch({
+  load: () => { try { return existsSync(PATCH_FILE) ? JSON.parse(readFileSync(PATCH_FILE, 'utf8')) : null; } catch { return null; } },
+  save: v => { writeFileSync(PATCH_FILE + '.tmp', JSON.stringify(v)); renameSync(PATCH_FILE + '.tmp', PATCH_FILE); },
+  log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
+});
+setTimeout(() => { const go = () => PATCHW.run().catch(() => {}); go(); setInterval(go, PATCH_WATCH.EVERY_MS).unref(); }, 240e3).unref();
 const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, cost: m.cost ?? null } : null; };   // public : le prix seul (CHEF)
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
@@ -989,7 +998,7 @@ const server = createServer(async (req, res) => {
     // 16/12 (CHEF, page DPS, visible des admins côté site) : classement par spé, chiffres seulement (aucun nom), mis à jour toutes les 10 min au plus
     if (url.pathname === '/hs/dps' && req.method === 'GET') {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
-      return send(res, 200, { ...WCLD.view(), info: WCLD.info(), estimates: [] }, { ...cors, 'Cache-Control': 'public, max-age=300' });
+      return send(res, 200, { ...WCLD.view(), info: WCLD.info(), estimates: PATCHW.estimates(x => WCLD.measured(x)) }, { ...cors, 'Cache-Control': 'public, max-age=300' });
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {
@@ -1197,7 +1206,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/cloudflare', '/admin/wcl', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/cloudflare', '/admin/wcl', '/admin/addon', '/admin/streamers', '/admin/patches', '/admin/patches/decide'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -1310,6 +1319,19 @@ const server = createServer(async (req, res) => {
         return send(res, 200, body, { ...cors, 'Cache-Control': 'no-store' });
       }
       // 15/12 (ADMIN 2.0) : globe de la Vigie, régions et impulsions des fiches lues (vigie.mjs), lecture seule
+      // 16/12 (CHEF, page DPS) : propositions tirées des notes de patch ; valider (avec un % et la spé) ou rejeter
+      if (url.pathname === '/admin/patches' && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        return send(res, 200, PATCHW.list(), { ...cors, 'Cache-Control': 'no-store' });
+      }
+      if (url.pathname === '/admin/patches/decide' && req.method === 'POST') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        const b = await readBody(req, 2000);
+        const out = PATCHW.decide(String(b?.id ?? ''), { action: b?.action, pct: b?.pct, spec: b?.spec == null ? undefined : String(b.spec) });
+        return send(res, out.error ? 400 : 200, out, { ...cors, 'Cache-Control': 'no-store' });
+      }
       if (url.pathname === '/admin/cloudflare' && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);

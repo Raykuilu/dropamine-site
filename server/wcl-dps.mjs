@@ -105,5 +105,14 @@ export function makeWclDps({ client, zone = () => null, kills = () => [], load =
     st.hist[day] = {}; for (const r of v.rows) (st.hist[day][r.region] ??= {})[`${r.class}/${r.spec}`] = r.avg;
     for (const d of Object.keys(st.hist)) if (d < dayOf(now() - opts.HIST_DAYS * 86400e3)) delete st.hist[d];
   }
-  return { run, view: o => view(st, { now: now(), encounters: st.encounters, names: st.names, ...o }), info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), specs: st.specs?.length ?? 0 }) };
+  // écart mesuré après un patch : valeur du dernier jour lu avant patchDate → valeur la plus récente, au moins MEASURE_AFTER_D jours après
+  // (moyenne EU et US quand les deux existent) ; null tant que les logs post-patch manquent
+  function measured({ class: c, spec, patchDate }, afterD = 2) {
+    const days = Object.keys(st.hist).sort(); const key = `${c}/${spec}`;
+    const val = d => { const v = opts.REGIONS.map(r => st.hist[d]?.[r]?.[key]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const before = days.filter(d => d < patchDate && val(d) != null).pop();
+    const after = days.filter(d => d >= dayOf(Date.parse(patchDate) + afterD * 86400e3) && val(d) != null).pop();
+    return before && after ? r1((val(after) / val(before) - 1) * 100) : null;
+  }
+  return { run, measured, view: o => view(st, { now: now(), encounters: st.encounters, names: st.names, ...o }), info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), specs: st.specs?.length ?? 0 }) };
 }
