@@ -781,6 +781,7 @@ const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
 const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'app', 'about', 'raids'];   // raids : ouverte à tous (02/12)
 VIEWS.push('dps');   // dps : classement DPS (16/12), admins seulement (Dps.render renvoie les autres à l'accueil)
+VIEWS.push('dps2');   // dps2 : classement DPS v2, tableau de bord (16/12), admins seulement, sans entrée de menu
 VIEWS.push('noel');   // page Noël (14/12) : voir NOEL_OPEN
 VIEWS.push('rguild');   // page guilde de la course aux raids (09/12, admins seulement jusqu'à validation)
 
@@ -7124,6 +7125,7 @@ function readUrl() {
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   state.dcl = state.view === 'dps' && CLASS[+q.get('cl')] ? +q.get('cl') : 0;   // classement DPS : classe mise en avant (lien du Codex)
   state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpb = state.view === 'dps' && /^\d{1,7}$/.test(q.get('b') || '') ? q.get('b') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : ''; state.dpm = state.view === 'dps' && /^(best|p\d{1,2})$/.test(q.get('m') || '') ? q.get('m') : '';   // classement DPS : rôle, vue Historique
+  state.d2 = state.view === 'dps2' ? Object.fromEntries(['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'w'].map(k => [k, q.get(k) || '']).filter(([, v]) => /^[a-z0-9-]{1,20}$/.test(v))) : {};   // classement DPS v2
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -7140,6 +7142,7 @@ function writeUrl(push) {
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rguild' && state.rg) q.set('g', state.rg);
+  if (state.view === 'dps2') for (const [k, v] of Object.entries(state.d2 ?? {})) if (v) q.set(k, v);
   if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); if (state.dpz) q.set('z', state.dpz); if (state.dpm) q.set('m', state.dpm); }
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
@@ -8559,8 +8562,141 @@ const Dps = (() => {
 const GWAIT = new Set(), GFAIL = new Set();   // /hs/guild demandé / en échec (la page est dessinée sans attendre)
 function renderRaids() { Raids.render(); }
 
-const RENDER = { dps: () => Dps.render(), noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { dps: 'dpsTitle', noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
+// Classement DPS v2 (16/12, maquette C « tableau de bord ») : clés dv*, anglais puis français
+Object.assign(I18N, {
+  dvSub: ['What moved this week, then the ranking. Index: 100 = the average spec, boss by boss.', 'Ce qui bouge cette semaine, puis le classement. Indice : 100 = spé moyenne, boss par boss.'],
+  dvEx: ['Mock-up', 'Maquette'], dvExS: ['example data', 'données d’exemple'], dvLive: ['Live', 'Live'], dvPhoto: ['Thursday snapshot', 'Photo du jeudi'],
+  dvPhotoS: ['Thursday snapshot · {d} · 13:00 UTC · 7 days', 'Photo du jeudi · {d} · 13:00 UTC · 7 jours'], dvOne: ['Single target', 'Cible unique'], dvAll: ['All bosses', 'Tous les boss'],
+  dvScope: ['Bosses', 'Boss'], dvMode: ['Data', 'Données'], dvAff: ['Refine', 'Affiner'], dvPcT: ['Percentile', 'Centile'], dvPc: ['{p}', '{p}'], dvMed: ['Median', 'Médiane'],
+  dvRaid: ['Raid or boss', 'Raid ou boss'], dvWin: ['Window', 'Fenêtre'], dvW7: ['7 days', '7 jours'], dvWP: ['Since the patch', 'Depuis le patch'], dvCleaveS: ['several targets', 'plusieurs cibles'],
+  dvPatchM: ['Patch of {d} · measured', 'Patch du {d} · mesuré'], dvPatchE: ['Patch of {d} · estimated', 'Patch du {d} · estimé'],
+  dvPatchH: ['{s} moves from {a} to {b} place', '{s} passe de la {a} à la {b} place'], dvPatchH0: ['What the patch of {d} changed', 'Ce que change le patch du {d}'],
+  dvPatchD: ['Team estimate, then the effect measured on real logs: 7 days before and after, same bosses, same percentile.', 'Estimation de l’équipe, puis effet mesuré sur les vrais logs : 7 jours avant et après, même boss, même centile.'],
+  dvBefore: ['Before', 'Avant'], dvAfter: ['After', 'Après'], dvEst: ['Estimate', 'Estimé'],
+  dvPatchS: ['Estimate {e} → measured {m} · index {a} → {b}', 'Estimé {e} → mesuré {m} · indice {a} → {b}'], dvPatchW: ['Team estimate · waiting for the logs of {d}', 'Estimation de l’équipe · en attente des logs du {d}'],
+  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
+  dvKfRise: ['Biggest rise', 'Plus forte hausse'], dvKfGap: ['Biggest EU / US gap', 'Plus gros écart EU / US'], dvKfAll: ['With several targets', 'Avec plusieurs cibles'], dvKfOne: ['Single target', 'En cible unique'],
+  dvTierT: ['Tier {t}', 'Palier {t}'], dvTierS: ['110 and up', '110 et plus'], dvTierA: ['100 to 109', '100 à 109'], dvTierB: ['92 to 99', '92 à 99'], dvTierC: ['under 92', 'sous 92'],
+  dvLow: ['small sample', 'échantillon faible'], dvLowT: ['Fewer than {n} characters on these bosses', 'Moins de {n} personnages sur ces boss'],
+  dvRank: ['Ranking', 'Classement'], dvRankL: ['live · arrows since the Thursday snapshot', 'live · flèches depuis la photo du jeudi'], dvRankP: ['Thursday snapshot', 'photo du jeudi'],
+  dvCleave: ['All bosses: {b} counts, a fight with several targets.', 'Tous les boss : {b} compte, un combat à plusieurs cibles.'],
+  dvMore: ['See all {n} specs', 'Voir les {n} spés'], dvLess: ['Top 8 only', 'Le top 8 seulement'],
+  dvGapT: ['EU vs US', 'EU face à US'], dvUsA: ['US ahead', 'US devant'], dvEuA: ['EU ahead', 'EU devant'], dvDayT: ['Day by day', 'Jour par jour'], dvDayS: ['index of the top 6', 'indice des 6 premières'], dvPatchL: ['patch {d}', 'patch {d}'],
+  dvFoot: ['Index: for each boss, the spec’s value ({p} of the best score per character) divided by the median of the role’s specs on that boss, × 100; then the weighted average of the bosses. 100 = the average spec of the role. “Single target” leaves out the Council of Thorns and fights with adds. Thursday snapshot: 7 days, taken on Thursday at 13:00 UTC. No player names.',
+    'Indice : pour chaque boss, la valeur de la spé ({p} des meilleurs scores par personnage) divisée par la médiane des spés du rôle sur ce boss, × 100 ; puis moyenne pondérée des boss. 100 = spé moyenne du rôle. « Cible unique » écarte le Conseil des Épines et les combats à adds. Photo du jeudi : 7 jours, prise le jeudi à 13:00 UTC. Aucun nom de joueur.'],
+  dvFootEx: ['Mock-up: every figure is an example until the server computes them.', 'Maquette : tous les chiffres sont des exemples, en attendant le calcul du serveur.'],
+});
+// ---------- Classement DPS v2, « tableau de bord » (maquette C choisie par le user, 16/12) : admins seulement, ?p=dps2 ; ?p=dps ne change pas ----------
+// Patch en tête (fiole avant / après, estimé en pointillés), 4 chiffres clés, classement (top 8 puis « Voir les N spés ») avec lettre de palier
+// S/A/B/C, jour par jour, EU face à US. Indice : 100 = spé moyenne du rôle, boss par boss (dps-methodo/RAPPORT.md). Données : dps-exemple.json
+// (forme proposée à DEV SERVEUR, sample: true) tant que le calcul serveur n'est pas livré ; les réglages d'« Affiner » y sont simulés.
+const Dps2 = (() => {
+  const ROLES = ['dps', 'heal', 'tank'], DEF = { rl: 'dps', sc: 'single', md: 'live', pc: '95', rg: 'all', z: '', b: '', w: '7d' };
+  const OK = { rl: ROLES, sc: ['single', 'all'], md: ['live', 'photo'], pc: ['95', '75', '50'], rg: ['all', 'eu', 'us', 'gap'], w: ['7d', 'patch'] };
+  const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+  const dm = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '';
+  const pc = (v, d = 1) => v == null || !Number.isFinite(+v) ? '' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: d })} %`;
+  const nm = n => typeof n === 'string' ? n : L2([n?.en, n?.fr]) || '';   // nom de raid ou de boss : texte, ou { en, fr }
+  const ord = n => LANG === 'fr' ? (n === 1 ? '1re' : `${n}e`) : `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+  const icOf = (c, k) => DPS_IC[`${c}/${k}`] ? icon(DPS_IC[`${c}/${k}`]) : CLASS_ICON[c] ? icon('classicon_' + CLASS_ICON[c]) : '';
+  const name = d => esc(L2(DPS_SPEC[d.k]) || capF(d.k)), cls = d => esc(capF(L2(CLASS[d.c]) || ''));
+  const col = d => CLASS_COL[d.c] || 'var(--cream)';
+  const img = (d, sz) => `<img class="dv-ic" src="${icOf(d.c, d.k)}" data-fb="${CLASS_ICON[d.c] ? icon('classicon_' + CLASS_ICON[d.c]) : ''}" width="${sz}" height="${sz}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  // palier (16/12, CHEF) : S à partir de 110, A de 100 à 109, B de 92 à 99, C sous 92
+  const tier = v => v >= 110 ? 'S' : v >= 100 ? 'A' : v >= 92 ? 'B' : 'C';
+  const LOW = 10;   // « échantillon faible » sous 10 personnages
+  let J = null, JP = null, more = false, aff = false, rz = 0;
+  const load = () => JP ??= fetch('dps-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { if (!j?.views) throw new Error('vide'); J = j; return j; }).catch(() => { JP = null; return null; });
+  const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') ? d[k] : ''; return o; };
+  const set = o => { const p = { ...P(), ...o }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
+  // une vue (rôle × portée) ; données d'exemple : centile, boss et fenêtre simulés par un petit écart stable (hash), la région par l'écart EU / US
+  const view = (p, sc = p.sc) => { const v = J.views[`${p.rl}|${sc}`] ?? { rows: [] }, key = J.sample ? [p.pc !== '95' && p.pc, p.b, p.w !== '7d' && p.w].filter(Boolean).join('|') : '';
+    const L = v.rows.map(r => { const id = `${r.c}-${r.k}`, f = p.rg === 'eu' ? r.eu / r.idx : p.rg === 'us' ? r.us / r.idx : 1, k2 = key ? 1 + (hash(id + key) - .5) * .06 : 1;
+      const d7 = (r.d7 ?? []).map(x => x * f * k2), base = p.md === 'photo' ? r.d7?.[0] ?? r.idx : r.idx;
+      return { ...r, id, v: Math.round(base * f * k2), d7, gap: r.eu && r.us ? 100 * (r.eu / r.us - 1) : null }; }).sort((a, b) => b.v - a.v);
+    L.forEach((r, i) => { r.rank = i + 1; r.dr = p.md === 'live' ? (r.pr ?? null) && r.pr - r.rank : r.pp != null ? r.pp - r.rank : null; });
+    return L; };
+  const scale = L => { const vs = L.map(r => r.v); return { lo: Math.min(70, Math.floor(Math.min(...vs, 100) - 6)), hi: Math.max(130, Math.ceil(Math.max(...vs, 100) + 6)) }; };
+  const xp = (v, S) => Math.max(0, Math.min(100, (v - S.lo) / (S.hi - S.lo) * 100));
+  // fiole : remplissage à la couleur de la classe, trait clair à 100 ; hachures = effet estimé d'un patch (de v à v × (1 + est))
+  const bar = (v, S, d, est) => { const a = xp(v, S), e = est ? xp(v * (1 + est / 100), S) : null;
+    return `<span class="dv-bar" style="--col:${col(d)}"><i style="width:${(e != null ? Math.min(a, e) : a).toFixed(1)}%"></i>${e != null ? `<u style="left:${Math.min(a, e).toFixed(1)}%;width:${Math.abs(e - a).toFixed(1)}%"></u>` : ''}<b style="left:${xp(100, S).toFixed(1)}%"></b></span>`; };
+  const chip = dr => dr == null ? '' : dr > 0 ? `<span class="dv-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dv-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dv-dl eq" title="${esc(t('dpSame'))}">=</span>`;
+  const seg = (k, cur, opts, lab) => `<div class="dv-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l]) => `<button type="button" data-dv="${k}" data-v="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</div>`;
+  const pcL = p => p.pc === '50' ? t('dvMed') : t('dvPc', { p: ord(+p.pc) });
+  const rgL = p => ({ all: t('dpAll'), eu: 'EU', us: 'US', gap: t('dpGapO') })[p.rg];
+
+  const controls = p => { const Z = J.zones ?? [];
+    return `<div class="dv-ctl">${seg('rl', p.rl, [['dps', 'DPS'], ['heal', t('dpHeal')], ['tank', t('dpTank')]], t('dpRole'))}${seg('sc', p.sc, [['single', t('dvOne')], ['all', t('dvAll')]], t('dvScope'))}${seg('md', p.md, [['photo', t('dvPhoto')], ['live', t('dvLive')]], t('dvMode'))}
+      <details class="dv-aff"${aff ? ' open' : ''}><summary>${t('dvAff')}<small> · ${esc(pcL(p))} · ${esc(rgL(p))}</small></summary><div class="dv-affb">
+        <label><i>${t('dvPcT')}</i>${seg('pc', p.pc, [['95', ord(95)], ['75', ord(75)], ['50', t('dvMed')]], t('dvPcT'))}</label>
+        <label><i>${t('dpReg')}</i>${seg('rg', p.rg, [['all', t('dpAll')], ['eu', 'EU'], ['us', 'US'], ['gap', t('dpGapO')]], t('dpReg'))}</label>
+        <label class="dv-sel"><i>${t('dvRaid')}</i><select data-dvz>${Z.map(z => `<option value="${esc(z.id)}|"${p.z === z.id && !p.b || !p.z && !p.b && z === Z[0] ? ' selected' : ''}>${esc(nm(z.name) || z.id)} · ${esc(t('dpAllB', { n: z.bosses?.length ?? 0 }))}</option>${(z.bosses ?? []).map(b => `<option value="${esc(z.id)}|${b.e}"${String(p.b) === String(b.e) ? ' selected' : ''}>— ${esc(nm(b.name))}${b.cleave ? ` · ${esc(t('dvCleaveS'))}` : ''}</option>`).join('')}`).join('')}</select></label>
+        <label><i>${t('dvWin')}</i>${seg('w', p.w, [['7d', t('dvW7')], ['patch', t('dvWP')]], t('dvWin'))}</label></div></details></div>`; };
+
+  const patchHtml = (L, S) => { const pt = J.patch, by = Object.fromEntries(L.map(r => [r.id, r])), sp = (pt?.specs ?? []).filter(s => by[`${s.c}-${s.k}`]); if (!sp.length) return '';
+    const ms = sp.filter(s => s.meas != null), lead = ms.slice().sort((a, b) => (b.rankB - b.rankA) - (a.rankB - a.rankA))[0];
+    const h = lead && lead.rankB !== lead.rankA ? t('dvPatchH', { s: name(lead), a: ord(lead.rankB), b: ord(lead.rankA) }) : t('dvPatchH0', { d: dm(pt.date) });
+    const it = s => { const m = s.meas != null, two = (l, v, est) => `<span class="dv-pl">${l}</span>${bar(v, S, s, est)}`;
+      return `<li style="--col:${col(s)}">${img(s, 40)}<div class="dv-pn"><b style="color:${col(s)}">${name(s)}</b> <small>${cls(s)}</small></div><em class="dv-pv num ${m ? (s.meas >= 0 ? 'up' : 'dn') : 'w'}">${m ? pc(s.meas) : '≈ ' + pc(s.est, 0)}</em>
+        <div class="dv-pb">${m ? two(t('dvBefore'), s.before) + two(t('dvAfter'), s.after) : two(t('dvEst'), s.before, s.est)}</div>
+        <p class="dv-ps">${m ? t('dvPatchS', { e: pc(s.est, 0), m: pc(s.meas), a: s.before, b: s.after }) : t('dvPatchW', { d: dm(s.date ?? pt.date) })}</p></li>`; };
+    return `<section class="dv-card dv-patch"><span class="dv-badge">${t(ms.length ? 'dvPatchM' : 'dvPatchE', { d: dm(pt.date) })}</span><h2>${h}</h2><p class="dv-sub2">${t('dvPatchD')}</p><ul>${sp.map(it).join('')}</ul></section>`; };
+
+  const kfs = (p, L) => { const rise = L.filter(r => r.dr > 0).sort((a, b) => b.dr - a.dr)[0], gap = L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];
+    const o = view(p, p.sc === 'single' ? 'all' : 'single')[0];
+    const kf = (lab, r, v, cl = '') => `<div class="dv-card dv-kf"><span>${lab}</span>${r ? `<p>${img(r, 34)}<b style="color:${col(r)}">${name(r)}</b><em class="num ${cl}">${v}</em></p>` : `<p class="dv-none">${t('dvNone')}</p>`}</div>`;
+    return `<div class="dv-kfs">${kf(t(p.sc === 'single' ? 'dvKfTop1' : 'dvKfTopA'), L[0], L[0]?.v)}${kf(t('dvKfRise'), rise, rise ? '↑' + rise.dr : '', 'up')}${kf(t('dvKfGap'), gap, gap ? `${gap.gap >= 0 ? 'EU' : 'US'} ${pc(Math.abs(gap.gap))}` : '')}${kf(t(p.sc === 'single' ? 'dvKfAll' : 'dvKfOne'), o, o?.v)}</div>`; };
+
+  const rankHtml = (p, L, S) => { const pend = Object.fromEntries((J.patch?.specs ?? []).filter(s => s.meas == null).map(s => [`${s.c}-${s.k}`, s.est])), cv = (J.zones?.[0]?.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name));
+    const dup = new Set(L.map(r => r.k).filter((k, i, a) => a.indexOf(k) !== i)), row = (r, i) => { const T = tier(r.v);
+      return `<li class="dv-r${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span>${r.n != null && r.n < LOW ? `<small class="dv-low" title="${esc(t('dvLowT', { n: LOW }))}">${t('dvLow')}</small>` : ''}</span>
+        ${bar(r.v, S, r, pend[r.id])}<span class="dv-iv num">${r.v}</span>${chip(r.dr)}</li>`; };
+    return `<section class="dv-card dv-rank"><h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}
+      <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}</ol>${L.length > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: L.length })}</button>` : ''}
+      <p class="dv-leg">${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x)}</span>`).join('')}</p></section>`; };
+
+  const gapHtml = (p, L) => { const G = L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)), S = p.rg === 'gap' ? G : G.slice(0, 5), mx = Math.max(1, ...S.map(r => Math.abs(r.gap)));
+    if (!S.length) return '';
+    return `<section class="dv-card dv-gap${p.rg === 'gap' ? ' wide' : ''}"><h2>${t('dvGapT')}</h2><div class="dv-gh"><span>${t('dvUsA')}</span><span>${t('dvEuA')}</span></div><ul>${S.map(r => `<li><span class="dv-gn"><b style="color:${col(r)}">${name(r)}</b> <small class="num">${pc(Math.abs(r.gap))}</small></span><span class="dv-gb"><i style="--col:${col(r)};${r.gap >= 0 ? 'left' : 'right'}:50%;width:${(Math.abs(r.gap) / mx * 48).toFixed(1)}%" title="${esc(t(r.gap >= 0 ? 'dvEuA' : 'dvUsA'))}"></i></span></li>`).join('')}</ul></section>`; };
+
+  // jour par jour : indice des 6 premières, trait pointillé au patch ; dessiné à la largeur de la carte (relu au redimensionnement)
+  const chart = pr0 => { const box = $('#dv-ch'); if (!box || !J) return; const p = P(), L = view(p).slice(0, 6), days = J.days ?? [], n = days.length; if (n < 2 || !L.length) { box.innerHTML = `<p class="dv-none">${t('dpHist0')}</p>`; return; }
+    const W = box.clientWidth || 500, mob = W < 520, H = mob ? 250 : 270, pl = 36, pr = pr0 ?? Math.min(W * .38, 16 + Math.max(...L.map(r => L2(DPS_SPEC[r.k])?.length ?? 8)) * 8), pt = 24, pb = 34, all = L.flatMap(r => r.d7);
+    let lo = Math.floor(Math.min(...all) / 5) * 5, hi = Math.ceil(Math.max(...all) / 5) * 5; if (hi === lo) hi = lo + 5;
+    const X = i => pl + i * (W - pl - pr) / (n - 1), Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb), pi = days.indexOf(J.patch?.date), hs = J.patch?.specs?.find(s => s.meas != null), hot = hs ? `${hs.c}-${hs.k}` : '';
+    const lab = L.map(r => ({ r, y: Y(r.d7.at(-1)) })).sort((a, b) => a.y - b.y); for (let i = 1; i < lab.length; i++) lab[i].y = Math.max(lab[i].y, lab[i - 1].y + 17);
+    const tk = []; for (let v = lo; v <= hi; v += 5) tk.push(v);
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('dvDayT'))}">${tk.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="dv-gl"/><text x="${pl - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="dv-ax">${v}</text>`).join('')}
+      ${days.map((d, i) => mob && i % 2 && i !== n - 1 ? '' : `<text x="${X(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" class="dv-ax">${dm(d)}</text>`).join('')}
+      ${pi >= 0 ? `<line x1="${X(pi).toFixed(1)}" x2="${X(pi).toFixed(1)}" y1="${pt - 8}" y2="${H - pb}" class="dv-pt"/><text x="${(X(pi) + 5).toFixed(1)}" y="${pt - 8}" class="dv-ax dv-pa">${t('dvPatchL', { d: dm(J.patch.date) })}</text>` : ''}
+      ${L.map(r => `<path d="${r.d7.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('')}" stroke="${col(r)}" class="dv-ln${r.id === hot ? ' on' : ''}"/>`).join('')}
+      ${lab.map(o => `<text x="${W - pr + 8}" y="${(o.y + 4).toFixed(1)}" class="dv-lb" fill="${col(o.r)}">${name(o.r)}</text>`).join('')}</svg>`;
+    if (pr0 == null) { const need = Math.ceil(Math.max(0, ...[...box.querySelectorAll('.dv-lb')].map(x => x.getBBox?.().width ?? 0))) + 14; if (need > 14 && Math.abs(need - pr) > 3) chart(Math.min(W * .45, need)); } };   // libellés à droite : largeur mesurée
+
+  const html = () => { const p = P(), L = view(p), S = scale(L), fr = Date.parse(J.at);
+    return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J.sample ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
+      <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr)}` : t('dvPhotoS', { d: dm(J.photo?.slice(0, 10)) })}</p></div></div>
+      ${controls(p)}${patchHtml(L, S)}${kfs(p, L)}
+      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${rankHtml(p, L, S)}</div><div class="dv-c2"><section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
+      <p class="dv-foot">${t('dvFoot', { p: esc(pcL(p)) })}${J.sample ? ' ' + t('dvFootEx') : ''}</p></div>`; };
+
+  const home = () => setTimeout(() => { if (state.view !== 'dps2') return; state.view = 'home'; render(false); }, 0);
+  const draw = () => { const el = $('#dps2-panel'); if (!el) return;
+    if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps2'); Bnet.whenReady?.().then(() => { if (state.view === 'dps2') draw(); }); return; }
+    if (!Bnet.admin?.()) return home();
+    if (!J) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps2'); load().then(j => { if (j && state.view === 'dps2') draw(); }); return; }
+    el.innerHTML = html(); chart(); };
+  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-dv],#dps2-panel [data-dvmore]'); if (!b) return;
+    if (b.dataset.dvmore != null) { more = !more; const ol = $('#dps2-panel .dv-list'); ol?.classList.toggle('all', more); b.setAttribute('aria-expanded', more); b.textContent = t(more ? 'dvLess' : 'dvMore', { n: ol?.children.length ?? 0 }); return; }
+    const k = b.dataset.dv, v = b.dataset.v; if (P()[k] === v) return; set({ [k]: v }); });
+  document.addEventListener('change', e => { const s = e.target.closest?.('#dps2-panel [data-dvz]'); if (!s) return; const [z, b] = s.value.split('|'); set({ z: z === J?.zones?.[0]?.id ? '' : z, b }); });
+  document.addEventListener('toggle', e => { if (e.target.matches?.('#dps2-panel .dv-aff')) aff = e.target.open; }, true);
+  addEventListener('resize', () => { if (state.view !== 'dps2') return; clearTimeout(rz); rz = setTimeout(chart, 120); });
+  return { render: draw };
+})();
+const RENDER = { dps: () => Dps.render(), dps2: () => Dps2.render(), noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
+const TITLES = { dps: 'dpsTitle', dps2: 'dpsTitle', noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view === 'rguild' ? 'raids' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
