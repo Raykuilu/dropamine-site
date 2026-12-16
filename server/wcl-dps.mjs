@@ -94,7 +94,15 @@ export function history(st, { raid = 'hyjal', metric = 'dps', region = 'EU', ran
   const series = {};
   for (const s of specs) {
     const k = specKey(s);
-    const pts = days.map(d => { const r = real[d], x = r ? r[region]?.[k] : rec[d]?.[region]?.[k]; if (x == null) return null; const o = typeof x === 'object' ? x : {}; const p = { d, avg: histVal(x), best: o.b ?? null };
+    // 16/12 (CHEF) : region 'all' = EU et US à poids égal (moyenne des régions présentes ; best = le meilleur des deux)
+    const pick = (src, d) => { if (region !== 'all') return src?.[region]?.[k];
+      const xs = (opts.REGIONS ?? ['EU', 'US']).map(g => src?.[g]?.[k]).filter(v => v != null); if (!xs.length) return undefined; if (xs.length === 1) return xs[0];
+      const o = xs.map(v => (typeof v === 'object' ? v : { a: v })), m = key => { const v = o.map(x => x[key]).filter(Number.isFinite); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : undefined; };
+      const out = { a: r1(m('a')), b: Math.max(...o.map(x => x.b).filter(Number.isFinite), 0) || null };
+      for (const key of ['mn', 'q25', 'm', 'q75', 'q95', 't']) { const v = m(key); if (v != null) out[key] = Math.round(v); }
+      const n = o.map(x => x.n).filter(Number.isFinite); if (n.length) out.n = n.reduce((p, q) => p + q, 0);
+      return out; };
+    const pts = days.map(d => { const r = real[d], x = r ? pick(r, d) : pick(rec[d], d); if (x == null) return null; const o = typeof x === 'object' ? x : {}; const p = { d, avg: histVal(x), best: o.b ?? null };
       for (const [k, h] of [['min', 'mn'], ['p25', 'q25'], ['med', 'm'], ['p75', 'q75'], ['p95', 'q95'], ['trim', 't'], ['n', 'n']]) if (o[h] != null) p[k] = o[h]; if (!r) p.rec = true; return p; }).filter(Boolean);   // mesures présentes seulement (jours d'avant le 16/12 : avg et best)
     if (pts.length) series[k] = pts;
   }

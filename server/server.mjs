@@ -1034,7 +1034,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/hs/dps/history' && req.method === 'GET') {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
       const q = url.searchParams, metric = ['dps', 'hps', 'tank'].includes(q.get('metric')) ? q.get('metric') : 'dps';
-      const region = q.get('region') === 'US' || q.get('region') === 'us' ? 'US' : 'EU', range = ['7d', '30d', 'all'].includes(q.get('range')) ? q.get('range') : '30d';
+      const rg = String(q.get('region') ?? '').toLowerCase(), region = rg === 'us' ? 'US' : rg === 'all' ? 'all' : 'EU', range = ['7d', '30d', 'all'].includes(q.get('range')) ? q.get('range') : '30d';
       const raid = dpsRaid(q);
       return send(res, 200, WCLD.history({ raid, metric, region, range }), { ...cors, 'Cache-Control': 'public, max-age=600' });
     }

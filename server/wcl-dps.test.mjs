@@ -272,3 +272,14 @@ test('dps (16/12, « feed le DPS ») : tous les boss lus (même sans kill suivi)
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /WCLD\.reserve\(\)/);
 });
+
+test('dps history (16/12, CHEF) : region=all = moyenne EU+US à poids égal par spé et par jour, best = le meilleur, n additionné', () => {
+  const s = { className: 'Mage', specName: 'Fire', metric: 'dps' };
+  const st = { specs: [s], regions: ['EU', 'US'], raids: { hyjal: { encounters: [3337], names: {} } }, cells: {},
+    hist: { '2026-12-16': { hyjal: { EU: { 'Mage/Fire': { a: 100, b: 150, m: 90, n: 100 } }, US: { 'Mage/Fire': { a: 200, b: 260, m: 191, n: 60 } } } },
+            '2026-12-15': { hyjal: { EU: { 'Mage/Fire': { a: 80, b: 120 } } } } } };
+  const h = history(st, { raid: 'hyjal', region: 'all', now: Date.parse('2026-12-16T12:00:00Z') });
+  assert.equal(h.region, 'all');
+  assert.deepEqual(h.series['Mage/Fire'], [{ d: '2026-12-15', avg: 80, best: 120 }, { d: '2026-12-16', avg: 150, best: 260, med: 141, n: 160 }]);
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'); assert.match(src, /rg === 'all' \? 'all'/);
+});
