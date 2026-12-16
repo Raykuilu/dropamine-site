@@ -135,7 +135,7 @@ export const HS_PARAMS = new Set(['r', 'rs', 'skill', 'k', 'cls', 'fac', 'pg', '
 export const hsKey = url => url.pathname + '?' + [...url.searchParams].filter(([k]) => HS_PARAMS.has(k)).sort().map(([k, v]) => k + '=' + String(v).slice(0, 80)).join('&');
 // 15/12 (CHEF) : clés de personnage d'une réponse gardée : /hs/char?<clé>[&ranks=1] et /hs/me-dash?k=<clé>,<clé>… (cut : liste coupée à 80 caractères)
 export const keysOfCached = key => { const v = key.slice(key.indexOf('?') + 1).replace(/^k=/, '').split('&')[0]; return { keys: v.split(','), cut: v.length >= 80 }; };
-export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, ndjsonFile = null, ndjsonMaxAge = () => 0, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null, extraStatus = () => null }) {
+export function hsRoutes({ getCrawl, send, cors, validKey, regions, statusWaitMs = STATUS_WAIT_MS, ranksFile = null, ndjsonFile = null, ndjsonMaxAge = () => 0, guildLogs = null, cacheFile = null, latestFile = null, hiddenKeys = null, now = Date.now, charLive = null, extraStatus = () => null }) {
   let lastStatus = null;
 const REGIONS = regions;
 // réponses publiques du relevé (données de l'armurerie, comme le site) : ETag (304 si rien n'a changé), compressées si le client l'accepte
@@ -199,11 +199,11 @@ let hiddenLast = null;   // clés masquées par leur joueur (registre, optout) :
 const hiddenNow = async () => { if (!hiddenKeys) return null; const h = await within(Promise.resolve().then(hiddenKeys), 1e3, null).catch(() => null); if (h) hiddenLast = h; return hiddenLast; };
 // les meilleurs d'une guilde, gardés 5 min (PHOTO_TTL) ; relus tout de suite si l'un d'eux vient d'être retiré du site, ou si la photo a fini après (since)
 const PHOTO_SHOW = 20, photoTops = new Map(), PHOTO_TTL = 5 * 60e3, PHOTO_KEEP = 500;
-function photoTop(crawl, k, hid, since, stat = 'score') {
-  const ck = k + '|' + stat, c = photoTops.get(ck), now = Date.now();
+function photoTop(crawl, k, hid, since, stat = 'score', only = null, set = 'top:' + stat) {
+  const ck = k + '|' + set, c = photoTops.get(ck), now = Date.now();
   if (c && now - c.at < PHOTO_TTL && c.at > since && !c.t?.some(x => hid.has(x.key))) return c.p;
   const e = { at: now, t: null, p: null };
-  e.p = crawl.call('guildTop', k, [...hid], stat).then(t => e.t = t, err => { if (photoTops.get(ck) === e) photoTops.delete(ck); throw err; });
+  e.p = (only ? crawl.call('guildTop', k, [...hid], stat, only) : crawl.call('guildTop', k, [...hid], stat)).then(t => e.t = t, err => { if (photoTops.get(ck) === e) photoTops.delete(ck); throw err; });
   photoTops.delete(ck); photoTops.set(ck, e);
   if (photoTops.size > PHOTO_KEEP) photoTops.delete(photoTops.keys().next().value);
   return e.p;
@@ -264,19 +264,23 @@ return Object.assign(async function crawlRoute(req, res, url) {
     if (!crawl) return done(503, { state: 'unavailable' });
     if (!GUILD_KEY.test(k)) return done(400, { state: 'notfound', error: 'clé' });
     // known / expected : « x/y personnages découverts », 20 au plus. Un personnage sans image chez Blizzard (lu, rien reçu) sort du nombre attendu
-    const faces = t => { const has = (t ?? []).filter(x => x.render), todo = (t ?? []).filter(x => x.missing && !x.render).length; return { known: Math.min(PHOTO_SHOW, has.length), expected: Math.min(PHOTO_SHOW, has.length + todo), renders: has.map(x => x.render), bodies: has.map(x => x.body) }; };   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
+    // 16/12 (CHEF, photo de roster, contrat du 15/12) : set=roster:<raid> (joueurs vus sur les kills du raid) | kill:<id> (joueurs du kill),
+    // lus par le suivi Warcraft Logs ; même réponse que top:*, jusqu'à 40 portraits ; inconnu → reason nodata
+    const rm = /^(roster|kill):(.{1,80})$/.exec(String(url.searchParams.get('set') || '')), only = rm ? (guildLogs?.roster(k, rm[0]) ?? []) : null, SHOW = rm ? 40 : PHOTO_SHOW;
+    const faces = t => { const has = (t ?? []).filter(x => x.render), todo = (t ?? []).filter(x => x.missing && !x.render).length; return { known: Math.min(SHOW, has.length), expected: Math.min(SHOW, has.length + todo), renders: has.map(x => x.render), bodies: has.map(x => x.body) }; };   // bodies : race et sexe (« 3M »), pour la taille de chacun sur la photo
     // 15/12 (contrat avec DEV SITE, photo « Top 20 by <stat> ») : set=top:<stat> (compétence du classement) ; inconnu → top:score.
     // Réponse : set (appliqué) et reason : complete | auto | click | nodata | limit | paused. Découverte automatique pour top:score seulement.
-    const sm = /^top:(.+)$/.exec(String(url.searchParams.get('set') || '')), stat = sm && SKILL_RE.test(sm[1]) ? sm[1] : 'score', set = 'top:' + stat;
+    const sm = /^top:(.+)$/.exec(String(url.searchParams.get('set') || '')), stat = sm && SKILL_RE.test(sm[1]) ? sm[1] : 'score', set = rm ? rm[0] : 'top:' + stat;
     const why = (r, f) => !f.expected && !f.known ? 'nodata' : f.known >= f.expected ? 'complete' : r.state === 'busy' || r.state === 'full' ? 'limit'
-      : r.state === 'off' || r.state === 'paused' || r.state === 'halted' ? 'paused' : stat === 'score' ? 'auto' : 'click';
+      : r.state === 'off' || r.state === 'paused' || r.state === 'halted' ? 'paused' : stat === 'score' && !rm ? 'auto' : 'click';
     const out = (r, t) => { const f = faces(t); return { ...r, ...f, missing: (t ?? []).filter(x => x.missing && !x.render).length, set, reason: t?.length ? why(r, f) : 'nodata' }; };
     try {
+      if (rm && !only.length) return done(200, { state: 'notfound', set, reason: 'nodata' });
       const hid = await hiddenNow(); if (!hid) throw new Error('retraits inconnus');
       // GET (affichée à chaque visite d'une page de guilde) : les portraits déjà connus, quel que soit l'état ; missing : portraits jamais lus.
       // Relevé muet : l'état passe pour « idle », les portraits (fil de lecture) sont rendus quand même
       // en cours : relu au plus toutes les 3 s, pour que le compteur avance ; filtre : retiré pendant une lecture en cours
-      const seen = async r => (await photoTop(crawl, k, hid, r.state === 'running' ? Date.now() - 3e3 : r.at ? Date.parse(r.at) : 0, stat))?.filter(x => !hid.has(x.key));
+      const seen = async r => (await photoTop(crawl, k, hid, r.state === 'running' ? Date.now() - 3e3 : r.at ? Date.parse(r.at) : 0, stat, only, set))?.filter(x => !hid.has(x.key));
       if (req.method === 'GET') {
         const r = await within(crawl.call('guildPhotoStatus', k), 2e3, null).catch(() => null) ?? { state: 'idle' };
         if (r.state === 'unavailable') return done(503, r);
@@ -286,16 +290,24 @@ return Object.assign(async function crawlRoute(req, res, url) {
       // auto=1 (ouverture de la page) : après les joueurs, droits à part ; toujours 200 avec les portraits connus, sauf réglage coupé
       if (url.searchParams.get('auto') === '1') {
         let t = await seen({}); if (!t) return done(200, { state: 'notfound', set, reason: 'nodata' });
-        if (stat !== 'score') return done(200, out({ state: 'idle' }, t));   // pas de découverte automatique hors top:score
+        if (stat !== 'score' || rm) return done(200, out({ state: 'idle' }, t));   // pas de découverte automatique hors top:score
         const need = t.filter(x => x.missing && !x.render).map(x => x.key), r = await crawl.call('guildPhotoAuto', k, clientIp(req), need);
         if (r.state === 'unavailable') return done(503, r);
         if (need.length && r.state !== 'queued') t = await seen(r);
         return done(200, out(r, t));
       }
-      const t = await photoTop(crawl, k, hid, Infinity, stat); if (!t) return done(200, { state: 'notfound', set, reason: 'nodata' });
+      const t = await photoTop(crawl, k, hid, Infinity, stat, only, set); if (!t) return done(200, { state: 'notfound', set, reason: 'nodata' });
       const r = await crawl.call('guildPhoto', k, clientIp(req), t.filter(x => x.missing).map(x => x.key));
       return done(r.state === 'busy' || r.state === 'full' ? 429 : r.state === 'unavailable' ? 503 : 200, r.state === 'done' ? out(r, t) : { ...r, set, reason: why(r, faces(t)) });
     } catch { return done(503, { state: 'unavailable' }); }
+  }
+  // 16/12 (CHEF, contrat du 15/12) : GET /hs/guildlogs?k=<région>/<guilde> → { raids: [{ id, name, size, done, of, kills: [{ id, boss, at, size, first, url }] }] },
+  // kills du plus récent au plus ancien (suivi Warcraft Logs : seuls les rapports lus) ; inconnue → { raids: [] }
+  if (url.pathname === '/hs/guildlogs' && req.method === 'GET') {
+    const k = String(url.searchParams.get('k') || '').toLowerCase();
+    if (!GUILD_KEY.test(k)) { send(res, 400, { error: 'clé' }, cors); return true; }
+    send(res, 200, guildLogs?.view(k) ?? { raids: [] }, { ...cors, 'Cache-Control': 'public, max-age=300' });
+    return true;
   }
   if (!url.pathname.startsWith('/hs/') || req.method !== 'GET') return false;
   // 03/12 : GET /hs/wrapped-latest?r=eu|us|all : 12 derniers Wrapped consultés (instantanés en mémoire), 60 s ; ne lit pas le relevé

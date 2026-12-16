@@ -909,7 +909,7 @@ const ogRoute = makeOgRoute({ getCrawl: () => crawl, send, cors, validKey, rende
 // 08/12 (partage de chasse v1) : /h/<code> (page de partage) et /h/<code>.png (vignette) ; même moteur d'image et même cache que Wrapped
 const huntShareRoute = makeHuntShareRoute({ getCrawl: () => crawl, send, cors, renderer: OG_RENDERER, cacheDir: OG_DIR, fs: nodeFs, logo: OG_LOGO, siteUrl: CFG.siteUrl, publicUrl: CFG.publicUrl,
   data: makeHuntData({ siteUrl: CFG.siteUrl, readLocal: name => readFileSync(new URL('../site/data/' + name, import.meta.url), 'utf8') }) });
-const crawlRoute = hsRoutes({ getCrawl: () => crawl, send, cors, validKey, regions: REGIONS, ranksFile: STATE_DIR + 'ranks.gz', ndjsonFile: STATE_DIR + 'all.ndjson.gz', ndjsonMaxAge: () => exportTtl(EXPORT_HOURS ?? EXPORT_PLAN.HOURS), cacheFile: STATE_DIR + 'hs-cache.txt',
+const crawlRoute = hsRoutes({ getCrawl: () => crawl, guildLogs: { view: k => WCLT?.guildLogs(k) ?? null, roster: (k, set) => WCLT?.roster(k, set) ?? null }, send, cors, validKey, regions: REGIONS, ranksFile: STATE_DIR + 'ranks.gz', ndjsonFile: STATE_DIR + 'all.ndjson.gz', ndjsonMaxAge: () => exportTtl(EXPORT_HOURS ?? EXPORT_PLAN.HOURS), cacheFile: STATE_DIR + 'hs-cache.txt',
   // 03/12 (bloc « Derniers Wrapped ») : liste gardée sur disque ; personnages retirés par leur joueur (optout du registre) exclus
   extraStatus: () => (FLUSHER && (clientOn() || QUEUE.waiting().pending) ? { client: FLUSHER.status() } : null),   // 14/12 : envois de l'appli, nombres seulement
   charLive: k => STREAMERS.charLive(k, LIVE.watchOf),   // 09/12 : encadré « En live » de la fiche personnage

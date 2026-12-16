@@ -2120,7 +2120,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     meDash: keys => meDash(db, keys, k => charByKey(db, k)),
     ranksOf: (key, skills) => ranksOf(db, key, skills),
     guildFull: gkey => guildFull(db, gkey),
-    guildTop: (gkey, hidden) => guildTop(db, gkey, hidden),
+    guildTop: (gkey, hidden, stat = 'score', only = null) => guildTop(db, gkey, hidden, only ? 40 : 25, undefined, stat, only),
     guildPhoto: (gkey, owner, missing) => photos.ask(gkey, owner ?? '-', missing ?? []),
     guildPhotoAuto: (gkey, owner, missing) => photos.askAuto(gkey, owner ?? '-', missing ?? []),
     guildPhotoStatus: gkey => photos.status(gkey),

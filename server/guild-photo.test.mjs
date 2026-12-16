@@ -175,6 +175,28 @@ test('set=top:<stat> : ordre par la compétence, set et reason rendus, pas de d�
   const go = async (q, m = 'GET') => { const res = {}; await route({ method: m, headers: {}, socket: {} }, res, new URL('https://api/hs/guildphoto?k=' + G + q)); return res.body; };
   let b = await go('&set=top:hk'); assert.deepEqual([b.set, b.reason, b.known, b.expected], ['top:hk', 'click', 1, 2]); assert.ok(vus.some(([f, s]) => f === 'guildTop' && s === 'hk'));
   b = await go('&set=top:rien%20de%20connu'); assert.equal(b.set, 'top:score'); assert.equal(b.reason, 'auto');
-  b = await go('&set=roster:ony'); assert.equal(b.set, 'top:score', 'autres sets : pas encore, top:score');
+  b = await go('&set=roster:ony'); assert.deepEqual([b.set, b.reason, b.state], ['roster:ony', 'nodata', 'notfound'], 'roster sans journal Warcraft Logs : rien');
   vus.length = 0; b = await go('&set=top:level&auto=1', 'POST'); assert.deepEqual([b.set, b.reason], ['top:level', 'click']); assert.ok(!vus.some(([f]) => f === 'guildPhotoAuto'), 'pas de découverte auto hors score');
+});
+
+test('set=roster:<raid> | kill:<id> (16/12) : seuls les joueurs du journal Warcraft Logs, jusqu à 40, sans découverte automatique', async () => {
+  const db = base(), tous = guildTop(db, G).map(x => x.key), nfs = tous.slice(0, 3).map(k => db.prepare('SELECT nf FROM chars WHERE key = ?').get(k).nf);
+  assert.deepEqual(guildTop(db, G, [], 40, undefined, 'score', [nfs[1], nfs[0], 'inconnu']).map(x => x.key).sort(), tous.slice(0, 2).sort());
+  assert.equal(guildTop(db, G, [], 40, undefined, 'score', []), null);
+  const vus = [], logs = { view: () => null, roster: (k, set) => (assert.equal(k, G), set === 'kill:abc-3' ? nfs : set === 'roster:hyjal' ? nfs.slice(0, 2) : null) };
+  const call = async (fn, k, h, stat, only) => { vus.push([fn, only]); if (fn === 'guildPhotoStatus') return { state: 'idle' }; if (fn === 'guildPhotoAuto') assert.fail('pas de découverte auto');
+    return guildTop(db, k, h, only ? 40 : 25, undefined, stat, only); };
+  const route = hsRoutes({ getCrawl: () => ({ call }), guildLogs: logs, cors: {}, validKey: () => true, regions: ['eu'], hiddenKeys: async () => new Set(), send: (r, code, body) => Object.assign(r, { code, body }) });
+  const go = async (q, m = 'GET') => { const res = {}; await route({ method: m, headers: {}, socket: {} }, res, new URL('https://api/hs/guildphoto?k=' + G + q)); return res; };
+  let r = await go('&set=kill:abc-3'); assert.equal(r.code, 200); assert.equal(r.body.set, 'kill:abc-3'); assert.equal(r.body.renders.length + r.body.missing, 3);
+  assert.deepEqual(vus.find(([f]) => f === 'guildTop')[1], nfs);
+  r = await go('&set=roster:hyjal&auto=1', 'POST'); assert.equal(r.body.set, 'roster:hyjal'); assert.equal(r.body.reason === 'auto', false);
+  r = await go('&set=roster:ony'); assert.deepEqual([r.code, r.body.reason], [200, 'nodata']);
+});
+
+test('GET /hs/guildlogs (16/12) : journal du suivi, clé vérifiée, guilde inconnue → raids vide', async () => {
+  const j = { raids: [{ id: 'hyjal', name: 'Hyjal Summit', size: 25, done: 1, of: 5, kills: [] }] };
+  const route = hsRoutes({ getCrawl: () => null, guildLogs: { view: k => (k === G ? j : null), roster: () => null }, cors: {}, validKey: () => true, regions: ['eu'], send: (r, code, body) => Object.assign(r, { code, body }) });
+  const go = async k => { const res = {}; await route({ method: 'GET', headers: {}, socket: {} }, res, new URL('https://api/hs/guildlogs?k=' + encodeURIComponent(k))); return res; };
+  assert.deepEqual((await go(G)).body, j); assert.deepEqual((await go('eu/autre')).body, { raids: [] }); assert.equal((await go('xx/<>')).code, 400);
 });

@@ -537,4 +537,38 @@ test('wcl : après un redémarrage (quota inconnu), quota relu seul avant la lis
   const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load });
   await tr.run();
   assert.equal(rateOnly, 1, 'un relevé seul'); assert.equal(listCalls, 20, '(800 − 700) × 20 % = 20 pages, pas 300');
+test('wcl : journal de guilde (16/12, roster) — joueurs de chaque kill, premier kill marqué, lien du combat, roster du raid par assiduité', async () => {
+  const { rosterKills, addGuildKill } = await import('./wcl-raids.mjs');
+  const rep = (code, start, fights) => ({ code, startTime: start, guild: { name: 'La Guilde', server: { slug: 's', name: 'S', region: { slug: 'eu' } } },
+    masterData: { actors: [{ id: 1, name: 'Élodie' }, { id: 2, name: 'Bob' }, { id: 3, name: 'Kim' }] }, fights });
+  const ks = rosterKills(rep('A1', T0, [{ id: 4, encounterID: 253337, endTime: 60e3, kill: true, friendlyPlayers: [1, 2, 2] }, { id: 5, encounterID: 999, endTime: 1, kill: true, friendlyPlayers: [1] }]), new Set([3337]));
+  assert.equal(ks.length, 1); assert.deepEqual([ks[0].gk, ks[0].id, ks[0].players], ['eu/la guilde', 'A1-4', ['elodie', 'bob']]);
+  const g = new Map(); assert.equal(addGuildKill(g, ks[0]), true); assert.equal(addGuildKill(g, ks[0]), false, 'jamais deux fois');
+  for (let i = 0; i < 25; i++) addGuildKill(g, { ...ks[0], id: 'x' + i, t: ks[0].t + i, players: i === 24 ? ['kim'] : ['bob'] });
+  assert.equal(g.get('eu/la guilde').kills.length, WCL.GLOG_KILLS); assert.deepEqual(g.get('eu/la guilde').names.sort(), ['bob', 'kim'], 'noms des kills oubliés retirés');
+  // de bout en bout dans le suivi
+  let t = T0 + 3600e3;
+  const zones = { data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'Rage' }, { id: 253338, name: 'Anetheron' }] }] } } };
+  const R = { A1: rep('A1', T0, [{ id: 4, encounterID: 253337, endTime: 60e3, kill: true, friendlyPlayers: [1, 2] }]), B2: rep('B2', T0 + 600e3, [{ id: 7, encounterID: 253337, endTime: 60e3, kill: true, friendlyPlayers: [2, 3] }]) };
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: zones.data.rateLimitData, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => zones };
+    if (query.includes('r0:')) { assert.match(query, /friendlyPlayers/); assert.match(query, /actors\(type: "Player"\)/); const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: R[c] }]))); }
+    return ok({ reportData: { reports: { has_more_pages: false, data: Object.values(R).map(r => ({ code: r.code, endTime: r.startTime + 60e3 })) } } });
+  };
+  let saved = null;
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: s => { saved = s; } });
+  await tr.run();
+  const v = tr.guildLogs('eu/la guilde');
+  assert.deepEqual(v.raids.map(r => [r.id, r.done, r.of, r.size]), [['hyjal', 1, 2, 2]]);
+  assert.deepEqual(v.raids[0].kills.map(k => [k.id, k.boss, k.first, k.size]), [['B2-7', 'Rage', false, 2], ['A1-4', 'Rage', true, 2]], 'plus récent d abord, premier kill marqué');
+  assert.equal(v.raids[0].kills[1].url, WCL.host + '/reports/A1#fight=4');
+  assert.deepEqual(tr.roster('eu/la guilde', 'kill:A1-4'), ['elodie', 'bob']);
+  { const r = tr.roster('eu/la guilde', 'roster:hyjal'); assert.equal(r[0], 'bob', 'les plus assidus d abord'); assert.deepEqual([...r].sort(), ['bob', 'elodie', 'kim']); }
+  assert.equal(tr.roster('eu/la guilde', 'roster:ony'), null); assert.equal(tr.guildLogs('eu/autre'), null);
+  // gardé au redémarrage
+  const tr2 = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load: () => saved });
+  assert.deepEqual(tr2.roster('eu/la guilde', 'kill:B2-7'), ['bob', 'kim']);
 });

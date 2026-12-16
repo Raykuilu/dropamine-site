@@ -57,7 +57,7 @@ export const READS = {
   guildRank: k => guildScoreRank(base(), k),         // 03/12 : écran guilde du Wrapped
   guildStats: k => guildStatRanks(base(), k),        // 03/12 : rangs du Wrapped dans la guilde, stat par stat (colonnes en cache 1 h)
   guildFull: k => guildFull(base(), k),
-  guildTop: (k, hidden, stat = 'score') => guildTop(base(), k, hidden, 25, undefined, stat),   // 14/12 : photo de guilde
+  guildTop: (k, hidden, stat = 'score', only = null) => guildTop(base(), k, hidden, only ? 40 : 25, undefined, stat, only),   // 14/12 : photo de guilde
   char: k => charByKey(base(), k),
   charLocal: k => charByKey(base(), k),   // jamais de lecture chez Blizzard (blocage)          // null : pas encore lu (le fil principal demande alors au relevé de le lire)
   guild: k => guildMembers(base(), k),
