@@ -44,6 +44,8 @@
     } catch (e) { document.documentElement.classList.add('nosplash'); }
     // lisibilité B (09/12) : d'abord pour les admins, dès le premier rendu (classe lx, voir scripts/typo-d2.mjs)
     try { document.documentElement.classList.add('cc'); if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('lx'); } catch (e) { /* rien */ }
+    // entrées réservées aux admins (classement DPS, 16/12) : montrées dès le premier rendu, puis /me confirme (classe adm)
+    try { if (localStorage.getItem('dropAdm') === '1') document.documentElement.classList.add('adm'); } catch (e) { /* rien */ }
     // Noël (15/12, CLS) : la place de la guirlande est réservée dès le premier rendu (avant app.js, qui pose .xm-gap) ; mêmes règles que Xmas
     try { if (Date.now() < Date.UTC(2027, 0, 7)) { var xk = localStorage.getItem('dropXmas'); document.documentElement.classList.add('xm'); if (xk ? xk !== '1' : matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('xm-off'); } } catch (e) { /* rien */ }
     // accueil 2 (14/12) : ouvert à tous le 14/12 au soir : la classe dès le premier rendu (HOME2_OPEN dans app.js)
@@ -98,6 +100,7 @@
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/></symbol>
   <symbol id="i-codex" viewBox="0 0 24 24"><path d="M12 6.6C10 5.1 7.2 4.6 3.4 4.9v12.9c3.8-.3 6.6.2 8.6 1.7 2-1.5 4.8-2 8.6-1.7V4.9C16.8 4.6 14 5.1 12 6.6z"/><path d="M12 6.6v12.9"/><path d="M6 9.4h3.4M6 12.2h3.4"/><path d="M15 15v-2.6M17.8 15V9.6"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v5.4L5.5 16.3A3.2 3.2 0 0 0 8.3 21h7.4a3.2 3.2 0 0 0 2.8-4.7L14 8.4V3"/><path d="M7.1 14.2h9.8"/></symbol>
   <symbol id="i-raid" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10"/><path d="M3 21h18"/><path d="M12 10.2c-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.7 0 3.05-1.35 3.05-3.05 0-1.35-1.1-2.4-2.4-2.4-1.05 0-1.9.85-1.9 1.9"/></symbol>
   <symbol id="i-wrapped" viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c1.4-3.6 4-5.4 7.2-5.4s5.8 1.8 7.2 5.4"/></symbol>
@@ -110,6 +113,7 @@
       <button role="tab" data-view="rank" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-trophy"/></svg><span data-t="tab.rank">Hiscores</span></button>
       <button role="tab" data-view="stats" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-codex"/></svg><span data-t="tab.stats">Codex</span></button>
       <button role="tab" data-view="raids" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-swords"/></svg><span data-t="rdTitle">Raids</span></button>
+      <button role="tab" data-view="dps" aria-selected="false" hidden><svg class="ti" aria-hidden="true"><use href="#i-flask"/></svg><span data-t="tb.dps">DPS</span></button>
       <button role="tab" data-view="runs" aria-selected="false"><svg class="ti" aria-hidden="true"><use href="#i-group"/></svg><span data-t="tab.runs">LFG</span></button>
     </div>
     <div class="tools">
@@ -140,6 +144,7 @@
   <button data-go="home"><svg class="ti" aria-hidden="true"><use href="#i-drop"/></svg><span data-t="tb.home">Home</span></button>
   <button data-go="rank"><svg class="ti" aria-hidden="true"><use href="#i-trophy"/></svg><span data-t="tab.rank">Hiscores</span></button>
   <button data-go="raids"><svg class="ti" aria-hidden="true"><use href="#i-raid"/></svg><span data-t="tb.raids">Raids</span></button>
+  <button data-go="dps" hidden><svg class="ti" aria-hidden="true"><use href="#i-flask"/></svg><span data-t="tb.dps">DPS</span></button>
   <button data-go="runs"><svg class="ti" aria-hidden="true"><use href="#i-group"/></svg><span data-t="tb.hunt">LFG</span></button>
   <button data-go="stats"><svg class="ti" aria-hidden="true"><use href="#i-codex"/></svg><span data-t="tab.stats">Codex</span></button>
 </nav>
@@ -347,6 +352,7 @@
 <section class="view" id="char" aria-label="Character"><div class="panel" id="char-panel"></div></section>
 <section class="view" id="guild" aria-label="Guilds"><div class="gtabs hs-sub" role="tablist"></div><div class="panel" id="guild-panel"></div></section>
 <section class="view" id="raids" aria-label="Raids"><div class="panel" id="raids-panel"></div></section>
+<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps-panel"></div></section>
 <section class="view" id="noel" aria-label="Christmas"><div class="panel" id="noel-panel"></div></section>
 <section class="view" id="rguild" aria-label="Raids"><div class="panel" id="rguild-panel"></div></section>
 <section class="view" id="runs" aria-label="Groups"><div class="panel" id="runs-panel"></div></section>

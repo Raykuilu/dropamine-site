@@ -767,6 +767,7 @@ function tieDigits(vals, fmtD, base) {
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
 const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'app', 'about', 'raids'];   // raids : ouverte à tous (02/12)
+VIEWS.push('dps');   // dps : classement DPS (16/12), admins seulement (Dps.render renvoie les autres à l'accueil)
 VIEWS.push('noel');   // page Noël (14/12) : voir NOEL_OPEN
 VIEWS.push('rguild');   // page guilde de la course aux raids (09/12, admins seulement jusqu'à validation)
 
@@ -2232,6 +2233,8 @@ const cxNum = (v, d = 1) => (+v || 0).toLocaleString(locale(), { maximumFraction
 const cxK = n => n >= 1000 ? (n / 1000).toLocaleString(locale(), { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + 'k' : fmt(n);   // case de grille : 1,5k
 const cxGi = (src, cls = '') => src ? `<img width="56" height="56" class="cx-gi${cls ? ' ' + cls : ''}" src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 const cxCls = id => cxGi(CLASS_ICON[id] ? icon('classicon_' + CLASS_ICON[id]) : '');
+// classe → son classement DPS (admins seulement, comme la page)
+const cxDpsLink = id => Bnet.admin?.() && CLASS_ICON[id] ? `<a class="cx-dps" href="?p=dps&cl=${id}" data-dpgo="${id}" title="${esc(t('cxToDps'))}">${cxClsName(id)}</a>` : cxClsName(id);
 const cxClsName = id => `<span class="cx-nm" style="color:${CLASS_COL[id] || 'var(--cream)'}">${esc(capF(L2(CLASS[id]) || '?'))}</span>`;
 // en-tête de chapitre : bandeau (capture du jeu floutée), numéro, titre, phrase-clé, icônes du jeu
 function cxHead(i, sentence, icons) {
@@ -2453,7 +2456,7 @@ function cxClasses(j) {
   const B = cxBase(j), src = B.pop ? cxPopQ(j) : B.full ? t('cxSrcK', { n: fmt(B.n) }) : t('cxSrcR', { n: fmt(j.stats.n) }), tot = B.full ? Object.values(B.classes).reduce((a, b) => a + b, 0) || B.n : j.stats.n;
   const cls = Object.entries(B.classes).map(([id, n]) => [+id, n]).filter(([id, n]) => CLASS[id] && n).sort((a, b) => b[1] - a[1]);
   const top = cls[0]?.[1] || 1, base = B.full ? 'k' : 'r';
-  const classes = cxCard(t('cxClsT'), `<div class="cx-rows">${cls.map(([id, n]) => cxRow(cxCls(id), cxClsName(id), 100 * n / top, `${cxPct(n, tot, 1)} %`, { col: CLASS_COL[id], sm: fmt(n), tip: `${capF(L2(CLASS[id]))} : ${fmt(n)}` })).join('')}</div>`,
+  const classes = cxCard(t('cxClsT'), `<div class="cx-rows">${cls.map(([id, n]) => cxRow(cxCls(id), cxDpsLink(id), 100 * n / top, `${cxPct(n, tot, 1)} %`, { col: CLASS_COL[id], sm: fmt(n), tip: `${capF(L2(CLASS[id]))} : ${fmt(n)}` })).join('')}</div>`,
     { q: t('cxClsQ', { src }), small: t('cxClsSm', { n: fmt(tot) }), base });
   const CR = B.classRace, rTot = {};
   for (const rs of Object.values(CR)) for (const [r, n] of Object.entries(rs)) rTot[r] = (rTot[r] || 0) + n;
@@ -6718,7 +6721,7 @@ const Bnet = (() => {
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       try { if (me) localStorage.setItem('dropSess', '1'); else if (r.status === 401) localStorage.removeItem('dropSess'); } catch { /* rien */ }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
-      document.documentElement.classList.toggle('lx', !!me?.admin);
+      document.documentElement.classList.toggle('lx', !!me?.admin); document.documentElement.classList.toggle('adm', !!me?.admin); $$('.tabs [data-view="dps"],.tabbar [data-go="dps"]').forEach(b => { b.hidden = !me?.admin; }); fitTabbar();   /* adm : entrées réservées aux admins (DPS, 16/12) */
       document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
       appPage(CLIENT_OPEN || !!me?.admin);
       document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
@@ -7078,6 +7081,7 @@ function readUrl() {
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
+  state.dcl = state.view === 'dps' && CLASS[+q.get('cl')] ? +q.get('cl') : 0;   // classement DPS : classe mise en avant (lien du Codex)
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -7094,6 +7098,7 @@ function writeUrl(push) {
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rguild' && state.rg) q.set('g', state.rg);
+  if (state.view === 'dps' && state.dcl) q.set('cl', state.dcl);
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
@@ -7915,11 +7920,188 @@ const Noel = (() => {
   return { render };
 })();
 
+// Classement DPS (16/12, maquette « Fioles » du GRAPHIC DESIGNER) : par spé, moyenne du top 100 et meilleur score, d'après les
+// classements publics de Warcraft Logs (bientôt /hs/dps, DEV SERVEUR). Admins seulement (menu et page). En attendant /hs/dps :
+// données d'exemple, marquées comme telles (badge et note). Animation seulement à l'arrivée de nouvelles données (et à un
+// changement de filtre) : barres de liquide (SVG), lignes qui glissent vers leur rang, chiffres qui défilent ; entre deux, le
+// liquide ondule doucement (arrêté hors de la page, onglet caché, prefers-reduced-motion). Aucun nom de joueur.
+// Liens croisés : la classe d'une ligne mène au chapitre Classes du Codex ; dans le Codex, chaque classe mène ici (?p=dps&cl=<id>).
+const DPS_SPEC = { combat: ['Combat', 'Combat'], subtlety: ['Subtlety', 'Finesse'], assassination: ['Assassination', 'Assassinat'], fire: ['Fire', 'Feu'],
+  arcane: ['Arcane', 'Arcanes'], frost: ['Frost', 'Givre'], destruction: ['Destruction', 'Destruction'], affliction: ['Affliction', 'Affliction'],
+  demonology: ['Demonology', 'Démonologie'], fury: ['Fury', 'Fureur'], arms: ['Arms', 'Armes'], marksmanship: ['Marksmanship', 'Précision'],
+  survival: ['Survival', 'Survie'], beastmastery: ['Beast Mastery', 'Maîtrise des bêtes'], enhancement: ['Enhancement', 'Amélioration'],
+  elemental: ['Elemental', 'Élémentaire'], shadow: ['Shadow', 'Ombre'], feral: ['Feral', 'Combat farouche'], balance: ['Balance', 'Équilibre'],
+  retribution: ['Retribution', 'Vindicte'], holy: ['Holy', 'Sacré'], restoration: ['Restoration', 'Restauration'], discipline: ['Discipline', 'Discipline'] };
+Object.assign(I18N, {
+  dpsTitle: ['DPS Rankings', 'Classement DPS'],
+  dpSub: ['Every specialization, ranked by the average of its top 100 parses. ◆ marks the best parse.', 'Chaque spécialisation, classée par la moyenne de ses 100 meilleurs scores. ◆ marque le meilleur score.'],
+  dpEx: ['Example data', 'Données d’exemple'], dpNew: ['New data', 'Nouvelles données'],
+  dpUpd: ['Updated {a} · refreshed every 1–3 h · source {s}', 'Mis à jour {a} · actualisé toutes les 1 à 3 h · source {s}'],
+  dpNow: ['just now', 'à l’instant'], dpAgo: ['{n} min ago', 'il y a {n} min'],
+  dpHeal: ['Healing', 'Soins'], dpRole: ['Role', 'Rôle'], dpRaid: ['Raid', 'Raid'], dpBoss: ['Boss', 'Boss'], dpAllB: ['All bosses · {n}', 'Tous les boss · {n}'],
+  dpReg: ['Region', 'Région'], dpAll: ['All', 'Toutes'], dpSpec: ['Specialization', 'Spécialisation'],
+  dpBarD: ['Top 100 average DPS · ◆ best', 'Moyenne top 100 DPS · ◆ meilleur'], dpBarH: ['Top 100 average HPS · ◆ best', 'Moyenne top 100 HPS · ◆ meilleur'],
+  dpAvg: ['Top 100 avg', 'Moy. top 100'], dpBest: ['Best', 'Meilleur'], dpHealS: ['top 100 average HPS', 'moyenne top 100 HPS'],
+  dpTop: ['Top specialization', 'Meilleure spé'], dpMov: ['Biggest movers', 'Plus gros mouvements'], dpMovS: ['since the previous update', 'depuis la mise à jour précédente'],
+  dpMov0: ['No change since the previous update.', 'Aucun changement depuis la mise à jour précédente.'],
+  dpThis: ['This raid', 'Ce raid'], dpSpecs: ['Specializations', 'Spécialisations'], dpSpecsV: ['{d} DPS · {h} healing', '{d} DPS · {h} soins'],
+  dpBosses: ['Bosses', 'Boss'], dpNext: ['Next update', 'Prochaine mise à jour'], dpNextV: ['in about 1 h', 'dans 1 h environ'],
+  dpUp: ['up {n}', 'monte de {n}'], dpDown: ['down {n}', 'descend de {n}'], dpSame: ['unchanged', 'inchangé'],
+  dpFoot: ['Top 100 average and best {r} per specialization, from public Warcraft Logs rankings of {z}, {b}. Refreshed every 1 to 3 hours; bars move when new data arrives. Specializations only, no player names.',
+    'Moyenne du top 100 et meilleur score {r} par spécialisation, d’après les classements publics Warcraft Logs de {z}, {b}. Actualisé toutes les 1 à 3 heures ; les barres bougent à l’arrivée de nouvelles données. Spécialisations seulement, aucun nom de joueur.'],
+  dpFootB: ['all {n} bosses', 'les {n} boss'], dpFootEx: ['Every figure on this page is example data until the server feed is ready.', 'Tous les chiffres de cette page sont des données d’exemple, en attendant les données du serveur.'],
+  dpClX: ['Show every class', 'Montrer toutes les classes'], dpToCx: ['This class in the Codex', 'Cette classe dans le Codex'], cxToDps: ['DPS ranking of its specializations', 'Classement DPS de ses spécialisations'],
+});
+const Dps = (() => {
+  // données d'exemple (maquette) : [spé, classe, icône, mise à jour précédente, actuelle, meilleur score]
+  const EX = {
+    dps: [['subtlety', 4, 'ability_stealth', 1012, 1004, 1386], ['combat', 4, 'ability_backstab', 968, 1021, 1429], ['fire', 8, 'spell_fire_firebolt02', 955, 949, 1479],
+      ['destruction', 9, 'spell_shadow_rainoffire', 941, 936, 1289], ['fury', 1, 'ability_warrior_innerrage', 930, 962, 1356], ['marksmanship', 3, 'ability_marksmanship', 902, 875, 1308],
+      ['arcane', 8, 'spell_holy_magicalsentry', 880, 884, 1228], ['affliction', 9, 'spell_shadow_deathcoil', 866, 871, 1237], ['assassination', 4, 'ability_rogue_eviscerate', 852, 848, 1257],
+      ['survival', 3, 'ability_hunter_swiftstrike', 838, 851, 1183], ['enhancement', 7, 'spell_nature_lightningshield', 821, 815, 1184], ['shadow', 5, 'spell_shadow_shadowwordpain', 806, 799, 1104],
+      ['feral', 11, 'ability_druid_catform', 790, 811, 1135], ['elemental', 7, 'spell_nature_lightning', 784, 780, 1129], ['arms', 1, 'ability_warrior_savageblow', 770, 764, 1070],
+      ['frost', 8, 'spell_frost_frostbolt02', 752, 749, 1060], ['beastmastery', 3, 'ability_hunter_beasttaming', 741, 757, 1098], ['demonology', 9, 'spell_shadow_metamorphosis', 724, 719, 1014],
+      ['retribution', 2, 'spell_holy_auraoflight', 702, 709, 1007], ['balance', 11, 'spell_nature_starfall', 688, 694, 1028]],
+    heal: [['holy', 5, 'spell_holy_guardianspirit', 742, 733, 1021], ['restoration', 7, 'spell_nature_magicimmunity', 728, 746, 1044], ['restoration', 11, 'spell_nature_healingtouch', 706, 712, 1025],
+      ['holy', 2, 'spell_holy_holybolt', 690, 684, 970], ['discipline', 5, 'spell_holy_powerwordshield', 655, 668, 942]],
+  };
+  const ZONE = 'Hyjal Summit (20)';
+  const BOSS = ['Bandalar', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Ancient of Decay',
+    'Sylvestris Dusksong', 'Council of Thorns', 'Nythus the Dreambound', 'Time-Lost Battalion', 'The Wild King'];
+  const TR = 1.4;   // transition, en secondes
+  const ez = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
+  const ezb = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.5 * Math.pow(x - 1, 3) + 1.5 * Math.pow(x - 1, 2);   // léger dépassement (glissement des lignes)
+  let role = 'dps', boss = 0, reg = 'all', raf = 0, t0 = 0, last = 0, since = 0, boards = [], ndT = 0, built = '', io = null, seen = true;
+  // exemple : chaque filtre (boss, région) donne ses propres chiffres, stables d'une visite à l'autre
+  const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+  const rows = r => EX[r].map(([k, c, ic, a, b, best]) => {
+    const f = boss || reg !== 'all' ? .91 + .18 * hash(`${k}-${c}-${boss}-${reg}`) : 1, g = boss || reg !== 'all' ? .95 + .1 * hash(`${c}-${k}-${boss}-${reg}`) : 1;
+    return { id: `${c}-${k}`, k, c, ic, a: Math.round(a * f * g), b: Math.round(b * f), best: Math.max(Math.round(best * f), Math.round(b * f * 1.08)) };
+  });
+  const rankOf = (L, key) => { const o = L.map((d, i) => i).sort((x, y) => L[y][key] - L[x][key]), r = []; o.forEach((i, k) => { r[i] = k; }); return r; };
+  const name = d => esc(L2(DPS_SPEC[d.k]) || d.k), cls = d => esc(capF(L2(CLASS[d.c]) || ''));
+  const chip = dr => dr > 0 ? `<span class="dp-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dp-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dp-dl eq" title="${esc(t('dpSame'))}">–</span>`;
+  const img = (d, sz) => `<img class="dp-ico" src="${icon(d.ic)}" data-fb="${CLASS_ICON[d.c] ? icon('classicon_' + CLASS_ICON[d.c]) : ''}" width="${sz}" height="${sz}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  const defs = () => `<svg class="dp-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>${Object.entries(CLASS_COL).map(([c, col]) =>
+    `<linearGradient id="dpg-${c}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".98"/><stop offset=".45" stop-color="${col}" stop-opacity=".82"/><stop offset="1" stop-color="${col}" stop-opacity=".5"/></linearGradient>`).join('')}</defs></svg>`;
+  const rowHtml = (d, rk, dr) => `<li class="dp-row${state.dcl && state.dcl !== d.c ? ' dp-dim' : ''}" data-id="${d.id}" style="--col:${CLASS_COL[d.c] || 'var(--cream)'}">
+    <span class="dp-rk num">${rk + 1}</span>${img(d, 38)}
+    <div class="dp-nm"><b>${name(d)}</b><a class="dp-cl" href="?p=stats#cx-classes" data-dpcx="${d.c}" title="${esc(t('dpToCx'))}">${cls(d)}</a>${chip(dr)}</div>
+    <span class="dp-tube" aria-hidden="true"><svg><path fill="url(#dpg-${d.c})"/><path class="dp-gl" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><g fill="rgba(255,255,255,.35)"></g></svg><i class="dp-bt"></i></span>
+    <span class="dp-av num">${fmt(d.b)}</span><span class="dp-bs num">${fmt(d.best)}</span></li>`;
+  const sec = r => { const L = rows(r), ra = rankOf(L, 'a'), rb = rankOf(L, 'b'), ord = L.map((d, i) => i).sort((x, y) => rb[x] - rb[y]);
+    return `<section class="dp-sec dp-${r}" data-dprole="${r}" aria-label="${esc(r === 'dps' ? 'DPS' : t('dpHeal'))}">${r === 'heal' ? `<h2 class="dp-h2">${t('dpHeal')}<small>${t('dpHealS')}</small></h2>` : ''}
+      <div class="dp-ph" aria-hidden="true"><span>#</span><span></span><span>${t('dpSpec')}</span><span>${t(r === 'dps' ? 'dpBarD' : 'dpBarH')}</span><span>${t('dpAvg')}</span><span>${t('dpBest')}</span></div>
+      <div class="dp-mh" aria-hidden="true"><span>${t('dpSpec')}</span><span>${t('dpAvg')}<br>◆ ${t('dpBest').toLowerCase()}</span></div>
+      <ol class="dp-board">${ord.map(i => rowHtml(L[i], rb[i], ra[i] - rb[i])).join('')}</ol></section>`; };
+  const seg = (k, cur, opts, lab) => `<div class="dp-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l]) => `<button type="button" data-${k}="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</div>`;
+  const side = () => `<aside class="dp-side"><div class="dp-card"><h3>${t('dpTop')}</h3><div class="dp-kp" id="dp-kp"></div></div>
+      <div class="dp-card"><h3>${t('dpMov')}<small>${t('dpMovS')}</small></h3><ul class="dp-mv" id="dp-mv"></ul></div>
+      <div class="dp-card"><h3>${t('dpThis')}</h3><ul class="dp-mv"><li>${t('dpSpecs')}<span class="num">${t('dpSpecsV', { d: EX.dps.length, h: EX.heal.length })}</span></li>
+        <li>${t('dpBosses')}<span class="num">${BOSS.length}</span></li><li>${t('dpNext')}<span>${t('dpNextV')}</span></li></ul></div></aside>`;
+  const upd = () => { const m = Math.floor((Date.now() - since) / 6e4); return m < 1 ? t('dpNow') : t('dpAgo', { n: m }); };
+  const html = () => `<div class="dp" data-role="${role}">${defs()}
+    <div class="dp-hero"><div><h1>${t('dpsTitle')}</h1><p class="dp-subt">${t('dpSub')}</p></div>
+      <div class="dp-hr"><span class="dp-mk">${t('dpEx')}</span><p class="dp-upd" role="status"><span class="dp-nd" hidden>${t('dpNew')}</span><span class="dp-ago">${esc(t('dpUpd', { a: '§', s: '¤' })).replace('§', `<b>${upd()}</b>`).replace('¤', '<em>Warcraft Logs</em>')}</span></p></div></div>
+    <div class="dp-bar">${seg('dprl', role, [['dps', 'DPS'], ['heal', t('dpHeal')]], t('dpRole'))}
+      <label class="dp-dd"><i>${t('dpRaid')}</i><select disabled><option>${esc(ZONE)}</option></select></label>
+      <label class="dp-dd"><i>${t('dpBoss')}</i><select data-dpboss>${[`<option value="0">${esc(t('dpAllB', { n: BOSS.length }))}</option>`, ...BOSS.map((b, i) => `<option value="${i + 1}"${boss === i + 1 ? ' selected' : ''}>${esc(b)}</option>`)].join('')}</select></label>
+      ${seg('dprg', reg, [['all', t('dpAll')], ['eu', 'EU'], ['us', 'US']], t('dpReg'))}
+      ${state.dcl && CLASS[state.dcl] ? `<button type="button" class="dp-clx" data-dpcl="0" style="color:${CLASS_COL[state.dcl]}" aria-label="${esc(t('dpClX'))}">${esc(capF(L2(CLASS[state.dcl])))} <span aria-hidden="true">✕</span></button>` : ''}</div>
+    <div class="dp-lay"><div class="dp-cols">${sec('dps')}${sec('heal')}</div>${side()}</div>
+    <p class="dp-foot">${t('dpFoot', { r: role === 'dps' ? 'DPS' : 'HPS', z: esc(ZONE), b: boss ? esc(BOSS[boss - 1]) : t('dpFootB', { n: BOSS.length }) })} ${t('dpFootEx')}</p></div>`;
+  // liquide : bord haut à peine ondulé, front droit en sinus vertical ; bulles qui dérivent
+  const liquid = (w, h, tt, ph, amp) => {
+    if (w < 2) return '';
+    const A = Math.min(amp, h * .25), P = [], st = Math.max(6, w / 40);
+    for (let x = 0; x <= w - A; x += st) P.push([x, 1.2 + 1.2 * Math.sin(x / 26 + tt * 2.3 + ph)]);
+    for (let y = 0; y <= h; y += Math.max(2, h / 10)) P.push([w - A + A * Math.sin(y / h * Math.PI * 1.6 + tt * 4.2 + ph) * .9, y]);
+    return `M0,${h} ${P.map(p => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')} L0,${h}Z`;
+  };
+  const bubbles = (w, h, tt, ph, n) => { let s = ''; for (let i = 0; i < n; i++) { const sp = 12 + ((i * 53) % 17), x = ((i * 97 + ph * 40) % Math.max(w, 1) + w - (tt * sp) % w) % w, y = h * (.25 + .5 * ((i * 31) % 7) / 7) + Math.sin(tt * 3 + i) * 1.5;
+    if (x > 4 && x < w - 8) s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${1 + (i % 3) * .6}"/>`; } return s; };
+  // tableau : lignes en position absolue (translateY = rang × hauteur), de l'état affiché vers les nouvelles données
+  const mount = (r, prev) => {
+    const el = $(`#dps-panel .dp-${r} .dp-board`); if (!el) return null;
+    const L = rows(r), ra = rankOf(L, 'a'), rb = rankOf(L, 'b'), max = Math.max(...L.map(d => d.best)) * 1.04;
+    L.forEach((d, i) => { const row = $(`[data-id="${d.id}"]`, el); Object.assign(d, { el: row, svg: $('svg', row), av: $('.dp-av', row), bt: $('.dp-bt', row), rk: $('.dp-rk', row), to: d.b, rTo: rb[i] });
+      d.p = d.svg.children[0]; d.g = d.svg.children[1]; d.bb = d.svg.children[2];
+      const o = prev?.L.find(x => x.id === d.id); d.from = o ? o.cur : reduce ? d.b : d.a; d.rFrom = o ? o.rNow : reduce ? rb[i] : ra[i]; d.cur = d.from; d.rNow = rb[i]; });
+    return { el, L, max, W: 0 };
+  };
+  const paint = (B, p, tt, sinceS) => {
+    const rh = B.L[0].el.offsetHeight || 52, W = B.L[0].svg.clientWidth, h = B.L[0].svg.clientHeight;
+    if (!W) return;
+    const moving = p < 1, re = W !== B.W; B.W = W; B.el.style.height = B.L.length * rh + 'px';
+    B.L.forEach((d, i) => {
+      const v = d.from + (d.to - d.from) * ez(p), y = (d.rFrom + (d.rTo - d.rFrom) * ezb(p)) * rh, fw = W * v / B.max;
+      d.cur = v;
+      if (moving || re || !d.placed) { d.el.style.transform = `translateY(${y.toFixed(1)}px)`; d.el.style.zIndex = moving && d.rFrom !== d.rTo ? 5 : 1; d.el.classList.toggle('dp-go', moving); d.av.textContent = fmt(v);
+        d.rk.textContent = (p < .5 ? d.rFrom : d.rTo) + 1; d.bt.style.left = (4 + W * d.best / B.max).toFixed(1) + 'px'; d.placed = !moving; }
+      const sl = Math.abs(d.to - d.from) / 25 * Math.exp(-sinceS * 1.3) + .25;
+      d.p.setAttribute('d', liquid(fw, h, tt, i * 1.7, 1.6 + Math.min(sl, 3) * 3.4));
+      d.g.setAttribute('d', `M6,${(h * .3).toFixed(1)} L${Math.max(6, fw - 10).toFixed(1)},${(h * .3).toFixed(1)}`); d.g.setAttribute('stroke-opacity', (.35 + .15 * Math.sin(tt * 2 + i)).toFixed(2));
+      d.bb.innerHTML = reduce ? '' : bubbles(fw, h, tt, i, Math.round(fw / 70));
+    });
+  };
+  const side2 = () => {   // panneau latéral : meilleure spé et plus gros mouvements du rôle affiché (à 2200 px et plus : les DPS)
+    const B = boards.find(b => b.r === (matchMedia('(min-width:2200px)').matches ? 'dps' : role)); if (!B) return;
+    const L = B.L, ra = rankOf(L, 'a'), rb = rankOf(L, 'b'), top = L[rb.indexOf(0)], kp = $('#dp-kp'), mv = $('#dp-mv');
+    if (kp) kp.innerHTML = `${img(top, 56)}<div><b>${name(top)}</b><small style="color:${CLASS_COL[top.c]}">${cls(top)}</small></div><span class="num">${fmt(top.b)}<small>${t('dpAvg')}</small></span>`;
+    const m = L.map((d, i) => ({ d, dr: ra[i] - rb[i], dv: d.b - d.a })).filter(x => x.dr).sort((x, y) => Math.abs(y.dr) - Math.abs(x.dr) || y.dv - x.dv).slice(0, 4);
+    if (mv) mv.innerHTML = m.length ? m.map(x => `<li>${img(x.d, 26)}<span style="color:${CLASS_COL[x.d.c]}">${name(x.d)} ${cls(x.d)}</span>${chip(x.dr)}</li>`).join('') : `<li>${t('dpMov0')}</li>`;
+  };
+  const frame = now => {
+    raf = 0; if (state.view !== 'dps' || document.hidden || !boards.length) return;
+    const s = (now - t0) / 1e3, p = reduce ? 1 : Math.min(1, s / TR);
+    if (p < 1 || now - last > 40 || reduce) { last = now; boards.forEach(B => paint(B, p, reduce ? 0 : now / 1e3, s)); }
+    if (p >= 1 && !boards.done) { boards.done = true; boards.forEach(B => B.L.slice().sort((x, y) => x.rTo - y.rTo).forEach(d => B.el.append(d.el))); }   // ordre du DOM = rang (lecteurs d'écran)
+    if (!reduce && seen) raf = requestAnimationFrame(frame);
+  };
+  const wake = () => { if (!raf && state.view === 'dps' && !document.hidden) raf = requestAnimationFrame(frame); };
+  const play = (fresh = true) => {   // nouvelles données : pastille « Nouvelles données » 3 s, puis l'ondulation de repos
+    const prev = boards; boards = ['dps', 'heal'].map(r => { const B = mount(r, prev.find(b => b.r === r)); if (B) B.r = r; return B; }).filter(Boolean);
+    t0 = performance.now(); boards.done = false; side2();
+    if (fresh) { since = Date.now(); const nd = $('#dps-panel .dp-nd'); if (nd) { nd.hidden = false; clearTimeout(ndT); ndT = setTimeout(() => { nd.hidden = true; const a = $('#dps-panel .dp-upd b'); if (a) a.textContent = upd(); }, 3e3); } }
+    io?.disconnect(); io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }) : null; boards.forEach(B => io?.observe(B.el));
+    cancelAnimationFrame(raf); raf = 0; wake();
+  };
+  const home = () => setTimeout(() => { if (state.view !== 'dps') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique
+  const draw = () => {
+    const el = $('#dps-panel'); if (!el) return;
+    if (!Bnet.ready?.()) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
+    if (!Bnet.admin?.()) return home();
+    const key = `${LANG}|${role}|${boss}|${reg}|${state.dcl}`;
+    if (built === key && el.querySelector('.dp')) { boards.forEach(B => { B.W = 0; }); wake(); return; }
+    el.innerHTML = html(); built = key; boards = []; play(true);   // arrivée : de la mise à jour précédente vers l'actuelle
+  };
+  const redraw = () => { const keep = boards; const el = $('#dps-panel'); if (!el) return; el.innerHTML = html(); built = `${LANG}|${role}|${boss}|${reg}|${state.dcl}`; boards = keep; play(true); };
+  document.addEventListener('visibilitychange', wake);
+  addEventListener('resize', () => { boards.forEach(B => { B.W = 0; }); side2(); wake(); });
+  document.addEventListener('error', e => { const im = e.target; if (im?.classList?.contains('dp-ico') && im.dataset.fb && im.src !== im.dataset.fb) im.src = im.dataset.fb; }, true);   // icône de spé absente : icône de la classe
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#dps-panel [data-dprl],#dps-panel [data-dprg],#dps-panel [data-dpcl],#dps-panel [data-dpcx],[data-dpgo]'); if (!b) return;
+    const d = b.dataset;
+    if (d.dprl) { if (d.dprl === role) return; role = d.dprl; $('#dps-panel .dp')?.setAttribute('data-role', role); $$('#dps-panel [data-dprl]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+      $('#dps-panel .dp-foot').innerHTML = `${t('dpFoot', { r: role === 'dps' ? 'DPS' : 'HPS', z: esc(ZONE), b: boss ? esc(BOSS[boss - 1]) : t('dpFootB', { n: BOSS.length }) })} ${t('dpFootEx')}`;
+      built = `${LANG}|${role}|${boss}|${reg}|${state.dcl}`; boards.forEach(B => { B.W = 0; }); side2(); boards.done = false; wake(); return; }
+    if (d.dprg) { if (d.dprg === reg) return; reg = d.dprg; redraw(); return; }
+    if (d.dpcl !== undefined && !b.matches('a')) { state.dcl = 0; writeUrl(false); redraw(); return; }
+    if (d.dpcx || d.dpgo) {   // vers le Codex (chapitre Classes) / depuis le Codex vers le classement de la classe
+      if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault();
+      if (d.dpgo) { go({ view: 'dps', dcl: +d.dpgo || 0 }); return; }
+      go({ view: 'stats' }); let n = 0; const tick = () => { const h = $('#cx-classes'); if (h && state.view === 'stats') h.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }); else if (++n < 40 && state.view === 'stats') setTimeout(tick, 150); }; setTimeout(tick, 60);
+    }
+  });
+  document.addEventListener('change', e => { const s = e.target.closest('#dps-panel [data-dpboss]'); if (!s) return; boss = +s.value || 0; redraw(); });
+  return { render: draw };
+})();
+
 const GWAIT = new Set(), GFAIL = new Set();   // /hs/guild demandé / en échec (la page est dessinée sans attendre)
 function renderRaids() { Raids.render(); }
 
-const RENDER = { noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
+const RENDER = { dps: () => Dps.render(), noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
+const TITLES = { dps: 'dpsTitle', noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view === 'rguild' ? 'raids' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
@@ -8059,7 +8241,7 @@ const Pause = (() => {
     return st.rate === 0 || !!(b.blocked || b.open || b.tokenPaused || b.pause || st.queue?.paused?.length) || Date.parse(st.tokenPausedUntil || 0) > Date.now() || !(at - Date.parse(st.lastReadAt) < 10 * 60e3); };
   return { check, halted, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
-const PANEL = { noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
+const PANEL = { dps: '#dps-panel', noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
   QPop.hide();
@@ -8092,7 +8274,7 @@ function fitNav() {
 // ouvre le menu du compte (ma fiche, mes personnages, mon Wrapped, réglages, déconnexion) ; visiteur : bouton « Connexion »
 // (page Rejoindre). La rangée du haut se cache en descendant.
 Object.assign(I18N, {
-  'tb.raids': ['Raids', 'Raids'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
+  'tb.raids': ['Raids', 'Raids'], 'tb.dps': ['DPS', 'DPS'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
   wbT: ['Your year on WoW Forever is ready', 'Ton année sur WoW Forever est prête'],
   wbS: ['Ranks, top stats, a personality title and a card to share. Until December 31.', 'Classement, stats phares, un titre de personnalité et une carte à partager. Jusqu’au 31 décembre.'],
   wbGoMe: ['See my Wrapped', 'Voir mon Wrapped'], wbGo: ['Discover the Wrapped', 'Découvrir le Wrapped'],

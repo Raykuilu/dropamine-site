@@ -11,7 +11,8 @@ const KEYS = ['tb.raids', 'tb.rankS', 'acct.short', 'mnFiche', 'mnChars', 'mnWra
 
 test('barre du bas : Accueil, Classements, Raids, Groupes, Codex, dans cet ordre ; plus de « Moi »', () => {
   const bar = html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf('</nav>', html.indexOf('<nav class="tabbar"')));
-  assert.deepEqual([...bar.matchAll(/data-go="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'raids', 'runs', 'stats']);
+  assert.deepEqual([...bar.matchAll(/data-go="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'raids', 'dps', 'runs', 'stats']);   // DPS (16/12) : admins seulement (hidden, montré par html.adm)
+  assert.ok(bar.includes('<button data-go="dps" hidden>'));
   assert.ok(bar.includes('<use href="#i-raid"/>') && html.includes('<symbol id="i-raid"'));
   assert.ok(app.includes("$$('.tabbar [data-go]').forEach(b => b.addEventListener('click', () => go({ view: b.dataset.go })));"));
 });
@@ -53,7 +54,7 @@ test('option E, retouches du graphiste : icône Raids (portail et tourbillon), �
 
 test('« pareil sur pc » (03/12) : barre du haut sans « Mon personnage » (passé dans l’avatar), menu de l’avatar avec Nouveautés, aussi sur ordinateur', () => {
   const tabs = html.slice(html.indexOf('<div class="tabs"'), html.indexOf('</div>', html.indexOf('<div class="tabs"')));
-  assert.deepEqual([...tabs.matchAll(/data-view="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'stats', 'raids', 'runs'], 'Nouveautés : menu de l’avatar et pied de page (03/12)');
+  assert.deepEqual([...tabs.matchAll(/data-view="(\w+)"/g)].map(m => m[1]), ['home', 'rank', 'stats', 'raids', 'dps', 'runs'], 'Nouveautés : menu de l’avatar et pied de page (03/12)');
   assert.ok(app.includes("item('fiche', use('i-user'), t('tab.mine')") && app.includes("item('news', use('i-scroll'), t('tab.news'))"));
   assert.ok(app.includes("else if (k === 'news') go({ view: 'news' });"));
   const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
