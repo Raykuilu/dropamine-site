@@ -5,11 +5,13 @@ import { makeCfAnalytics, makeBudget, CF_ANALYTICS } from './cf-analytics.mjs';
 
 const TOKEN = 'tok-SECRET-0123456789abcdef', ZONE = '0123456789abcdef0123456789abcdef';
 const settingsAll = { httpRequests1hGroups: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_bytes', 'sum_cachedBytes', 'sum_threats', 'sum_responseStatusMap_edgeResponseStatus', 'sum_responseStatusMap_requests'] },
-  httpRequestsAdaptiveGroups: { enabled: true, maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['count', 'dimensions_userAgent', 'sum_edgeResponseBytes'] },
+  httpRequestsAdaptiveGroups: { enabled: true, maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['count', 'dimensions_userAgent', 'dimensions_verifiedBotCategory', 'dimensions_clientRequestPath', 'sum_edgeResponseBytes'] },
   firewallEventsAdaptive: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['action', 'source', 'datetime'] } };
 const data = { h: [{ sum: { requests: 1000, cachedRequests: 600, bytes: 5e6, cachedBytes: 3e6, threats: 3, responseStatusMap: [{ edgeResponseStatus: 200, requests: 900 }, { edgeResponseStatus: 429, requests: 60 }, { edgeResponseStatus: 502, requests: 40 }] } },
   { sum: { requests: 500, cachedRequests: 100, bytes: 1e6, cachedBytes: 0, threats: 0, responseStatusMap: [{ edgeResponseStatus: 200, requests: 500 }] } }],
-  ua: [{ count: 700, dimensions: { userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' } }, { count: 50, dimensions: { userAgent: 'Discordbot/2.0' } }],
+  vb: [{ count: 700, dimensions: { verifiedBotCategory: 'Search Engine Crawler', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' } }, { count: 50, dimensions: { verifiedBotCategory: 'Search Engine Crawler', userAgent: 'bingbot/2.0' } }, { count: 40, dimensions: { verifiedBotCategory: 'Social Media Bot', userAgent: 'Discordbot/2.0' } }],
+  ou: [{ count: 300, dimensions: { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' } }, { count: 120, dimensions: { userAgent: 'python-requests/2.31' } }],
+  op: [{ count: 90, dimensions: { clientRequestPath: '/w/eu/x' } }],
   fw: [{ action: 'block', source: 'firewallManaged' }, { action: 'block', source: 'firewallManaged' }, { action: 'managed_challenge', source: 'securitylevel' }] };
 
 function fakeFetch({ settings = settingsAll, zone = data, fail = null, calls = [] } = {}) {
@@ -38,7 +40,11 @@ test('cloudflare : totaux, cache, codes, user-agents, pare-feu ; clé seulement 
   assert.equal(r.requests, 1500); assert.equal(r.cachedRequests, 700); assert.equal(r.cachedShare, 0.467); assert.equal(r.bytes, 6e6); assert.equal(r.threats, 3);
   assert.deepEqual([r.status['2xx'], r.status['4xx'], r.status['5xx']], [1400, 60, 40]);
   assert.deepEqual(r.status.top4xx5xx, [{ code: 429, n: 60 }, { code: 502, n: 40 }]);
-  assert.equal(r.userAgents[0].ua, 'Mozilla/5.0 (compatible; Googlebot/2.1)'); assert.equal(r.userAgents.length, 2);
+  assert.equal(r.bots.verified[0].ua, 'Mozilla/5.0 (compatible; Googlebot/2.1)'); assert.equal(r.bots.verified.length, 3);
+  assert.deepEqual(r.bots.verifiedByCategory, [{ category: 'Search Engine Crawler', n: 750 }, { category: 'Social Media Bot', n: 40 }]);
+  assert.deepEqual(r.bots.others.map(x => x.n), [300, 120]); assert.equal(r.bots.othersSplit, true);
+  assert.deepEqual(r.bots.unverifiedBotPaths, [{ path: '/w/eu/x', n: 90 }]); assert.match(r.bots.unverifiedBotRule, /bot, crawl, spider, python/);
+  const q = f.calls[1].body.query; assert.match(q, /verifiedBotCategory_neq: ""/); assert.match(q, /OR: \[\{ userAgent_like: "%bot%" \}/);
   assert.deepEqual(r.firewall, { events: 3, capped: false, byAction: [{ action: 'block', n: 2 }, { action: 'managed_challenge', n: 1 }], bySource: [{ source: 'firewallManaged', n: 2 }, { source: 'securitylevel', n: 1 }] });
   assert.deepEqual(r.sources, { totals: 'httpRequests1hGroups', userAgents: 'httpRequestsAdaptiveGroups', firewall: 'firewallEventsAdaptive' });
   assert.deepEqual(r.window, { hours: 24, totalsHours: 24, userAgentsHours: 24, firewallHours: 24 });
@@ -55,7 +61,7 @@ test('cloudflare : champs absents de availableFields jamais demandés, valeurs n
   const q = f.calls[1].body.query;
   assert.ok(!q.includes('cachedRequests') && !q.includes('threats') && !q.includes('userAgent') && !q.includes('firewallEventsAdaptive') && !q.includes('responseStatusMap'), q);
   assert.equal(r.requests, 10); assert.equal(r.cachedRequests, null); assert.equal(r.cachedShare, null); assert.equal(r.threats, null);
-  assert.equal(r.userAgents, null); assert.equal(r.firewall, null); assert.equal(r.status, null);
+  assert.equal(r.bots, null); assert.equal(r.firewall, null); assert.equal(r.status, null);
   assert.deepEqual(r.available, { httpRequests1hGroups: true, httpRequestsAdaptiveGroups: true, firewallEventsAdaptive: false });
 });
 
@@ -113,10 +119,10 @@ test('cloudflare : budget écrit et tenu (MAX_5MIN nœuds / 5 min, MAX_HOUR / h)
   t = 300e3; assert.equal(b.charge(2), true); assert.equal(b.charge(1), false);   // 6 sur l'heure
   t = 3600e3 + 1; assert.equal(b.charge(4), true);
   assert.ok(CF_ANALYTICS.MAX_5MIN <= 300 && CF_ANALYTICS.MAX_HOUR <= 300, 'bien sous les 300 / 5 min de Cloudflare');
-  // en usage : une lecture = 1 nœud settings (6 h) + 3 nœuds de données toutes les 5 min au plus → 36 / h < MAX_HOUR
+  // en usage : 1 nœud settings (6 h) + 5 nœuds de données toutes les 5 min au plus → 61 / h < MAX_HOUR (90)
   let n = 0; const f = fakeFetch(), cf = makeCfAnalytics({ token: TOKEN, zoneId: ZONE, fetch: f, now: () => t });
   for (t = 0; t < 3600e3; t += 10e3) { await cf.get(); await new Promise(res => setImmediate(res)); }
-  for (const c of f.calls) n += c.body.query.includes('settings') ? 1 : (c.body.query.match(/: (httpRequests|firewall)/g) ?? []).length;
+  for (const c of f.calls) n += c.body.query.includes('settings') ? 1 : (c.body.query.match(/: (httpRequests|firewall)\w+\(/g) ?? []).length;
   assert.ok(n <= CF_ANALYTICS.MAX_HOUR, `${n} nœuds en 1 h`);
   // budget épuisé → réponse gardée, erreur « budget », aucun appel
   const tight = makeCfAnalytics({ token: TOKEN, zoneId: ZONE, fetch: fakeFetch(), budget: makeBudget({ max5: 1, maxHour: 1 }) });
@@ -147,4 +153,12 @@ test('cloudflare : clé masquée même quand elle chevauche la coupure à 300 ca
     for (let k = 6; k <= TOKEN.length; k++) assert.ok(!r.error.includes(TOKEN.slice(0, k)), `pos ${pos} : ${k} caractères visibles`);
     assert.ok(r.error.length <= 300);
   }
+});
+
+test('cloudflare : sans verifiedBotCategory, top user-agents non séparé (othersSplit false)', async () => {
+  const settings = { ...settingsAll, httpRequestsAdaptiveGroups: { enabled: true, maxDuration: 86400, availableFields: ['count', 'dimensions_userAgent'] } };
+  const f = fakeFetch({ settings });
+  const r = await makeCfAnalytics({ token: TOKEN, zoneId: ZONE, fetch: f }).get();
+  assert.equal(r.bots.verified, null); assert.equal(r.bots.othersSplit, false); assert.equal(r.bots.others.length, 2); assert.equal(r.bots.unverifiedBotPaths, null);
+  assert.ok(!f.calls[1].body.query.includes('verifiedBotCategory'));
 });

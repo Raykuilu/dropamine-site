@@ -11,9 +11,11 @@
 // Mémoire : une réponse gardée TTL (5 min) ; au-delà, la dernière réponse est servie tout de suite et une relecture part en fond.
 // Budget écrit (Cloudflare : 300 requêtes GraphQL par 5 min, chaque nœud compte) : MAX_5MIN et MAX_HOUR nœuds au plus.
 // Une panne de Cloudflare ne bloque rien : délai TIMEOUT, jamais d'exception, dernière réponse gardée avec error.
-export const CF_ANALYTICS = { TTL: 5 * 60e3, SETTINGS_TTL: 6 * 3600e3, TIMEOUT: 8000, WINDOW_H: 24, MAX_5MIN: 12, MAX_HOUR: 60, UA_ROWS: 10, FW_ROWS: 1000,
+export const CF_ANALYTICS = { TTL: 5 * 60e3, SETTINGS_TTL: 6 * 3600e3, TIMEOUT: 8000, WINDOW_H: 24, MAX_5MIN: 15, MAX_HOUR: 90, UA_ROWS: 10, PATH_ROWS: 10, FW_ROWS: 1000,
   URL: 'https://api.cloudflare.com/client/v4/graphql' };
 
+// robots non vérifiés : verifiedBotCategory vide ET user-agent qui ressemble à un robot (heuristique simple, écrite ici et renvoyée)
+export const BOT_UA_LIKE = ['%bot%', '%Bot%', '%crawl%', '%Crawl%', '%spider%', '%Spider%', '%python%', '%Python%', '%curl/%', '%wget%', '%Go-http-client%', '%axios%', '%node-fetch%', '%scrapy%', '%HeadlessChrome%'];
 const DATASETS = ['httpRequests1hGroups', 'httpRequestsAdaptiveGroups', 'firewallEventsAdaptive'];
 const isoMin = t => new Date(Math.floor(t / 60e3) * 60e3).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const num = v => (Number.isFinite(+v) ? +v : null);
@@ -81,7 +83,12 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
     }
     if (A?.enabled) {
       span.a = win(A); vars.aFrom = isoMin(to - span.a); vars.aTo = isoMin(to); decl.push('$aFrom: Time', '$aTo: Time');
-      if (has(A, 'dimensions_userAgent')) nodes.push(`ua: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { datetime_geq: $aFrom, datetime_lt: $aTo }) { count dimensions { userAgent } }`);
+      const W = 'datetime_geq: $aFrom, datetime_lt: $aTo';
+      if (has(A, 'dimensions_userAgent') && has(A, 'dimensions_verifiedBotCategory')) {   // 16/12 (CHEF) : robots vérifiés par catégorie / autres user-agents
+        nodes.push(`vb: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory userAgent } }`);
+        nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "" }) { count dimensions { userAgent } }`);
+        if (has(A, 'dimensions_clientRequestPath')) nodes.push(`op: httpRequestsAdaptiveGroups(limit: ${limits.PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count dimensions { clientRequestPath } }`);
+      } else if (has(A, 'dimensions_userAgent')) nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W} }) { count dimensions { userAgent } }`);
       if (!nodes.some(n => n.startsWith('h:'))) {   // totaux de secours si httpRequests1hGroups manque
         nodes.push(`at: httpRequestsAdaptiveGroups(limit: 1, filter: { datetime_geq: $aFrom, datetime_lt: $aTo }) { count${has(A, 'sum_edgeResponseBytes') ? ' sum { edgeResponseBytes }' : ''} }`);
         if (has(A, 'dimensions_edgeResponseStatus')) nodes.push(`as: httpRequestsAdaptiveGroups(limit: 100, filter: { datetime_geq: $aFrom, datetime_lt: $aTo }) { count dimensions { edgeResponseStatus } }`);
@@ -105,7 +112,7 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
     const out = { linked: true, at: new Date(at).toISOString(), stale: false, error: error ?? null,
       window: { hours: limits.WINDOW_H, totalsHours: null, userAgentsHours: null, firewallHours: null },
       requests: null, cachedRequests: null, cachedShare: null, bytes: null, cachedBytes: null, threats: null,
-      status: null, userAgents: null, userAgentsSampled: true, firewall: null,
+      status: null, bots: null, userAgentsSampled: true, firewall: null,
       sources: { totals: null, userAgents: null, firewall: null },
       available: Object.fromEntries(DATASETS.map(d => [d, !!st?.[d]?.enabled])) };
     const S = (z.h ?? []).map(g => g?.sum ?? {});
@@ -124,9 +131,14 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
       if (z.ac) { const hit = z.ac.filter(r => ['hit', 'stale', 'revalidated', 'updating'].includes(String(r.dimensions?.cacheStatus))).reduce((a, r) => a + (num(r.count) ?? 0), 0); out.cachedRequests = hit; }
     }
     if (out.requests && out.cachedRequests != null) out.cachedShare = Math.round((out.cachedRequests / out.requests) * 1000) / 1000;
-    if (z.ua) {
+    if (z.vb || z.ou) {
       out.sources.userAgents = 'httpRequestsAdaptiveGroups'; out.window.userAgentsHours = Math.round(span.a / 3600e3);
-      out.userAgents = z.ua.map(r => ({ ua: String(r.dimensions?.userAgent ?? '').slice(0, 160), n: num(r.count) ?? 0 }));
+      const ua = r => String(r.dimensions?.userAgent ?? '').slice(0, 160);
+      const vb = z.vb ? z.vb.map(r => ({ category: String(r.dimensions?.verifiedBotCategory ?? '?'), ua: ua(r), n: num(r.count) ?? 0 })) : null;
+      const cats = vb ? Object.entries(vb.reduce((m, r) => { m[r.category] = (m[r.category] ?? 0) + r.n; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([category, n]) => ({ category, n })) : null;
+      out.bots = { verified: vb, verifiedByCategory: cats, others: z.ou ? z.ou.map(r => ({ ua: ua(r), n: num(r.count) ?? 0 })) : null,
+        othersSplit: !!z.vb, unverifiedBotPaths: z.op ? z.op.map(r => ({ path: String(r.dimensions?.clientRequestPath ?? '').slice(0, 160), n: num(r.count) ?? 0 })) : null,
+        unverifiedBotRule: z.op ? 'verifiedBotCategory vide et user-agent contenant : ' + [...new Set(BOT_UA_LIKE.map(p => p.replace(/%/g, '').toLowerCase()))].join(', ') : null };
     }
     if (z.fw) {
       out.sources.firewall = 'firewallEventsAdaptive'; out.window.firewallHours = Math.round(span.f / 3600e3);
