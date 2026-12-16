@@ -486,3 +486,35 @@ test('wcl : file chaude pleine → Onyxia lue à la 10e place de chaque dizaine'
   await makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t }).run();
   assert.equal(order.length, 27); assert.equal(order[9], 'o1'); assert.equal(order[19], 'o2'); assert.equal(order[0], 'h24');
 });
+
+test('wcl : liste plafonnée à 20 % du budget, espacée quand la file attend', async () => {
+  assert.equal(WCL.LIST_SHARE, 0.2); assert.equal(WCL.LIST_BUSY_MS, 45 * 60e3);
+  let t = T0, spent = 700, listCalls = 0, readCalls = 0;
+  const rate = () => ({ limitPerHour: 1000, pointsSpentThisHour: spent, pointsResetIn: 600 });   // remise dans 10 min
+  const zones = { data: { rateLimitData: rate(), worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'R' }] }] } } };
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate(), ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ({ data: { ...zones.data, rateLimitData: rate() } }) };
+    if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); readCalls++; spent += codes.length; return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: null }]))); }
+    listCalls++; spent += 1;
+    // chaque page : 100 rapports nouveaux, toujours une page de plus
+    return ok({ reportData: { reports: { has_more_pages: true, last_page: 25, data: Array.from({ length: 100 }, (_, i) => ({ code: `c${variables.start}-${variables.page}-${i}`, endTime: variables.start + 60e3 })) } } });
+  };
+  let saved = null;
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: s => { saved = s; } });
+  const r1 = await tr.run();
+  // budget de la passe 800 − 700 = 100 → liste ≤ 20 pages, le reste lit la file
+  assert.equal(listCalls, 20); assert.ok(r1.read > 0, 'la lecture a eu sa part'); assert.equal(saved.listAt, T0);
+  // 12 min plus tard, file non vide → pas de liste (espacée), lecture seule
+  t += 12 * 60e3; spent = 1; listCalls = 0;
+  const r2 = await tr.run();
+  assert.equal(listCalls, 0); assert.equal(r2.stopped, 'liste espacée'); assert.ok(r2.read > 0);
+});
+
+test('wcl : aucune passe tant que le port n est pas à nous (2e processus au redémarrage)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const wclPass = \(\) => !LISTENING \? Promise\.resolve\(\) :/);
+  assert.match(src, /server\.listen\(CFG\.port, \(\) => \{ LISTENING = true;/);
+});

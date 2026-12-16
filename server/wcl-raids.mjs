@@ -18,6 +18,11 @@ export const WCL = {
   // 10/12 03:20 : mesuré sur Forever, une page de 100 rapports AVEC combats = 103 points (quota 1 000 / h), une liste légère = 1 point,
   // les combats d'un rapport ≈ 1 point. La passe liste tout (léger) et ne lit les combats que des rapports nouveaux ou qui ont grandi.
   LIST_PAGES: 300,                             // pages de liste par zone et par passe (≈ 1 point chacune)
+  // 16/12 (CHEF : la liste mangeait le quota avant la lecture, 366 rapports bloqués) : la liste a droit à LIST_SHARE du budget de la passe,
+  // le reste va à la lecture ; file non vide → liste espacée de LIST_BUSY_MS (sauf zone en relecture) ; une tranche déjà listée s'arrête
+  // à la première page sans rien de nouveau
+  LIST_SHARE: 0.2,
+  LIST_BUSY_MS: 45 * 60e3,
   // 14/12 : Warcraft Logs refuse la page 26 (« The maximum allowed page is 25 ») ; une période plus longue est coupée en deux.
   // La liste n'est PAS triée par heure de début (vérifié) : reprendre au plus ancien rapport vu en sauterait. endTime filtre l'heure de début.
   PAGE_CAP: 25,
@@ -167,6 +172,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Array.isArray(s?.zones)) st.zones = s.zones.map(z => ({ ...z, encounters: (z.encounters ?? []).map(x => ({ ...x, e: wclGameId(x.e) })) }));
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
     if (Number.isFinite(s?.zonesAt)) st.zonesAt = s.zonesAt;
+    if (Number.isFinite(s?.listAt)) st.listAt = s.listAt;
     if (Array.isArray(s?.hourly)) st.hourly = s.hourly.filter(x => Number.isFinite(x?.end) && Number.isFinite(x?.spent)).slice(-24);
     if (s?.rescan && typeof s.rescan === 'object') for (const [z, v] of Object.entries(s.rescan)) if (Number.isFinite(v)) st.rescan[z] = v;
     if (s?.zoneAt && typeof s.zoneAt === 'object') for (const [z, v] of Object.entries(s.zoneAt)) if (Number.isFinite(v)) st.zoneAt[z] = v;
@@ -175,7 +181,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, hourly: st.hourly, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, listAt: st.listAt, hourly: st.hourly, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
   async function run() {
     if (st.running) return { skipped: 'en cours' };
     st.running = true;
@@ -201,8 +207,14 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       let listed = 0, pages = 0, stopped = null;
       const queued = new Set(st.todo.map(x => x.code)), listedCodes = new Set();
       let listErr = null, useless = 0;
+      const rl0 = freshRate(), spent0 = rl0 ? +rl0.pointsSpentThisHour || 0 : 0;
+      const listCap = rl0?.limitPerHour > 0 ? Math.max(1, (rl0.limitPerHour * WCL.MAX_SHARE - spent0) * WCL.LIST_SHARE) : Infinity;
+      const busy = st.todo.length > 0 && t0 - (st.listAt ?? 0) < WCL.LIST_BUSY_MS;
+      const listZones = [...st.zones].filter(z => !busy || st.rescan[z.zone]).sort((a, b) => (st.zoneAt[a.zone] ?? 0) - (st.zoneAt[b.zone] ?? 0));
+      if (busy && !listZones.length) stopped = 'liste espacée';
       const encsOf = new Map(st.zones.map(z => [z.zone, new Set(z.encounters.map(x => x.e))]));
-      for (const z of st.zones) {
+      for (const z of listZones) {
+        const known = st.zoneAt[z.zone] ?? st.lastRun ?? 0;   // déjà listé jusqu'ici
         // tranches à lister, la plus ancienne d'abord ; une tranche de plus de PAGE_CAP pages est coupée en deux (heures de début)
         try {
           const spans = [];   // pile : la plus ancienne en dernier
@@ -213,17 +225,21 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
             for (let page = 1; ; page++) {
               if (!underBudget(freshRate())) { stopped = 'quota'; break; }
               if (n >= WCL.LIST_PAGES) { stopped = 'pages'; break; }
+              if (pages >= listCap) { stopped = 'plafond liste'; break; }   // une page de liste ≈ 1 point (mesuré 10/12)
               const d = await client.gql(Q_LIST, { zone: z.zone, start: from, end: to, page, limit: WCL.LIMIT });
               n++; pages++;
               setRate(d.rateLimitData);
               const r = d.reportData?.reports;
+              let fresh = 0;
               for (const x of r?.data ?? []) {
                 if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime) || listedCodes.has(x.code)) continue;
                 listed++; listedCodes.add(x.code);
                 if (queued.has(x.code) || (st.seen.get(x.code) === x.endTime && !(st.rescan[z.zone] && x.endTime <= st.rescan[z.zone]))) continue;
                 if (!worthReading(x, encsOf.get(z.zone), st.firsts)) { useless++; continue; }
-                st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
+                st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code); fresh++;
               }
+              // tranche déjà listée (recouvrement) : une page sans rien de nouveau → la suite aussi, on passe (pas en relecture)
+              if (!fresh && to <= known && !st.rescan[z.zone] && r?.has_more_pages) break;
               if (!r?.has_more_pages) { st.zoneAt[z.zone] = Math.max(st.zoneAt[z.zone] ?? 0, to); break; }
               if (r.last_page > WCL.PAGE_CAP || page >= WCL.PAGE_CAP) {
                 if (to - from < 60e3) { stopped = 'pages'; break; }   // plus de 2 500 rapports en une minute : jamais de boucle sans fin
@@ -243,7 +259,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       }
       // rapports en cours sortis de la liste (fenêtre de 4 h dépassée) : relus à chaque passe ; ceux encore listés suivent la règle « a grandi »
       for (const [code, a] of st.active) if (!queued.has(code) && !listedCodes.has(code)) { st.todo.push({ code, zone: a.zone, end: a.end }); queued.add(code); }
-      if (!stopped) st.lastRun = t0;   // fenêtre avancée seulement si la liste est complète
+      if (!busy) st.listAt = t0;
+      if (!stopped && !busy) st.lastRun = t0;   // fenêtre avancée seulement si la liste est complète (toutes les zones)
       // 2) combats des rapports en file, BATCH par requête (≈ 1 point le rapport), les plus anciens d'abord
       // 16/12 (CHEF, quota 1 000/h, retard de 366 rapports) : rapports de Barrow et Hyjal d'abord, les plus RÉCENTS en tête (premiers kills
       // de la progression en cours) ; puis les autres zones, les plus anciens d'abord (10/12). mergeFirsts garde de toute façon le kill le plus ancien.

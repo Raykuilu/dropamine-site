@@ -308,7 +308,9 @@ const LIVE = makeTwitchLive({
 setTimeout(() => { LIVE.run(); setInterval(() => LIVE.run(), TWITCH.EVERY_MS).unref(); }, TWITCH.FIRST_MS).unref();
 // 16/12 : la mesure unique du prix (WCLM, plus bas) part juste APRÈS chaque passe du suivi, tant qu'elle n'a pas abouti (prix non gonflés par le suivi)
 // 16/12 nuit (CHEF, DEV PERF) : puis le lecteur DPS (WCLD), dans la même chaîne, seulement une fois la mesure faite et la file du suivi vide
-const wclPass = () => WCLT.run().catch(() => {}).then(() => (WCLM && !WCLM.result()?.done ? WCLM.run() : null)).catch(() => {})
+// 16/12 (EADDRINUSE au redémarrage de 03:30) : pas de passe WCL tant que le port n'est pas à nous (un 2e processus ne dépense rien)
+let LISTENING = false;
+const wclPass = () => !LISTENING ? Promise.resolve() : WCLT.run().catch(() => {}).then(() => (WCLM && !WCLM.result()?.done ? WCLM.run() : null)).catch(() => {})
   .then(() => (WCLD && WCLM?.result()?.done ? WCLD.run() : null)).catch(() => {});
 if (WCLT) setTimeout(() => { wclPass(); setInterval(wclPass, WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
 // 16/12 (CHEF, go du user « page DPS ») : mesure UNIQUE du prix des requêtes WCL (quelques points), juste après une passe du suivi,
@@ -1484,4 +1486,4 @@ const server = createServer(async (req, res) => {
     return send(res, 500, { error: 'erreur du service' }, cors);
   }
 });
-server.listen(CFG.port, () => console.log(`api.dropamine.app à l'écoute sur le port ${CFG.port}`));
+server.listen(CFG.port, () => { LISTENING = true; console.log(`api.dropamine.app à l'écoute sur le port ${CFG.port}`); });
