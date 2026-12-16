@@ -170,3 +170,15 @@ test('dps : numéros de boss du jeu dans la vue, comme /hs/raids (Onyxia 251084 
   assert.deepEqual(o.bosses.map(b => b.e), [1084]); assert.deepEqual(Object.keys(o.rows[0].perBoss), ['1084']);
   assert.deepEqual(Object.keys(view(st, { raid: 'hyjal' }).rows[0].perBoss), ['3337']);
 });
+
+test('dps : boss en échec 3 fois de suite → mis de côté 1 h (part rendue au suivi), puis relu (16/12, CHEF)', async () => {
+  let t = Date.UTC(2026, 11, 16, 8); const kills = [kill(3337, t - 60e3)]; const o = { ...WCL_DPS, BATCH: 2 }; let saved = null;
+  const base = fakeClient(); let fail = true;
+  const client = { calls: base.calls, async gql(q) { if (fail && /characterRankings/.test(q)) throw new Error('WCL 500'); return base.gql(q); } };
+  const mk = () => makeWclDps({ client, zones: () => ZONES, kills: () => kills, now: () => t, opts: o, load: () => saved, save: s => { saved = JSON.parse(JSON.stringify(s)); } });
+  for (let i = 0; i < 3; i++) { const d = mk(); await d.run(); assert.equal(d.wants(), true); t += 60e3; }
+  const d4 = mk(); const n = pagesOf(base).length; await d4.run();
+  assert.equal(pagesOf(base).length, n, 'mis de côté : aucune lecture'); assert.equal(d4.wants(), false, 'suivi plus bridé');
+  t += 3600e3; fail = false; const d5 = mk(); await d5.run();
+  assert.ok(pagesOf(base).length > n, 'relu après 1 h'); assert.equal(saved.readAt['253337'] > 0 || saved.readAt[253337] > 0, true);
+});

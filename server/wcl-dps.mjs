@@ -14,7 +14,7 @@
 // reconstruits sans coût à partir de la date des combats du top actuel (startTime) : points marqués rec (biais : meilleurs scores actuels seulement).
 import { underBudget, wclGameId } from './wcl-raids.mjs';
 
-export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, RESERVE: 0.08, SLICE_TOP: 0.8, CLASSES_H: 24, DAYS_MAX: 90,
+export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3, CLASSES_H: 24, DAYS_MAX: 90,
   HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
   RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
@@ -112,7 +112,8 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
   const loaded = load();
   const st = { v: 2, at: null, specs: null, specsAt: 0, raids: {}, regions: opts.REGIONS, cells: {}, readAt: {}, hist: {}, spent: [], err: null, ...(loaded?.v === 2 ? loaded : {}) };
   let running = false, lastRate = null, pending = true;
-  st.price ??= { n: 0, p: 0 };   // lots lus et points dépensés (prix moyen d'un lot de BATCH cellules)
+  st.price ??= { n: 0, p: 0 }; st.fails ??= {}; st.pause ??= {};   // 16/12 (CHEF) : boss en échec FAIL_MAX fois de suite → mis de côté FAIL_PAUSE_MS
+  const paused = e => (st.pause[e] ?? 0) > now();   // lots lus et points dépensés (prix moyen d'un lot de BATCH cellules)
   const persist = () => { try { save(st); } catch (err) { log('Warcraft Logs (DPS, disque) : ' + err.message, 'warn'); } };
   const spentHour = () => { const t0 = now() - 3600e3; st.spent = st.spent.filter(x => x.t > t0); return r1(st.spent.reduce((a, x) => a + x.p, 0)); };
   // base : relevé de départ d'une passe (les points du suivi entre deux passes ne sont pas comptés au DPS)
@@ -125,13 +126,13 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
   }
   // file pleine : part réservée (RESERVE sur l'heure glissante, quota total sous SLICE_TOP) ; file vide : jusqu'à MAX_SHARE
   const dirtyAll = () => { const all = kills() ?? []; return opts.RAIDS.flatMap(raid => { const enc = st.raids[raid]?.encounters ?? []; if (!enc.length) return [];
-    const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt }); }); };
+    const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt }).filter(e => !paused(e)); }); };
   const canSpend = () => queued()
     ? underBudget(lastRate, opts.SLICE_TOP) && !(lastRate?.limitPerHour > 0 && spentHour() >= lastRate.limitPerHour * opts.RESERVE)
     : underBudget(lastRate, opts.MAX_SHARE);
   async function run() {
     if (running || (await settings())?.wclDps === 0 || busy()) return;
-    running = true; let lots = 0, pts = 0; const sp0 = () => st.spent.reduce((a, x) => a + x.p, 0); let s0 = 0;
+    running = true; let cur = null, lots = 0, pts = 0; const sp0 = () => st.spent.reduce((a, x) => a + x.p, 0); let s0 = 0;
     try {
       const zs = zones() ?? {}; const known = opts.RAIDS.filter(r => Number.isInteger(+zs[r]) && +zs[r] > 0);
       if (!known.length) return;
@@ -156,6 +157,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
         const toWcl = new Map(encounters.map(id => [wclGameId(id), id]));
         const k2 = allKills.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null);
         for (const e of dirtyBosses({ encounters, kills: k2, readAt: st.readAt })) {
+          if (paused(e)) continue; cur = e;
           const since = st.readAt[e] ?? 0;   // reprise : cellules déjà lues depuis la dernière lecture complète du boss sautées
           const cells = opts.REGIONS.flatMap(region => st.specs.map(s => ({ e, region, s }))).filter(c => !(st.cells[cellKey(c.e, c.region, c.s)]?.at > since));
           for (let i = 0; i < cells.length; i += opts.BATCH) {
@@ -166,12 +168,16 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
             const d = await call(q); lots++;
             part.forEach((c, k) => { st.cells[cellKey(c.e, c.region, c.s)] = { ...pageStats(d?.[`c${k}`]?.encounter?.characterRankings, opts.DAYS_MAX), at: now() }; });
           }
+          delete st.fails[e]; delete st.pause[e]; cur = null;
           st.readAt[e] = now(); st.at = new Date(now()).toISOString(); st.err = null;
           snapshot(raid); persist();
         }
       }
       pending = left;
-    } catch (err) { st.err = String(err?.message ?? err).slice(0, 200); log('Warcraft Logs (DPS) : ' + st.err, 'warn'); persist(); }
+    } catch (err) {
+      if (cur != null) { st.fails[cur] = (st.fails[cur] ?? 0) + 1;
+        if (st.fails[cur] >= opts.FAIL_MAX) { st.pause[cur] = now() + opts.FAIL_PAUSE_MS; delete st.fails[cur]; log(`Warcraft Logs (DPS) : boss ${wclGameId(cur)} en échec ${opts.FAIL_MAX} fois de suite → mis de côté ${opts.FAIL_PAUSE_MS / 60e3} min`, 'warn'); } }
+      st.err = String(err?.message ?? err).slice(0, 200); log('Warcraft Logs (DPS) : ' + st.err, 'warn'); persist(); }
     finally {
       running = false;
       if (lots) { pts = r1(sp0() - s0); st.price.n += lots; st.price.p = r1(st.price.p + pts); persist();
