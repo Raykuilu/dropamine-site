@@ -8033,7 +8033,7 @@ Object.assign(I18N, {
   dvPatchS: ['Estimate {e} → measured {m} · index {a} → {b}', 'Estimé {e} → mesuré {m} · indice {a} → {b}'], dvCi: ['95 % CI {a} to {b}', 'IC 95 % {a} à {b}'],
   dvPatchW: ['Team estimate · waiting for logs ({n} parses after the patch so far)', 'Estimation de l’équipe · en attente des logs ({n} parses après le patch pour l’instant)'],
   dvPatchE2: ['Team estimate · not measured yet', 'Estimation de l’équipe · pas encore mesuré'],
-  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
+  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendO: ['Pending, role not known yet:', 'En attente, rôle pas encore connu :'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
   dvKfRise: ['Biggest rise', 'Plus forte hausse'], dvKfGap: ['Biggest EU / US gap', 'Plus gros écart EU / US'], dvKfAll: ['With several targets', 'Avec plusieurs cibles'],
   dvTierT: ['Tier {t}', 'Palier {t}'], dvTierS: ['{s} and up', '{s} et plus'], dvTierA: ['{a} to {a1}', '{a} à {a1}'], dvTierB: ['{b} to {b1}', '{b} à {b1}'], dvTierC: ['under {b}', 'sous {b}'],
   dvLow: ['small sample', 'échantillon faible'], dvLowT: ['Fewer than {n} characters', 'Moins de {n} personnages'],
@@ -8093,9 +8093,17 @@ const Dps2 = (() => {
     if (p.md === 'photo') L.sort((a, b) => (a.rankPhoto ?? 99) - (b.rankPhoto ?? 99)); else L.sort((a, b) => b.v - a.v || (a.r.rank ?? 99) - (b.r.rank ?? 99));
     L.forEach((x, i) => { x.rank = i + 1; x.dr = p.md === 'live' ? (isDef(p) ? x.r.move ?? null : x.rankPhoto != null ? x.rankPhoto - x.rank : null) : null; });
     return L; };
-  const pendRows = (p, sc = p.sc) => { const Q = J.pending ?? []; if (!Q.length) return [];
-    const ids = new Set(Q.filter(q => !p.b || String(q.e) === String(p.b)).map(q => sp(q).id));
-    const have = new Set(rows(p, sc).map(y => y.id)); return (J.lists[sc]?.[p.rl] ?? []).map(r => ({ ...sp(r), r })).filter(x => ids.has(x.id) && !have.has(x.id)); };
+  // spés en attente, deux formats (16/12, CHEF) : (1) ligne de la liste sans indice (idx null) citée dans pending ;
+  // (2) lot serveur c88d2178 : ligne en fin de rôle avec pending: true (idx { 95: null }, rank et tier null), et role sur chaque entrée de pending
+  const rlOf = q => ({ dps: 'dps', damage: 'dps', heal: 'heal', healer: 'heal', tank: 'tank' })[String(q?.role ?? '').toLowerCase()] ?? '';
+  const pendQ = p => (J.pending ?? []).filter(q => !p.b || String(q.e) === String(p.b));
+  const pendRows = (p, sc = p.sc) => { const Q = pendQ(p), ids = new Set(Q.map(q => sp(q).id)), have = new Set(rows(p, sc).map(y => y.id)), out = new Map();
+    for (const r of J.lists[sc]?.[p.rl] ?? []) { const x = { ...sp(r), r }; if ((r.pending === true || ids.has(x.id)) && !have.has(x.id) && x.c) out.set(x.id, x); }
+    for (const q of Q) { const x = { ...sp(q), r: q }; if (rlOf(q) === p.rl && x.c && !have.has(x.id) && !out.has(x.id)) out.set(x.id, x); }   // spé absente de la liste, rôle connu
+    return [...out.values()]; };
+  // entrée de pending sans rôle et absente de toutes les listes : petit bloc à part, sans rôle
+  const orphans = p => { const known = new Set(Object.values(J.lists).flatMap(o => Object.values(o ?? {}).flat()).map(r => sp(r).id)), out = new Map();
+    for (const q of pendQ(p)) { const x = sp(q); if (!rlOf(q) && x.c && !known.has(x.id)) out.set(x.id, x); } return [...out.values()]; };
   const prog = () => { const g = J.progress; return g && g.done === false && Number.isFinite(+g.total) && +g.total > 0 ? g : null; };
   const scale = L => { const vs = L.map(r => r.v); return { lo: Math.min(70, Math.floor(Math.min(...vs, 100) - 6)), hi: Math.max(130, Math.ceil(Math.max(...vs, 100) + 6)) }; };
   const xp = (v, S) => Math.max(0, Math.min(100, (v - S.lo) / (S.hi - S.lo) * 100));
@@ -8142,6 +8150,7 @@ const Dps2 = (() => {
       W = pendRows(p), N = L.length + W.length;
     return `<section class="dv-card dv-rank"><h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}
       <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}${W.map((r, i) => wrow(r, L.length + i)).join('')}</ol>${N > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: N })}</button>` : ''}
+      ${(O => O.length ? `<p class="dv-orph" role="note"><span>${t('dvPendO')}</span> ${O.map(r => `<b style="color:${col(r)}">${name(r)}</b> <small>${cls(r)}</small>`).join(' · ')}</p>` : '')(orphans(p))}
       <p class="dv-leg">${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: M.tiers?.S ?? 110, a: M.tiers?.A ?? 100, b: M.tiers?.B ?? 92, a1: (M.tiers?.S ?? 110) - 1, b1: (M.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`; };
 
   const gapHtml = (p, L) => { const G = L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)), S = p.rg === 'gap' ? G : G.slice(0, 5), mx = Math.max(1, ...S.map(r => Math.abs(r.gap)));

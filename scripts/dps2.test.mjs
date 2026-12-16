@@ -107,3 +107,13 @@ test('calcul en cours (16/12, CHEF) : bandeau « X / N cases lues » avec les vr
   assert.match(css, /\.dv-prog\{[^}]*font-size:var\(--fs-14\)/); assert.match(css, /\.dv-wt\{grid-column:4\/-1/);
   assert.ok(css.indexOf('.dv-wt{') < css.indexOf('/* ==== Charte typo D2'));
 });
+
+test('spés en attente, deux formats (16/12, CHEF) : idx null cité dans pending, ou pending: true en fin de rôle (lot c88d2178) ; pending avec role ; sans rôle : petit bloc à part', () => {
+  assert.match(mod, /if \(\(r\.pending === true \|\| ids\.has\(x\.id\)\) && !have\.has\(x\.id\) && x\.c\) out\.set\(x\.id, x\);/);
+  assert.match(mod, /if \(rlOf\(q\) === p\.rl && x\.c && !have\.has\(x\.id\) && !out\.has\(x\.id\)\) out\.set\(x\.id, x\);/, 'spé absente de la liste, rôle connu : ligne « en attente » dans son rôle');
+  assert.match(mod, /const rlOf = q => \(\{ dps: 'dps', damage: 'dps', heal: 'heal', healer: 'heal', tank: 'tank' \}\)/);
+  assert.match(mod, /if \(!rlOf\(q\) && x\.c && !known\.has\(x\.id\)\) out\.set\(x\.id, x\);/, 'sans rôle et absente de toutes les listes : bloc à part');
+  assert.match(mod, /<p class="dv-orph" role="note"><span>\$\{t\('dvPendO'\)\}<\/span>/);
+  assert.match(app, /dvPendO: \['[^']+', '[^']+'\]/);
+  assert.match(css, /\.dv-orph\{[^}]*font-size:var\(--fs-14\)/); assert.ok(css.indexOf('.dv-orph{') < css.indexOf('/* ==== Charte typo D2'));
+});
