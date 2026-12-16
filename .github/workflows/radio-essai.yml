@@ -20,14 +20,19 @@ jobs:
         run: |
           pip install --quiet piper-tts
           pip show piper-tts | head -2
+      - uses: actions/cache@v4
+        with:
+          path: voix
+          key: piper-voix-fr-v1
       - name: Voix françaises
         run: |
           mkdir -p voix
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR
           for v in siwis/medium/fr_FR-siwis-medium tom/medium/fr_FR-tom-medium upmc/medium/fr_FR-upmc-medium; do
             n=$(basename $v)
-            curl -fsSL -o voix/$n.onnx "$base/$v.onnx"
-            curl -fsSL -o voix/$n.onnx.json "$base/$v.onnx.json"
+            sleep 5
+            test -s voix/$n.onnx || curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors -o voix/$n.onnx "$base/$v.onnx"
+            test -s voix/$n.onnx.json || curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors -o voix/$n.onnx.json "$base/$v.onnx.json"
           done
           ls -la voix
       - name: Synthèse et MP3
