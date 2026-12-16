@@ -398,3 +398,37 @@ test('wcl : seuls les rapports qui peuvent donner un premier kill sont lus', () 
   assert.equal(worthReading({ guild: g('B'), startTime: T0 + 300e3 }, encs, firsts), true, 'un boss manque');
   assert.equal(worthReading({ startTime: T0 }, encs, firsts), true, 'guilde inconnue : on lit');
 });
+
+// 16/12 : Umbrinoth (9e boss de Barrow) ajouté au reset → liste des boss relue toutes les 6 h ; rapports déjà lus de la zone relus
+test('wcl : boss ajouté à une zone → vu après 6 h, rapports déjà lus de cette zone relus, kill du nouveau boss gardé ; zonesAt sur disque', async () => {
+  let t = T0, zq = 0, withNew = false; const fightsRead = [];
+  const zonesOf = () => ({ data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [
+    { id: 3003, name: 'Barrow Deeps', encounters: [{ id: 253490, name: 'Sonya' }, ...(withNew ? [{ id: 253492, name: 'Umbrinoth' }] : [])] },
+    { id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'Rage' }] }] } } });
+  const r = { code: 'bar1', startTime: T0 - 3600e3, guild: { name: 'Ice', server: { name: 'S', slug: 's', region: { slug: 'eu' } } },
+    fights: [{ encounterID: 253490, endTime: 600e3, kill: true }, { encounterID: 253492, endTime: 1200e3, kill: true }] };
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, ...data } }) });
+    if (query.includes('worldData')) { zq++; return { ok: true, status: 200, json: async () => zonesOf() }; }
+    if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); fightsRead.push(...codes); return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: c === 'bar1' ? r : null }]))); }
+    const data = variables.zone === 3003 ? [{ code: 'bar1', startTime: r.startTime, endTime: r.startTime + 1200e3, guild: r.guild }] : [];
+    return ok({ reportData: { reports: { has_more_pages: false, data } } });
+  };
+  let saved = null;
+  const mk = load => makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: s => { saved = s; }, ...(load ? { load: () => load } : {}) });
+  const tr = mk();
+  await tr.run();
+  assert.deepEqual(tr.killsFor('eu').map(k => k.e), [3490], 'Umbrinoth hors liste : ignoré');
+  assert.equal(fightsRead.length, 1); assert.equal(saved.zonesAt, T0);
+  withNew = true;
+  t += 3600e3; await tr.run(); assert.equal(zq, 1, 'pas relue avant 6 h');
+  const tr2 = mk(saved);   // redémarrage : zonesAt gardé
+  t += 6 * 3600e3; await tr2.run();
+  assert.equal(zq, 2); assert.equal(tr2.bosses().barrow.length, 2);
+  assert.deepEqual(fightsRead, ['bar1', 'bar1'], 'rapport déjà lu relu une fois');
+  assert.deepEqual(tr2.killsFor('eu').map(k => k.e).sort(), [3490, 3492]);
+  assert.deepEqual(saved.rescan, {}, 'relecture finie');
+  t += 720e3; await tr2.run(); assert.equal(fightsRead.length, 2, 'plus relu ensuite');
+});

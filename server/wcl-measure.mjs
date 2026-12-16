@@ -8,7 +8,7 @@
 //  - rejetée (done false, nouvel essai plus tard) si un relevé du quota seul coûte plus de 0 au début (R0 → R0b) ou à la fin (R4 → R4b) ;
 //  - boss introuvable dans la zone → done false, nouvel essai (jamais de repli sur le numéro du jeu, faux sur Forever) ;
 //  - arrondi à la fin seulement.
-export const WCL_MEASURE = { ENCOUNTER: 3337, OFFSET: 250000, REGION: 'EU', MAX_SHARE: 0.5, NOISE: 0.05, MAX_TRIES: 10,
+export const WCL_MEASURE = { ENCOUNTER: 3337, OFFSET: 250000, REGION: 'EU', MAX_SHARE: 0.5, NEED: 80, NOISE: 0.05, MAX_TRIES: 10,
   WANT: [{ className: 'Mage', specName: 'Fire', metric: 'dps' }, { className: 'Priest', specName: 'Holy', metric: 'hps' }] };
 
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
@@ -48,8 +48,9 @@ export function makeWclMeasure({ client, zone = () => null, kills = () => [], bu
   let result = load() ?? null, running = false;
   async function rate() { return (await client.gql(`query { ${RATE} }`))?.rateLimitData ?? null; }
   // remise à plus tard ; au bout de MAX_TRIES essais rejetés → done true avec l'erreur (plus de requêtes sans fin)
-  const later = (out, why) => {
-    out.tries = (+result?.tries || 0) + 1; out.error = why;
+  // count false : simple attente du quota (pas un essai raté)
+  const later = (out, why, count = true) => {
+    out.tries = (+result?.tries || 0) + (count ? 1 : 0); out.error = why;
     out.done = out.tries >= (opts.MAX_TRIES ?? 10);
     result = out; if (out.done) { try { save(out); } catch { /* disque */ } }
     log(`Warcraft Logs (mesure) : ${out.done ? 'abandon après ' + out.tries + ' essais' : 'remise à plus tard'} : ${why}`); return out; };
@@ -63,7 +64,8 @@ export function makeWclMeasure({ client, zone = () => null, kills = () => [], bu
     const out = { done: true, at: new Date(now()).toISOString(), zone: z, encounter: null, region: opts.REGION, error: null };
     try {
       const r0 = await rate();
-      if (r0?.limitPerHour > 0 && spent(r0) >= r0.limitPerHour * opts.MAX_SHARE) return later(out, 'quota déjà haut');
+      // 16/12 : quota de 1 000/h, le suivi s'arrête à 80 % → la mesure attend juste NEED points libres (≈ 15 pour une passe), sans compter d'essai
+      if (r0?.limitPerHour > 0 && r0.limitPerHour - spent(r0) < (opts.NEED ?? 80)) return later(out, 'quota déjà haut', false);
       const r0b = await rate();
       if (!still(r0, r0b)) return later(out, 'quota qui bouge pendant la mesure (début)');
       const g = await client.gql(`query { ${RATE} gameData { classes { id slug name specs { id slug name } } } worldData { zone(id: ${z}) { encounters { id } } } }`);

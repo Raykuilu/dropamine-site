@@ -79,7 +79,7 @@ test('wcl-measure : sans kill connu de ce boss → table Threat sautée (threatT
 test('wcl-measure : réglage wclMeasure = 0 → aucun appel ; quota déjà haut → remise à plus tard ; erreur notée une fois', async () => {
   const c = fakeClient();
   assert.equal(await mk(c, { settings: async () => ({ wclMeasure: 0 }) }).run(), null); assert.equal(c.calls.length, 0);
-  const hi = fakeClient({ start: 2000 }); const r = await mk(hi).run(); assert.equal(r.done, false); assert.match(r.error, /quota/); assert.equal(hi.calls.length, 1);
+  const hi = fakeClient({ start: 3550 }); const r = await mk(hi).run(); assert.equal(r.done, false); assert.match(r.error, /quota/); assert.equal(hi.calls.length, 1);
   const f = fakeClient({ fail: 'b0:' }); const m = mk(f); const e = await m.run(); assert.match(e.error, /HTTP 500/); assert.equal(e.done, true);
   const n = f.calls.length; await m.run(); assert.equal(f.calls.length, n);
 });
@@ -118,4 +118,11 @@ test('wcl-measure : relevé du quota qui coûte 0,01 → toléré ; rejets rép�
   for (let i = 1; i <= 9; i++) { const x = await m.run(); assert.equal(x.done, false); assert.equal(x.tries, i); }
   const last = await m.run(); assert.equal(last.done, true); assert.equal(last.tries, 10); assert.match(last.error, /quota qui bouge/); assert.deepEqual(saved, last);
   const n = c.calls.length; await m.run(); assert.equal(c.calls.length, n, 'plus aucune requête après abandon');
+});
+
+test('wcl-measure : quota presque plein → attente sans compter d essai ; 80 points libres suffisent même au-delà de 50 %', async () => {
+  const m = mk(fakeClient({ start: 3560 }));
+  for (let i = 0; i < 12; i++) { const x = await m.run(); assert.equal(x.done, false); assert.equal(x.tries, 0); assert.match(x.error, /quota déjà haut/); }
+  const c = fakeClient({ start: 800 }); c.gql0 = c.gql; c.gql = async q => { const d = await c.gql0(q); if (d.rateLimitData) d.rateLimitData.limitPerHour = 1000; return d; };
+  const r = await mk(c).run(); assert.equal(r.done, true); assert.equal(r.error, null);
 });

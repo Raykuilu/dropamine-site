@@ -39,6 +39,9 @@ export const WCL_GAME_IDS = {};   // ex. { 253999: 2999 } : prioritaire sur la r
 export const wclGameId = (id, map = WCL_GAME_IDS) => (Number.isInteger(map?.[id]) ? map[id] : id > WCL_ID_OFFSET ? id - WCL_ID_OFFSET : id);
 
 const ZONES_RETRY_MS = 30 * 60e3;
+// 16/12 (Umbrinoth, 9e boss de Barrow ajouté au reset, jamais vu) : la liste des boss est relue toutes les 6 h. Une zone qui gagne un boss
+// est relistée sur RESCAN_MS en ignorant « déjà lu » (les rapports lus avant avaient été filtrés sur l'ancienne liste de boss).
+export const ZONES_REFRESH_MS = 6 * 3600e3, RESCAN_MS = 3 * 86400e3;
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 export const Q_ZONES = `query { ${RATE} worldData { zones { id name encounters { id name } } } }`;
 export const Q_LIST = `query($zone: Int!, $start: Float!, $end: Float, $page: Int!, $limit: Int!) { ${RATE}
@@ -145,7 +148,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
   // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
   // seen : code → fin du rapport déjà lu ; todo : rapports à lire [{ code, zone, end }] (sur disque : rien perdu au redémarrage)
-  const st = { zones: null, zonesAt: 0, firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
+  const st = { zones: null, zonesAt: 0, rescan: {}, firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
   const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); } };
   const freshRate = () => (st.rate && now() - st.rateAt <= (Number(st.rate.pointsResetIn) > 0 ? st.rate.pointsResetIn * 1000 : 3600e3) ? st.rate : null);
   try {
@@ -154,23 +157,33 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (s?.firsts) for (const k0 of s.firsts) { const k = { ...k0, e: wclGameId(k0.e) }; const id = killKey(k), prev = st.firsts.get(id); if (!prev || k.t < prev.t) st.firsts.set(id, k); }
     if (Array.isArray(s?.zones)) st.zones = s.zones.map(z => ({ ...z, encounters: (z.encounters ?? []).map(x => ({ ...x, e: wclGameId(x.e) })) }));
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
+    if (Number.isFinite(s?.zonesAt)) st.zonesAt = s.zonesAt;
+    if (s?.rescan && typeof s.rescan === 'object') for (const [z, v] of Object.entries(s.rescan)) if (Number.isFinite(v)) st.rescan[z] = v;
     if (s?.zoneAt && typeof s.zoneAt === 'object') for (const [z, v] of Object.entries(s.zoneAt)) if (Number.isFinite(v)) st.zoneAt[z] = v;
     if (Array.isArray(s?.seen)) st.seen = new Map(s.seen.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1])));
     if (Array.isArray(s?.todo)) st.todo = s.todo.filter(x => typeof x?.code === 'string' && Number.isInteger(x.zone) && Number.isFinite(x.end));
     if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
   async function run() {
     if (st.running) return { skipped: 'en cours' };
     st.running = true;
     const t0 = now();
     try {
-      if (!st.zones?.length || (st.zones.some(z => !z.encounters?.length) && now() - st.zonesAt > ZONES_RETRY_MS)) {
+      if (!st.zones?.length || now() - st.zonesAt > (st.zones.some(z => !z.encounters?.length) ? ZONES_RETRY_MS : ZONES_REFRESH_MS)) {
         const d = await client.gql(Q_ZONES);
         setRate(d.rateLimitData);
         st.zonesAt = now();
         const zs = raidZones(d.worldData?.zones);
+        // boss ajoutés à une zone déjà connue → relecture de cette zone sur RESCAN_MS
+        for (const z of zs) {
+          const old = st.zones?.find(o => o.zone === z.zone); if (!old) continue;
+          const had = new Set(old.encounters.map(x => x.e)), added = z.encounters.filter(x => !had.has(x.e));
+          if (!added.length || !old.encounters.length) continue;
+          st.rescan[z.zone] = t0; st.zoneAt[z.zone] = Math.max(WCL.SINCE, t0 - RESCAN_MS);
+          log(`Warcraft Logs : ${added.length} boss ajouté(s) à ${z.name} (${added.map(x => x.e).join(', ')}) → rapports des ${RESCAN_MS / 86400e3} derniers jours relus`);
+        }
         if (zs.length || !st.zones?.length) st.zones = zs;
         if (!st.zones.length) { st.err = 'zones de raid introuvables'; log('Warcraft Logs : aucune zone de raid Forever reconnue', 'warn'); return { zones: 0 }; }
       }
@@ -197,7 +210,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
               for (const x of r?.data ?? []) {
                 if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime) || listedCodes.has(x.code)) continue;
                 listed++; listedCodes.add(x.code);
-                if (st.seen.get(x.code) === x.endTime || queued.has(x.code)) continue;
+                if (queued.has(x.code) || (st.seen.get(x.code) === x.endTime && !(st.rescan[z.zone] && x.endTime <= st.rescan[z.zone]))) continue;
                 if (!worthReading(x, encsOf.get(z.zone), st.firsts)) { useless++; continue; }
                 st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code);
               }
@@ -216,6 +229,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
           log('Warcraft Logs (liste) : ' + listErr, 'warn');
         }
         if (stopped) break;
+        delete st.rescan[z.zone];   // zone listée jusqu'au bout : relecture finie
       }
       // rapports en cours sortis de la liste (fenêtre de 4 h dépassée) : relus à chaque passe ; ceux encore listés suivent la règle « a grandi »
       for (const [code, a] of st.active) if (!queued.has(code) && !listedCodes.has(code)) { st.todo.push({ code, zone: a.zone, end: a.end }); queued.add(code); }
