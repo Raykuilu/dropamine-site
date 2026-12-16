@@ -37,6 +37,7 @@ import { createErrorLog, worst } from './errors.mjs';
 import { makeVigie } from './vigie.mjs';
 import { makeMemo } from './memo.mjs';
 import { makeAdminIcons } from './admin-icons.mjs';
+import { makeCfAnalytics } from './cf-analytics.mjs';
 const adminIcons = makeAdminIcons();   // 16/12 : /admin/icons/* (icône B de l'appli admin), liste fermée, sans session
 import { makeSeries, makeEvents, makeVisitors, buildLive, pills, apiSummary, AUDIT_EVENTS, LIVE as ADMIN_LIVE } from './admin-live.mjs';
 import { randomBytes, createHmac, createHash, timingSafeEqual } from 'node:crypto';
@@ -257,6 +258,9 @@ const updateUploads = (fn, message) => updateFile('data/uploads.json', {}, fn, m
 // sur disque (fichier temporaire puis renommage), les écritures passent une par une (file), et une copie de secours
 // part sur GitHub (data/runs.json) au plus toutes les 15 minutes s'il y a eu du changement.
 const STATE_DIR = fileURLToPath(new URL('./.state/', import.meta.url));
+// 16/12 (CHEF) : statistiques Cloudflare pour /admin/cloudflare, si CF_API_TOKEN et CF_ZONE_ID sont dans server/.env (lu plus haut) ;
+// sinon la carte affiche « non relié ». La clé n'est jamais journalisée ni renvoyée (cf-analytics.mjs).
+const CF_STATS = makeCfAnalytics();
 // 08/12 (CHEF) : course aux raids d'après Warcraft Logs, seulement si WCL_CLIENT_ID et WCL_CLIENT_SECRET sont dans server/.env.
 // Résultats calculés seuls dans .state/wcl-raids.json ; une passe toutes les 12 min, 1 min après le démarrage.
 const WCL_FILE = STATE_DIR + 'wcl-raids.json';
@@ -1157,7 +1161,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/cloudflare', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -1270,6 +1274,11 @@ const server = createServer(async (req, res) => {
         return send(res, 200, body, { ...cors, 'Cache-Control': 'no-store' });
       }
       // 15/12 (ADMIN 2.0) : globe de la Vigie, régions et impulsions des fiches lues (vigie.mjs), lecture seule
+      if (url.pathname === '/admin/cloudflare' && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        return send(res, 200, await CF_STATS.get(), { ...cors, 'Cache-Control': 'no-store' });   // jamais d'exception ; 8 s au plus au tout premier appel
+      }
       if (url.pathname === '/admin/vigie' && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
