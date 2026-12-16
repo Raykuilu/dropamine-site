@@ -12,7 +12,7 @@ test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 
   assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><\/section>/);
   assert.doesNotMatch(html, /id="dps2"|id="dps-panel"/); assert.doesNotMatch(app, /\bconst Dps = |\bDps\.render|#dps-panel|state\.dp[a-z]/);
   assert.doesNotMatch(css, /(^|[}\s,])\.dp-[a-z]/m, 'plus de règles .dp-');
-  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) return home\(\);/, 'visiteurs et membres : accueil, comme avant ; jamais de données d’exemple');
+  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) return home\(\);/, 'visiteurs et membres : accueil, comme avant ; jamais de données d’exemple');
   assert.match(mod, /load\(z\)\.then\(j => \{ if \(j && state\.view === 'dps'\) draw\(\); \}\); return; \}/, 'ni route ni exemple : l’attente (AutoRetry) reste, jamais de page blanche');
 });
 
@@ -80,4 +80,14 @@ test('photo du jeudi : idxPhoto (95/75/50) sur chaque ligne, ordre de rankPhoto 
 
 test('squelette de chargement et message d’erreur du routeur dans le panneau affiché (#dps2-panel)', () => {
   assert.match(app, /const PANEL = \{ dps: '#dps2-panel',/);
+});
+
+test('clic sur un raid (16/12, user : « Clic sur raid amené à l’accueil ») : un admin dont le compte n’a pas pu être relu attend, il n’est pas renvoyé à l’accueil ; un boss absent des données est ignoré', () => {
+  // dropAdm : posé par la dernière lecture réussie de /me (« 1 » admin, « 0 » sinon, y compris 401) ; un échec de /me ne le touche pas
+  assert.match(app, /localStorage\.setItem\('dropAdm', me\?\.admin \? '1' : '0'\)/);
+  assert.match(mod, /const admHint = \(\) => \{ try \{ return localStorage\.getItem\('dropAdm'\) === '1'; \} catch \{ return false; \} \};/);
+  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) return home\(\); el\.innerHTML = waitBox\('dps'\); return; \}/, 'admin connu, compte hors ligne : l’attente et sa relance (AutoRetry), pas l’accueil');
+  // lien d'un boss d'un autre raid (Raids → ?p=dps&z=barrow&b=3487) alors que les données n'ont que Hyjal : classement complet, pas « Rien pour l’instant » partout
+  assert.match(mod, /\(k !== 'b' \|\| !J \|\| \(J\.bosses \?\? \[\]\)\.some\(x => String\(x\.e\) === d\[k\]\)\)/);
+  assert.ok(!J.bosses.some(b => String(b.e) === '3487') && J.bosses.length > 0, 'l’exemple ne connaît pas ce boss de Barrow');
 });

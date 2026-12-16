@@ -8076,7 +8076,7 @@ const Dps2 = (() => {
     return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ)
       .catch(() => fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ))   // route pas encore en ligne : exemple
       .then(j => { J = j; return j; }).catch(() => { JP = null; return null; }); };
-  const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') ? d[k] : ''; return o; };
+  const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') && (k !== 'b' || !J || (J.bosses ?? []).some(x => String(x.e) === d[k])) ? d[k] : ''; return o; };
   const set = o => { const p = { ...P(), ...o }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
   const isDef = p => p.pc === '95' && p.rg === 'all' && !p.b && p.md === 'live';
   // lignes d'un rôle et d'une liste pour les réglages : centile (idx), région (rapport EU ou US / monde, au 95e), boss (perBoss.idx95, 95e)
@@ -8165,10 +8165,13 @@ const Dps2 = (() => {
       ${foot(p)}</div>`; };
 
   const home = () => setTimeout(() => { if (state.view !== 'dps') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique
+  // 16/12 (user : « clic sur raid amené à l'accueil ») : admin connu de ce navigateur (dropAdm, posé par la dernière lecture réussie de /me)
+  // dont le compte n'a pas pu être relu (serveur lent, compte gardé hors ligne, sans le drapeau admin) : l'attente et sa relance, pas l'accueil
+  const admHint = () => { try { return localStorage.getItem('dropAdm') === '1'; } catch { return false; } };
   // ni /hs/dps2 ni l'exemple : l'attente reste affichée et AutoRetry relance (jamais de page blanche)
   const draw = () => { const el = $('#dps2-panel'); if (!el) return;
     if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
-    if (!Bnet.admin?.()) return home();
+    if (!Bnet.admin?.()) { if (!admHint()) return home(); el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (j && state.view === 'dps') draw(); }); return; }
     el.innerHTML = html(); chart(); };
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-dv],#dps2-panel [data-dvmore]'); if (!b || b.disabled) return;
