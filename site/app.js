@@ -7082,7 +7082,7 @@ function readUrl() {
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   state.dcl = state.view === 'dps' && CLASS[+q.get('cl')] ? +q.get('cl') : 0;   // classement DPS : classe mise en avant (lien du Codex)
-  state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : '';   // classement DPS : rôle, vue Historique
+  state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : '';   // classement DPS : rôle, vue Historique
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -7099,7 +7099,7 @@ function writeUrl(push) {
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rguild' && state.rg) q.set('g', state.rg);
-  if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); }
+  if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); if (state.dpz) q.set('z', state.dpz); }
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
@@ -8016,7 +8016,20 @@ const Dps = (() => {
     { c: 1, k: 'fury', pct: -4, date: '2026-12-17', meas: null }, { c: 5, k: 'shadow', pct: 7, date: '2026-12-17', meas: null }];
   const EX_BOSS = ['Bandalar', 'Old Gloomlurker', 'Gharalis the Abyssal', 'Kathris the Haunted', 'Anara Chillwind', 'Elder Minderel', 'Tracker Stillwind', 'Ancient of Decay',
     'Sylvestris Dusksong', 'Council of Thorns', 'Nythus the Dreambound', 'Time-Lost Battalion', 'The Wild King'];
-  const ZONE = 'Hyjal Summit (20)', OPEN = '2026-12-09', TR = 1.4, ROLES = ['dps', 'heal', 'tank'], METRIC = { dps: 'dps', heal: 'hps', tank: 'tank' };
+  // 16/12 (CHEF) : sélecteur de raid (Onyxia, Barrow Deeps, Hyjal), par défaut le plus récent (ouverture la plus tardive, puis ordre) ;
+  // raids et boss lus dans /hs/raids (le nombre de boss suit le serveur : 9e boss de Barrow, Umbrinoth) ; /hs/dps?zone=<id du raid>
+  const ZL0 = [{ id: 'ony', order: 1, size: 40, name: { en: "Onyxia's Lair", fr: "Repaire d'Onyxia" }, bosses: [{ e: 1084, name: 'Onyxia' }] },
+    { id: 'barrow', order: 2, size: 10, name: { en: 'Barrow Deeps', fr: 'Barrow Deeps' }, bosses: ['Khalith the Dreadspinner', 'Elder Tangleclaw', 'Chillhowl', 'Well of Sorrow', 'Ravus and Darlissa', "Del'lynar Songwood", 'Amethrax', 'Sonya Darkhollow'].map((n, i) => ({ e: 3489 + i, name: n })) },
+    { id: 'hyjal', order: 3, size: 20, name: { en: 'Hyjal Summit', fr: "Sommet d'Hyjal" }, bosses: null }];
+  let ZL = null;
+  const zones = () => ZL ? Promise.resolve(ZL) : fetch(`${API}/hs/raids?r=eu`, { credentials: 'include', cache: 'no-store', ...tmo(8e3) }).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(j => (j?.raids ?? []).filter(r => r?.id && r.id !== 'other' && (r.bosses ?? []).length).map(r => ({ id: String(r.id), order: +r.order || 0, size: +r.size || null, opensAt: +r.opensAt || 0, name: r.name,
+      bosses: r.bosses.slice().sort((a, b) => a.order - b.order).map(b => ({ e: b.e, name: typeof b.name === 'object' ? L2([b.name?.en, b.name?.fr]) : String(b.name ?? b.e) })) })))
+    .then(l => l.length ? l : Promise.reject('vide')).catch(() => ZL0).then(l => { ZL = l; return l; });
+  const zone = () => { const l = ZL ?? ZL0, z = l.find(x => x.id === state.dpz); return z ?? l.slice().sort((a, b) => (b.opensAt || 0) - (a.opensAt || 0) || b.order - a.order)[0]; };
+  const zName = (z = zone(), sz = true) => { const n = typeof z.name === 'object' ? L2([z.name?.en, z.name?.fr]) || z.name?.en : String(z.name ?? z.id); return sz && z.size ? `${n} (${z.size})` : n; };
+  const ZONE_OF = () => zName();
+  const OPEN = '2026-12-09', TR = 1.4, ROLES = ['dps', 'heal', 'tank'], METRIC = { dps: 'dps', heal: 'hps', tank: 'tank' };
   const ez = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
   const ezb = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.5 * Math.pow(x - 1, 3) + 1.5 * Math.pow(x - 1, 2);   // léger dépassement (glissement des lignes)
   const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -8030,39 +8043,45 @@ const Dps = (() => {
   const full = d => LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`;   // « Mage Feu », « Fire Mage »
 
   // ---------- modèle : { live, at, bosses [{e, name}], est [], reg: { EU: { dps: [...], … }, US }, hist: Map } ----------
-  const sample = () => {
+  const sample = (z = zone()) => {
+    const zb = z.bosses ?? EX_BOSS.map((n, i) => ({ e: i + 1, name: n })), hy = z.id === 'hyjal', zf = id => hy ? 1 : (z.id === 'ony' ? .93 : .86) * (.9 + .2 * hash(z.id + id));
     const today = dayOf(Date.now()), last = today < '2026-12-16' ? '2026-12-16' : today, days = []; for (let d = OPEN; d <= last; d = addD(d, 1)) days.push(d);
     const reg = { EU: {}, US: {} }, hist = {};
     for (const role of ROLES) for (const [k, c, a, b, best] of EX[role]) {
       const id = `${c}-${k}`, g = (hash(id + 'gap') - .5) * .12, gg = Math.abs(g) < .012 ? 0 : g, t7 = role === 'dps' && k === 'fire' ? 11.4 : +(1 + hash(id + 't7') * 3.8).toFixed(1);
-      const per = r => Object.fromEntries(EX_BOSS.map((n, i) => { const f = .9 + .2 * hash(`${id}-${i}-${r}`); return [i + 1, { avg: +(b * f).toFixed(1), best: Math.round(best * f), n: 100 }]; }));
-      const est = EX_EST.find(x => x.c === c && x.k === k && role === 'dps');
-      for (const [R, f] of [['EU', 1 + gg / 2], ['US', 1 - gg / 2]]) {
+      const per = r => Object.fromEntries(zb.map((x, i) => { const f = (.9 + .2 * hash(`${id}-${i}-${r}`)) * zf(id); return [x.e, { avg: +(b * f).toFixed(1), best: Math.round(best * f), n: 100 }]; }));
+      const est = !hy ? null : EX_EST.find(x => x.c === c && x.k === k && role === 'dps');
+      for (const [R, f0] of [['EU', 1 + gg / 2], ['US', 1 - gg / 2]]) { const f = f0 * zf(id);
         (reg[R][role] ??= []).push({ id, k, c, avg: +(b * f).toFixed(1), best: Math.round(best * f), prev: +(a * f).toFixed(1), per: per(R), t7 });
         const s = days.map((d, i) => { const ramp = .74 + .26 * Math.pow(i / Math.max(1, days.length - 2), .7), jump = est?.meas && d < est.date ? 1 / (1 + est.meas / 100) : 1, noise = 1 + (hash(`${id}${d}${R}`) - .5) * .03;
           const v = i === days.length - 1 ? b * f : b * f * Math.min(1, ramp) * jump * noise; return { d, avg: +v.toFixed(1), best: Math.round(best * f * Math.min(1, ramp + .05)) }; });
         ((hist[`${METRIC[role]}|${R}`] ??= { days, series: {} }).series[id] = s);
       }
     }
-    return { live: false, at: new Date(Date.now() - 12 * 6e4).toISOString(), bosses: EX_BOSS.map((n, i) => ({ e: i + 1, name: n })), est: EX_EST.map(x => ({ ...x, id: `${x.c}-${x.k}` })), reg, hist };
+    return { live: false, z: z.id, at: new Date(Date.now() - 12 * 6e4).toISOString(), bosses: zb, est: !hy ? [] : EX_EST.map(x => ({ ...x, id: `${x.c}-${x.k}` })), reg, hist };
   };
-  const norm = j => {
+  const norm = (j, z) => {
+    const jz = j.zone == null ? null : lc(typeof j.zone === 'object' ? j.zone.id ?? j.zone.name : j.zone);
+    if (jz && jz !== lc(z.id) && !lc(zName(z, false)).startsWith(jz) && !jz.startsWith(lc(z.id))) throw new Error('zone');
+    if (!jz && z.id !== zone0().id) throw new Error('zone');   // pas de champ zone : seul le raid par défaut du serveur (Hyjal) est sûr
     const reg = { EU: {}, US: {} };
     for (const r of j.rows ?? []) { const c = DPS_CLS[lc(r.class)], k = lc(r.spec), R = String(r.region).toUpperCase(); if (!c || !k || !reg[R] || !Number.isFinite(+r.avg)) continue;
       const role = ROLES.includes(r.role) ? r.role : r.metric === 'hps' ? 'heal' : 'dps';
       (reg[R][role] ??= []).push({ id: `${c}-${k}`, k, c, avg: +r.avg, best: +r.best || +r.avg, per: r.perBoss ?? {}, t7: Number.isFinite(+r.trend7) && r.trend7 != null ? +r.trend7 : null }); }
     const est = (j.estimates ?? []).map(x => ({ c: DPS_CLS[lc(x.class)], k: lc(x.spec), pct: +x.pct, date: String(x.patchDate ?? '').slice(0, 10), meas: Number.isFinite(+x.measuredPct) && x.measuredPct != null ? +x.measuredPct : null, src: x.source }))
       .filter(x => x.c && x.k && Number.isFinite(x.pct) && /^\d{4}-\d\d-\d\d$/.test(x.date)).map(x => ({ ...x, id: `${x.c}-${x.k}` }));
-    return { live: true, at: j.at, bosses: (j.bosses ?? []).filter(b => b && b.e != null).map(b => ({ e: b.e, name: String(b.name ?? b.e) })), est, reg, hist: {} };
+    const bs = (j.bosses ?? []).filter(b => b && b.e != null).map(b => ({ e: b.e, name: String(b.name ?? b.e) }));
+    return { live: true, z: z.id, at: j.at, bosses: bs.length ? bs : z.bosses ?? [], est, reg, hist: {} };
   };
-  let M = null, mainP = null, poll = 0;
-  const getMain = (force = false) => { if (!force && mainP) return mainP;
-    return mainP = fetch(`${API}/hs/dps`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => Array.isArray(j?.rows) && j.rows.length ? norm(j) : Promise.reject('vide'))
-      .catch(() => M?.live ? M : sample()).then(m => { M = m; return m; }); };
+  let M = null, poll = 0; const MZ = {}, MP = {};
+  const zone0 = () => (ZL ?? ZL0).find(x => x.id === 'hyjal') ?? zone();
+  const getMain = (force = false) => { const z = zone(); if (!force && MP[z.id]) return MP[z.id].then(m => (M = m));
+    return MP[z.id] = fetch(`${API}/hs/dps?zone=${encodeURIComponent(z.id)}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => Array.isArray(j?.rows) && j.rows.length ? norm(j, z) : Promise.reject('vide'))
+      .catch(() => MZ[z.id]?.live ? MZ[z.id] : sample(z)).then(m => { MZ[z.id] = m; if (zone().id === z.id) M = m; return m; }); };
   // historique d'un rôle et d'une région (EU | US), tout depuis l'ouverture ; « Toutes » : moyenne EU / US par jour
   const HP = new Map();
-  const histOf = (role, R) => { const key = `${METRIC[role]}|${R}`; if (!M.live) return Promise.resolve(M.hist[key] ?? { days: [], series: {} });
-    if (!HP.has(key)) HP.set(key, fetch(`${API}/hs/dps/history?metric=${METRIC[role]}&region=${R}&range=all`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
+  const histOf = (role, R) => { const key = `${METRIC[role]}|${R}|${M.z}`; if (!M.live) return Promise.resolve(M.hist[key] ?? { days: [], series: {} });
+    if (!HP.has(key)) HP.set(key, fetch(`${API}/hs/dps/history?metric=${METRIC[role]}&region=${R}&range=all&zone=${encodeURIComponent(M.z)}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => {
       const series = {}; for (const [kk, pts] of Object.entries(j?.series ?? {})) { const [cn, sp] = kk.split('/'), c = DPS_CLS[lc(cn)]; if (c && Array.isArray(pts)) series[`${c}-${lc(sp)}`] = pts.filter(p => p && Number.isFinite(+p.avg)).map(p => ({ d: p.d, avg: +p.avg, best: +p.best || null })); }
       return { days: (j?.days ?? []).slice().sort(), series }; }).catch(() => { HP.delete(key); return { days: [], series: {} }; }));
     return HP.get(key); };
@@ -8084,7 +8103,7 @@ const Dps = (() => {
     let L = rg === 'eu' ? (E ?? []).map(x => ({ ...x })) : rg === 'us' ? (U ?? []).map(x => ({ ...x })) : merge(E, U);
     if (boss) L = L.filter(x => x.per?.[boss]).map(x => ({ ...x, avg: x.per[boss].avg, best: x.per[boss].best, prev: x.prev != null ? x.prev * x.per[boss].avg / x.avg : null }));
     L = L.filter(x => Number.isFinite(x.avg) && x.avg > 0).map(x => ({ ...x, ic: icOf(x.c, x.k), eu: E?.find(y => y.id === x.id)?.avg ?? null, us: U?.find(y => y.id === x.id)?.avg ?? null }));
-    if (M.live) { const fk = `${r}|${rg}|${boss}`; let S = {}; try { S = JSON.parse(localStorage.getItem('dropDpsPrev') || '{}') || {}; } catch { /* rien */ }
+    if (M.live) { const fk = `${M.z}|${r}|${rg}|${boss}`; let S = {}; try { S = JSON.parse(localStorage.getItem('dropDpsPrev') || '{}') || {}; } catch { /* rien */ }
       const o = S[fk], cur = Object.fromEntries(L.map(x => [x.id, x.avg])), prev = !o ? null : o.at === M.at ? o.prev : o.cur;
       L.forEach(x => { x.prev = prev?.[x.id] ?? null; }); if (!o || o.at !== M.at) { S[fk] = { at: M.at, cur, prev: o?.cur ?? null }; try { localStorage.setItem('dropDpsPrev', JSON.stringify(S).slice(0, 6e4)); } catch { /* plein */ } } }
     return L;
@@ -8119,10 +8138,10 @@ const Dps = (() => {
   const sideRole = () => view() === 'rank' && reg !== 'gap' && matchMedia('(min-width:2200px)').matches ? 'dps' : role();
   const me = () => M.live || role() !== 'dps' ? '' : (() => {   // « Ta position » : exemple seulement (le serveur ne donne pas encore les scores du joueur)
     const d = rows('dps').find(x => x.id === '8-fire'); if (!d) return ''; const you = Math.round(d.avg * 1.219), mx = Math.max(you, d.avg);
-    return `<div class="dp-card dp-me"><h3>${t('dpMe')}<small>${t('dpMeS')}</small></h3><div class="dp-mh2">${img(d, 44)}<div><b style="color:${CLASS_COL[d.c]}">${full(d)}</b><small>${t('dpMeSub', { z: esc(ZONE.replace(/ \(\d+\)$/, '')) })}</small></div></div>
+    return `<div class="dp-card dp-me"><h3>${t('dpMe')}<small>${t('dpMeS')}</small></h3><div class="dp-mh2">${img(d, 44)}<div><b style="color:${CLASS_COL[d.c]}">${full(d)}</b><small>${t('dpMeSub', { z: esc(zName(zone(), false)) })}</small></div></div>
       <p class="dp-mev"><span class="num">${fmt(you)}</span> DPS <span class="dp-dl up">${pc(100 * (you / d.avg - 1))}</span></p>
       <div class="dp-cmp"><span>${t('dpYou')}</span><i style="--w:${(100 * you / mx).toFixed(1)}%;--c:${CLASS_COL[d.c]}"></i><b class="num">${fmt(you)}</b><span>${t('dpAvg')}</span><i class="avg" style="--w:${(100 * d.avg / mx).toFixed(1)}%"></i><b class="num">${fmt(d.avg)}</b></div>
-      <p class="dp-mep">${t('dpMePl', { n: 41, s: full(d), b: `<b>${esc(EX_BOSS[8])}</b>` })}</p></div>`; })();
+      <p class="dp-mep">${t('dpMePl', { n: 41, s: full(d), b: `<b>${esc(M.bosses[Math.min(8, M.bosses.length - 1)]?.name ?? '')}</b>` })}</p></div>`; })();
   // bandeau « Meta shift » : la spé qui a gagné le plus de rangs (plus de 3) depuis un patch passé (rang de la veille du patch → aujourd'hui)
   let META = null;
   const meta = async () => { META = null; const r = sideRole(), L = rows(r), H = await histReg(r, reg === 'gap' ? 'all' : reg), rb = rankOf(L, 'avg');
@@ -8147,11 +8166,11 @@ const Dps = (() => {
       <div class="dp-hr">${M.live ? '' : `<span class="dp-mk">${t('dpEx')}</span>`}<p class="dp-upd" role="status"><span class="dp-nd" hidden>${t('dpNew')}</span><span class="dp-ago">${esc(t('dpUpd', { a: '§', s: '¤' })).replace('§', `<b>${upd()}</b>`).replace('¤', '<em>Warcraft Logs</em>')}</span></p></div></div>`;
   const bar = () => `<div class="dp-bar">${seg('dpv', view(), [['rank', t('dpRank')], ['hist', t('dpHist')]], t('dpView'))}
       ${seg('dprl', role(), [['dps', 'DPS'], ['heal', t('dpHeal')], ['tank', t('dpTank')]], t('dpRole'), 'dp-rls')}
-      <label class="dp-dd"><i>${t('dpRaid')}</i><select disabled><option>${esc(ZONE)}</option></select></label>
+      <label class="dp-dd"><i>${t('dpRaid')}</i><select data-dpzone>${(ZL ?? ZL0).slice().sort((a, b) => b.order - a.order).map(z => `<option value="${esc(z.id)}"${z.id === zone().id ? ' selected' : ''}>${esc(zName(z))}</option>`).join('')}</select></label>
       ${view() === 'rank' ? `<label class="dp-dd"><i>${t('dpBoss')}</i><select data-dpboss>${[`<option value="0">${esc(t('dpAllB', { n: M.bosses.length }))}</option>`, ...M.bosses.map(b => `<option value="${esc(String(b.e))}"${String(boss) === String(b.e) ? ' selected' : ''}>${esc(b.name)}</option>`)].join('')}</select></label>` : ''}
       ${seg('dprg', view() === 'hist' && reg === 'gap' ? 'all' : reg, [['all', t('dpAll')], ['eu', 'EU'], ['us', 'US'], ...(view() === 'rank' ? [['gap', t('dpGapO')]] : [])], t('dpReg'))}
       ${state.dcl && CLASS[state.dcl] && view() === 'rank' ? `<button type="button" class="dp-clx" data-dpcl="0" style="color:${CLASS_COL[state.dcl]}" aria-label="${esc(t('dpClX'))}">${esc(capF(L2(CLASS[state.dcl])))} <span aria-hidden="true">✕</span></button>` : ''}</div>`;
-  const foot = () => `<p class="dp-foot">${view() === 'hist' ? t('dpHistN') : t('dpFoot', { r: role() === 'heal' ? 'HPS' : 'DPS', z: esc(ZONE), b: boss ? esc(M.bosses.find(b => String(b.e) === String(boss))?.name ?? '') : t('dpFootB', { n: M.bosses.length }) })}${M.live ? '' : ' ' + t('dpFootEx')}</p>`;
+  const foot = () => `<p class="dp-foot">${view() === 'hist' ? t('dpHistN') : t('dpFoot', { r: role() === 'heal' ? 'HPS' : 'DPS', z: esc(ZONE_OF()), b: boss ? esc(M.bosses.find(b => String(b.e) === String(boss))?.name ?? '') : t('dpFootB', { n: M.bosses.length }) })}${M.live ? '' : ' ' + t('dpFootEx')}</p>`;
   const gapHtml = () => { const r = role(), L = rows(r, 'all').filter(x => x.eu && x.us), mx = Math.max(...L.map(x => Math.max(x.eu, x.us)), 1) * 1.04, ord = L.slice().sort((a, b) => b.avg - a.avg);
     const tube = (v, R, d) => `<div class="dp-gr"><span>${R}</span><span class="dp-gt"><i style="--w:${(100 * v / mx).toFixed(2)}%;--col:${CLASS_COL[d.c]}"></i></span><b class="num">${fmt(v)}</b></div>`;
     return `<div class="dp-lay"><div class="dp-cols1"><p class="dp-gp">${t('dpGapP')}</p>${metaHtml()}<div class="dp-me-top">${me()}</div>
@@ -8301,7 +8320,7 @@ const Dps = (() => {
     rr(14, 14, W - 28, Hh - 28, 22); g.strokeStyle = 'rgba(232,200,138,.38)'; g.lineWidth = 1.5; g.stroke();
     const P = 60, sName = L2(DPS_SPEC[d.k]) || d.k, cName = capF(L2(CLASS[d.c]) || ''), rl = r === 'heal' ? t('dpHeal') : r === 'tank' ? t('dpTank') : 'DPS';
     if (!M.live) { g.font = F(700, 17); const w = g.measureText(t('dpEx')).width + 24; rr(W - 46 - w, 40, w, 30, 6); g.fillStyle = '#e8c88a'; g.fill(); txt(t('dpEx'), W - 46 - w / 2, 61, F(700, 17), '#1a1208', 'center'); }
-    txt(t('dpCardEy', { r: rl, z: ZONE.replace(/ \(\d+\)$/, '') }), P, post ? 96 : 72, F(600, post ? 26 : 22), '#c49a5c', 'left', 3);
+    txt(t('dpCardEy', { r: rl, z: zName(zone(), false) }), P, post ? 96 : 72, F(600, post ? 26 : 22), '#c49a5c', 'left', 3);
     const iy = post ? 140 : 100, isz = post ? 120 : 90;
     rr(P, iy, isz, isz, 14); g.fillStyle = '#000'; g.fill(); if (ic) { g.save(); rr(P, iy, isz, isz, 14); g.clip(); g.drawImage(ic, P, iy, isz, isz); g.restore(); } rr(P, iy, isz, isz, 14); g.strokeStyle = '#c49a5c'; g.lineWidth = 3; g.stroke();
     txt(LANG === 'fr' ? `${cName} ${sName}` : `${sName} ${cName}`, P + isz + 28, iy + (post ? 66 : 50), F(700, post ? 72 : 60, 'Cormorant Garamond'), col);
@@ -8344,7 +8363,7 @@ const Dps = (() => {
 
   // ---------- page ----------
   const home = () => setTimeout(() => { if (state.view !== 'dps') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique
-  const key = () => `${LANG}|${role()}|${view()}|${boss}|${reg}|${state.dcl}|${M?.at}|${M?.live}`;
+  const key = () => `${LANG}|${zone().id}|${role()}|${view()}|${boss}|${reg}|${state.dcl}|${M?.at}|${M?.live}`;
   const after = async (fresh) => { if (view() === 'hist') { boards = []; cancelAnimationFrame(raf); raf = 0; histSync(); return; }
     if (reg === 'gap') { boards = []; cancelAnimationFrame(raf); raf = 0; await meta(); const el = $('#dps-panel .dp-cols1'); if (el && META && !el.querySelector('.dp-meta')) el.querySelector('.dp-gp')?.insertAdjacentHTML('afterend', metaHtml()); return; }
     play(fresh); await meta(); const c1 = $('#dps-panel .dp-c1'); if (c1 && META && !c1.querySelector('.dp-meta')) c1.insertAdjacentHTML('afterbegin', metaHtml()); };
@@ -8353,7 +8372,8 @@ const Dps = (() => {
     const el = $('#dps-panel'); if (!el) return;
     if (!Bnet.ready?.()) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) return home();
-    if (!M) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); getMain().then(() => { if (state.view === 'dps') draw(); }); return; }
+    if (!ZL) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); zones().then(() => { if (state.view === 'dps') draw(); }); return; }
+    if (!M || M.z !== zone().id) { if (MZ[zone().id]) M = MZ[zone().id]; else { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); getMain().then(() => { if (state.view === 'dps') draw(); }); return; } }
     if (built === key() && el.querySelector('.dp')) { boards.forEach(B => { B.W = 0; }); wake(); return; }
     el.innerHTML = html(); built = key(); boards = []; after(true);   // arrivée : de la mise à jour précédente vers l'actuelle
     clearInterval(poll); poll = setInterval(() => { if (state.view !== 'dps' || document.hidden) return; const at = M.at, live = M.live;
@@ -8388,6 +8408,7 @@ const Dps = (() => {
   });
   document.addEventListener('change', e => {
     const s = e.target.closest('#dps-panel [data-dpboss]'); if (s) { boss = s.value === '0' ? 0 : s.value; redraw(); return; }
+    const zs = e.target.closest('#dps-panel [data-dpzone]'); if (zs) { state.dpz = zs.value; boss = 0; writeUrl(false); built = ''; draw(); return; }   // le sélecteur de boss suit le raid
     const k = e.target.closest('#dps-panel [data-dphk]'), c = e.target.closest('#dps-panel [data-dphc]'); if (!k && !c) return; const r = role(), S = selOf(r);
     if (k) { if (k.checked) S.add(k.dataset.dphk); else S.delete(k.dataset.dphk); }
     else rows(r, 'all').filter(x => String(x.c) === c.dataset.dphc).forEach(x => { if (c.checked) S.add(x.id); else S.delete(x.id); });

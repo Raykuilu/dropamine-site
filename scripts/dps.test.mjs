@@ -28,9 +28,10 @@ test('page : admins seulement, sinon accueil ; attend /me avant de décider', ()
 });
 
 test('données : /hs/dps et /hs/dps/history, sinon données d’exemple marquées (badge, note, fiche)', () => {
-  assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps`\)\.then\(r => r\.ok \? r\.json\(\) : Promise\.reject\(r\.status\)\)/);
-  assert.match(mod, /\.catch\(\(\) => M\?\.live \? M : sample\(\)\)/, '404, 503, réseau : exemple (ou dernières vraies données)');
-  assert.match(mod, /\/hs\/dps\/history\?metric=\$\{METRIC\[role\]\}&region=\$\{R\}&range=all/);
+  assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps\?zone=\$\{encodeURIComponent\(z\.id\)\}`\)\.then\(r => r\.ok \? r\.json\(\) : Promise\.reject\(r\.status\)\)/);
+  assert.match(mod, /\.catch\(\(\) => MZ\[z\.id\]\?\.live \? MZ\[z\.id\] : sample\(z\)\)/, '404, 503, réseau : exemple (ou dernières vraies données)');
+  assert.match(mod, /\/hs\/dps\/history\?metric=\$\{METRIC\[role\]\}&region=\$\{R\}&range=all&zone=/);
+  assert.match(mod, /throw new Error\('zone'\)/, 'réponse d’un autre raid que celui demandé : exemple');
   assert.match(mod, /M\.live \? '' : `<span class="dp-mk">\$\{t\('dpEx'\)\}<\/span>`/);
   assert.match(mod, /M\.live \? '' : ' ' \+ t\('dpFootEx'\)/);
   assert.match(mod, /if \(!M\.live\) \{ g\.font = F\(700, 17\); const w = g\.measureText\(t\('dpEx'\)\)/, 'la fiche porte le badge');
@@ -54,7 +55,7 @@ test('liens croisés : classe → Codex (chapitre Classes), Codex → classement
   assert.match(mod, /href="\?p=stats#cx-classes" data-dpcx=/);
   assert.match(app, /const cxDpsLink = id => Bnet\.admin\?\.\(\) && CLASS_ICON\[id\] \? `<a class="cx-dps" href="\?p=dps&cl=\$\{id\}" data-dpgo=/);
   assert.match(app, /cls\.map\(\(\[id, n\]\) => cxRow\(cxCls\(id\), cxDpsLink\(id\),/);
-  assert.match(app, /if \(state\.view === 'dps'\) \{ if \(state\.dcl\) q\.set\('cl', state\.dcl\); if \(state\.dprl\) q\.set\('rl', state\.dprl\); if \(state\.dpv\) q\.set\('v', state\.dpv\); \}/);
+  assert.match(app, /if \(state\.view === 'dps'\) \{ if \(state\.dcl\) q\.set\('cl', state\.dcl\); if \(state\.dprl\) q\.set\('rl', state\.dprl\); if \(state\.dpv\) q\.set\('v', state\.dpv\);/);
   assert.match(app, /state\.dprl = state\.view === 'dps' && \['heal', 'tank'\]\.includes\(q\.get\('rl'\)\)/);
 });
 
@@ -69,4 +70,13 @@ test('final2 : Tank, EU contre US, Historique (cases à cocher, 30 j grisé), Me
   assert.match(mod, /if \(n > 3 && \(!best \|\| n > best\.n\)\)/, 'Meta shift : plus de 3 rangs');
   assert.match(mod, /\[1080, 1350\] : \[1200, 630\]/);
   assert.match(css, /\.dp-ez\{position:absolute/);
+});
+
+test('raid : Onyxia, Barrow Deeps, Hyjal lus dans /hs/raids (le plus récent par défaut), boss du raid choisi, ?z=', () => {
+  assert.match(mod, /fetch\(`\$\{API\}\/hs\/raids\?r=eu`, \{ credentials: 'include', cache: 'no-store'/);
+  assert.match(mod, /sort\(\(a, b\) => \(b\.opensAt \|\| 0\) - \(a\.opensAt \|\| 0\) \|\| b\.order - a\.order\)\[0\]/);
+  assert.match(mod, /<select data-dpzone>/);
+  assert.match(mod, /if \(zs\) \{ state\.dpz = zs\.value; boss = 0;/, 'le sélecteur de boss repart de « Tous les boss »');
+  assert.match(mod, /\[`<option value="0">\$\{esc\(t\('dpAllB', \{ n: M\.bosses\.length \}\)\)\}<\/option>`, \.\.\.M\.bosses\.map/, 'nombre de boss : celui du raid');
+  assert.match(app, /if \(state\.dpz\) q\.set\('z', state\.dpz\);/);
 });
