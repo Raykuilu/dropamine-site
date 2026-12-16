@@ -265,21 +265,27 @@ test('dps (16/12, « feed le DPS ») : tous les boss lus (même sans kill suivi)
   assert.equal(d.reserve(), WCL_DPS.RESERVE, 'Hyjal complet → 8 %');
   const d2 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 } }), save: () => {} });
   assert.equal(d2.reserve(), 0.2, 'un boss d Hyjal pas lu depuis la pose → 20 %');
-  const d3 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0 + 7 * 3600e3, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 } }), save: () => {} });
-  assert.equal(d3.reserve(), WCL_DPS.RESERVE, 'plus de 6 h après la pose → 8 % quoi qu il arrive');
+  let t3 = t0 + 3 * 3600e3, s3 = null;
+  const d3 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t3, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 } }), save: x => { s3 = JSON.parse(JSON.stringify(x)); } });
+  assert.equal(d3.reserve(), 0.2, '3 h après MIN_READ_AT mais relèvement activé maintenant → 20 %');
+  t3 += 5 * 3600e3; assert.equal(d3.reserve(), 0.2, '8 h après MIN_READ_AT, 5 h après l activation → toujours 20 %');
+  t3 += 3600e3 + 60e3; assert.equal(d3.reserve(), WCL_DPS.RESERVE, 'plus de 6 h après l activation → 8 % quoi qu il arrive');
+  await d3.run(); assert.equal(s3.boostAt, t0 + 3 * 3600e3, 'heure d activation gardée dans l état');
+  const d3b = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t3, opts: o, load: () => ({ ...s3, readAt: { ...s3.readAt, 253338: 0 } }), save: () => {} });
+  assert.equal(d3b.reserve(), WCL_DPS.RESERVE, 'après redémarrage : l activation reprise de l état, pas remise à zéro');
   const d4 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 }, pause: { 253338: t0 + 3600e3 } }), save: () => {} });
   assert.equal(d4.reserve(), WCL_DPS.RESERVE, 'seul boss manquant en pause → 8 %');
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /WCLD\.reserve\(\)/);
 });
 
-test('dps history (16/12, CHEF) : region=all = moyenne EU+US à poids égal par spé et par jour, best = le meilleur, n additionné', () => {
+test('dps history (16/12, CHEF) : region=all = moyenne EU+US à poids égal par spé et par jour, best = le meilleur, n additionné ; une seule région ce jour-là → partial', () => {
   const s = { className: 'Mage', specName: 'Fire', metric: 'dps' };
   const st = { specs: [s], regions: ['EU', 'US'], raids: { hyjal: { encounters: [3337], names: {} } }, cells: {},
     hist: { '2026-12-16': { hyjal: { EU: { 'Mage/Fire': { a: 100, b: 150, m: 90, n: 100 } }, US: { 'Mage/Fire': { a: 200, b: 260, m: 191, n: 60 } } } },
             '2026-12-15': { hyjal: { EU: { 'Mage/Fire': { a: 80, b: 120 } } } } } };
   const h = history(st, { raid: 'hyjal', region: 'all', now: Date.parse('2026-12-16T12:00:00Z') });
   assert.equal(h.region, 'all');
-  assert.deepEqual(h.series['Mage/Fire'], [{ d: '2026-12-15', avg: 80, best: 120 }, { d: '2026-12-16', avg: 150, best: 260, med: 141, n: 160 }]);
+  assert.deepEqual(h.series['Mage/Fire'], [{ d: '2026-12-15', avg: 80, best: 120, partial: true }, { d: '2026-12-16', avg: 150, best: 260, med: 141, n: 160 }]);
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'); assert.match(src, /rg === 'all' \? 'all'/);
 });

@@ -96,14 +96,14 @@ export function history(st, { raid = 'hyjal', metric = 'dps', region = 'EU', ran
     const k = specKey(s);
     // 16/12 (CHEF) : region 'all' = EU et US à poids égal (moyenne des régions présentes ; best = le meilleur des deux)
     const pick = (src, d) => { if (region !== 'all') return src?.[region]?.[k];
-      const xs = (opts.REGIONS ?? ['EU', 'US']).map(g => src?.[g]?.[k]).filter(v => v != null); if (!xs.length) return undefined; if (xs.length === 1) return xs[0];
+      const xs = (opts.REGIONS ?? ['EU', 'US']).map(g => src?.[g]?.[k]).filter(v => v != null); if (!xs.length) return undefined; if (xs.length === 1) return { ...(typeof xs[0] === 'object' ? xs[0] : { a: xs[0] }), partial: true };   // CHEF : une seule région ce jour-là → point partiel (pointillé)
       const o = xs.map(v => (typeof v === 'object' ? v : { a: v })), m = key => { const v = o.map(x => x[key]).filter(Number.isFinite); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : undefined; };
       const out = { a: r1(m('a')), b: Math.max(...o.map(x => x.b).filter(Number.isFinite), 0) || null };
       for (const key of ['mn', 'q25', 'm', 'q75', 'q95', 't']) { const v = m(key); if (v != null) out[key] = Math.round(v); }
       const n = o.map(x => x.n).filter(Number.isFinite); if (n.length) out.n = n.reduce((p, q) => p + q, 0);
       return out; };
     const pts = days.map(d => { const r = real[d], x = r ? pick(r, d) : pick(rec[d], d); if (x == null) return null; const o = typeof x === 'object' ? x : {}; const p = { d, avg: histVal(x), best: o.b ?? null };
-      for (const [k, h] of [['min', 'mn'], ['p25', 'q25'], ['med', 'm'], ['p75', 'q75'], ['p95', 'q95'], ['trim', 't'], ['n', 'n']]) if (o[h] != null) p[k] = o[h]; if (!r) p.rec = true; return p; }).filter(Boolean);   // mesures présentes seulement (jours d'avant le 16/12 : avg et best)
+      for (const [k, h] of [['min', 'mn'], ['p25', 'q25'], ['med', 'm'], ['p75', 'q75'], ['p95', 'q95'], ['trim', 't'], ['n', 'n']]) if (o[h] != null) p[k] = o[h]; if (!r) p.rec = true; if (o.partial) p.partial = true; return p; }).filter(Boolean);   // mesures présentes seulement (jours d'avant le 16/12 : avg et best)
     if (pts.length) series[k] = pts;
   }
   return { raid, metric: role === 'heal' ? 'hps' : role === 'tank' ? 'tank' : 'dps', region, range: Object.hasOwn(ranges, range) ? range : '30d', days, series,
@@ -165,9 +165,12 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
   const fresh = () => ({ now: now(), refreshMs: opts.REFRESH_H * 3600e3, minReadAt: opts.MIN_READ_AT ?? 0 });
   // part réservée du moment : RESERVE_BOOST tant que le 1er raid (Hyjal) n'a pas tous ses boss lus depuis MIN_READ_AT
   const reserve = () => { const enc = st.raids[opts.RAIDS[0]]?.encounters ?? [];
-    // (DEV PERF) boss en pause ignorés, et jamais plus de BOOST_MAX_MS après MIN_READ_AT : un boss en échec en boucle ne garde pas 20 %
-    if (now() - (opts.MIN_READ_AT ?? 0) > (opts.BOOST_MAX_MS ?? Infinity)) return opts.RESERVE;
-    return enc.length && enc.some(e => !paused(e) && !((st.readAt[e] ?? 0) >= (opts.MIN_READ_AT ?? 0))) ? (opts.RESERVE_BOOST ?? opts.RESERVE) : opts.RESERVE; };
+    // (DEV PERF) boss en pause ignorés, et jamais plus de BOOST_MAX_MS après l'ACTIVATION du relèvement (st.boostAt, gardé dans l'état ;
+    // CHEF 16/12 : compté depuis MIN_READ_AT, il s'arrêtait à 12:20 alors que FD n'était posé qu'à 09:25) : un boss en échec en boucle ne garde pas 20 %
+    const want = enc.length && enc.some(e => !paused(e) && !((st.readAt[e] ?? 0) >= (opts.MIN_READ_AT ?? 0)));
+    if (!want) return opts.RESERVE;
+    if (!(st.boostAt >= (opts.MIN_READ_AT ?? 0))) st.boostAt = now();
+    return now() - st.boostAt > (opts.BOOST_MAX_MS ?? Infinity) ? opts.RESERVE : (opts.RESERVE_BOOST ?? opts.RESERVE); };
   const dirtyAll = () => { const all = kills() ?? []; return opts.RAIDS.flatMap(raid => { const enc = st.raids[raid]?.encounters ?? []; if (!enc.length) return [];
     const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt, ...fresh() }).filter(e => !paused(e)); }); };
   // types d'un argument GraphQL : nom final (NON_NULL / LIST déroulés) et genre
