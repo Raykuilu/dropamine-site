@@ -11,7 +11,7 @@
 // Mémoire : une réponse gardée TTL (5 min) ; au-delà, la dernière réponse est servie tout de suite et une relecture part en fond.
 // Budget écrit (Cloudflare : 300 requêtes GraphQL par 5 min, chaque nœud compte) : MAX_5MIN et MAX_HOUR nœuds au plus.
 // Une panne de Cloudflare ne bloque rien : délai TIMEOUT, jamais d'exception, dernière réponse gardée avec error.
-export const CF_ANALYTICS = { TTL: 5 * 60e3, SETTINGS_TTL: 6 * 3600e3, TIMEOUT: 8000, WINDOW_H: 24, MAX_5MIN: 25, MAX_HOUR: 150, UA_ROWS: 10, PATH_ROWS: 10, COUNTRY_ROWS: 15, DAYS: 30, FW_RECENT: 20, FW_ROWS: 1000,
+export const CF_ANALYTICS = { TTL: 5 * 60e3, SETTINGS_TTL: 6 * 3600e3, TIMEOUT: 8000, WINDOW_H: 24, MAX_5MIN: 25, MAX_HOUR: 150, UA_ROWS: 10, PATH_ROWS: 10, API_PATH_ROWS: 5, API_HOST: 'api.dropamine.app', COUNTRY_ROWS: 15, DAYS: 30, FW_RECENT: 20, FW_ROWS: 1000,
   URL: 'https://api.cloudflare.com/client/v4/graphql' };
 
 // robots non vérifiés : verifiedBotCategory vide ET user-agent qui ressemble à un robot (heuristique simple, écrite ici et renvoyée)
@@ -96,7 +96,7 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
         nodes.push(`vc: httpRequestsAdaptiveGroups(limit: 20, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory } }`);
         if (has(A, 'dimensions_clientRequestHTTPHost') && has(A, 'dimensions_clientRequestPath'))   // 16/12 (CHEF/DEV PERF) : où frappent les robots vérifiés (GitHub Pages ou Node)
           nodes.push(`vs: httpRequestsAdaptiveGroups(limit: 50, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory clientRequestHTTPHost } }`),   // part exacte par hôte (DEV PERF)
-          nodes.push(`vh: httpRequestsAdaptiveGroups(limit: ${limits.PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory clientRequestHTTPHost clientRequestPath } }`);
+          nodes.push(`vh: httpRequestsAdaptiveGroups(limit: ${limits.API_PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "", clientRequestHTTPHost: ${JSON.stringify(limits.API_HOST)} }) { count dimensions { verifiedBotCategory clientRequestHTTPHost clientRequestPath } }`);   // CHEF : top 5 des chemins sur l'API seulement
         nodes.push(`ot: httpRequestsAdaptiveGroups(limit: 1, filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count }`);
         if (has(A, 'dimensions_clientRequestPath')) nodes.push(`op: httpRequestsAdaptiveGroups(limit: ${limits.PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count dimensions { clientRequestPath } }`);
       } else if (has(A, 'dimensions_userAgent')) nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W} }) { count dimensions { userAgent } }`);

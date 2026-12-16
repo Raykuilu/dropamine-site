@@ -61,6 +61,7 @@ test('cloudflare : totaux, cache, codes, user-agents, pare-feu ; clé seulement 
   assert.deepEqual(r.daily30, [{ d: '2026-12-15', requests: 9000, cached: 400, threats: 1, bytes: 5e8, pageViews: 700 }]);
   assert.match(f.calls[1].body.query, /date_geq: \$dFrom/); assert.equal(f.calls[1].body.variables.dFrom.length, 10);
   assert.deepEqual(r.bots.verifiedByHost, [{ category: 'AI Crawler', host: 'dropamine.app', n: 1000 }, { category: 'AI Crawler', host: 'api.dropamine.app', n: 160 }]);
+  assert.match(f.calls[1].body.query, /vh: httpRequestsAdaptiveGroups\(limit: 5, [^)]*clientRequestHTTPHost: "api\.dropamine\.app"/);
   assert.deepEqual(r.bots.verifiedTargets[1], { category: 'AI Crawler', host: 'api.dropamine.app', path: '/hs/x', n: 200 });
   assert.deepEqual([r.bots.total, r.bots.verifiedTotal, r.bots.unverifiedBotTotal, r.bots.humansEstimate, r.bots.humansShare], [1500, 1160, 140, 200, 0.133]);
   assert.deepEqual(r.sources, { totals: 'httpRequests1hGroups', userAgents: 'httpRequestsAdaptiveGroups', firewall: 'firewallEventsAdaptive' });
