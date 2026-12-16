@@ -21,7 +21,8 @@ function fakeClient({ perPage = 1, start = 0, limit = 1000 } = {}) {
     return d;
   } };
 }
-const opts = { ...WCL_DPS, BATCH: 3 };
+// anciens tests : comportement d'avant le 16/12 (seuls les boss tués, part fixe) ; le nouveau a son propre test en fin de fichier
+const opts = { ...WCL_DPS, BATCH: 3, REFRESH_H: Infinity, MIN_READ_AT: 0, RESERVE_BOOST: WCL_DPS.RESERVE };
 const kill = (e, t) => ({ e, t: t / 1000 });
 const pagesOf = c => c.calls.filter(q => q.includes('characterRankings'));
 
@@ -120,7 +121,7 @@ test('server.mjs : lecteur DPS lancé dans la chaîne du suivi (après la mesure
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /\.then\(\(\) => \(WCLD \? WCLD\.run\(\) : null\)\)\.catch\(\(\) => \{\}\);   \/\/ 16\/12 matin/, 'plus d attente de la mesure WM');
   assert.match(src, /busy: \(\) => WCLT\.info\(\)\.running === true,\n  queued: \(\) => WCLT\.info\(\)\.todo > 0,/);
-  assert.match(src, /share: \(\) => WCL\.MAX_SHARE - \(WCLD\?\.wants\(\) \? WCL_DPS\.RESERVE : 0\),/);
+  assert.match(src, /share: \(\) => WCL\.MAX_SHARE - \(WCLD\?\.wants\(\) \? WCLD\.reserve\(\) : 0\),/);
   assert.match(src, /try \{ WCLT\?\.flushGlogs\(true\); \} catch/, 'journal des guildes écrit à l arrêt');
   assert.ok(!/WCLD\.run\(\)\.catch\(\(\) => \{\}\); go\(\); setInterval/.test(src), 'plus de minuterie propre');
   assert.match(src, /info: \{ at: WCLD\.info\(\)\.at \}/);
@@ -138,7 +139,7 @@ test('dps : une passe du suivi qui démarre arrête le DPS entre deux lots (16/1
 
 test('dps (16/12 matin) : part réservée quand la file du suivi n est pas vide, jamais pendant une passe du suivi, reprise sans relire, prix par lot', async () => {
   const t = Date.UTC(2026, 11, 16, 6), kills = [kill(3337, t - 60e3), kill(3338, t - 60e3)];
-  const o = { ...WCL_DPS, BATCH: 2 }; const logs = [];
+  const o = { ...opts, BATCH: 2 }; const logs = [];
   const busy = fakeClient(); await makeWclDps({ client: busy, zones: () => ZONES, kills: () => kills, busy: () => true, now: () => t, opts: o }).run();
   assert.equal(busy.calls.length, 0, 'passe du suivi en cours → aucun appel');
   const top = fakeClient({ start: 800 }); await makeWclDps({ client: top, zones: () => ZONES, kills: () => kills, queued: () => true, now: () => t, opts: o }).run();
@@ -172,7 +173,7 @@ test('dps : numéros de boss du jeu dans la vue, comme /hs/raids (Onyxia 251084 
 });
 
 test('dps : boss en échec 3 fois de suite → mis de côté 1 h (part rendue au suivi), puis relu (16/12, CHEF)', async () => {
-  let t = Date.UTC(2026, 11, 16, 8); const kills = [kill(3337, t - 60e3)]; const o = { ...WCL_DPS, BATCH: 2 }; let saved = null;
+  let t = Date.UTC(2026, 11, 16, 8); const kills = [kill(3337, t - 60e3)]; const o = { ...opts, BATCH: 2 }; let saved = null;
   const base = fakeClient(); let fail = true;
   const client = { calls: base.calls, async gql(q) { if (fail && /characterRankings/.test(q)) throw new Error('WCL 500'); return base.gql(q); } };
   const mk = () => makeWclDps({ client, zones: () => ZONES, kills: () => kills, now: () => t, opts: o, load: () => saved, save: s => { saved = JSON.parse(JSON.stringify(s)); } });
@@ -249,4 +250,21 @@ test('dps (16/12) : historique dans son propre fichier — une écriture par jou
   await d3.run(); assert.equal(writes, 1, 'ancien historique recopié dès la 1re écriture'); assert.ok(hf.hist['2026-12-16']);
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /try \{ WCLD\?\.flushHist\(true\); \} catch/, 'écrit à l arrêt du serveur');
+});
+
+test('dps (16/12, « feed le DPS ») : tous les boss lus (même sans kill suivi), relus avant les quantiles ou après 24 h ; part 20 % tant que Hyjal est incomplet, puis 8 %', async () => {
+  assert.deepEqual(dirtyBosses({ encounters: [1, 2, 3, 4], kills: [], readAt: { 2: 500, 3: 2000, 4: 3000 }, now: 3000 + 3600e3, refreshMs: 24 * 3600e3, minReadAt: 1000 }), [1, 2], 'jamais lu, puis lu avant MIN_READ_AT ; les autres frais');
+  assert.deepEqual(dirtyBosses({ encounters: [3], kills: [], readAt: { 3: 2000 }, now: 2000 + 25 * 3600e3, refreshMs: 24 * 3600e3 }), [3], 'plus de 24 h → relu');
+  const t0 = Date.UTC(2026, 11, 16, 9); const o = { ...WCL_DPS, BATCH: 3, MIN_READ_AT: t0 - 1 };
+  const c = fakeClient(); let saved = null;
+  const d = makeWclDps({ client: c, zones: () => ZONES, kills: () => [], now: () => t0, opts: o, load: () => saved, save: x => { saved = JSON.parse(JSON.stringify(x)); } });
+  // aucun kill suivi : tous les boss sont lus quand même, Hyjal en premier
+  await d.run();
+  const enc = [...new Set(c.calls.filter(q => q.includes('characterRankings')).map(q => +/encounter\(id: (\d+)\)/.exec(q)[1]))];
+  assert.equal(enc[0], 253337); assert.ok(enc.includes(253338) && enc.includes(253490) && enc.includes(251084), JSON.stringify(enc));
+  assert.equal(d.reserve(), WCL_DPS.RESERVE, 'Hyjal complet → 8 %');
+  const d2 = makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => [], now: () => t0, opts: o, load: () => ({ ...saved, readAt: { ...saved.readAt, 253338: 0 } }), save: () => {} });
+  assert.equal(d2.reserve(), 0.2, 'un boss d Hyjal pas lu depuis la pose → 20 %');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /WCLD\.reserve\(\)/);
 });

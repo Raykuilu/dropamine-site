@@ -14,7 +14,11 @@
 // reconstruits sans coût à partir de la date des combats du top actuel (startTime) : points marqués rec (biais : meilleurs scores actuels seulement).
 import { underBudget, wclGameId } from './wcl-raids.mjs';
 
-export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, LOW_N: 30, MEASURES: ['avg', 'min', 'p25', 'med', 'p75', 'p95', 'trim', 'best'], RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
+export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, LOW_N: 30, MEASURES: ['avg', 'min', 'p25', 'med', 'p75', 'p95', 'trim', 'best'], RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3,
+  // 16/12 (user : « continue à feed le DPS pour rejoindre la réalité ») : tous les boss, pas seulement ceux tués par les guildes suivies.
+  // Jamais lu, lu avant les quantiles (MIN_READ_AT, pose Q1) ou lu il y a plus de REFRESH_H → à relire. Part DPS portée à RESERVE_BOOST
+  // tant qu'un boss du 1er raid (Hyjal) n'est pas lu depuis MIN_READ_AT, puis retour à RESERVE.
+  REFRESH_H: 24, MIN_READ_AT: Date.parse('2026-12-16T06:20:00Z'), RESERVE_BOOST: 0.2, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
   HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
   RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
@@ -56,11 +60,11 @@ export function pageStats(json, daysMax = WCL_DPS.DAYS_MAX) {
 }
 
 // quels boss relire : ceux qui ont un kill plus récent que leur dernière lecture ; les moins récemment lus d'abord
-export function dirtyBosses({ encounters, kills, readAt }) {
+export function dirtyBosses({ encounters, kills, readAt, now = 0, refreshMs = Infinity, minReadAt = 0 }) {
   const lastKill = new Map();
   for (const k of kills ?? []) { const t = (+k.t || 0) * 1000; if (t > (lastKill.get(+k.e) ?? 0)) lastKill.set(+k.e, t); }
   return encounters.map(e => ({ e, read: readAt[e] ?? 0, kill: lastKill.get(e) ?? 0 }))
-    .filter(x => x.kill > x.read).sort((a, b) => a.read - b.read).map(x => x.e);
+    .filter(x => x.kill > x.read || x.read < minReadAt || now - x.read > refreshMs).sort((a, b) => a.read - b.read).map(x => x.e);
 }
 
 const histVal = x => (typeof x === 'number' ? x : Number.isFinite(x?.a) ? x.a : null);
@@ -150,8 +154,12 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
     return d;
   }
   // file pleine : part réservée (RESERVE sur l'heure glissante, quota total sous SLICE_TOP) ; file vide : jusqu'à MAX_SHARE
+  const fresh = () => ({ now: now(), refreshMs: opts.REFRESH_H * 3600e3, minReadAt: opts.MIN_READ_AT ?? 0 });
+  // part réservée du moment : RESERVE_BOOST tant que le 1er raid (Hyjal) n'a pas tous ses boss lus depuis MIN_READ_AT
+  const reserve = () => { const enc = st.raids[opts.RAIDS[0]]?.encounters ?? [];
+    return enc.length && enc.some(e => !((st.readAt[e] ?? 0) >= (opts.MIN_READ_AT ?? 0))) ? (opts.RESERVE_BOOST ?? opts.RESERVE) : opts.RESERVE; };
   const dirtyAll = () => { const all = kills() ?? []; return opts.RAIDS.flatMap(raid => { const enc = st.raids[raid]?.encounters ?? []; if (!enc.length) return [];
-    const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt }).filter(e => !paused(e)); }); };
+    const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt, ...fresh() }).filter(e => !paused(e)); }); };
   // types d'un argument GraphQL : nom final (NON_NULL / LIST déroulés) et genre
   const tname = t => { let x = t; for (let i = 0; i < 4 && x && !x.name; i++) x = x.ofType; return x ? { name: x.name ?? null, kind: x.kind ?? null } : { name: null, kind: null }; };
   async function probe() {
@@ -176,7 +184,7 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
     st.schema = { ...(st.schema ?? {}), keys: { top, row: Object.keys(r0).slice(0, 60), nested } };
   }
   const canSpend = () => queued()
-    ? underBudget(lastRate, opts.SLICE_TOP) && !(lastRate?.limitPerHour > 0 && spentHour() >= lastRate.limitPerHour * opts.RESERVE)
+    ? underBudget(lastRate, opts.SLICE_TOP) && !(lastRate?.limitPerHour > 0 && spentHour() >= lastRate.limitPerHour * reserve())
     : underBudget(lastRate, opts.MAX_SHARE);
   async function run() {
     if (running || (await settings())?.wclDps === 0 || busy()) return;
@@ -206,7 +214,7 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
         const encounters = st.raids[raid]?.encounters ?? []; if (!encounters.length) continue;
         const toWcl = new Map(encounters.map(id => [wclGameId(id), id]));
         const k2 = allKills.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null);
-        for (const e of dirtyBosses({ encounters, kills: k2, readAt: st.readAt })) {
+        for (const e of dirtyBosses({ encounters, kills: k2, readAt: st.readAt, ...fresh() })) {
           if (paused(e)) continue; cur = e;
           const since = st.readAt[e] ?? 0;   // reprise : cellules déjà lues depuis la dernière lecture complète du boss sautées
           const cells = opts.REGIONS.flatMap(region => st.specs.map(s => ({ e, region, s }))).filter(c => !(st.cells[cellKey(c.e, c.region, c.s)]?.at > since));
@@ -256,6 +264,7 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
   return { run, measured, flushHist,
     // le DPS a-t-il encore à lire ? (le suivi lui laisse alors RESERVE du quota)
     wants: () => pending,
+    reserve,
     history: o => history(st, { now: now(), opts, ...o }),
     view: o => view(st, { now: now(), opts, ...o }),
     // admin seulement (points dépensés) ; le public n'a que at
