@@ -1178,7 +1178,7 @@ const server = createServer(async (req, res) => {
     }
 
     // routes de session : appelées par dropamine.app (CORS avec cookie)
-    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/cloudflare', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
+    if (['/me', '/me/raids', '/claim', '/release', '/upload', '/logout', '/runs/create', '/runs/join', '/runs/leave', '/runs/edit', '/push/subscribe', '/push/unsubscribe', '/push/prefs', '/hunt/save', '/scout', '/admin/run', '/admin/settings', '/admin/guild', '/admin/hide', '/admin/audience', '/admin/journal', '/admin/errors', '/admin/errors/seen', '/admin/health', '/admin/vigie', '/admin/live', '/admin/events', '/admin/cloudflare', '/admin/wcl', '/admin/addon', '/admin/streamers'].includes(url.pathname)) {
       if (req.method === 'POST' && req.headers.origin !== CFG.siteUrl && req.headers.origin !== CFG.publicUrl) return send(res, 403, { error: 'origine refusée' }, cors);
       const s = session(req);
       if (url.pathname === '/logout') {
@@ -1295,6 +1295,12 @@ const server = createServer(async (req, res) => {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);
         if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
         return send(res, 200, await CF_STATS.get(), { ...cors, 'Cache-Control': 'no-store' });   // jamais d'exception ; 8 s au plus au tout premier appel
+      }
+      // 16/12 (CHEF, courbe ADMIN 2.0) : quota Warcraft Logs — consommation par heure (24 dernières), état du suivi, mesure WM complète
+      if (url.pathname === '/admin/wcl' && req.method === 'GET') {
+        if (!s) return send(res, 401, { error: 'non connecté' }, cors);
+        if (!isAdmin(s)) return send(res, 403, { error: 'admin' }, cors);
+        return send(res, 200, WCLT ? { hourly: WCLT.hourly(), tracker: WCLT.info(), measure: WCLM?.result() ?? null } : { hourly: [], tracker: null, measure: null }, { ...cors, 'Cache-Control': 'no-store' });
       }
       if (url.pathname === '/admin/vigie' && req.method === 'GET') {
         if (!s) return send(res, 401, { error: 'non connecté' }, cors);

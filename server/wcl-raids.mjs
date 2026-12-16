@@ -149,8 +149,15 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
   // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
   // seen : code → fin du rapport déjà lu ; todo : rapports à lire [{ code, zone, end }] (sur disque : rien perdu au redémarrage)
-  const st = { zones: null, zonesAt: 0, rescan: {}, firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
-  const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); } };
+  const st = { zones: null, zonesAt: 0, rescan: {}, hourly: [], firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
+  // 16/12 (CHEF, courbe admin) : consommation par heure de quota (fenêtre repérée par la minute de remise à zéro), 24 gardées
+  const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); noteHour(r); } };
+  function noteHour(r) {
+    const spent = +r.pointsSpentThisHour, reset = +r.pointsResetIn; if (!Number.isFinite(spent) || !Number.isFinite(reset)) return;
+    const end = Math.round((now() + reset * 1000) / 60e3) * 60e3, last = st.hourly[st.hourly.length - 1];
+    if (last && Math.abs(last.end - end) <= 2 * 60e3) { last.spent = Math.max(last.spent, spent); last.limit = +r.limitPerHour || last.limit; return; }
+    st.hourly.push({ end, spent, limit: +r.limitPerHour || null }); if (st.hourly.length > 24) st.hourly.splice(0, st.hourly.length - 24);
+  }
   const freshRate = () => (st.rate && now() - st.rateAt <= (Number(st.rate.pointsResetIn) > 0 ? st.rate.pointsResetIn * 1000 : 3600e3) ? st.rate : null);
   try {
     const s = load();
@@ -159,6 +166,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Array.isArray(s?.zones)) st.zones = s.zones.map(z => ({ ...z, encounters: (z.encounters ?? []).map(x => ({ ...x, e: wclGameId(x.e) })) }));
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
     if (Number.isFinite(s?.zonesAt)) st.zonesAt = s.zonesAt;
+    if (Array.isArray(s?.hourly)) st.hourly = s.hourly.filter(x => Number.isFinite(x?.end) && Number.isFinite(x?.spent)).slice(-24);
     if (s?.rescan && typeof s.rescan === 'object') for (const [z, v] of Object.entries(s.rescan)) if (Number.isFinite(v)) st.rescan[z] = v;
     if (s?.zoneAt && typeof s.zoneAt === 'object') for (const [z, v] of Object.entries(s.zoneAt)) if (Number.isFinite(v)) st.zoneAt[z] = v;
     if (Array.isArray(s?.seen)) st.seen = new Map(s.seen.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1])));
@@ -166,7 +174,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, hourly: st.hourly, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
   async function run() {
     if (st.running) return { skipped: 'en cours' };
     st.running = true;
@@ -295,6 +303,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     killsFor: region => [...st.firsts.values()].filter(k => k.region === region),
     // boss des zones découvertes, par raid (noms anglais de Warcraft Logs)
     bosses: () => Object.fromEntries((st.zones ?? []).map(z => [z.raid, z.encounters])),
+    // consommation WCL par heure de quota (admin) : { end (ISO, remise à zéro), spent, limit }
+    hourly: () => st.hourly.map(x => ({ end: new Date(x.end).toISOString(), spent: Math.round(x.spent * 100) / 100, limit: x.limit })),
     info: () => ({ at: st.at, err: st.err, running: st.running, todo: st.todo.length, active: st.active.size, seen: st.seen.size, zones: (st.zones ?? []).map(z => ({ raid: z.raid, zone: z.zone, bosses: z.encounters.length })), firsts: st.firsts.size,
       rate: st.rate ? { limit: st.rate.limitPerHour, spent: st.rate.pointsSpentThisHour, resetIn: st.rate.pointsResetIn } : null }),
   };

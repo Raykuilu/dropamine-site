@@ -449,3 +449,19 @@ test('wcl : file — Barrow et Hyjal d abord (plus récents en tête), puis les 
   await makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t }).run();
   assert.deepEqual(order, ['b2', 'h1', 'b1', 'o1', 'o2']);
 });
+
+test('wcl : consommation par heure de quota — une ligne par fenêtre, le plus haut relevé, 24 gardées, sur disque', async () => {
+  let t = T0, spent = 5, reset = 3000;
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 3600000 }) };
+    const { query } = JSON.parse(opt.body); const rate = { limitPerHour: 1000, pointsSpentThisHour: spent, pointsResetIn: reset };
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ({ data: { ...ZONES.data, rateLimitData: rate } }) };
+    return { ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate, reportData: { reports: { has_more_pages: false, data: [] } } } }) };
+  };
+  let saved = null; const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, save: x => { saved = x; } });
+  await tr.run(); t += 720e3; spent = 300; reset -= 720; await tr.run();
+  assert.equal(tr.hourly().length, 1); assert.equal(tr.hourly()[0].spent, 300); assert.equal(tr.hourly()[0].limit, 1000);
+  for (let i = 0; i < 30; i++) { t += 3600e3; spent = i; await tr.run(); }
+  assert.equal(tr.hourly().length, 24); assert.equal(saved.hourly.length, 24);
+  assert.ok(!/code|guild/.test(JSON.stringify(tr.hourly())));
+});
