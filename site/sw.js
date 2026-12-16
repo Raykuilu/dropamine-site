@@ -6,6 +6,10 @@
 // - lectures publiques de l'API : tranches à rafraîchissement espacé (API_TTL, validé par le user) ; toutes les autres lectures
 //   publiques : la dernière réponse réussie par adresse (sans le paramètre anti-cache nc=), servie si l'API échoue ou met plus de
 //   3 s ; jamais le compte (/me…, /hs/me-dash), ni une requête avec cookie, ni une écriture, ni Battle.net ;
+// - 16/12 (page Raids restée 14 h sur une vieille copie, sur le téléphone du user) : les données « en direct » (/hs/raids, /hs/status,
+//   /hs/dps, /hs/noel, /me/*) ne passent plus par ici ; pour les autres lectures, aucune copie de plus de 10 min (API_AGE) n'est
+//   servie à la place d'une réponse lente, ni sans relire le réseau. Réseau coupé ou API en erreur : la dernière copie sert
+//   encore, marquée « X-Dropamine-Cache » (mode hors ligne), jusqu'à la prochaine lecture réussie ;
 // - une réponse servie faute de réseau porte « X-Dropamine-Cache: <date ISO de la copie> » : la page peut écrire « données du hh:mm ».
 // Taille (02/12, 200 Mo vus sur un téléphone) : les portraits et icônes de Blizzard chargés sans CORS sont des réponses « opaques »,
 // que Chrome compte environ 7 Mo chacune dans le quota, quelle que soit leur vraie taille : elles ne sont plus gardées (le cache
@@ -25,9 +29,11 @@ const SLOW = 3e3;   // au-delà : la copie en cache
 // fiches et guildes à l'heure)
 const H = 36e5;
 const API_TTL = { '/hs/rank': 3 * H, '/hs/guilds': 3 * H, '/hs/pending': 3 * H, '/hs/codex': 24 * H, '/hs/rsinfo': 24 * H, '/hs/marks': 3 * H,
-  '/hs/guild': H, '/hs/char': H, '/hs/status': H };
-// jamais en cache : compte et données personnelles, écritures, santé du serveur, recherches (une par lettre tapée)
-const API_NEVER = /^\/(me\b|hs\/me|hs\/lookup|hs\/search|hs\/refresh|auth|bnet|admin|push|client|runs|hunt|upload|hit|health|stats|shot)/;
+  '/hs/guild': H, '/hs/char': H };
+const API_AGE = 10 * 60e3;   // 16/12 : jamais une copie de plus de 10 min sans nouvelle lecture réussie (plafonne API_TTL)
+// jamais en cache : compte et données personnelles, écritures, santé du serveur, recherches (une par lettre tapée) ; données en direct
+// (16/12) : raids, état du serveur, classement DPS, compteur de Noël
+const API_NEVER = /^\/(me\b|hs\/me|hs\/raids|hs\/status|hs\/dps|hs\/noel|hs\/lookup|hs\/search|hs\/refresh|auth|bnet|admin|push|client|runs|hunt|upload|hit|health|stats|shot)/;
 const API_MAX = 120, IMG_MAX = 150, DATA_MAX = 40, BUDGET = 20e6;
 const PRECACHE = ['./', 'index.html', 'img/logo-64.webp', 'icons/icon-192.png', 'manifest.webmanifest'];
 
@@ -65,8 +71,10 @@ async function stale(hit) {
   return new Response(await hit.blob(), { status: hit.status, statusText: hit.statusText, headers });
 }
 // réseau d'abord ; s'il échoue, ou s'il met plus de SLOW alors qu'une copie existe : la copie (la réponse arrivée ensuite la remplace)
-function raceCopy(e, net, hit) {
+// maxAge : au-delà, la copie ne remplace pas une réponse lente (on attend le réseau) ; elle sert seulement s'il échoue
+function raceCopy(e, net, hit, maxAge = 0) {
   if (!hit) return net;
+  if (maxAge && Date.now() - (+hit.headers.get('x-sw-at') || 0) >= maxAge) return net.then(res => res.ok || res.status === 404 ? res : stale(hit), () => stale(hit));
   const late = net.then(res => res, () => null);
   e.waitUntil(late);
   let timer;
@@ -116,12 +124,12 @@ function apiKey(url) { const u = new URL(url); u.searchParams.delete('nc'); retu
 async function apiRead(e, req, ttl) {
   const cache = await caches.open(API), key = apiKey(req.url), hit = await cache.match(key);
   const at = hit ? +hit.headers.get('x-sw-at') || 0 : 0;
-  if (hit && ttl && !new URL(req.url).searchParams.has('nc') && Date.now() - at < ttl) return hit;
+  if (hit && ttl && !new URL(req.url).searchParams.has('nc') && Date.now() - at < Math.min(ttl, API_AGE)) return hit;
   const net = fetch(req).then(async res => {
     if (res.ok && res.type !== 'opaque') { await keep(cache, key, res); await cap(API, API_MAX); trim(); }
     return res;
   });
-  return raceCopy(e, net, hit);
+  return raceCopy(e, net, hit, API_AGE);
 }
 
 // tout défaut du service worker retombe sur le réseau seul : jamais une page bloquée par lui

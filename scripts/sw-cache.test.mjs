@@ -17,7 +17,7 @@ test('service worker : classements toutes les 3 h, Codex une fois par jour, fich
 });
 
 test('service worker : rien de personnel ni d\'écriture en cache (compte, tableau de bord, sorties)', () => {
-  for (const p of ['/me', '/hs/me-dash', '/runs', '/upload', '/hs/lookup', '/hs/search']) assert.equal(ctx.API_TTL[p], undefined, p);
+  for (const p of ['/me', '/hs/me-dash', '/runs', '/upload', '/hs/lookup', '/hs/search', '/hs/status', '/hs/raids', '/hs/dps', '/hs/noel']) assert.equal(ctx.API_TTL[p], undefined, p);
   assert.match(src, /if \(req\.method !== 'GET'\) return;/);
 });
 
