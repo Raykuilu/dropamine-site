@@ -1,9 +1,9 @@
 // Audit de cohérence (16/12), règles 4 à 12 côté site
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8'), html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-test('règle 4 : « Toutes · EU · US », la région de l’en-tête par défaut, « EU face à US »', () => {
-  assert.match(app, /allR: \['All', 'Toutes'\]/); assert.match(app, /let rbReg = '',/); assert.match(app, /const rbR = \(\) => rbReg \|\| \(state\.region === 'us' \? 'us' : 'eu'\);/);
-  assert.match(app, /if \(!reg\) reg = state\.region === 'us' \? 'us' : 'eu';/); assert.match(app, /dpGapO: \['EU vs US', 'EU face à US'\]/);
+test('règle 4 : « Toutes · EU · US », « Toutes » par défaut (user, 16/12), « EU face à US »', () => {
+  assert.match(app, /allR: \['All', 'Toutes'\]/); assert.match(app, /let rbReg = '',/); assert.match(app, /const rbR = \(\) => rbReg \|\| 'all';/);
+  assert.match(app, /if \(!reg\) reg = 'all';/); assert.match(app, /dpGapO: \['EU vs US', 'EU face à US'\]/);
 });
 test('règle 5 : abréviation tirée du nom affiché', () => {
   const ab = (0, eval)('(' + app.match(/const rbAbbr = (r => [^\n]*?);   \/\//)[1] + ')');

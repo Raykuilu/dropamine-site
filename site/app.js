@@ -7396,7 +7396,7 @@ const Raids = (() => {
   const lives = () => { const m = rbLvA(); return m === 'none' ? Promise.resolve(NO_LIVE) : m === 'demo' ? Promise.resolve(null)
     : Hs.get('/hs/live', 60e3).then(x => x && Array.isArray(x.live) ? x : NO_LIVE).catch(() => NO_LIVE); };
   const rbAbbr = r => r.id === 'ony' ? 'Ony' : String(r.name || r.en || '?').replace(/(^|\s)[dl]['’]/gi, '$1').split(/\s+/).filter(w => w && !/^(of|the|de|du|des|la|le|les)$/i.test(w)).map(w => w[0]).join('').slice(0, 3).toUpperCase();   // 16/12 (audit, règle 5) : du nom affiché
-  const rbR = () => rbReg || (state.region === 'us' ? 'us' : 'eu');   // 16/12 (audit, règle 4) : part de la région de l'en-tête
+  const rbR = () => rbReg || 'all';   // 16/12 (user : « Par default all, pas EU ») : « Toutes » par défaut (annule cette partie de la règle 4)
   const rbRegChip = g => g ? `<span class="rb-rg">${esc(String(g).toUpperCase())}</span>` : '';
   // source d'un kill : « wcl », « addon » ou « both » (serveur) ; avant ces champs, le statut « logged » vaut Warcraft Logs, le reste l'addon
   const rbSrc = f => { const s = f?.source || (f?.status === 'logged' ? 'wcl' : 'addon'); return s === 'addon' ? `<span class="rb-src">${t('rbAddonS')}</span>` : '<span class="rb-src w">WCL</span>'; };
@@ -8430,7 +8430,7 @@ const Dps = (() => {
     const el = $('#dps-panel'); if (!el) return;
     if (!Bnet.ready?.()) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) return home();
-    if (!reg) reg = state.region === 'us' ? 'us' : 'eu';   // 16/12 (audit, règle 4) : région de l'en-tête
+    if (!reg) reg = 'all';   // 16/12 (user : « Par default all, pas EU ») : « Toutes » par défaut
     if (!ZL) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); zones().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (ALLOK == null && !state.dpz) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); probe().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (zone().all) { boss = 0; if (state.dpv) state.dpv = ''; }
