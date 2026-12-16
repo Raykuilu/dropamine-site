@@ -3645,6 +3645,10 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
   .dv-r>.dv-rk{grid-area:rk}.dv-r>.dv-ic{grid-area:ic}.dv-r>.dv-rn{grid-area:nm}.dv-r>.dv-bar{grid-area:bar}.dv-r>.dv-iv{grid-area:iv}.dv-r>.dv-dl{grid-area:dl}
   .dv-kf p{gap:8px}.dv-kf em{font-size:var(--fs-16)}.dv-gap li{grid-template-columns:minmax(0,8em) minmax(0,1fr)}
 }
+/* DPS v2, calcul en cours (16/12) : bandeau de progression, spés en attente (texte à la place de la fiole et du chiffre) */
+.dv-prog{margin:0;font-size:var(--fs-14);color:var(--gold);display:flex;align-items:center;gap:6px}
+.dv-wt{grid-column:4/-1;justify-self:end;font-size:var(--fs-14);color:var(--muted)}
+@media (max-width:559px){.dv-r.dv-pnd>.dv-wt{grid-area:auto;grid-column:4/-1;grid-row:1}}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4665,4 +4669,6 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-foot{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
 .dv-src{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media (max-width:559px){.dv-kf em{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
+.dv-prog{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
+.dv-wt{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */

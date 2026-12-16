@@ -8033,7 +8033,7 @@ Object.assign(I18N, {
   dvPatchS: ['Estimate {e} → measured {m} · index {a} → {b}', 'Estimé {e} → mesuré {m} · indice {a} → {b}'], dvCi: ['95 % CI {a} to {b}', 'IC 95 % {a} à {b}'],
   dvPatchW: ['Team estimate · waiting for logs ({n} parses after the patch so far)', 'Estimation de l’équipe · en attente des logs ({n} parses après le patch pour l’instant)'],
   dvPatchE2: ['Team estimate · not measured yet', 'Estimation de l’équipe · pas encore mesuré'],
-  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
+  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
   dvKfRise: ['Biggest rise', 'Plus forte hausse'], dvKfGap: ['Biggest EU / US gap', 'Plus gros écart EU / US'], dvKfAll: ['With several targets', 'Avec plusieurs cibles'],
   dvTierT: ['Tier {t}', 'Palier {t}'], dvTierS: ['{s} and up', '{s} et plus'], dvTierA: ['{a} to {a1}', '{a} à {a1}'], dvTierB: ['{b} to {b1}', '{b} à {b1}'], dvTierC: ['under {b}', 'sous {b}'],
   dvLow: ['small sample', 'échantillon faible'], dvLowT: ['Fewer than {n} characters', 'Moins de {n} personnages'],
@@ -8070,23 +8070,33 @@ const Dps2 = (() => {
   const img = (d, sz) => `<img class="dv-ic" src="${icOf(d.c, d.k)}" data-fb="${CLASS_ICON[d.c] ? icon('classicon_' + CLASS_ICON[d.c]) : ''}" width="${sz}" height="${sz}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
   // palier (16/12, CHEF) : seuils de method.tiers (S 110, A 100, B 92), C en dessous
   const tier = (v, T = J?.method?.tiers ?? {}) => v >= (T.S ?? 110) ? 'S' : v >= (T.A ?? 100) ? 'A' : v >= (T.B ?? 92) ? 'B' : 'C';
-  let J = null, JP = null, more = false, aff = false, rz = 0, jz = '';
-  const okJ = j => j && j.lists?.single && j.lists?.all ? j : Promise.reject(new Error('vide'));
+  let J = null, JP = null, more = false, aff = false, rz = 0, jz = '', rf = 0;
+  // 16/12 (CHEF) : la route répond 200 dès la première case lue, avec progress { read, total, done }, pending [{ e, class, spec }]
+  // et bosses[].pending ; 503 tant qu'aucune case n'est lue. Données partielles acceptées (listes absentes : vides)
+  const okJ = j => j && typeof j.lists === 'object' && j.lists ? (j.lists.single ??= {}, j.lists.all ??= {}, j) : Promise.reject(new Error('vide'));
+  // repli sur l'exemple (badge Maquette) : 503 (aucune case lue), 404 (route pas encore posée) ou erreur réseau ; jamais à la place de vraies données
+  const exOk = e => e === 503 || e === 404 || e instanceof TypeError;
   const load = z => { if (jz !== z) { JP = null; J = null; jz = z; }
     return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ)
-      .catch(() => fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ))   // route pas encore en ligne : exemple
-      .then(j => { J = j; return j; }).catch(() => { JP = null; return null; }); };
+      .catch(e => exOk(e) ? fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ) : Promise.reject(e))
+      .then(j => { if (j._exemple && J && !J._exemple && jz === z) return J; J = j; return j; }).catch(() => { JP = null; return null; }); };   // relecture en panne : les vraies données restent
   const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') && (k !== 'b' || !J || (J.bosses ?? []).some(x => String(x.e) === d[k])) ? d[k] : ''; return o; };
   const set = o => { const p = { ...P(), ...o }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
   const isDef = p => p.pc === '95' && p.rg === 'all' && !p.b && p.md === 'live';
   // lignes d'un rôle et d'une liste pour les réglages : centile (idx), région (rapport EU ou US / monde, au 95e), boss (perBoss.idx95, 95e)
+  // valeur absente (null : spé encore en calcul) : pas de chiffre, jamais 0
+  const num = v => v == null || v === '' ? NaN : +v;
   const rows = (p, sc = p.sc) => { const R = J.lists[sc]?.[p.rl] ?? [];
-    const L = R.map(r => { const s = sp(r), i95 = +r.idx?.['95'], pb = p.b ? r.perBoss?.[p.b] : null, eu = +r.region?.EU?.idx95, us = +r.region?.US?.idx95;
-      const base = p.b ? (pb ? +pb.idx95 : NaN) : +((p.md === 'photo' && r.idxPhoto ? r.idxPhoto : r.idx)?.[p.pc] ?? i95), f = p.rg === 'eu' && eu && i95 ? eu / i95 : p.rg === 'us' && us && i95 ? us / i95 : 1;
+    const L = R.map(r => { const s = sp(r), i95 = num(r.idx?.['95']), pb = p.b ? r.perBoss?.[p.b] : null, eu = +r.region?.EU?.idx95, us = +r.region?.US?.idx95;
+      const base = p.b ? (pb ? num(pb.idx95) : NaN) : num((p.md === 'photo' && r.idxPhoto ? r.idxPhoto : r.idx)?.[p.pc] ?? i95), f = p.rg === 'eu' && eu && i95 ? eu / i95 : p.rg === 'us' && us && i95 ? us / i95 : 1;
       return { ...s, r, v: Math.round(base * f), chars: pb ? pb.chars : r.chars, low: pb ? !!pb.low : !!r.low, gap: eu && us ? 100 * (eu / us - 1) : null, rankPhoto: r.rankPhoto }; }).filter(x => Number.isFinite(x.v));
     if (p.md === 'photo') L.sort((a, b) => (a.rankPhoto ?? 99) - (b.rankPhoto ?? 99)); else L.sort((a, b) => b.v - a.v || (a.r.rank ?? 99) - (b.r.rank ?? 99));
     L.forEach((x, i) => { x.rank = i + 1; x.dr = p.md === 'live' ? (isDef(p) ? x.r.move ?? null : x.rankPhoto != null ? x.rankPhoto - x.rank : null) : null; });
     return L; };
+  const pendRows = (p, sc = p.sc) => { const Q = J.pending ?? []; if (!Q.length) return [];
+    const ids = new Set(Q.filter(q => !p.b || String(q.e) === String(p.b)).map(q => sp(q).id));
+    const have = new Set(rows(p, sc).map(y => y.id)); return (J.lists[sc]?.[p.rl] ?? []).map(r => ({ ...sp(r), r })).filter(x => ids.has(x.id) && !have.has(x.id)); };
+  const prog = () => { const g = J.progress; return g && g.done === false && Number.isFinite(+g.total) && +g.total > 0 ? g : null; };
   const scale = L => { const vs = L.map(r => r.v); return { lo: Math.min(70, Math.floor(Math.min(...vs, 100) - 6)), hi: Math.max(130, Math.ceil(Math.max(...vs, 100) + 6)) }; };
   const xp = (v, S) => Math.max(0, Math.min(100, (v - S.lo) / (S.hi - S.lo) * 100));
   // fiole : remplissage à la couleur de la classe, trait clair à 100 ; hachures = effet estimé d'un patch (de v à v × (1 + est))
@@ -8103,7 +8113,7 @@ const Dps2 = (() => {
       <details class="dv-aff"${aff ? ' open' : ''}><summary>${t('dvAff')}<small> · ${esc(pcL(p))} · ${esc(rgL(p))}${p.b ? ' · ' + esc(bossN(p.b)) : ''}</small></summary><div class="dv-affb">
         <label><i>${t('dvPcT')}</i>${seg('pc', p.b ? '95' : p.pc, pcs.map(v => [v, v === '50' ? t('dvMed') : ord(+v), p.b && v !== '95' ? t('dvPcB') : '']), t('dvPcT'))}</label>
         <label><i>${t('dpReg')}</i>${seg('rg', p.rg, [['all', t('dpAll')], ['eu', 'EU'], ['us', 'US'], ['gap', t('dpGapO')]], t('dpReg'))}</label>
-        <label class="dv-sel"><i>${t('dvBoss')}</i><select data-dvb><option value="">${esc(t('dpAllB', { n: B.length }))}</option>${B.map(b => `<option value="${b.e}"${String(p.b) === String(b.e) ? ' selected' : ''}>${esc(nm(b.name))}${b.cleave ? ` · ${esc(t('dvCleaveS'))}` : ''}${b.low ? ` · ${esc(t('dvLow'))}` : ''}</option>`).join('')}</select></label></div></details></div>`; };
+        <label class="dv-sel"><i>${t('dvBoss')}</i><select data-dvb><option value="">${esc(t('dpAllB', { n: B.length }))}</option>${B.map(b => `<option value="${b.e}"${String(p.b) === String(b.e) ? ' selected' : ''}>${esc(nm(b.name))}${b.cleave ? ` · ${esc(t('dvCleaveS'))}` : ''}${b.low ? ` · ${esc(t('dvLow'))}` : ''}${+b.pending > 0 ? ` · ${esc(t('dvPendB', { n: +b.pending }))}` : ''}</option>`).join('')}</select></label></div></details></div>`; };
 
   const patchHtml = (p, L, S) => { const pt = (J.patches ?? []).slice(-1)[0], by = new Set(L.map(r => r.id)), ps = (pt?.specs ?? []).map(s => ({ ...s, ...sp(s) })).filter(s => by.has(s.id)); if (!ps.length) return '';
     const ms = ps.filter(s => s.status === 'mesuré' && s.measuredPct != null), lead = ms.slice().sort((a, b) => (b.rank?.[0] - b.rank?.[1]) - (a.rank?.[0] - a.rank?.[1]))[0];
@@ -8127,9 +8137,11 @@ const Dps2 = (() => {
   const rankHtml = (p, L, S) => { const pend = Object.fromEntries((J.patches ?? []).slice(-1).flatMap(x => x.specs ?? []).filter(s => s.status !== 'mesuré').map(s => [sp(s).id, s.estPct])), cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), M = J.method ?? {};
     const dup = new Set(L.map(r => r.k).filter((k, i, a) => a.indexOf(k) !== i)), row = (r, i) => { const T = tier(r.v);
       return `<li class="dv-r${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span>${r.low ? `<small class="dv-low" title="${esc(t('dvLowT', { n: M.minChars ?? 10 }))}">${t('dvLow')}</small>` : ''}</span>
-        ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null)}<span class="dv-iv num">${r.v}</span>${chip(r.dr)}</li>`; };
+        ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null)}<span class="dv-iv num">${r.v}</span>${chip(r.dr)}</li>`; },
+      wrow = (r, i) => `<li class="dv-r dv-pnd${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num" aria-hidden="true">–</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}</span><span class="dv-wt">${t('dvPendR')}</span></li>`,
+      W = pendRows(p), N = L.length + W.length;
     return `<section class="dv-card dv-rank"><h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}
-      <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}</ol>${L.length > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: L.length })}</button>` : ''}
+      <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}${W.map((r, i) => wrow(r, L.length + i)).join('')}</ol>${N > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: N })}</button>` : ''}
       <p class="dv-leg">${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: M.tiers?.S ?? 110, a: M.tiers?.A ?? 100, b: M.tiers?.B ?? 92, a1: (M.tiers?.S ?? 110) - 1, b1: (M.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`; };
 
   const gapHtml = (p, L) => { const G = L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)), S = p.rg === 'gap' ? G : G.slice(0, 5), mx = Math.max(1, ...S.map(r => Math.abs(r.gap)));
@@ -8159,6 +8171,7 @@ const Dps2 = (() => {
 
   const html = () => { const p = P(), L = rows(p), S = scale(L), fr = Date.parse(J.at);
     return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
+      ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, J.source || 'Warcraft Logs')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
       ${controls(p)}${patchHtml(p, L, S)}${kfs(p, L)}
       <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
@@ -8173,7 +8186,8 @@ const Dps2 = (() => {
     if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) { if (!admHint()) return home(); el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (j && state.view === 'dps') draw(); }); return; }
-    el.innerHTML = html(); chart(); };
+    el.innerHTML = html(); chart();
+    clearTimeout(rf); if (prog()) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden) { rf = setTimeout(again, 60e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-dv],#dps2-panel [data-dvmore]'); if (!b || b.disabled) return;
     if (b.dataset.dvmore != null) { more = !more; const ol = $('#dps2-panel .dv-list'); ol?.classList.toggle('all', more); b.setAttribute('aria-expanded', more); b.textContent = t(more ? 'dvLess' : 'dvMore', { n: ol?.children.length ?? 0 }); return; }
     const k = b.dataset.dv, v = b.dataset.v; if (P()[k] === v) return; set({ [k]: v }); });

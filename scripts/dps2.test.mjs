@@ -27,7 +27,7 @@ test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ;
 
 test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route ne répond pas ; un seul appel, réglages côté page', () => {
   assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps2\?raid=\$\{encodeURIComponent\(z \|\| 'hyjal'\)\}`\)/);
-  assert.match(mod, /\.catch\(\(\) => fetch\('dps2-exemple\.json'\)/);
+  assert.match(mod, /\.catch\(e => exOk\(e\) \? fetch\('dps2-exemple\.json'\)/);
   assert.equal((mod.match(/fetch\(/g) ?? []).length, 2);
   assert.ok(!existsSync(new URL('../site/dps-exemple.json', import.meta.url)), 'ancien exemple retiré');
 });
@@ -90,4 +90,20 @@ test('clic sur un raid (16/12, user : « Clic sur raid amené à l’accueil »)
   // lien d'un boss d'un autre raid (Raids → ?p=dps&z=barrow&b=3487) alors que les données n'ont que Hyjal : classement complet, pas « Rien pour l’instant » partout
   assert.match(mod, /\(k !== 'b' \|\| !J \|\| \(J\.bosses \?\? \[\]\)\.some\(x => String\(x\.e\) === d\[k\]\)\)/);
   assert.ok(!J.bosses.some(b => String(b.e) === '3487') && J.bosses.length > 0, 'l’exemple ne connaît pas ce boss de Barrow');
+});
+
+test('calcul en cours (16/12, CHEF) : bandeau « X / N cases lues » avec les vraies données, spés en attente sans chiffre, exemple seulement pour 503, 404 ou réseau', () => {
+  assert.match(mod, /const exOk = e => e === 503 \|\| e === 404 \|\| e instanceof TypeError;/);
+  assert.match(mod, /\.catch\(e => exOk\(e\) \? fetch\('dps2-exemple\.json'\)[^\n]*: Promise\.reject\(e\)\)/, '500 ou réponse illisible : l’attente et sa relance, pas l’exemple');
+  assert.match(mod, /if \(j\._exemple && J && !J\._exemple && jz === z\) return J;/, 'relecture en panne : les vraies données restent');
+  assert.match(mod, /const prog = \(\) => \{ const g = J\.progress; return g && g\.done === false/);
+  assert.match(mod, /class="dv-prog" role="status"/); assert.match(mod, /t\('dvProg', \{ r: /);
+  assert.match(mod, /const num = v => v == null \|\| v === '' \? NaN : \+v;/, 'idx null : pas de chiffre (avant : 0)');
+  assert.doesNotMatch(mod, /i95 = \+r\.idx/);
+  assert.match(mod, /wrow = \(r, i\) => `<li class="dv-r dv-pnd/); assert.match(mod, /<span class="dv-wt">\$\{t\('dvPendR'\)\}<\/span><\/li>`/);
+  assert.match(mod, /\+b\.pending > 0 \? ` · \$\{esc\(t\('dvPendB'/);
+  assert.match(mod, /if \(prog\(\)\) rf = setTimeout\(function again\(\)/, 'relu toutes les 60 s tant que le calcul n’est pas fini');
+  for (const k of ['dvProg', 'dvPendR', 'dvPendB']) assert.match(app, new RegExp(`${k}: \\['[^']+', '[^']+'\\]`));
+  assert.match(css, /\.dv-prog\{[^}]*font-size:var\(--fs-14\)/); assert.match(css, /\.dv-wt\{grid-column:4\/-1/);
+  assert.ok(css.indexOf('.dv-wt{') < css.indexOf('/* ==== Charte typo D2'));
 });
