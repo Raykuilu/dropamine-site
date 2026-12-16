@@ -4,15 +4,19 @@ import { readFileSync } from 'node:fs';
 import { makeCfAnalytics, makeBudget, CF_ANALYTICS } from './cf-analytics.mjs';
 
 const TOKEN = 'tok-SECRET-0123456789abcdef', ZONE = '0123456789abcdef0123456789abcdef';
-const settingsAll = { httpRequests1hGroups: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_bytes', 'sum_cachedBytes', 'sum_threats', 'sum_responseStatusMap_edgeResponseStatus', 'sum_responseStatusMap_requests'] },
+const settingsAll = { httpRequests1hGroups: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_bytes', 'sum_cachedBytes', 'sum_threats', 'sum_pageViews', 'sum_responseStatusMap_edgeResponseStatus', 'sum_responseStatusMap_requests', 'sum_countryMap_clientCountryName', 'sum_countryMap_requests', 'dimensions_datetime'] },
+  httpRequests1dGroups: { enabled: true, maxDuration: 31539600, availableFields: ['sum_requests', 'sum_cachedRequests', 'sum_threats', 'sum_pageViews', 'dimensions_date'] },
   httpRequestsAdaptiveGroups: { enabled: true, maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['count', 'dimensions_userAgent', 'dimensions_verifiedBotCategory', 'dimensions_clientRequestPath', 'sum_edgeResponseBytes'] },
-  firewallEventsAdaptive: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['action', 'source', 'datetime'] } };
-const data = { h: [{ sum: { requests: 1000, cachedRequests: 600, bytes: 5e6, cachedBytes: 3e6, threats: 3, responseStatusMap: [{ edgeResponseStatus: 200, requests: 900 }, { edgeResponseStatus: 429, requests: 60 }, { edgeResponseStatus: 502, requests: 40 }] } },
-  { sum: { requests: 500, cachedRequests: 100, bytes: 1e6, cachedBytes: 0, threats: 0, responseStatusMap: [{ edgeResponseStatus: 200, requests: 500 }] } }],
+  firewallEventsAdaptive: { enabled: true, maxDuration: 259200, notOlderThan: 2678400, maxPageSize: 10000, availableFields: ['action', 'source', 'datetime', 'clientRequestPath', 'clientCountryName'] } };
+const data = { h: [{ dimensions: { datetime: '2026-12-16T01:00:00Z' }, sum: { requests: 1000, cachedRequests: 600, bytes: 5e6, cachedBytes: 3e6, threats: 3, pageViews: 80, countryMap: [{ clientCountryName: 'FR', requests: 700 }, { clientCountryName: 'US', requests: 300 }], responseStatusMap: [{ edgeResponseStatus: 200, requests: 900 }, { edgeResponseStatus: 429, requests: 60 }, { edgeResponseStatus: 502, requests: 40 }] } },
+  { dimensions: { datetime: '2026-12-16T00:00:00Z' }, sum: { requests: 500, cachedRequests: 100, bytes: 1e6, cachedBytes: 0, threats: 0, pageViews: 20, countryMap: [{ clientCountryName: 'US', requests: 500 }], responseStatusMap: [{ edgeResponseStatus: 200, requests: 500 }] } }],
+  d: [{ dimensions: { date: '2026-12-15' }, sum: { requests: 9000, cachedRequests: 400, threats: 1, pageViews: 700 } }],
+  vc: [{ count: 1100, dimensions: { verifiedBotCategory: 'AI Crawler' } }, { count: 60, dimensions: { verifiedBotCategory: 'Search Engine Crawler' } }],
+  ot: [{ count: 140 }],
   vb: [{ count: 700, dimensions: { verifiedBotCategory: 'Search Engine Crawler', userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1)' } }, { count: 50, dimensions: { verifiedBotCategory: 'Search Engine Crawler', userAgent: 'bingbot/2.0' } }, { count: 40, dimensions: { verifiedBotCategory: 'Social Media Bot', userAgent: 'Discordbot/2.0' } }],
   ou: [{ count: 300, dimensions: { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' } }, { count: 120, dimensions: { userAgent: 'python-requests/2.31' } }],
   op: [{ count: 90, dimensions: { clientRequestPath: '/w/eu/x' } }],
-  fw: [{ action: 'block', source: 'firewallManaged' }, { action: 'block', source: 'firewallManaged' }, { action: 'managed_challenge', source: 'securitylevel' }] };
+  fw: [{ action: 'block', source: 'firewallManaged', datetime: '2026-12-16T01:59:00Z', clientRequestPath: '/wp-login.php', clientCountryName: 'XX' }, { action: 'block', source: 'firewallManaged' }, { action: 'managed_challenge', source: 'securitylevel' }] };
 
 function fakeFetch({ settings = settingsAll, zone = data, fail = null, calls = [] } = {}) {
   const fn = async (url, opts) => {
@@ -41,11 +45,20 @@ test('cloudflare : totaux, cache, codes, user-agents, pare-feu ; clé seulement 
   assert.deepEqual([r.status['2xx'], r.status['4xx'], r.status['5xx']], [1400, 60, 40]);
   assert.deepEqual(r.status.top4xx5xx, [{ code: 429, n: 60 }, { code: 502, n: 40 }]);
   assert.equal(r.bots.verified[0].ua, 'Mozilla/5.0 (compatible; Googlebot/2.1)'); assert.equal(r.bots.verified.length, 3);
-  assert.deepEqual(r.bots.verifiedByCategory, [{ category: 'Search Engine Crawler', n: 750 }, { category: 'Social Media Bot', n: 40 }]);
+  assert.deepEqual(r.bots.verifiedByCategory, [{ category: 'AI Crawler', n: 1100 }, { category: 'Search Engine Crawler', n: 60 }]);   // vc : totaux exacts par catégorie
   assert.deepEqual(r.bots.others.map(x => x.n), [300, 120]); assert.equal(r.bots.othersSplit, true);
   assert.deepEqual(r.bots.unverifiedBotPaths, [{ path: '/w/eu/x', n: 90 }]); assert.match(r.bots.unverifiedBotRule, /bot, crawl, spider, python/);
   const q = f.calls[1].body.query; assert.match(q, /verifiedBotCategory_neq: ""/); assert.match(q, /OR: \[\{ userAgent_like: "%bot%" \}/);
-  assert.deepEqual(r.firewall, { events: 3, capped: false, byAction: [{ action: 'block', n: 2 }, { action: 'managed_challenge', n: 1 }], bySource: [{ source: 'firewallManaged', n: 2 }, { source: 'securitylevel', n: 1 }] });
+  const { recent, ...fw } = r.firewall;
+  assert.deepEqual(fw, { events: 3, capped: false, byAction: [{ action: 'block', n: 2 }, { action: 'managed_challenge', n: 1 }], bySource: [{ source: 'firewallManaged', n: 2 }, { source: 'securitylevel', n: 1 }] });
+  assert.deepEqual(recent[0], { t: '2026-12-16T01:59:00Z', action: 'block', source: 'firewallManaged', path: '/wp-login.php', country: 'XX' }); assert.equal(recent.length, 3);
+  assert.ok(!f.calls[1].body.query.match(/clientIP/i), 'jamais d’adresse IP demandée');
+  assert.deepEqual(r.hourly24.map(h => h.t), ['2026-12-16T00:00:00Z', '2026-12-16T01:00:00Z']);
+  assert.deepEqual(r.hourly24[1], { t: '2026-12-16T01:00:00Z', requests: 1000, cached: 600, threats: 3, s4xx: 60, s5xx: 40 });
+  assert.deepEqual(r.countries, [{ c: 'US', n: 800 }, { c: 'FR', n: 700 }]); assert.equal(r.pageViews, 100);
+  assert.deepEqual(r.daily30, [{ d: '2026-12-15', requests: 9000, cached: 400, threats: 1, pageViews: 700 }]);
+  assert.match(f.calls[1].body.query, /date_geq: \$dFrom/); assert.equal(f.calls[1].body.variables.dFrom.length, 10);
+  assert.deepEqual([r.bots.total, r.bots.verifiedTotal, r.bots.unverifiedBotTotal, r.bots.humansEstimate, r.bots.humansShare], [1500, 1160, 140, 200, 0.133]);
   assert.deepEqual(r.sources, { totals: 'httpRequests1hGroups', userAgents: 'httpRequestsAdaptiveGroups', firewall: 'firewallEventsAdaptive' });
   assert.deepEqual(r.window, { hours: 24, totalsHours: 24, userAgentsHours: 24, firewallHours: 24 });
   assert.equal(f.calls.length, 2);   // settings + une requête de données
@@ -62,7 +75,7 @@ test('cloudflare : champs absents de availableFields jamais demandés, valeurs n
   assert.ok(!q.includes('cachedRequests') && !q.includes('threats') && !q.includes('userAgent') && !q.includes('firewallEventsAdaptive') && !q.includes('responseStatusMap'), q);
   assert.equal(r.requests, 10); assert.equal(r.cachedRequests, null); assert.equal(r.cachedShare, null); assert.equal(r.threats, null);
   assert.equal(r.bots, null); assert.equal(r.firewall, null); assert.equal(r.status, null);
-  assert.deepEqual(r.available, { httpRequests1hGroups: true, httpRequestsAdaptiveGroups: true, firewallEventsAdaptive: false });
+  assert.deepEqual(r.available, { httpRequests1hGroups: true, httpRequests1dGroups: false, httpRequestsAdaptiveGroups: true, firewallEventsAdaptive: false }); assert.equal(r.daily30, null); assert.equal(r.countries, null); assert.equal(r.pageViews, null);
 });
 
 test('cloudflare : fenêtre réduite à maxDuration de Cloudflare et signalée', async () => {
@@ -119,7 +132,7 @@ test('cloudflare : budget écrit et tenu (MAX_5MIN nœuds / 5 min, MAX_HOUR / h)
   t = 300e3; assert.equal(b.charge(2), true); assert.equal(b.charge(1), false);   // 6 sur l'heure
   t = 3600e3 + 1; assert.equal(b.charge(4), true);
   assert.ok(CF_ANALYTICS.MAX_5MIN <= 300 && CF_ANALYTICS.MAX_HOUR <= 300, 'bien sous les 300 / 5 min de Cloudflare');
-  // en usage : 1 nœud settings (6 h) + 5 nœuds de données toutes les 5 min au plus → 61 / h < MAX_HOUR (90)
+  // en usage : 1 nœud settings (6 h) + 8 nœuds de données toutes les 5 min au plus → 97 / h < MAX_HOUR (120)
   let n = 0; const f = fakeFetch(), cf = makeCfAnalytics({ token: TOKEN, zoneId: ZONE, fetch: f, now: () => t });
   for (t = 0; t < 3600e3; t += 10e3) { await cf.get(); await new Promise(res => setImmediate(res)); }
   for (const c of f.calls) n += c.body.query.includes('settings') ? 1 : (c.body.query.match(/: (httpRequests|firewall)\w+\(/g) ?? []).length;

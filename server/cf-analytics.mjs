@@ -11,12 +11,12 @@
 // Mémoire : une réponse gardée TTL (5 min) ; au-delà, la dernière réponse est servie tout de suite et une relecture part en fond.
 // Budget écrit (Cloudflare : 300 requêtes GraphQL par 5 min, chaque nœud compte) : MAX_5MIN et MAX_HOUR nœuds au plus.
 // Une panne de Cloudflare ne bloque rien : délai TIMEOUT, jamais d'exception, dernière réponse gardée avec error.
-export const CF_ANALYTICS = { TTL: 5 * 60e3, SETTINGS_TTL: 6 * 3600e3, TIMEOUT: 8000, WINDOW_H: 24, MAX_5MIN: 15, MAX_HOUR: 90, UA_ROWS: 10, PATH_ROWS: 10, FW_ROWS: 1000,
+export const CF_ANALYTICS = { TTL: 5 * 60e3, SETTINGS_TTL: 6 * 3600e3, TIMEOUT: 8000, WINDOW_H: 24, MAX_5MIN: 20, MAX_HOUR: 120, UA_ROWS: 10, PATH_ROWS: 10, COUNTRY_ROWS: 15, DAYS: 30, FW_RECENT: 20, FW_ROWS: 1000,
   URL: 'https://api.cloudflare.com/client/v4/graphql' };
 
 // robots non vérifiés : verifiedBotCategory vide ET user-agent qui ressemble à un robot (heuristique simple, écrite ici et renvoyée)
 export const BOT_UA_LIKE = ['%bot%', '%Bot%', '%crawl%', '%Crawl%', '%spider%', '%Spider%', '%python%', '%Python%', '%curl/%', '%wget%', '%Go-http-client%', '%axios%', '%node-fetch%', '%scrapy%', '%HeadlessChrome%'];
-const DATASETS = ['httpRequests1hGroups', 'httpRequestsAdaptiveGroups', 'firewallEventsAdaptive'];
+const DATASETS = ['httpRequests1hGroups', 'httpRequests1dGroups', 'httpRequestsAdaptiveGroups', 'firewallEventsAdaptive'];
 const isoMin = t => new Date(Math.floor(t / 60e3) * 60e3).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const num = v => (Number.isFinite(+v) ? +v : null);
 const ZONE_RE = /^[0-9a-f]{32}$/i;
@@ -74,12 +74,18 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
     const nodes = [], vars = { z: zoneId }, decl = ['$z: string'];
     const span = {};
     if (H?.enabled) {
-      const fields = ['requests', 'cachedRequests', 'bytes', 'cachedBytes', 'threats'].filter(x => has(H, 'sum_' + x));
-      const status = has(H, 'sum_responseStatusMap') ? ' responseStatusMap { edgeResponseStatus requests }' : '';
+      const fields = ['requests', 'cachedRequests', 'bytes', 'cachedBytes', 'threats', 'pageViews'].filter(x => has(H, 'sum_' + x));
+      const status = (has(H, 'sum_responseStatusMap') ? ' responseStatusMap { edgeResponseStatus requests }' : '') + (has(H, 'sum_countryMap') ? ' countryMap { clientCountryName requests }' : '');
       if (fields.length || status) {
         span.h = win(H); vars.hFrom = isoMin(to - span.h); vars.hTo = isoMin(to); decl.push('$hFrom: Time', '$hTo: Time');
-        nodes.push(`h: httpRequests1hGroups(limit: ${limits.WINDOW_H + 1}, filter: { datetime_geq: $hFrom, datetime_lt: $hTo }) { sum { ${fields.join(' ')}${status} } }`);
+        nodes.push(`h: httpRequests1hGroups(limit: ${limits.WINDOW_H + 1}, filter: { datetime_geq: $hFrom, datetime_lt: $hTo }) { dimensions { datetime } sum { ${fields.join(' ')}${status} } }`);
       }
+    }
+    const D1 = st.httpRequests1dGroups;   // 16/12 (ADMIN 2.0) : 30 derniers jours
+    if (D1?.enabled && has(D1, 'sum_requests')) {
+      const days = Math.min(limits.DAYS, D1.maxDuration ? Math.floor(D1.maxDuration / 86400) : limits.DAYS);
+      vars.dFrom = new Date(to - days * 86400e3).toISOString().slice(0, 10); vars.dTo = new Date(to).toISOString().slice(0, 10); decl.push('$dFrom: Date', '$dTo: Date');
+      nodes.push(`d: httpRequests1dGroups(limit: ${days + 1}, orderBy: [date_ASC], filter: { date_geq: $dFrom, date_leq: $dTo }) { dimensions { date } sum { ${['requests', 'cachedRequests', 'threats', 'pageViews'].filter(x => has(D1, 'sum_' + x)).join(' ')} } }`);
     }
     if (A?.enabled) {
       span.a = win(A); vars.aFrom = isoMin(to - span.a); vars.aTo = isoMin(to); decl.push('$aFrom: Time', '$aTo: Time');
@@ -87,6 +93,8 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
       if (has(A, 'dimensions_userAgent') && has(A, 'dimensions_verifiedBotCategory')) {   // 16/12 (CHEF) : robots vérifiés par catégorie / autres user-agents
         nodes.push(`vb: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory userAgent } }`);
         nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "" }) { count dimensions { userAgent } }`);
+        nodes.push(`vc: httpRequestsAdaptiveGroups(limit: 20, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory_neq: "" }) { count dimensions { verifiedBotCategory } }`);
+        nodes.push(`ot: httpRequestsAdaptiveGroups(limit: 1, filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count }`);
         if (has(A, 'dimensions_clientRequestPath')) nodes.push(`op: httpRequestsAdaptiveGroups(limit: ${limits.PATH_ROWS}, orderBy: [count_DESC], filter: { ${W}, verifiedBotCategory: "", OR: [${BOT_UA_LIKE.map(p => `{ userAgent_like: ${JSON.stringify(p)} }`).join(', ')}] }) { count dimensions { clientRequestPath } }`);
       } else if (has(A, 'dimensions_userAgent')) nodes.push(`ou: httpRequestsAdaptiveGroups(limit: ${limits.UA_ROWS}, orderBy: [count_DESC], filter: { ${W} }) { count dimensions { userAgent } }`);
       if (!nodes.some(n => n.startsWith('h:'))) {   // totaux de secours si httpRequests1hGroups manque
@@ -98,7 +106,7 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
     if (F?.enabled && has(F, 'action')) {
       span.f = win(F); vars.fFrom = isoMin(to - span.f); vars.fTo = isoMin(to); decl.push('$fFrom: Time', '$fTo: Time');
       const rows = Math.min(limits.FW_ROWS, F.maxPageSize || limits.FW_ROWS);
-      nodes.push(`fw: firewallEventsAdaptive(limit: ${rows}, orderBy: [datetime_DESC], filter: { datetime_geq: $fFrom, datetime_lt: $fTo }) { action${has(F, 'source') ? ' source' : ''} }`);
+      nodes.push(`fw: firewallEventsAdaptive(limit: ${rows}, orderBy: [datetime_DESC], filter: { datetime_geq: $fFrom, datetime_lt: $fTo }) { action${['source', 'datetime', 'clientRequestPath', 'clientCountryName'].filter(x => has(F, x)).map(x => ' ' + x).join('')} }`);
       span.fRows = rows;
     }
     if (!nodes.length) return shape({ at: t, error: 'aucune statistique ouverte à cette clé', settings: st, span });
@@ -111,7 +119,8 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
   function shape({ at, z = {}, settings: st, span, error }) {
     const out = { linked: true, at: new Date(at).toISOString(), stale: false, error: error ?? null,
       window: { hours: limits.WINDOW_H, totalsHours: null, userAgentsHours: null, firewallHours: null },
-      requests: null, cachedRequests: null, cachedShare: null, bytes: null, cachedBytes: null, threats: null,
+      requests: null, cachedRequests: null, cachedShare: null, bytes: null, cachedBytes: null, threats: null, pageViews: null,
+      hourly24: null, countries: null, daily30: null,
       status: null, bots: null, userAgentsSampled: true, firewall: null,
       sources: { totals: null, userAgents: null, firewall: null },
       available: Object.fromEntries(DATASETS.map(d => [d, !!st?.[d]?.enabled])) };
@@ -119,7 +128,15 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
     if (z.h) {
       out.sources.totals = 'httpRequests1hGroups'; out.window.totalsHours = Math.round(span.h / 3600e3);
       const tot = k => (S.some(s => s[k] != null) ? S.reduce((a, s) => a + (num(s[k]) ?? 0), 0) : null);
-      Object.assign(out, { requests: tot('requests'), cachedRequests: tot('cachedRequests'), bytes: tot('bytes'), cachedBytes: tot('cachedBytes'), threats: tot('threats') });
+      Object.assign(out, { requests: tot('requests'), cachedRequests: tot('cachedRequests'), bytes: tot('bytes'), cachedBytes: tot('cachedBytes'), threats: tot('threats'), pageViews: tot('pageViews') });
+      out.hourly24 = z.h.map(g => { const s = g?.sum ?? {}, m = Array.isArray(s.responseStatusMap) ? s.responseStatusMap : null;
+        const fam = d => (m ? m.filter(r => String(r.edgeResponseStatus)[0] === d).reduce((a, r) => a + (num(r.requests) ?? 0), 0) : null);
+        return { t: g?.dimensions?.datetime ?? null, requests: num(s.requests), cached: num(s.cachedRequests), threats: num(s.threats), s4xx: fam('4'), s5xx: fam('5') }; })
+        .sort((a, b) => String(a.t).localeCompare(String(b.t)));
+      if (S.some(x => Array.isArray(x.countryMap))) {
+        const c = {}; for (const x of S) for (const r of x.countryMap ?? []) c[r.clientCountryName] = (c[r.clientCountryName] ?? 0) + (num(r.requests) ?? 0);
+        out.countries = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, limits.COUNTRY_ROWS).map(([cc, n]) => ({ c: cc, n }));
+      }
       if (S.some(s => Array.isArray(s.responseStatusMap))) {
         const m = {}; for (const s of S) for (const r of s.responseStatusMap ?? []) m[r.edgeResponseStatus] = (m[r.edgeResponseStatus] ?? 0) + (num(r.requests) ?? 0);
         out.status = statusOf(m);
@@ -130,21 +147,28 @@ export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = pro
       if (z.as) { const m = {}; for (const r of z.as) m[r.dimensions?.edgeResponseStatus] = (m[r.dimensions?.edgeResponseStatus] ?? 0) + (num(r.count) ?? 0); out.status = statusOf(m); }
       if (z.ac) { const hit = z.ac.filter(r => ['hit', 'stale', 'revalidated', 'updating'].includes(String(r.dimensions?.cacheStatus))).reduce((a, r) => a + (num(r.count) ?? 0), 0); out.cachedRequests = hit; }
     }
+    if (z.d) out.daily30 = z.d.map(g => ({ d: g?.dimensions?.date ?? null, requests: num(g?.sum?.requests), cached: num(g?.sum?.cachedRequests), threats: num(g?.sum?.threats), pageViews: num(g?.sum?.pageViews) }));
     if (out.requests && out.cachedRequests != null) out.cachedShare = Math.round((out.cachedRequests / out.requests) * 1000) / 1000;
     if (z.vb || z.ou) {
       out.sources.userAgents = 'httpRequestsAdaptiveGroups'; out.window.userAgentsHours = Math.round(span.a / 3600e3);
       const ua = r => String(r.dimensions?.userAgent ?? '').slice(0, 160);
       const vb = z.vb ? z.vb.map(r => ({ category: String(r.dimensions?.verifiedBotCategory ?? '?'), ua: ua(r), n: num(r.count) ?? 0 })) : null;
-      const cats = vb ? Object.entries(vb.reduce((m, r) => { m[r.category] = (m[r.category] ?? 0) + r.n; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([category, n]) => ({ category, n })) : null;
+      const cats = z.vc ? z.vc.map(r => ({ category: String(r.dimensions?.verifiedBotCategory ?? '?'), n: num(r.count) ?? 0 })) : vb ? Object.entries(vb.reduce((m, r) => { m[r.category] = (m[r.category] ?? 0) + r.n; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([category, n]) => ({ category, n })) : null;
       out.bots = { verified: vb, verifiedByCategory: cats, others: z.ou ? z.ou.map(r => ({ ua: ua(r), n: num(r.count) ?? 0 })) : null,
         othersSplit: !!z.vb, unverifiedBotPaths: z.op ? z.op.map(r => ({ path: String(r.dimensions?.clientRequestPath ?? '').slice(0, 160), n: num(r.count) ?? 0 })) : null,
-        unverifiedBotRule: z.op ? 'verifiedBotCategory vide et user-agent contenant : ' + [...new Set(BOT_UA_LIKE.map(p => p.replace(/%/g, '').toLowerCase()))].join(', ') : null };
+        unverifiedBotRule: z.op || z.ot ? 'verifiedBotCategory vide et user-agent contenant : ' + [...new Set(BOT_UA_LIKE.map(p => p.replace(/%/g, '').toLowerCase()))].join(', ') : null };
+      // 16/12 (ADMIN 2.0) : totaux ; « humains » = estimation (total − robots vérifiés − robots reconnus par la règle), jamais négative
+      const vTot = z.vc ? out.bots.verifiedByCategory.reduce((a, c) => a + c.n, 0) : null, uTot = z.ot ? num(z.ot[0]?.count) ?? 0 : null;
+      Object.assign(out.bots, { total: out.requests, verifiedTotal: vTot, unverifiedBotTotal: uTot,
+        humansEstimate: out.requests != null && vTot != null && uTot != null ? Math.max(0, out.requests - vTot - uTot) : null });
+      out.bots.humansShare = out.bots.humansEstimate != null && out.requests ? Math.round((out.bots.humansEstimate / out.requests) * 1000) / 1000 : null;
     }
     if (z.fw) {
       out.sources.firewall = 'firewallEventsAdaptive'; out.window.firewallHours = Math.round(span.f / 3600e3);
       const by = k => Object.entries(z.fw.reduce((m, r) => { const v = String(r?.[k] ?? '?'); m[v] = (m[v] ?? 0) + 1; return m; }, {}))
         .sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ [k]: v, n }));
-      out.firewall = { events: z.fw.length, capped: z.fw.length >= span.fRows, byAction: by('action'), bySource: z.fw.some(r => r?.source != null) ? by('source') : null };
+      out.firewall = { events: z.fw.length, capped: z.fw.length >= span.fRows, byAction: by('action'), bySource: z.fw.some(r => r?.source != null) ? by('source') : null,
+        recent: z.fw.slice(0, limits.FW_RECENT).map(r => ({ t: r?.datetime ?? null, action: r?.action ?? null, source: r?.source ?? null, path: r?.clientRequestPath != null ? String(r.clientRequestPath).slice(0, 160) : null, country: r?.clientCountryName ?? null })) };   // sans IP (jamais demandée)
     }
     return out;
   }
