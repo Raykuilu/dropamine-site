@@ -1,0 +1,49 @@
+# Essai de voix pour la radio Dropamine : 3 voix françaises Piper (rhasspy/piper-voices), même texte, MP3 en artefact.
+# Branche « radio-essai » seulement : rien n'est déployé, aucun secret utilisé.
+name: radio-essai
+on:
+  push:
+    branches: [radio-essai]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  voix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Piper (binaire officiel 2023.11.14-2)
+        run: |
+          curl -fsSL -o piper.tgz https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
+          tar xzf piper.tgz
+          ./piper/piper --version || true
+      - name: Voix françaises
+        run: |
+          mkdir -p voix
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR
+          for v in siwis/medium/fr_FR-siwis-medium tom/medium/fr_FR-tom-medium upmc/medium/fr_FR-upmc-medium; do
+            n=$(basename $v)
+            curl -fsSL -o voix/$n.onnx "$base/$v.onnx"
+            curl -fsSL -o voix/$n.onnx.json "$base/$v.onnx.json"
+          done
+          ls -la voix
+      - name: Synthèse et MP3
+        run: |
+          mkdir -p extraits
+          i=0
+          for n in fr_FR-siwis-medium fr_FR-tom-medium fr_FR-upmc-medium; do
+            i=$((i+1)); short=$(echo $n | cut -d- -f2)
+            t0=$(date +%s.%N)
+            ./piper/piper --model voix/$n.onnx --output_file $n.wav --sentence_silence 0.35 < radio/texte.txt
+            t1=$(date +%s.%N)
+            ffmpeg -loglevel error -y -i $n.wav -codec:a libmp3lame -q:a 2 extraits/radio-essai-$i-$short.mp3
+            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 extraits/radio-essai-$i-$short.mp3)
+            echo "$short : synthèse $(echo "$t1 - $t0" | bc) s, durée $d s" | tee -a extraits/durees.txt
+          done
+          ls -la extraits
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radio-extraits
+          path: extraits/
+          retention-days: 14
