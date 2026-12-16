@@ -8312,7 +8312,7 @@ const Dps = (() => {
     L.forEach((d, i) => { const row = $(`[data-id="${d.id}"]`, el); Object.assign(d, { el: row, svg: $('svg', row), av: $('.dp-av', row), bt: $('.dp-bt', row), ez: $('.dp-ez', row), rk: $('.dp-rk', row), to: d.avg, rTo: rb[i] });
       d.p = d.svg.children[0]; d.g = d.svg.children[1]; d.bb = d.svg.children[2];
       const o = prev?.L.find(x => x.id === d.id), fromPrev = !reduce && hasP && d.prev != null;
-      d.from = o ? o.cur : fromPrev ? d.prev : d.avg; d.rFrom = o ? o.rNow : fromPrev ? ra[i] : rb[i]; d.cur = d.from; d.rNow = rb[i]; });
+      d.from = o ? o.cur : fromPrev ? d.prev : d.avg; d.rFrom = o ? o.rNow : fromPrev ? ra[i] : rb[i]; d.cur = d.from; d.rNow = rb[i]; d.placed = false; });   // ligne neuve : toujours replacée (16/12, « Le tri superpose »)
     return { el, L, max, W: 0, r };
   };
   const paint = (B, p, tt, sinceS) => {
@@ -8352,14 +8352,16 @@ const Dps = (() => {
   const frame = now => {
     raf = 0; if (state.view !== 'dps' || document.hidden || !boards.length) return;
     const s = (now - t0) / 1e3, p = reduce ? 1 : Math.min(1, s / trv);
-    if (p < 1 || now - last > 40 || reduce) { last = now; boards.forEach(B => paint(B, p, reduce ? 0 : now / 1e3, s)); }
+    if (p < 1 || now - last > 40 || reduce || !boards.done) { last = now; boards.forEach(B => paint(B, p, reduce ? 0 : now / 1e3, s)); }
     if (p >= 1 && !boards.done) { boards.done = true; boards.forEach(B => B.L.slice().sort((x, y) => x.rTo - y.rTo).forEach(d => B.el.append(d.el))); }   // ordre du DOM = rang (lecteurs d'écran)
-    if (!reduce && seen) raf = requestAnimationFrame(frame);
+    // 16/12 (user, Android 390 : « Le tri superpose ») : un tri en cours va toujours au bout, même classement hors de l'écran ; seule l'ondulation de repos s'arrête
+    if (!reduce && (seen || !boards.done)) raf = requestAnimationFrame(frame);
   };
   const wake = () => { if (!raf && state.view === 'dps' && !document.hidden) raf = requestAnimationFrame(frame); };
   const play = (fresh = true, tr = TR) => { trv = tr;   // nouvelles données : pastille « Nouvelles données » 3 s, puis l'ondulation de repos
     const prev = boards; boards = ROLES.map(r => mount(r, prev.find(b => b.r === r))).filter(Boolean);
     t0 = performance.now(); boards.done = false; side2(); trends();
+    boards.forEach(B => paint(B, reduce ? 1 : 0, 0, 0));   // lignes neuves placées tout de suite (sans position, elles s'empilent en haut jusqu'à la première image)
     if (fresh) { const nd = $('#dps-panel .dp-nd'); if (nd) { nd.hidden = false; clearTimeout(ndT); ndT = setTimeout(() => { nd.hidden = true; }, 3e3); } }
     io?.disconnect(); io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }) : null; boards.forEach(B => io?.observe(B.el));
     cancelAnimationFrame(raf); raf = 0; wake();

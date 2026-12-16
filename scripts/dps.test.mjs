@@ -119,3 +119,11 @@ test('curseur : 0 = « bas du top 100 » (le ~100e parse du top lu, pas le minim
   assert.match(mod, /const ordS = P => P === 50 \? t\('dpMed'\) : P === 0 \? t\('dpLowS'\)/);
   assert.doesNotMatch(app, /'[Mm]inimum'/);
 });
+
+test('tri du classement (16/12, « Le tri superpose » à 390) : chaque tri va au bout, lignes neuves placées tout de suite', () => {
+  assert.match(mod, /d\.rNow = rb\[i\]; d\.placed = false; \}\);/, 'ligne neuve : toujours replacée');
+  assert.match(mod, /if \(!reduce && \(seen \|\| !boards\.done\)\) raf = requestAnimationFrame\(frame\);/, 'classement hors écran : le tri finit quand même');
+  assert.match(mod, /if \(p < 1 \|\| now - last > 40 \|\| reduce \|\| !boards\.done\) \{/, 'dernière image (p = 1) toujours peinte');
+  assert.match(mod, /boards\.done = false; side2\(\); trends\(\);\n {4}boards\.forEach\(B => paint\(B, reduce \? 1 : 0, 0, 0\)\);/, 'position avant la première image');
+  assert.match(mod, /const play = \(fresh = true, tr = TR\) => \{[\s\S]{0,1200}cancelAnimationFrame\(raf\); raf = 0; wake\(\);/, 'un nouveau tri annule le précédent');
+});
