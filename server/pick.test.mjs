@@ -202,7 +202,7 @@ test('raids (02/12) : statistiques de boss lues (id, nom, victoires, dernier kil
   assert.equal(killVerified(1762787325 + 900, seen), false, 'à 15 min : « déclaré »');
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   assert.match(src, /if \(achStats\) sync\('boss \(historique\)', \(\) => saveBossLog\(db, w\.key, bossStats\(achStats\)\)\)/);
-  assert.match(src, /if \(isoDay\(d\) >= RAID_OPEN && raidWatch\.n < raidWatchDay && sched\.needsFill\('p2'\)\)/, 'raideurs en p2 à partir du 9/12, plafond par jour');
+  assert.match(src, /const raidDue = isoDay\(d\) >= RAID_OPEN && raidWatch\.n < raidWatchDay && sched\.needsFill\('p2'\);/, 'raideurs en p2 à partir du 9/12, plafond par jour');
 });
 
 test('/hs/all.gz (03/12) : fil des statistiques occupé → l’ancien export est servi en 2 s au plus, le nouveau le remplace ensuite', async () => {
