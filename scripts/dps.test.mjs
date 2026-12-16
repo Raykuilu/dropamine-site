@@ -89,14 +89,14 @@ test('lecture partielle (16/12) : « raid » porte l’id, boss non lus grisés,
   assert.match(app, /dpPart: \['Based on \{a\} of \{n\} bosses · reading in progress', 'Basé sur \{a\} boss sur \{n\} · lecture en cours'\]/);
 });
 
-test('« Tous les raids » (16/12, user) : moyenne pondérée par les boss lus, best = max, raids en vrai seulement, ?z=all, par défaut dès 2 raids en vrai', () => {
+test('« Tous les raids » (16/12, user) : chaque raid compte pareil, best = max, raids en vrai seulement, ?z=all, par défaut dès 2 raids en vrai', () => {
   assert.match(mod, /const ZALL = \{ id: 'all', order: 99, size: null, all: true, name: \{ en: 'All raids', fr: 'Tous les raids' \}/);
   assert.match(mod, /if \(state\.dpz === 'all' \|\| \(!state\.dpz && ALLOK\)\) return ZALL;/);
   assert.match(mod, /ALLOK = ms\.filter\(m => m\.live\)\.length >= 2;/);
   assert.match(mod, /const live = ms\.filter\(m => m\.live\)/);
   assert.match(mod, /o\.s \+= x\.avg \* w; o\.w \+= w; o\.best = Math\.max\(o\.best, x\.best \?\? 0\);/);
   assert.match(mod, /<select data-dpboss disabled>/); assert.match(mod, /\['hist', t\('dpHist'\), zone\(\)\.all \? t\('dpHistAll'\) : ''\]/);
-  assert.match(app, /dpPartAll: \['Based on \{a\} of \{n\} bosses · \{z\}', 'Basé sur \{a\} boss sur \{n\} · \{z\}'\]/);
+  assert.match(app, /dpPartAll: \['Average of \{n\} raid\{s\} · \{z\}', 'Moyenne de \{n\} raid\{s\} · \{z\}'\]/); assert.match(mod, /const W = \(\) => 1, reg/, 'pas de pondération par boss');
   assert.match(mod, /if \(M\.z === 'all'\) return Promise\.resolve\(\{ days: \[\], series: \{\} \}\);/);
   assert.match(mod, /M\.hist\[`\$\{METRIC\[role\]\}\|\$\{R\}`\]/, 'historique d’exemple : clé sans le raid');
 });
