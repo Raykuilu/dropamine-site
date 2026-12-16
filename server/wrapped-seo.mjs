@@ -8,8 +8,10 @@ export const wPageUrl = (publicUrl, key, lang) => { const i = key.indexOf('/'); 
 export const SITEMAP_MAX = 45000;   // 50 000 au plus par fichier (protocole) ; 45 000 pour la marge, comme le site
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
+// 16/12 (CHEF, E3) : robots d'IA refusés partout (ClaudeBot martelait /w/, ~2 000 refus par heure) ; bloc * inchangé
+export const AI_BOTS = ['ClaudeBot', 'GPTBot', 'CCBot', 'Google-Extended', 'Bytespider', 'Amazonbot', 'Meta-ExternalAgent'];
 export function robotsTxt(publicUrl) {
-  return ['User-agent: *', 'Allow: /w/', 'Allow: /wrapped/', 'Allow: /sitemap', 'Disallow: /', '', `Sitemap: ${publicUrl}/sitemap.xml`, ''].join('\n');
+  return [...AI_BOTS.map(b => 'User-agent: ' + b), 'Disallow: /', '','User-agent: *', 'Allow: /w/', 'Allow: /wrapped/', 'Allow: /sitemap', 'Disallow: /', '', `Sitemap: ${publicUrl}/sitemap.xml`, ''].join('\n');
 }
 // fiche (allPlayers) → [clé, numéro de jour] si elle a une page Wrapped utile, sinon null
 export const sitemapEntry = p => (p?.key && p.level >= 10 && p.stats && typeof p.stats === 'object' && Object.keys(p.stats).length ? [p.key, Number.isFinite(p.fetched) ? p.fetched : null] : null);

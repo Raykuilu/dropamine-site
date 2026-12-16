@@ -33,10 +33,12 @@ import { packData, parseData, withUnz, setDataZ } from './zdata.mjs';
 const LOCALE = { eu: 'fr_FR', us: 'en_US', tw: 'zh_TW' };
 export const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+export const WARM_MS = 180e3, WARM_STEP_MS = 15e3;   // 16/12 (E4) : montée en douceur après un démarrage
+// 16/12 (E3, DEV PERF) : busy_timeout posé en tête, avant les migrations (elles tournaient à busy_timeout 0)
 export function openCrawlDb(file) {
   const db = withUnz(new DatabaseSync(file));   // unz(data) : fiches compressées (zdata.mjs)
   db.exec(`
-    PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16384;
+    PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA cache_size = -16384;
     CREATE TABLE IF NOT EXISTS chars (
       key TEXT PRIMARY KEY, region TEXT NOT NULL, slug TEXT NOT NULL, src TEXT, prio INTEGER DEFAULT 9, level INTEGER DEFAULT 0,
       found INTEGER, fetched INTEGER, next_at INTEGER, active_at INTEGER, gone INTEGER DEFAULT 0, fails INTEGER DEFAULT 0,
@@ -1019,7 +1021,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const bnet = makeBnet(relay), relayInfo = { egress: null, checkedAt: null, error: null };
   mkdirSync(stateDir, { recursive: true });
   // démarrage chronométré, étape par étape (status().boot) : pour savoir ce qui retient le relevé après un redémarrage
-  const boot = { startedAt: new Date().toISOString(), readyAt: null, ms: {} };
+  const boot = { startedAt: new Date().toISOString(), readyAt: null, warmUntil: null, ms: {} };   // 16/12 (E4) : warmUntil = fin de la montée en douceur
   const timed = async (k, fn) => { const t = Date.now(); try { return await fn(); } finally { boot.ms[k] = Date.now() - t; } };
   let t0 = Date.now();
   const db = openCrawlDb(join(stateDir, 'crawl.db'));
@@ -1622,7 +1624,10 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // fiches en 401 alors que le jeton marche : plus proposées à la file avant demain (les jamais lues ignorent next_at et reviendraient en boucle)
   const held = { day: 0, keys: new Set(), has(k) { if (this.day !== dayOf()) { this.day = dayOf(); this.keys.clear(); } return this.keys.has(k); }, add(k) { this.has(k); if (this.keys.size < 200) this.keys.add(k); } };
   const schedSkip = { has: k => inflight.has(k) || sched.has(k) || sched.running(k) || held.has(k), get size() { return Math.min(500, held.keys.size + inflight.size + sched.sizes().p2 + sched.sizes().p3); } };
-  let fillTurn = 0; const FILL_MS = 60;
+  // 16/12 (E4, DEV PERF) : pendant la montée (WARM_MS après « relevé prêt »), budget du remplissage 20 ms au lieu de 60, veille des raids sautée
+  let fillTurn = 0; const FILL_MS = 60, FILL_WARM_MS = 20;
+  const warming = () => warmEnd > Date.now();
+  let warmEnd = 0;
   const raidWatch = { day: 0, n: 0 }; let raidWatchDay = RAID_WATCH.DAY;   // 02/12 : raideurs relus par jour (réglage raidWatchDay)
   function schedFill() {
     const open = openRegions(); if (!open.length) return;
@@ -1631,7 +1636,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // reprend au passage suivant d'un ouvrier (needsFill reste vrai), le fil rend la main entre deux
     const t0 = performance.now();
     // 16/12 (E2, DEV PERF) : le budget est vérifié avant CHAQUE requête (avant : entre deux tours seulement) ; temps écoulé → sortie, needsFill reste vrai
-    const left = () => performance.now() - t0 < FILL_MS;
+    const budget = warming() ? FILL_WARM_MS : FILL_MS, left = () => performance.now() - t0 < budget;
     for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')) && left(); round++) {
       let added = 0;
       const src = fillTurn++ % 3;
@@ -1653,6 +1658,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (raidWatch.day !== d) { raidWatch.day = d; raidWatch.n = 0; }
     // budget écoulé : la veille des raids est sautée, mais jamais plus de 4 fois de suite (pas de famine ; elle-même bornée à 40 ms)
     const raidDue = isoDay(d) >= RAID_OPEN && raidWatch.n < raidWatchDay && sched.needsFill('p2');
+    if (raidDue && warming()) return;   // E4 : rien pendant la montée
     if (raidDue && !left() && (raidWatch.skipped = (raidWatch.skipped ?? 0) + 1) <= 4) return;
     if (raidDue) {
       raidWatch.skipped = 0;
@@ -2040,9 +2046,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     beatAt = Date.now(); timers.push(setInterval(beat, BEAT_MS));   // 10/12 : départ du battement après le démarrage (sinon toute la durée du démarrage comptait comme un faux gel de 7 à 8 s)
     timers.push(setInterval(autoTick, 15e3), setInterval(() => { try { atBackfill(); } catch (err) { log.warn("dates d'arrivée :", err.message); } }, 10e3), setInterval(() => { pilotTick(); }, 60e3), setInterval(loopTick, 60e3), setInterval(() => { if (bnet.via === 'relay' && !egress.ok) checkEgress().catch(() => {}); }, 60e3), setInterval(() => { resumeTick(); rate = speedUp(rate, softTarget(), Date.now() - last429); brakeTick(); }, 60e3), setInterval(settings, 10 * 60e3), setInterval(saveDaily, 60e3), setInterval(seed, 6 * 3600e3));
     timers.forEach(t => t.unref?.());
-    for (let i = 0; i < CRAWL.WORKERS; i++) worker();   // 28/11 : 4 au lieu de 12, trafic régulier
-    for (let i = 0; i < CRAWL.DISC_WORKERS; i++) discWorker();   // 30/11 : voie découverte
-    for (let i = 0; i < SCHED_WORKERS; i++) schedWorker();   // 02/12 : file unique (au repos tant que scheduler = 0)
+    // 16/12 (E4, CHEF + DEV PERF) : montée en douceur, un ouvrier toutes les WARM_STEP_MS (file, relecture, découverte) au lieu de tous d'un coup ;
+    // un arrêt (stopped) interrompt la montée. 28/11 : 4 relecteurs ; 30/11 : voie découverte ; 02/12 : file unique (au repos tant que scheduler = 0)
+    const starters = [...Array(SCHED_WORKERS).fill(schedWorker), ...Array(CRAWL.WORKERS).fill(worker), ...Array(CRAWL.DISC_WORKERS).fill(discWorker)];
+    warmEnd = Date.now() + Math.max(WARM_MS, starters.length * WARM_STEP_MS); boot.warmUntil = new Date(warmEnd).toISOString();
+    starters.forEach((start, i) => { const t = setTimeout(() => { if (!stopped) start(); }, i * WARM_STEP_MS); t.unref?.(); timers.push(t); });
   })();
   return {
     db,

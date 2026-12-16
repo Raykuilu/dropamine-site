@@ -154,10 +154,10 @@ test('lien streamer : charsBrief, charsByNames et guildRoster lus par le fil de 
 test('remplissage de la file : borné dans le temps (FILL_MS), guildes dues par dueGuilds', () => {
   const src = readFileSync(new URL('./crawl.mjs', import.meta.url), 'utf8');
   const fill = src.slice(src.indexOf('function schedFill()'), src.indexOf('async function schedWorker()'));
-  assert.match(fill, /performance\.now\(\) - t0 < FILL_MS/);
+  assert.match(fill, /performance\.now\(\) - t0 < budget/); assert.match(fill, /const budget = warming\(\) \? FILL_WARM_MS : FILL_MS/);   // 16/12 (E4) : 20 ms pendant la montée
   assert.match(fill, /dueGuilds\(db, d, open, 20\)/);
   assert.doesNotMatch(fill, /ORDER BY roster_at IS NOT NULL/);
-  assert.match(src, /const FILL_MS = 60;/);
+  assert.match(src, /const FILL_MS = 60, FILL_WARM_MS = 20;/);
 });
 
 test('dates d’arrivée (rattrapage) : mêmes fiches rattrapées que l’ancien parcours ; position gardée dans meta ; repos de AT_REST jours', async () => {

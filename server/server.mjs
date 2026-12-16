@@ -60,6 +60,7 @@ import { charactersFromAccount, applyClaim, applyRelease, parseCookies, validKey
 import { onSlots } from './crawl-lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, unlinkSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createServer as createNetServer } from 'node:net';
 import { makeSettingsStore, SETTINGS_PATH } from './settings-store.mjs';
 import { makeUploadLine } from './upload.mjs';
 import { makeClientRoute, makeClientStore } from './clients.mjs';
@@ -382,6 +383,18 @@ let PHOTO = null;   // 14/12 : dernière photo du carnet de Noël (stats-worker.
 const STATS_SLOW = [];   // 09/12 : 20 derniers travaux du fil des statistiques au-delà de 2 s (stats-worker.mjs, timed), dans /hs/status
 const EXPORT_PHASES = [];   // 11/12 (P1) : temps par phase des 6 derniers exports (crawl.mjs buildExportGz), dans /hs/status export.phases
 const EXITS = makeExitLog(STATE_DIR), MEM_LIMIT = memLimit(), MEM = { stats: null, reader: null, crawl: null };
+// 16/12 (E3, CHEF + DEV PERF : 60 EADDRINUSE en 4 min à 03:56, chacun ouvrait crawl.db en écriture) : le port d'abord. Port pris →
+// noté (exits.jsonl) puis sortie, AVANT toute base SQLite (relevé, file de l'appli, Noël) et toute sauvegarde (sessions, audit)
+await new Promise(resolve => {
+  const probe = createNetServer();
+  probe.once('error', err => {
+    if (err.code !== 'EADDRINUSE') { resolve(); return; }   // autre erreur : le vrai listen la dira
+    console.error(`port ${CFG.port} déjà pris : une autre instance tourne, arrêt sans ouvrir la base (pid ${process.pid})`);
+    try { EXITS.record('port occupé', { port: CFG.port }); } catch { /* disque */ }
+    process.exit(1);
+  });
+  probe.listen(CFG.port, () => probe.close(() => resolve()));
+});
 const memNow = () => ({ ...memSnapshot({ heaps: { main: heapInfo(), crawl: MEM.crawl, stats: MEM.stats, reader: MEM.reader }, limit: MEM_LIMIT }), guard: RSS_GUARD?.info() ?? null });
 // 30/11 (nuit) : garde-fou rss (mem-watch.makeRssGuard) : fil des statistiques arrêté au-delà de 1 400 Mo, noté dans exits.jsonl et status.mem.guard
 let STATS_TRIPPED = false;
@@ -936,7 +949,9 @@ function startHelper(file, label, set, extra = {}, limits = undefined) {
     }),
   });
 }
-if (process.env.CRAWL !== 'off') {
+// 16/12 (E3) : fils du relevé, des lectures et des statistiques lancés une fois le port à nous (rappel de listen)
+function startWorkers() {
+  if (process.env.CRAWL === 'off') return;
   try { startCrawlWorker(); } catch (err) { console.warn('relevé serveur indisponible :', err.message); }
   try { startHelper('./hs-reader.mjs', 'lecture du relevé', x => { readSlow = x; setReaders(); }); } catch (err) { console.warn('lecture du relevé indisponible :', err.message); }
   // 15/12 : second fil de lecture, réservé aux lectures d'un visiteur par clé (reader-mux.mjs), cache SQLite de 4 Mo
@@ -1535,4 +1550,6 @@ const server = createServer(async (req, res) => {
     return send(res, 500, { error: 'erreur du service' }, cors);
   }
 });
-server.listen(CFG.port, () => { LISTENING = true; console.log(`api.dropamine.app à l'écoute sur le port ${CFG.port}`); });
+// 16/12 (E3) : port pris entre la sonde et ici → noté, sortie sans rien sauvegarder (les fichiers sont ceux de l'instance vivante)
+server.on('error', err => { if (err.code !== 'EADDRINUSE') throw err; try { EXITS.record('port occupé', { port: CFG.port }); } catch { /* disque */ } process.exit(1); });
+server.listen(CFG.port, () => { LISTENING = true; startWorkers(); console.log(`api.dropamine.app à l'écoute sur le port ${CFG.port}`); });
