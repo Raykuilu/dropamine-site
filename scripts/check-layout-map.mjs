@@ -38,14 +38,14 @@ export function groupOf(pg) {
 }
 // vues du site (index.html, VIEWS d'app.js) → groupes
 const VIEW = { home: ['home'], rank: ['rank'], char: ['char'], guild: ['guilds', 'guild'], runs: ['runs'], news: ['news'], stats: ['codex'],
-  get: ['get'], join: ['join'], privacy: ['privacy'], about: ['about'], app: ['app'], raids: ['raids'], dps: ['dps'] };
+  get: ['get'], join: ['join'], privacy: ['privacy'], about: ['about'], app: ['app'], raids: ['raids'], dps: ['dps'], dps2: ['dps2'] };
 // déclarations racines d'app.js : la page qu'elles dessinent (l'appelant, render/go, n'est pas suivi)
 const ROOT = {
   renderHome: ['home'], renderDash: ['home'], renderDashNow: ['home'], dash2: ['home'], renderLive: ['home'], liveFeed: ['home'], renderWeek: ['home'],
   renderWeekNow: ['home', 'guild'], homeFan: ['home'], homeKpis: ['home'], homeNums: ['home'], startCard: ['home'], a2Show: ['home'],
   renderRank: ['rank'], renderPending: ['rank'], renderChar: ['char'], charPv: ['char'], HsImage: ['char'], Refresh: ['char'], Wrapped: ['wrapped'],
   renderGuildList: ['guilds'], renderGuildListNew: ['guilds'], renderGuild: ['guild'], renderRuns: ['runs'], renderNews: ['news'],
-  renderCodex: ['codex'], renderStats: ['codex'], Raids: ['raids'], renderRaids: ['raids'], Dps: ['dps'], DPS_SPEC: ['dps'], privacyPv: ['privacy'],
+  renderCodex: ['codex'], renderStats: ['codex'], Raids: ['raids'], renderRaids: ['raids'], Dps: ['dps'], DPS_SPEC: ['dps'], Dps2: ['dps2'], privacyPv: ['privacy'],
   // en-tête, navigation, compte, aiguillage, langue : partout
   render: [ALL], go: [ALL], Bnet: [ALL], bnBack: [ALL], applyStatic: [ALL], setMeta: [ALL], markNav: [ALL], fitNav: [ALL], placeTools: [ALL], readUrl: [ALL],
   writeUrl: [ALL], Ribbon: [ALL], setLang: [ALL], loadLang: [ALL], applyBlocks: [ALL], animate: [ALL], Pause: [ALL], hsSubTabs: [ALL], I18N: [ALL],
@@ -206,7 +206,7 @@ export function changedGroups(root, baseRef = 'origin/main', head = null, known 
         if (nm === 'PAGES') { const ks = [...(lines[n - 1] || '').matchAll(/(?:^|[{,\s])'?([a-z][\w-]*)'?\s*:\s*[[']/g)].map(m => m[1]); if (/wrapped/.test(lines[n - 1])) ks.push('wrapped');
           if (known) for (let k = ks.length - 1; k >= 0; k--) if (!known.includes(ks[k]) && ks[k] !== 'wrapped') ks.splice(k, 1);
           return ks.length ? put(ks.map(groupOf), `PAGES : ${ks.join(', ')}`) : put([ALL], `PAGES, ligne ${n} sans clé lisible → toutes`); }
-        const T = { fakeWrapped: 'wrapped', WR_WAIT: 'wrapped', WR_NONE: 'wrapped', fakeRaids: 'raids', fakeRaidsBase: 'raids', fakeMeRaids: 'raids', RD_OPEN: 'raids', rdWait: 'raids', RD_WAIT: 'raids', dpWait: 'dps', fakeCodex: 'codex', SYNC_LUA: 'join', WRAPPED_PAGES: 'wrapped-land', WRDIR: 'wrapped-land', fakeWrappedAgg: 'wrapped-land' };
+        const T = { fakeWrapped: 'wrapped', WR_WAIT: 'wrapped', WR_NONE: 'wrapped', fakeRaids: 'raids', fakeRaidsBase: 'raids', fakeMeRaids: 'raids', RD_OPEN: 'raids', rdWait: 'raids', RD_WAIT: 'raids', dpWait: 'dps', dv2Wait: 'dps2', fakeCodex: 'codex', SYNC_LUA: 'join', WRAPPED_PAGES: 'wrapped-land', WRDIR: 'wrapped-land', fakeWrappedAgg: 'wrapped-land' };
         if (T[nm]) return put([T[nm]], `${nm} → ${T[nm]}`);
         // fausse API : la route touchée dit la page
         if (nm === 'api') { const l = lines[n - 1] || '', r = /codex/i.test(l) ? 'codex' : /raids/i.test(l) ? 'raids' : /wrapped/i.test(l) ? 'wrapped' : /refresh/.test(l) ? 'char' : null; if (r) return put([r], `API locale (${r}) → ${r}`); }

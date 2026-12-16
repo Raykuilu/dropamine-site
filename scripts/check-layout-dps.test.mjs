@@ -37,7 +37,7 @@ test('pages dps contrôlées en modes admin seulement', () => {
 test('fichiers touchés → groupe dps (contrôle des pages touchées)', () => {
   for (const p of ['dps', 'dps-heal', 'dps-cl']) assert.equal(groupOf(p), 'dps');
   const map = readFileSync(new URL('./check-layout-map.mjs', import.meta.url), 'utf8');
-  assert.match(map, /dps: \['dps'\] \};/);
+  assert.match(map, /dps: \['dps'\], dps2: \['dps2'\] \};/);
   assert.match(map, /Dps: \['dps'\]/);
 });
 
@@ -54,4 +54,20 @@ test('dps au-delà de 2200 px : élargissement hors de main.wrap accepté, pour 
   assert.equal(ok(3440, main, inDps, { left: 0, right: 3500 }), false, 'sort de l\'écran : faute');
   // placée avant le calcul de la faute, dans la boucle des cartes
   assert.ok(src.indexOf(m[0]) < src.indexOf("kind: 'dépasse de sa carte'"));
+});
+
+test('page dps2 (classement DPS v2, tableau de bord) : adresse, attente de #dps2-panel .dv-r, admins seulement, groupe dps2', () => {
+  assert.match(src, /dps2: \['\/\?p=dps2', dv2Wait\(\)\]/);
+  const m = src.match(/const dv2Wait = \(\) => ([\s\S]*?);\n/);
+  assert.ok(m, 'dv2Wait introuvable');
+  const s = new Function('return ' + m[1])();
+  assert.ok(s.startsWith('js:'));
+  assert.doesNotThrow(() => new Function('return ' + s.slice(3)), s);
+  assert.match(s, /#dps2-panel \.dv-r/); assert.match(s, /!== 'dps2'/); assert.match(s, /1600/); assert.match(s, /__dv2Fail/);
+  assert.match(src, /if \(window\.__dv2Fail\) out\.push\(/, 'faute relevée si aucune ligne');
+  const re = eval(src.match(/const adminOnly = pg => (\/.*?\/)\.test\(pg\)/)[1]);
+  assert.ok(re.test('dps2')); assert.ok(!re.test('dps22')); assert.ok(!re.test('dps3'));
+  assert.equal(groupOf('dps2'), 'dps2');
+  const map = readFileSync(new URL('./check-layout-map.mjs', import.meta.url), 'utf8');
+  assert.match(map, /Dps2: \['dps2'\]/); assert.match(map, /dv2Wait: 'dps2'/);
 });
