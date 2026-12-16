@@ -362,6 +362,8 @@ const PATCHW = makePatchWatch({
 setTimeout(() => { const go = () => PATCHW.run().catch(() => {}); go(); setInterval(go, PATCH_WATCH.EVERY_MS).unref(); }, 240e3).unref();
 const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, cost: m.cost ?? null } : null; };   // public : le prix seul (CHEF)
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
+// 16/12 (CHEF) : refus 429 des robots d'aperçu sur les pages partagées, par jour UTC (7 jours, en mémoire), dans /admin/health
+const ROBOTS429 = {}, BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|discord|whatsapp|telegram/i;
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
 // 10/12 (audit) : le mode repart de « first » à chaque démarrage ; n'est noté au journal (alerte admin) que s'il diffère du dernier mode gardé sur le disque
@@ -635,7 +637,7 @@ async function health() {
   // 15/12 (nuit) : pastilles de la salle de contrôle (admin 4.8), mêmes vérifications présentées en liste
   const cf = { state: !cfStats.at ? 'unknown' : Date.now() - Date.parse(cfStats.at) < 2 * 3600e3 ? 'ok' : 'warn' };
   const pl = pills({ ...c, curseforge: cf, backup: { state: 'unknown' } }, apiSummary(ROUTE_LOG.all()));
-  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, pills: pl, streamers: STREAMERS.counts() };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
+  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, pills: pl, streamers: STREAMERS.counts(), robots429: { ...ROBOTS429 } };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
 }
 // ---------------------------------------------------------------- pilote automatique (30/11)
 // Chien de garde du relevé : chaque minute, statut demandé au fil (30 s au plus). 3 silences d'affilée, ou aucune activité depuis
@@ -1002,7 +1004,9 @@ const server = createServer(async (req, res) => {
     const lim = LIMITER.hit(clientIp(req), url.pathname, req.method, url.searchParams);
     if (lim.limited) {
       // journal : une ligne au plus par adresse, compteur et minute (l'adresse elle-même n'est pas écrite)
-      if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, ua: String(req.headers['user-agent'] || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) || null, top: lim.top });   // top : chemins de la minute (02/12) ; ua (16/12, accord du user) : nom du robot, tronqué, sans l'adresse IP, placé avant top (contexte coupé à 500 caractères)
+      // 16/12 (CHEF, « les erreurs continuent ») : robot sur une page partagée (/w/, /wrapped/) → toujours refusé, mais compté (robots429), pas une erreur
+      if (/^\/(w|wrapped)\//.test(url.pathname) && BOT_UA.test(String(req.headers['user-agent'] || ''))) { const d = new Date().toISOString().slice(0, 10); ROBOTS429[d] = (ROBOTS429[d] ?? 0) + 1; for (const k of Object.keys(ROBOTS429)) if (k < new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10)) delete ROBOTS429[k]; }
+      else if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, ua: String(req.headers['user-agent'] || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) || null, top: lim.top });   // top : chemins de la minute (02/12) ; ua (16/12, accord du user) : nom du robot, tronqué, sans l'adresse IP, placé avant top (contexte coupé à 500 caractères)
       return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
     }
     if (req.method === 'OPTIONS') return send(res, 204, '', { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });

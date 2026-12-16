@@ -1059,7 +1059,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   };
   const feed = []; let feedId = 0;
   const note = ev => { feed.push({ id: ++feedId, t: Date.now(), ...ev }); if (feed.length > 200) feed.shift(); };
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // 16/12 (CHEF, gels) : « repos » marqué avant chaque attente (mark est défini plus bas : appelé seulement en marche)
+  const sleep = ms => { try { mark('repos'); } catch { /* avant l'initialisation */ } return new Promise(r => setTimeout(r, ms)); };
   // garde-fous durs (crawl-lib.GUARD, 29/11) : un appel toutes les 1/rate s avec ±20 % d'aléa (jamais de rafale, jamais plus de
   // PER_SEC), budget par heure et par jour pour les deux régions ensemble, visiteurs compris, et au plus INFLIGHT requêtes en cours.
   // Un visiteur (recherche, fiche demandée) passe avant le relevé de fond, qui lui cède la place tant qu'il attend.
@@ -1494,6 +1495,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     });
   }
   async function readChar(w, manual = false, lane = 'main') {
+    mark('lecture : début');   // 16/12 (CHEF, gels)
     const base = `/profile/wow/character/${encodeURIComponent(w.slug)}`;
     // 02/12 : relecture d'un personnage déjà lu → If-Modified-Since (dernier Last-Modified du profil) ; un visiteur a toujours la réponse entière
     const known = manual ? null : db.prepare('SELECT data, plm FROM chars WHERE key = ? AND data IS NOT NULL').get(w.key);
@@ -1536,6 +1538,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (manual && needsMedia(player)) setMedia(db, w.key, await get(w.region, `${base}/character-media`, true).catch(() => null));
   }
   async function readGuild(g) {
+    mark('lecture : début');   // 16/12 (CHEF, gels)
     const opts = { since: g.rlm ?? null };
     const roster = await get(g.region, `/data/wow/guild/${encodeURIComponent(g.slug)}/roster`, false, 'main', opts);
     if (roster === NOT_MODIFIED) {   // 02/12 : 304 : mêmes membres, mêmes niveaux → seulement « vus aujourd'hui » (population du jour)
@@ -1658,6 +1661,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       try {
         if (sched.needsFill('p3') || sched.needsFill('p2')) sync('file : remplissage', schedFill);
         j = sched.next();
+        if (j) mark('file : tâche ' + j.kind);   // 16/12 (CHEF, gels)
         if (!j) { await sleep(5e3); continue; }
         const key = j.kind === 'roster' ? j.data.key : j.key;
         if (inflight.has(key)) { sched.done(j.key, { state: 'queued' }); continue; }   // déjà lu par un autre chemin (visiteur)
@@ -1830,7 +1834,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const beat = () => {
     const now = Date.now(), gap = now - beatAt - BEAT_MS; beatAt = now;   // 02/12 (soir) : battement à 250 ms (à 1 s, un gel de 1,3 s pouvait n'en montrer que 0,3)
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
-    const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap };
+    const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap, heapUsed: process.memoryUsage().heapUsed };   // heapUsed : 16/12 (CHEF)
     stalls.push(e); if (stalls.length > 20) stalls.shift();
     log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label}, marquée ${Math.max(0, e.lastAgoMs)} ms avant le gel)`);
   };
