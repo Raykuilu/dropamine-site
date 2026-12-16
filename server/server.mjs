@@ -46,6 +46,7 @@ import { guildRace, guildKey } from './raid-guild.mjs';
 import { makeNoel } from './noel.mjs';
 import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
+import { makeWclMeasure } from './wcl-measure.mjs';
 import { makeTwitchClient, makeTwitchLive, thumbExists, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
 import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
@@ -304,6 +305,19 @@ const LIVE = makeTwitchLive({
 });
 setTimeout(() => { LIVE.run(); setInterval(() => LIVE.run(), TWITCH.EVERY_MS).unref(); }, TWITCH.FIRST_MS).unref();
 if (WCLT) setTimeout(() => { WCLT.run(); setInterval(() => WCLT.run(), WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
+// 16/12 (CHEF, go du user « page DPS ») : mesure UNIQUE du prix des classements WCL (quelques points), 3 min après le démarrage,
+// puis à chaque passe tant qu'elle n'a pas abouti ; réglage wclMeasure = 0 → jamais. Résultat chiffré dans /hs/raids (wclMeasure).
+const WCL_MEASURE_FILE = STATE_DIR + 'wcl-measure.json';
+const WCLM = WCLT ? makeWclMeasure({
+  client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
+  load: () => { try { return existsSync(WCL_MEASURE_FILE) ? JSON.parse(readFileSync(WCL_MEASURE_FILE, 'utf8')) : null; } catch { return null; } },
+  save: v => { writeFileSync(WCL_MEASURE_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_MEASURE_FILE + '.tmp', WCL_MEASURE_FILE); },
+  settings: () => SETTINGS.get(),
+  log: m => console.log(m),
+}) : null;
+if (WCLM) setTimeout(() => { const go = () => WCLM.run().catch(() => {}); go(); const t = setInterval(() => (WCLM.result()?.done ? clearInterval(t) : go()), WCL.EVERY_MS); t.unref(); }, WCL.FIRST_MS + 120e3).unref();
+const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, encounter: m.encounter, region: m.region, limitPerHour: m.limitPerHour ?? null, cost: m.cost ?? null,
+  specs: m.specs ?? null, pageA: m.pageA ? { rows: m.pageA.rows, hasMore: m.pageA.hasMore, bytes: m.pageA.bytes, keys: m.pageA.keys } : null, resetCrossed: m.resetCrossed ?? null } : null; };
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
@@ -950,7 +964,7 @@ const server = createServer(async (req, res) => {
         const uploads = (await within(UPL.get(), 4e3, null)) ?? (WCLT ? {} : null);
         if (!uploads) return null;
         const wcl = WCLT ? { wcl: WCLT.killsFor(region), bosses: WCLT.bosses(), wclInfo: WCLT.info() } : {};
-        return JSON.stringify({ ...raidsView(uploads, { region, table: raidTable(), ...wcl }), manual: RAID_BOSSES.info() });
+        return JSON.stringify({ ...raidsView(uploads, { region, table: raidTable(), ...wcl }), manual: RAID_BOSSES.info(), wclMeasure: wclMeasureView() });
       });
       if (!body) { RAIDS_MEMO.clear(); return send(res, 503, { error: 'raids indisponibles' }, cors); }
       return sendJsonText(res, 200, body, { ...cors, 'Cache-Control': 'public, max-age=60' });
