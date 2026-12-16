@@ -56,3 +56,13 @@ test('style : bloc .dv avant la charte D2, pas de taille de police en px, pas dâ
   assert.ok(i > 0 && i < d2); const blk = css.slice(i, d2);
   assert.doesNotMatch(blk, /font(-size)?:[^;}]*\b\d+px/); assert.doesNotMatch(blk, /animation|transition/);
 });
+
+test('photo du jeudi : idxPhoto (95/75/50) sur chaque ligne, ordre de rankPhoto ; notes { en, fr }', () => {
+  assert.match(mod, /\(p\.md === 'photo' && r\.idxPhoto \? r\.idxPhoto : r\.idx\)\?\.\[p\.pc\]/);
+  for (const sc of ['single', 'all']) for (const ro of ['dps', 'heal', 'tank']) {
+    const L = J.lists[sc][ro].slice().sort((a, b) => a.rankPhoto - b.rankPhoto);
+    for (const x of L) assert.ok(['95', '75', '50'].every(p => Number.isFinite(x.idxPhoto[p])), `${sc}/${ro} ${x.spec}`);
+    for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].idxPhoto['95'] >= L[i].idxPhoto['95'], `${sc}/${ro} ordre photo`);
+  }
+  for (const n of J.method.notes) assert.ok(n.en && n.fr);
+});
