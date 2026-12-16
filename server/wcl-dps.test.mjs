@@ -161,3 +161,12 @@ test('dps (16/12 matin) : part réservée quand la file du suivi n est pas vide,
   const first = new Set(cellsOf(c)), again = cellsOf(c2).filter(x => first.has(x));
   assert.deepEqual(again, [], 'aucune cellule relue'); assert.equal(d2.wants(), false, 'tout lu → part rendue au suivi');
 });
+
+test('dps : numéros de boss du jeu dans la vue, comme /hs/raids (Onyxia 251084 → 1084), Hyjal inchangé (16/12)', () => {
+  const s = { className: 'Mage', specName: 'Fire', metric: 'dps' };
+  const st = { specs: [s], regions: ['EU'], raids: { ony: { encounters: [251084], names: { 251084: 'Onyxia' } }, hyjal: { encounters: [3337], names: { 3337: 'B' } } },
+    cells: { [cellKey(251084, 'EU', s)]: { avg: 10, best: 12, n: 100 }, [cellKey(3337, 'EU', s)]: { avg: 5, best: 6, n: 100 } }, readAt: { 251084: 1 } };
+  const o = view(st, { raid: 'ony' });
+  assert.deepEqual(o.bosses.map(b => b.e), [1084]); assert.deepEqual(Object.keys(o.rows[0].perBoss), ['1084']);
+  assert.deepEqual(Object.keys(view(st, { raid: 'hyjal' }).rows[0].perBoss), ['3337']);
+});

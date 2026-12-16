@@ -95,7 +95,7 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
   const rows = [];
   for (const region of st.regions ?? opts.REGIONS) for (const s of st.specs ?? []) {
     const per = {}; const avgs = []; let best = null;
-    for (const e of encounters) { const c = st.cells?.[cellKey(e, region, s)]; if (!c || c.n === 0) continue; per[e] = { avg: c.avg, best: c.best, n: c.n }; avgs.push(c.avg); best = Math.max(best ?? 0, c.best); }
+    for (const e of encounters) { const c = st.cells?.[cellKey(e, region, s)]; if (!c || c.n === 0) continue; per[wclGameId(e)] = { avg: c.avg, best: c.best, n: c.n }; avgs.push(c.avg); best = Math.max(best ?? 0, c.best); }
     if (!avgs.length) continue;
     const avg = r1(avgs.reduce((x, y) => x + y, 0) / avgs.length);
     const old = histVal(st.hist?.[dayOf(now - 7 * 86400e3)]?.[raid]?.[region]?.[specKey(s)]);
@@ -103,7 +103,8 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
   }
   for (const r of rows) if (r.region === 'EU') { const us = rows.find(x => x.region === 'US' && x.class === r.class && x.spec === r.spec); r.euUs = us?.avg ? r1((r.avg / us.avg - 1) * 100) : null; }
   return { raid, raids: opts.RAIDS, at: st.at, label: 'moyenne du top 100 par spé',
-    bosses: encounters.map(e => ({ e, name: R.names?.[e] ?? null, readAt: st.readAt?.[e] ? new Date(st.readAt[e]).toISOString() : null })), rows };
+    // 16/12 (CHEF) : numéros du jeu, comme /hs/raids (Onyxia 251084 → 1084) ; l'état garde les numéros WCL
+    bosses: encounters.map(e => ({ e: wclGameId(e), name: R.names?.[e] ?? null, readAt: st.readAt?.[e] ? new Date(st.readAt[e]).toISOString() : null })), rows };
 }
 
 // zones : () => { hyjal: <zone WCL>, barrow: …, ony: … } ; kills : kills du suivi (numéros du jeu) ; busy : passe du suivi en cours ; queued : file du suivi non vide
