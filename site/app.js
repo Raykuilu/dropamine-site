@@ -8005,7 +8005,7 @@ Object.assign(I18N, {
   dpSub: ['Every specialization, ranked by the average of its top 100 parses. ◆ best parse · ◇ patch estimate.', 'Chaque spécialisation, classée par la moyenne de ses 100 meilleurs scores. ◆ meilleur score · ◇ estimation de patch.'],
   dpSubGap: ['EU vs US: the same top 100 average, computed in each region.', 'EU face à US : la même moyenne du top 100, calculée dans chaque région.'],
   dpSubHist: ['History of the top 100 average, one curve per specialization. Hover a curve to read it; tick specializations to compare.', 'Historique de la moyenne du top 100, une courbe par spécialisation. Survole une courbe pour la lire ; coche des spécialisations pour comparer.'],
-  dpEx: ['Example data', 'Données d’exemple'], dpNew: ['New data', 'Nouvelles données'],
+  dpEx: ['Example data', 'Données d’exemple'], dpExB: ['not real rankings yet: the real ones will appear here once the server reads Warcraft Logs.', 'ce ne sont pas encore les vrais classements : ils s’afficheront ici dès que le serveur lira Warcraft Logs.'], dpNew: ['New data', 'Nouvelles données'],
   dpUpd: ['Updated {a} · refreshed every 1–3 h · source {s}', 'Mis à jour {a} · actualisé toutes les 1 à 3 h · source {s}'],
   dpNow: ['just now', 'à l’instant'], dpAgo: ['{n} min ago', 'il y a {n} min'], dpAgoH: ['{n} h ago', 'il y a {n} h'],
   dpRank: ['Ranking', 'Classement'], dpHist: ['History', 'Historique'], dpView: ['View', 'Vue'],
@@ -8178,12 +8178,9 @@ const Dps = (() => {
       <ol class="dp-board">${ord.map(i => rowHtml(L[i], rb[i], hasP && L[i].prev != null ? ra[i] - rb[i] : null, r)).join('')}</ol></section>`; };
   const seg = (k, cur, opts, lab, cl = '') => `<div class="dp-seg${cl ? ' ' + cl : ''}" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-${k}="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
   const sideRole = () => view() === 'rank' && reg !== 'gap' && matchMedia('(min-width:2200px)').matches ? 'dps' : role();
-  const me = () => M.live || role() !== 'dps' ? '' : (() => {   // « Ta position » : exemple seulement (le serveur ne donne pas encore les scores du joueur)
-    const d = rows('dps').find(x => x.id === '8-fire'); if (!d) return ''; const you = Math.round(d.avg * 1.219), mx = Math.max(you, d.avg);
-    return `<div class="dp-card dp-me"><h3>${t('dpMe')}<small>${t('dpMeS')}</small></h3><div class="dp-mh2">${img(d, 44)}<div><b style="color:${CLASS_COL[d.c]}">${full(d)}</b><small>${t('dpMeSub', { z: esc(zName(zone(), false)) })}</small></div></div>
-      <p class="dp-mev"><span class="num">${fmt(you)}</span> DPS <span class="dp-dl up">${pc(100 * (you / d.avg - 1))}</span></p>
-      <div class="dp-cmp"><span>${t('dpYou')}</span><i style="--w:${(100 * you / mx).toFixed(1)}%;--c:${CLASS_COL[d.c]}"></i><b class="num">${fmt(you)}</b><span>${t('dpAvg')}</span><i class="avg" style="--w:${(100 * d.avg / mx).toFixed(1)}%"></i><b class="num">${fmt(d.avg)}</b></div>
-      <p class="dp-mep">${t('dpMePl', { n: 41, s: full(d), b: `<b>${esc(M.bosses[Math.min(8, M.bosses.length - 1)]?.name ?? '')}</b>` })}</p></div>`; })();
+  // 16/12 (CHEF : « Your position · Fire Mage » vu par un joueur qui n'est pas mage) : « Ta position » n'est jamais un exemple.
+  // Elle viendra des vrais personnages (/me : classe et spé ; meilleur parse : future route /me/dps) ; d'ici là, absente.
+  const me = () => '';
   // bandeau « Meta shift » : la spé qui a gagné le plus de rangs (plus de 3) depuis un patch passé (rang de la veille du patch → aujourd'hui)
   let META = null;
   const meta = async () => { META = null; const r = sideRole(), L = rows(r), H = await histReg(r, reg === 'gap' ? 'all' : reg), rb = rankOf(L, 'avg');
@@ -8204,7 +8201,7 @@ const Dps = (() => {
   const sideGap = L => `<aside class="dp-side">${me()}<div class="dp-card"><h3>${t('dpGaps')}<small>${t('dpGapsS')}</small></h3><ul class="dp-mv">${L.filter(x => x.eu && x.us).map(x => ({ x, g: 100 * (x.eu / x.us - 1) }))
     .sort((a, b) => Math.abs(b.g) - Math.abs(a.g)).slice(0, 4).map(({ x, g }) => `<li>${img(x, 26)}<span style="color:${CLASS_COL[x.c]}">${full(x)}</span><span class="num">${pc(Math.abs(g))} ${t(g >= 0 ? 'dpGapE' : 'dpGapU')}</span></li>`).join('')}</ul></div>${patches()}</aside>`;
   const head = () => `<div class="dp-hero"><div><h1>${t('dpsTitle')}</h1><p class="dp-subt">${t(view() === 'hist' ? 'dpSubHist' : reg === 'gap' ? 'dpSubGap' : 'dpSub')}</p></div>
-      <div class="dp-hr">${M.live ? '' : `<span class="dp-mk">${t('dpEx')}</span>`}<p class="dp-upd" role="status"><span class="dp-nd" hidden>${t('dpNew')}</span><span class="dp-ago">${freshHtml(Date.parse(M.at))}</span></p></div></div>`;
+      <div class="dp-hr">${M.live ? '' : `<span class="dp-mk">${t('dpEx')}</span>`}<p class="dp-upd" role="status"><span class="dp-nd" hidden>${t('dpNew')}</span><span class="dp-ago">${freshHtml(Date.parse(M.at))}</span></p></div></div>${M.live ? '' : `<p class="dp-exb" role="note"><b>${t('dpEx')}</b> · ${t('dpExB')}</p>`}`;
   const bar = () => `<div class="dp-bar">${seg('dpv', view(), [['rank', t('dpRank')], ['hist', t('dpHist')]], t('dpView'))}
       ${seg('dprl', role(), [['dps', 'DPS'], ['heal', t('dpHeal')], ['tank', t('dpTank')]], t('dpRole'), 'dp-rls')}
       <label class="dp-dd"><i>${t('dpRaid')}</i><select data-dpzone>${(ZL ?? ZL0).slice().sort((a, b) => b.order - a.order).map(z => `<option value="${esc(z.id)}"${z.id === zone().id ? ' selected' : ''}>${esc(zName(z))}</option>`).join('')}</select></label>

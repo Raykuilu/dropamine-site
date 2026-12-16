@@ -35,7 +35,8 @@ test('données : /hs/dps et /hs/dps/history, sinon données d’exemple marquée
   assert.match(mod, /M\.live \? '' : `<span class="dp-mk">\$\{t\('dpEx'\)\}<\/span>`/);
   assert.match(mod, /M\.live \? '' : ' ' \+ t\('dpFootEx'\)/);
   assert.match(mod, /if \(!M\.live\) \{ g\.font = F\(700, 17\); const w = g\.measureText\(t\('dpEx'\)\)/, 'la fiche porte le badge');
-  assert.match(mod, /const me = \(\) => M\.live \|\| role\(\) !== 'dps' \? '' :/, '« Ta position » : exemple seulement');
+  assert.match(mod, /const me = \(\) => '';/, '« Ta position » : jamais d’exemple, absente tant que /me/dps manque (16/12)'); assert.doesNotMatch(mod, /Math\.round\(d\.avg \* 1\.219\)/);
+  assert.match(mod, /\$\{M\.live \? '' : `<p class="dp-exb" role="note">/, 'bandeau d’exemple en haut de la page');
 });
 
 test('classes et spés WCL : correspondance sans casse (BeastMastery, Guardian, tanks)', () => {
