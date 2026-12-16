@@ -1,3 +1,12 @@
+User-agent: ClaudeBot
+User-agent: GPTBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: Meta-ExternalAgent
+Disallow: /
+
 User-agent: *
 Allow: /
 Disallow: /img/badges/_make.html
