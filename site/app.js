@@ -8159,15 +8159,16 @@ const Dps = (() => {
   // 16/12 (user, maquette B « Parfait l'animation ») : mesure du classement « Moyenne top 100 · Meilleur · Percentile » (?m=best, ?m=p95).
   // Lot Q1 : med, p75, p95 du TOP 100 lu (par boss) ; le curseur interpole entre eux et le meilleur parse, et prend les 101 quantiles (q) dès qu'ils existent.
   // « estimé » : low (un boss sous 30 parses) ou moins de EST_MIN parses au-dessus du percentile (par boss).
-  const EST_MIN = 5, QK = ['med', 'p75', 'p95', 'trim'], nn = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
-  const qf = o => ({ med: nn(o?.med), p75: nn(o?.p75), p95: nn(o?.p95), trim: nn(o?.trim), pn: nn(o?.n), low: !!o?.low, q: Array.isArray(o?.q) && o.q.length >= 100 ? o.q.map(Number) : null });
+  const EST_MIN = 5, QK = ['min', 'p25', 'med', 'p75', 'p95', 'trim'], nn = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
+  const qf = o => ({ min: nn(o?.min), p25: nn(o?.p25), med: nn(o?.med), p75: nn(o?.p75), p95: nn(o?.p95), trim: nn(o?.trim), pn: nn(o?.n), low: !!o?.low, q: Array.isArray(o?.q) && o.q.length >= 100 ? o.q.map(Number) : null });
   const qavg = (a, b) => { const o = {}; for (const k of QK) o[k] = a[k] != null && b[k] != null ? (a[k] + b[k]) / 2 : a[k] ?? b[k] ?? null; o.low = !!(a.low || b.low); o.q = a.q && b.q ? a.q.map((v, i) => (v + b.q[i]) / 2) : a.q ?? b.q ?? null; return o; };
   const hasQ = () => !!M && ROLES.some(r => [...(M.reg.EU?.[r] ?? []), ...(M.reg.US?.[r] ?? [])].some(x => x.med != null || x.q || Object.values(x.per ?? {}).some(p => nn(p?.med) != null || Array.isArray(p?.q))));
   const meas = () => { const m = view() === 'rank' && reg !== 'gap' ? state.dpm || '' : ''; return m === 'best' ? { k: 'best' } : /^p\d{1,2}$/.test(m) && hasQ() ? { k: 'pct', P: Math.min(99, +m.slice(1)) } : { k: 'avg' }; };
   const pv1 = (o, P, best, nb = 1) => { let v = null;
     if (o.q) v = o.q[Math.min(o.q.length - 1, P)];
-    else if (o.med != null && o.p75 != null && o.p95 != null) { const A = [[50, o.med], [75, o.p75], [95, o.p95], [100, Math.max(o.p95, best ?? o.p95)]];
-      if (P <= 50) v = Math.max(0, o.med - (50 - P) / 25 * (o.p75 - o.med));   // sous la médiane : pas de minimum dans /hs/dps, pente 50 → 75 prolongée
+    else if (o.med != null && o.p75 != null && o.p95 != null) { const A = [...(o.min != null && o.p25 != null ? [[0, o.min], [25, o.p25]] : []), [50, o.med], [75, o.p75], [95, o.p95], [100, Math.max(o.p95, best ?? o.p95)]];   // 16/12 : min et p25 (DEV SERVEUR) = points d'appui 0 et 25
+      if (P < A[0][0]) v = Math.max(0, o.med - (50 - P) / 25 * (o.p75 - o.med));   // sans min ni p25 (boss lu avant leur pose) : pente 50 → 75 prolongée
+      else if (P === A[0][0]) v = A[0][1];
       else { const i = A.findIndex(a => a[0] >= P), [x0, y0] = A[i - 1], [x1, y1] = A[i]; v = y0 + (y1 - y0) * (P - x0) / (x1 - x0); } }
     if (v == null || !Number.isFinite(v)) return null;
     const above = o.pn != null ? o.pn / nb * (100 - P) / 100 : null; return { v, e: !!o.low || (above != null && above < EST_MIN) }; };
