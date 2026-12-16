@@ -27,10 +27,21 @@ test('page : admins seulement, sinon accueil ; attend /me avant de décider', ()
   assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) return home\(\);/);
 });
 
-test('données d’exemple marquées comme telles, aucun nom de joueur', () => {
-  assert.match(mod, /<span class="dp-mk">\$\{t\('dpEx'\)\}<\/span>/);
-  assert.match(mod, /\$\{t\('dpFootEx'\)\}/);
-  assert.doesNotMatch(mod, /fetch\(|\/hs\/dps/, 'pas encore branché sur /hs/dps');
+test('données : /hs/dps et /hs/dps/history, sinon données d’exemple marquées (badge, note, fiche)', () => {
+  assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps`\)\.then\(r => r\.ok \? r\.json\(\) : Promise\.reject\(r\.status\)\)/);
+  assert.match(mod, /\.catch\(\(\) => M\?\.live \? M : sample\(\)\)/, '404, 503, réseau : exemple (ou dernières vraies données)');
+  assert.match(mod, /\/hs\/dps\/history\?metric=\$\{METRIC\[role\]\}&region=\$\{R\}&range=all/);
+  assert.match(mod, /M\.live \? '' : `<span class="dp-mk">\$\{t\('dpEx'\)\}<\/span>`/);
+  assert.match(mod, /M\.live \? '' : ' ' \+ t\('dpFootEx'\)/);
+  assert.match(mod, /if \(!M\.live\) \{ g\.font = F\(700, 17\); const w = g\.measureText\(t\('dpEx'\)\)/, 'la fiche porte le badge');
+  assert.match(mod, /const me = \(\) => M\.live \|\| role\(\) !== 'dps' \? '' :/, '« Ta position » : exemple seulement');
+});
+
+test('classes et spés WCL : correspondance sans casse (BeastMastery, Guardian, tanks)', () => {
+  assert.match(app, /const DPS_CLS = \{ warrior: 1, paladin: 2, hunter: 3, rogue: 4, priest: 5, shaman: 7, mage: 8, warlock: 9, druid: 11 \}/);
+  assert.match(mod, /const lc = s => String\(s \?\? ''\)\.toLowerCase\(\)\.replace\(\/\[\^a-z\]\/g, ''\)/);
+  assert.match(app, /'11\/guardian': 'ability_racial_bearform'/);
+  assert.match(app, /beastmastery: \['Beast Mastery'/);
 });
 
 test('animation : prefers-reduced-motion respecté, arrêtée hors de la page', () => {
@@ -43,5 +54,19 @@ test('liens croisés : classe → Codex (chapitre Classes), Codex → classement
   assert.match(mod, /href="\?p=stats#cx-classes" data-dpcx=/);
   assert.match(app, /const cxDpsLink = id => Bnet\.admin\?\.\(\) && CLASS_ICON\[id\] \? `<a class="cx-dps" href="\?p=dps&cl=\$\{id\}" data-dpgo=/);
   assert.match(app, /cls\.map\(\(\[id, n\]\) => cxRow\(cxCls\(id\), cxDpsLink\(id\),/);
-  assert.match(app, /if \(state\.view === 'dps' && state\.dcl\) q\.set\('cl', state\.dcl\);/);
+  assert.match(app, /if \(state\.view === 'dps'\) \{ if \(state\.dcl\) q\.set\('cl', state\.dcl\); if \(state\.dprl\) q\.set\('rl', state\.dprl\); if \(state\.dpv\) q\.set\('v', state\.dpv\); \}/);
+  assert.match(app, /state\.dprl = state\.view === 'dps' && \['heal', 'tank'\]\.includes\(q\.get\('rl'\)\)/);
+});
+
+test('final2 : Tank, EU contre US, Historique (cases à cocher, 30 j grisé), Meta shift, fiche 1080 × 1350 et 1200 × 630', () => {
+  assert.match(mod, /seg\('dprl', role\(\), \[\['dps', 'DPS'\], \['heal', t\('dpHeal'\)\], \['tank', t\('dpTank'\)\]\]/);
+  assert.match(mod, /t\('dpThreat'\)/, '« menace à venir »');
+  assert.match(mod, /\['gap', t\('dpGapO'\)\]/);
+  assert.match(mod, /ev \? '≈ 0'/);
+  assert.match(mod, /b30\.disabled = !n30/);
+  assert.match(mod, /data-dphs="all"[\s\S]*data-dphs="none"[\s\S]*data-dphs="top"/);
+  assert.match(mod, /i\.indeterminate = n > 0 && n < sp\.length/);
+  assert.match(mod, /if \(n > 3 && \(!best \|\| n > best\.n\)\)/, 'Meta shift : plus de 3 rangs');
+  assert.match(mod, /\[1080, 1350\] : \[1200, 630\]/);
+  assert.match(css, /\.dp-ez\{position:absolute/);
 });
