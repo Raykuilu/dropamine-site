@@ -172,25 +172,17 @@ test('service worker : données en direct jamais servies par lui (raids, état, 
   assert.ok(await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total'), 'les autres lectures publiques restent gardées');
 });
 
-test('service worker : jamais une copie de plus de 10 min servie sans nouvelle lecture réussie', async () => {
+test('service worker : durées validées par le user gardées (classement 3 h) ; copie de secours marquée si le réseau est coupé', async () => {
   const w = boot();
-  // classement (TTL de 3 h) : servi sans réseau seulement pendant 10 min
   await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total'); const n = w.net.hits.length;
-  w.clock.off = 9 * 60e3; await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total');
-  assert.equal(w.net.hits.length, n, '9 min : la copie, sans réseau');
-  w.clock.off = 11 * 60e3; const r = await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total');
-  assert.equal(w.net.hits.length, n + 1, '11 min : relue'); assert.equal(r.headers.get('X-Dropamine-Cache'), null);
-  // API lente : copie de moins de 10 min servie après 3 s ; plus vieille : on attend la vraie réponse
-  w.clock.off = 0; await w.ask('https://api.dropamine.app/hs/movers?r=eu');
-  w.net.mode = 'slow';
-  w.clock.off = 5 * 60e3; assert.ok((await w.ask('https://api.dropamine.app/hs/movers?r=eu')).headers.get('X-Dropamine-Cache'), '5 min : la copie');
-  w.clock.off = 30 * 60e3; const late = await w.ask('https://api.dropamine.app/hs/movers?r=eu');
-  assert.equal(late.headers.get('X-Dropamine-Cache'), null, '30 min (la copie a 25 min) : la réponse lente, pas la copie');
-  // réseau coupé : la dernière copie reste servie, marquée (mode hors ligne)
-  w.net.mode = 'down'; w.clock.off = 5 * 3600e3;
-  assert.ok((await w.ask('https://api.dropamine.app/hs/movers?r=eu')).headers.get('X-Dropamine-Cache'), 'hors ligne : la copie, marquée');
-  w.net.mode = '500'; assert.ok((await w.ask('https://api.dropamine.app/hs/movers?r=eu')).headers.get('X-Dropamine-Cache'), 'API en erreur : la copie, marquée');
-  assert.match(SRC, /const API_AGE = 10 \* 60e3;/);
+  w.clock.off = 2.9 * 3600e3; await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total');
+  assert.equal(w.net.hits.length, n, '2 h 54 : la copie, sans réseau');
+  w.clock.off = 3.1 * 3600e3; await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total');
+  assert.equal(w.net.hits.length, n + 1, '3 h 06 : relue');
+  w.net.mode = 'down'; w.clock.off = 30 * 3600e3;
+  assert.ok((await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total')).headers.get('X-Dropamine-Cache'), 'hors ligne : la dernière copie, marquée');
+  w.net.mode = '500'; assert.ok((await w.ask('https://api.dropamine.app/hs/rank?r=eu&skill=total')).headers.get('X-Dropamine-Cache'), 'API en erreur : la copie, marquée');
+  assert.doesNotMatch(SRC, /API_AGE/);
 });
 
 test('service worker v7 : version par publication, inchangée par un relevé de données', () => {
