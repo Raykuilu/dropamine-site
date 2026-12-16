@@ -304,21 +304,23 @@ const LIVE = makeTwitchLive({
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
 });
 setTimeout(() => { LIVE.run(); setInterval(() => LIVE.run(), TWITCH.EVERY_MS).unref(); }, TWITCH.FIRST_MS).unref();
-if (WCLT) setTimeout(() => { WCLT.run(); setInterval(() => WCLT.run(), WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
-// 16/12 (CHEF, go du user « page DPS ») : mesure UNIQUE du prix des classements WCL (quelques points), 3 min après le démarrage,
-// puis à chaque passe tant qu'elle n'a pas abouti ; réglage wclMeasure = 0 → jamais. Résultat chiffré dans /hs/raids (wclMeasure).
+// 16/12 : la mesure unique du prix (WCLM, plus bas) part juste APRÈS chaque passe du suivi, tant qu'elle n'a pas abouti (prix non gonflés par le suivi)
+const wclPass = () => WCLT.run().catch(() => {}).then(() => (WCLM && !WCLM.result()?.done ? WCLM.run() : null)).catch(() => {});
+if (WCLT) setTimeout(() => { wclPass(); setInterval(wclPass, WCL.EVERY_MS).unref(); }, WCL.FIRST_MS).unref();
+// 16/12 (CHEF, go du user « page DPS ») : mesure UNIQUE du prix des requêtes WCL (quelques points), juste après une passe du suivi,
+// sautée si une passe tourne, reprise à la passe suivante tant qu'elle n'a pas abouti ; réglage wclMeasure = 0 → jamais. Prix seul dans /hs/raids.
 const WCL_MEASURE_FILE = STATE_DIR + 'wcl-measure.json';
 const WCLM = WCLT ? makeWclMeasure({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
   zone: () => WCLT.info().zones.find(z => z.raid === 'hyjal')?.zone ?? null,
+  kills: () => ['eu', 'us'].flatMap(r => WCLT.killsFor(r)),
+  busy: () => WCLT.info().running === true,
   load: () => { try { return existsSync(WCL_MEASURE_FILE) ? JSON.parse(readFileSync(WCL_MEASURE_FILE, 'utf8')) : null; } catch { return null; } },
   save: v => { writeFileSync(WCL_MEASURE_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_MEASURE_FILE + '.tmp', WCL_MEASURE_FILE); },
   settings: () => SETTINGS.get(),
   log: m => console.log(m),
 }) : null;
-if (WCLM) setTimeout(() => { const go = () => WCLM.run().catch(() => {}); go(); const t = setInterval(() => (WCLM.result()?.done ? clearInterval(t) : go()), WCL.EVERY_MS); t.unref(); }, WCL.FIRST_MS + 120e3).unref();
-const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, encounter: m.encounter, region: m.region, limitPerHour: m.limitPerHour ?? null, cost: m.cost ?? null,
-  zone: m.zone ?? null, specs: m.specs ?? null, pageA: m.pageA ? { rows: m.pageA.rows, hasMore: m.pageA.hasMore, bytes: m.pageA.bytes, keys: m.pageA.keys } : null, resetCrossed: m.resetCrossed ?? null } : null; };
+const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, cost: m.cost ?? null } : null; };   // public : le prix seul (CHEF)
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse

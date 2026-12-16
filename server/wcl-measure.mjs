@@ -1,18 +1,23 @@
-// 16/12 (CHEF, go du user pour la page DPS) : mesure UNIQUE du prix des classements Warcraft Logs (characterRankings), avant d'écrire
-// le lecteur DPS. Ne lit que des chiffres : jamais de nom de joueur gardé ni renvoyé.
+// 16/12 (CHEF, go du user pour la page DPS) : mesure UNIQUE du prix des requêtes Warcraft Logs, avant d'écrire le lecteur DPS.
+// Ne lit que des chiffres : jamais de nom de joueur, de guilde ou de royaume gardé ni renvoyé.
 // Déroulé (une seule fois, résultat gardé dans .state/wcl-measure.json ; réglage admin wclMeasure = 0 → jamais) :
-//   R0 quota seul → G liste des classes et spés (gameData) → R1 → A : 1 page (1 spé, 1 région) → R2 → B : 2 pages groupées (2 alias) → R3
-// Prix = écart de pointsSpentThisHour entre deux relevés (un relevé de quota seul compte pour ce qu'il coûte : mesuré aussi, R0 → R0b).
-// Sécurité : rien si le quota a déjà dépassé MAX_SHARE ; une erreur arrête la mesure, est notée, et ne touche à rien d'autre.
-export const WCL_MEASURE = { ENCOUNTER: 3337, REGION: 'EU', MAX_SHARE: 0.5,
+//   R0, R0b (quota seul, deux fois) → G (classes, spés, boss de la zone Hyjal) → R1 → A : 1 page (1 spé) → R2 → B : 2 pages groupées → R3
+//   → C : table Threat d'un rapport sur un kill suivi de ce boss (menace des tanks) → R4 → R4b (quota seul)
+// Prix = écart de pointsSpentThisHour entre deux relevés. Fiabilité (CHEF, après kit DEV PERF) :
+//  - lancée juste APRÈS une passe du suivi WCL, et sautée si une passe tourne (busy) : sinon le suivi gonfle les prix ;
+//  - rejetée (done false, nouvel essai plus tard) si un relevé du quota seul coûte plus de 0 au début (R0 → R0b) ou à la fin (R4 → R4b) ;
+//  - boss introuvable dans la zone → done false, nouvel essai (jamais de repli sur le numéro du jeu, faux sur Forever) ;
+//  - arrondi à la fin seulement.
+export const WCL_MEASURE = { ENCOUNTER: 3337, OFFSET: 250000, REGION: 'EU', MAX_SHARE: 0.5,
   WANT: [{ className: 'Mage', specName: 'Fire', metric: 'dps' }, { className: 'Priest', specName: 'Holy', metric: 'hps' }] };
 
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 const spent = r => (Number.isFinite(+r?.pointsSpentThisHour) ? +r.pointsSpentThisHour : null);
-const diff = (a, b) => (spent(a) != null && spent(b) != null ? Math.round((spent(b) - spent(a)) * 100) / 100 : null);
+const diff = (a, b) => (spent(a) != null && spent(b) != null ? spent(b) - spent(a) : null);
+const round = x => (x == null ? null : Math.round(x * 100) / 100);
 const slug = v => String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '');
 
-// classes de Forever → les deux spés voulues si elles existent, sinon les deux premières trouvées (une dps, une autre)
+// classes de Forever → les deux spés voulues si elles existent, sinon d'autres spés trouvées
 export function pickSpecs(classes, want = WCL_MEASURE.WANT) {
   const all = (classes ?? []).flatMap(c => (c?.specs ?? []).map(s => ({ className: slug(c.slug ?? c.name), specName: slug(s.slug ?? s.name) }))).filter(x => x.className && x.specName);
   const same = (a, b) => a.className.toLowerCase() === b.className.toLowerCase() && a.specName.toLowerCase() === b.specName.toLowerCase();
@@ -22,7 +27,7 @@ export function pickSpecs(classes, want = WCL_MEASURE.WANT) {
 }
 
 const rankQ = (alias, s, enc, region) => `${alias}: worldData { encounter(id: ${Number(enc)}) { characterRankings(className: "${slug(s.className)}", specName: "${slug(s.specName)}", metric: ${s.metric === 'hps' ? 'hps' : 'dps'}, serverRegion: "${slug(region)}") } }`;
-// une page de classement → chiffres seulement (nombre de lignes, page suivante, meilleur et moyenne), jamais les noms
+// une page de classement → chiffres seulement (nombre de lignes, meilleur, moyenne, octets, noms des champs)
 export function pageFacts(json) {
   let j = json; if (typeof j === 'string') { try { j = JSON.parse(j); } catch { j = null; } }
   const rows = Array.isArray(j?.rankings) ? j.rankings : [];
@@ -31,44 +36,59 @@ export function pageFacts(json) {
     avg: amounts.length ? Math.round(amounts.reduce((a, b) => a + b, 0) / amounts.length * 10) / 10 : null, bytes: JSON.stringify(j ?? null).length,
     keys: rows[0] ? Object.keys(rows[0]).slice(0, 30) : [] };
 }
+// une table Threat → forme seulement (nombre de lignes, octets, noms des champs, types d'acteurs) : jamais de nom
+export function tableFacts(json) {
+  let j = json; if (typeof j === 'string') { try { j = JSON.parse(j); } catch { j = null; } }
+  const d = j?.data ?? j; const list = Array.isArray(d?.entries) ? d.entries : Array.isArray(d?.threat) ? d.threat : Array.isArray(d) ? d : [];
+  return { rows: list.length, bytes: JSON.stringify(j ?? null).length, topKeys: d && typeof d === 'object' && !Array.isArray(d) ? Object.keys(d).slice(0, 20) : [],
+    keys: list[0] && typeof list[0] === 'object' ? Object.keys(list[0]).slice(0, 30) : [], types: [...new Set(list.map(x => String(x?.type ?? '')).filter(Boolean))].slice(0, 12) };
+}
 
-export function makeWclMeasure({ client, zone = () => null, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_MEASURE }) {
+export function makeWclMeasure({ client, zone = () => null, kills = () => [], busy = () => false, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_MEASURE }) {
   let result = load() ?? null, running = false;
   async function rate() { return (await client.gql(`query { ${RATE} }`))?.rateLimitData ?? null; }
+  const later = (out, why) => { out.done = false; out.error = why; result = out; log('Warcraft Logs (mesure) : remise à plus tard : ' + why); return out; };
   async function run() {
     if (running || result?.done) return result;
     if ((await settings())?.wclMeasure === 0) return result;
+    if (busy()) return result;
+    const z = Number(zone()); if (!Number.isInteger(z) || z <= 0) return result;   // zone Hyjal pas encore connue : à la passe suivante
     running = true;
-    const out = { done: true, at: new Date(now()).toISOString(), encounter: opts.ENCOUNTER, region: opts.REGION, error: null };
+    const out = { done: true, at: new Date(now()).toISOString(), zone: z, encounter: null, region: opts.REGION, error: null };
     try {
       const r0 = await rate();
-      if (r0?.limitPerHour > 0 && spent(r0) >= r0.limitPerHour * opts.MAX_SHARE) { out.done = false; out.error = 'quota déjà haut, mesure remise à plus tard'; return (result = out); }
+      if (r0?.limitPerHour > 0 && spent(r0) >= r0.limitPerHour * opts.MAX_SHARE) return later(out, 'quota déjà haut');
       const r0b = await rate();
-      // numéro WCL du boss : lu dans la zone (sur Forever, WCL ajoute 250000 au numéro du jeu, ex. Onyxia 251084) ; repli : opts.ENCOUNTER
-      const z = Number(zone()); const zq = Number.isInteger(z) && z > 0 ? ` worldData { zone(id: ${z}) { encounters { id } } }` : '';
-      const g = await client.gql(`query { ${RATE} gameData { classes { id slug name specs { id slug name } } }${zq} }`);
-      const ids = (g?.worldData?.zone?.encounters ?? []).map(x => +x?.id).filter(Number.isInteger);
-      out.encounter = ids.find(id => id === opts.ENCOUNTER || id - 250000 === opts.ENCOUNTER) ?? ids[0] ?? opts.ENCOUNTER; out.zone = zq ? z : null;
+      if (!(diff(r0, r0b) <= 0)) return later(out, 'quota qui bouge pendant la mesure (début)');
+      const g = await client.gql(`query { ${RATE} gameData { classes { id slug name specs { id slug name } } } worldData { zone(id: ${z}) { encounters { id } } } }`);
       const r1 = await rate();
-      const specs = pickSpecs(g?.gameData?.classes);
-      out.classes = (g?.gameData?.classes ?? []).map(c => ({ c: slug(c.slug ?? c.name), specs: (c.specs ?? []).map(s => slug(s.slug ?? s.name)) }));
-      out.specs = specs;
-      if (specs.length < 2) throw new Error('moins de deux spés trouvées dans gameData');
+      const ids = (g?.worldData?.zone?.encounters ?? []).map(x => +x?.id).filter(Number.isInteger);
+      out.encounter = ids.find(id => id === opts.ENCOUNTER + opts.OFFSET) ?? ids.find(id => id === opts.ENCOUNTER) ?? null;
+      if (out.encounter == null) return later(out, 'boss introuvable dans la zone');
+      const specs = pickSpecs(g?.gameData?.classes); out.specs = specs;
+      if (specs.length < 2) return later(out, 'moins de deux spés trouvées');
       const a = await client.gql(`query { ${rankQ('a', specs[0], out.encounter, opts.REGION)} }`);
       const r2 = await rate();
       const b = await client.gql(`query { ${rankQ('b0', specs[0], out.encounter, opts.REGION)} ${rankQ('b1', specs[1], out.encounter, opts.REGION)} }`);
       const r3 = await rate();
+      // C : table Threat d'un rapport où ce boss a été tué (kills suivis, numéro du jeu = ENCOUNTER) ; sautée si aucun kill connu
+      const k = (kills() ?? []).filter(x => +x?.e === opts.ENCOUNTER && x?.code).sort((x, y) => (+y.t || 0) - (+x.t || 0))[0];
+      let c = null, r4 = r3;
+      if (k) { c = await client.gql(`query { reportData { report(code: "${slug(k.code)}") { table(dataType: Threat, encounterID: ${out.encounter}, killType: Kills) } } }`); r4 = await rate(); }
+      const r4b = await rate();
+      if (!(diff(r4, r4b) <= 0)) return later(out, 'quota qui bouge pendant la mesure (fin)');
       Object.assign(out, {
-        limitPerHour: r0?.limitPerHour ?? null, spentBefore: spent(r0), spentAfter: spent(r3),
-        cost: { rateOnly: diff(r0, r0b), gameData: diff(r0b, r1) != null ? diff(r0b, r1) - (diff(r0, r0b) ?? 0) : null,
-          pageA: diff(r1, r2) != null ? diff(r1, r2) - (diff(r0, r0b) ?? 0) : null, groupedB2: diff(r2, r3) != null ? diff(r2, r3) - (diff(r0, r0b) ?? 0) : null },
+        limitPerHour: r0?.limitPerHour ?? null,
+        cost: { rateOnly: round(diff(r0, r0b)), gameData: round(diff(r0b, r1)), pageA: round(diff(r1, r2)), groupedB2: round(diff(r2, r3)), threatTable: k ? round(diff(r3, r4)) : null },
         pageA: pageFacts(a?.a?.encounter?.characterRankings), pageB: [pageFacts(b?.b0?.encounter?.characterRankings), pageFacts(b?.b1?.encounter?.characterRankings)],
-        resetCrossed: [r0, r0b, r1, r2, r3].some((r, i, arr) => i && spent(r) != null && spent(arr[i - 1]) != null && spent(r) < spent(arr[i - 1])),
+        threat: k ? tableFacts(c?.reportData?.report?.table) : null,
+        resetCrossed: [r0, r0b, r1, r2, r3, r4, r4b].some((r, i, arr) => i && spent(r) != null && spent(arr[i - 1]) != null && spent(r) < spent(arr[i - 1])),
       });
+      if (out.resetCrossed) return later(out, 'heure du quota passée pendant la mesure');
     } catch (err) { out.error = String(err?.message ?? err).slice(0, 200); }
     finally { running = false; }
     result = out; try { save(out); } catch { /* disque : la mesure reste en mémoire */ }
-    log(`Warcraft Logs (mesure du prix des classements) : ${out.error ? 'échec : ' + out.error : `page ${out.cost?.pageA} pt, 2 pages groupées ${out.cost?.groupedB2} pt, gameData ${out.cost?.gameData} pt`}`);
+    log(`Warcraft Logs (mesure du prix) : ${out.error ? 'échec : ' + out.error : `page ${out.cost.pageA} pt, 2 pages groupées ${out.cost.groupedB2} pt, table Threat ${out.cost.threatTable} pt`}`);
     return out;
   }
   return { run, result: () => result };

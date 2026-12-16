@@ -277,7 +277,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     killsFor: region => [...st.firsts.values()].filter(k => k.region === region),
     // boss des zones découvertes, par raid (noms anglais de Warcraft Logs)
     bosses: () => Object.fromEntries((st.zones ?? []).map(z => [z.raid, z.encounters])),
-    info: () => ({ at: st.at, err: st.err, todo: st.todo.length, active: st.active.size, seen: st.seen.size, zones: (st.zones ?? []).map(z => ({ raid: z.raid, zone: z.zone, bosses: z.encounters.length })), firsts: st.firsts.size,
+    info: () => ({ at: st.at, err: st.err, running: st.running, todo: st.todo.length, active: st.active.size, seen: st.seen.size, zones: (st.zones ?? []).map(z => ({ raid: z.raid, zone: z.zone, bosses: z.encounters.length })), firsts: st.firsts.size,
       rate: st.rate ? { limit: st.rate.limitPerHour, spent: st.rate.pointsSpentThisHour, resetIn: st.rate.pointsResetIn } : null }),
   };
 }
