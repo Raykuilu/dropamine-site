@@ -24,7 +24,7 @@ test('raids : page ouverte à tous (onglet visible, visiteur gardé ; lien de la
 });
 
 test('raids : routes du contrat de DEV SERVEUR, compte lu avec le cookie seulement si connecté', () => {
-  assert.ok(mod.includes('Hs.get(`/hs/raids?r=${r}${qx}`, 60e3)'));
+  assert.ok(mod.includes('fetch(`${API}/hs/raids?r=${r}${qx}`, { credentials: \'include\', cache: \'no-store\''));   // 16/12 : en direct (raids-frais.test)
   assert.ok(mod.includes("Bnet.logged?.() ? Hs.get('/me/raids'"));
   assert.ok(mod.includes('apiOpen(j) ? pageB(j, jo, me, p, lv) : waitPage(j, me, p)'), 'open: false → page d’attente ; sinon page B (tous, 09/12)');
 });

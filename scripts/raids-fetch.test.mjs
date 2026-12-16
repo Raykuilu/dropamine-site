@@ -60,7 +60,7 @@ test('page Raids : diagnostic avec chemin, essais et sonde qui rejoue la requêt
 });
 
 test('copie gardée : dernière réponse par région, page dessinée avec elle si les deux essais échouent', () => {
-  assert.match(src, /const get = r => Hs\.get\(`\/hs\/raids\?r=\$\{r\}\$\{qx\}`, 60e3\)\.then\(j => rdSave\(r, j\)\);/);
+  assert.match(src, /\.then\(j => \{ o\.at = Date\.now\(\); o\.j = j; return rdSave\(r, j\); \}\)/);   // 16/12 : lecture directe (raids-frais.test)
   assert.match(src, /localStorage\.setItem\(rdKey\(r\), JSON\.stringify\(\{ at: Date\.now\(\), j \}\)\)/);
   assert.match(src, /if \(qx \|\| !j \|\| rdSaved\[r\] === j\) return j;/);   // jamais les données de démo
   // 15/12 : 4 s pour l'API, puis la copie gardée (sinon les raids du site) ; l'API arrivée plus tard redessine
@@ -72,6 +72,6 @@ test('copie gardée : dernière réponse par région, page dessinée avec elle s
   assert.match(src, /rdStale: \['Data from \{h\}, trying again…', 'Données de \{h\}, nouvel essai en cours'\]/);
   assert.match(src, /class="rd-stale" role="status"><p class="snote">\$\{h \? esc\(t\('rdStale', \{ h \}\)\) : ''\}\$\{waitDot\('raids'\)\}<\/p>/);
   // nouvel essai tout seul : visibilitychange, online et toutes les 60 s
-  assert.match(src, /\$\('#raids-panel \[data-rdretry\], #raids-panel \.rd-stale'\)\) render\(\); \};/);
-  assert.match(src, /\(\$\('#raids-panel \.rd-stale'\) \|\| /);
+  assert.match(src, /\$\('#raids-panel \[data-rdretry\], #raids-panel \.rd-stale'\) \|\| rdAge\(state\.region\) >= FRESH\)\) render\(\); \};/);
+  assert.match(src, /if \(state\.view === 'raids' && !document\.hidden && !\$\('#raids-panel \.rb-scr iframe'\)\) render\(\); \}, 61e3\);/);   // 16/12 : relu toutes les 60 s, copie ou pas
 });

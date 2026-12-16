@@ -7177,7 +7177,18 @@ const Raids = (() => {
     return { id: key, order: i + 1, size: r.size, name: { en: d?.names?.[0] || nm, fr: nm }, opensAt: o, open: !!o && o * 1e3 <= Date.now(), bosses: (d?.bosses || []).map((b, k) => ({ order: k + 1, name: typeof b === 'string' ? b : b.name || '' })) }; });
     const os = rs.map(r => r.opensAt).filter(Boolean); return { v: 1, region: state.region, at: 0, opensAt: os.length ? Math.min(...os) : null, open: rs.some(r => r.open), nextOpensAt: null, raids: rs }; }).catch(() => null);
   const rdCopy = r => { if (qx) return null; try { const c = JSON.parse(localStorage.getItem(rdKey(r)) || 'null'); return c?.j && c.at ? c : null; } catch { return null; } };
-  const get = r => Hs.get(`/hs/raids?r=${r}${qx}`, 60e3).then(j => rdSave(r, j));
+  // 16/12 (CHEF : « Data from 13:41 » sur un téléphone à 04:00, API à jour) : /hs/raids est lu en direct, sans Hs.get ni sa copie locale
+  // (HsKeep), sans le service worker (une requête avec cookie, credentials: 'include', n'est jamais servie par sw.js) et sans le cache HTTP
+  // (no-store) ; un second essai 2 s plus tard (réseau ou 5xx). Réponse gardée en mémoire 30 s au plus : la page relit à l'ouverture, au
+  // retour sur l'onglet et toutes les 60 s ; la copie du localStorage (rdCopy) ne sert que si l'API ne répond pas, avec sa note « Données de hh:mm »
+  const RM = {}, FRESH = 30e3;
+  const rdFetch = r => { const o = RM[r] ??= { at: 0, j: null, p: null }; if (o.p) return o.p;
+    const one = () => fetch(`${API}/hs/raids?r=${r}${qx}`, { credentials: 'include', cache: 'no-store', ...tmo(12e3) }).then(x => x.ok ? x.json() : Promise.reject(x.status));
+    o.p = one().catch(e => typeof e === 'number' && e < 500 ? Promise.reject(e) : new Promise(ok => setTimeout(ok, 2e3)).then(one))
+      .then(j => { o.at = Date.now(); o.j = j; return rdSave(r, j); }).finally(() => { o.p = null; });
+    return o.p; };
+  const rdAge = r => RM[r]?.at ? Date.now() - RM[r].at : Infinity;
+  const get = r => rdAge(r) < FRESH && RM[r].j ? Promise.resolve(RM[r].j) : rdFetch(r);
   const mine = () => Bnet.logged?.() ? Hs.get('/me/raids' + (qx ? '?' + qx.slice(1) : ''), 60e3).catch(() => null) : Promise.resolve(null);
   const paris = (s, o) => new Date(s * 1e3).toLocaleString(locale(), { timeZone: 'Europe/Paris', ...o });
   const day = s => paris(s, { day: 'numeric', month: 'short' }), hm = s => paris(s, { hour: '2-digit', minute: '2-digit' });
@@ -7532,14 +7543,15 @@ const Raids = (() => {
 
   // 10/12 : page en erreur et onglet de nouveau visible (ou réseau revenu) → nouvel essai tout seul
   // copie affichée (.rd-stale) : pareil, et aussi toutes les 60 s (plus bas)
-  const again = () => { if (!document.hidden && state.view === 'raids' && $('#raids-panel [data-rdretry], #raids-panel .rd-stale')) render(); };
+  // 16/12 : retour sur l'onglet avec des données de plus de 30 s → relues (et toujours après un échec ou une copie montrée)
+  const again = () => { if (!document.hidden && state.view === 'raids' && ($('#raids-panel [data-rdretry], #raids-panel .rd-stale') || rdAge(state.region) >= FRESH)) render(); };
   document.addEventListener('visibilitychange', again); addEventListener('online', again);
   let n = 0;
   async function render() {
     const box = $('#raids-panel'); if (!box) return;
     // ouverte à tous (02/12) : le compte n'est pas encore lu → squelette (« Ta préparation » et /me/raids en dépendent)
     const k = ++n, other = state.region === 'eu' ? 'us' : 'eu';
-    const cached = Hs.peek(`/hs/raids?r=${state.region}${qx}`);
+    const cached = RM[state.region]?.j;
     if (!cached && !box.querySelector('.rd')) box.innerHTML = pageSkel('raids');
     try {
       let stale = null;
@@ -7548,9 +7560,10 @@ const Raids = (() => {
       // 15/12 (sonde de santé : 4,2 s hors ligne) : copie gardée → dessin immédiat ; sinon 0,6 s ; les réponses en retard redessinent
       const LATE = {}, slow = [], late = (q, v, ms = 600) => { let done = false; Promise.resolve(q).then(() => { done = true; }, () => { done = true; }); return Promise.race([q, new Promise(r => setTimeout(() => { if (!done) slow.push(q); r(v); }, ms))]); }, main = get(state.region);
       let [j, jo, me, lv] = await Promise.all([late(main, LATE, rdCopy(state.region) && !cached ? 0 : 600).catch(e => e).then(async x => { if (x && x !== LATE && !(x instanceof Error) && typeof x !== 'number') return x;
+          const m = RM[state.region]; if (x === LATE && m?.j && Date.now() - m.at < 5 * 60e3) return m.j;   // relecture lente : la réponse de moins de 5 min reste, sans note
           const c = rdCopy(state.region); if (c) { stale = { at: c.at, e: x === LATE ? null : x }; return c.j; }
           const st = await rdStatic(); if (!st) throw x === LATE ? new Error('délai') : x; stale = { at: 0, e: x === LATE ? null : x }; return st; }),
-        late(get(other).catch(() => rdCopy(other)?.j ?? null), rdCopy(other)?.j ?? null), late(mine(), null), late(lives(), NO_LIVE), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? late(loadMeDash(), null) : null]);
+        late(get(other).catch(() => RM[other]?.j ?? rdCopy(other)?.j ?? null), RM[other]?.j ?? rdCopy(other)?.j ?? null), late(mine(), null), late(lives(), NO_LIVE), loadItems(), loadLoot().catch(() => null), Bnet.logged?.() ? late(loadMeDash(), null) : null]);
       if (k !== n || state.view !== 'raids') return;
       const redraw = () => { if (k === n && state.view === 'raids') render(); }; slow.forEach(q => Promise.resolve(q).then(redraw, redraw));
       j = norm(j); jo = norm(jo);
@@ -7601,7 +7614,8 @@ const Raids = (() => {
     else if (a?.matches?.('[data-rbnext]') && !right && left) w.querySelector('[data-rbprev]')?.focus(); };
   addEventListener('resize', rbPw, { passive: true });
   // en direct : relu toutes les 60 s tant que la page est ouverte et visible (raids ouverts)
-  setInterval(() => { if (state.view === 'raids' && !document.hidden && ($('#raids-panel .rd-stale') || $('#raids-panel .rd-open, #raids-panel .rb') && !$('#raids-panel .rb-scr iframe'))) render(); }, 61e3);
+  // 16/12 : relu toutes les 60 s quel que soit l'état de la page (sauf pendant la lecture d'un live, qu'un nouveau dessin couperait)
+  setInterval(() => { if (state.view === 'raids' && !document.hidden && !$('#raids-panel .rb-scr iframe')) render(); }, 61e3);
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-rdraid],[data-rdreg],[data-rdmore],[data-rdretry],[data-rdjump],[data-rbreg],[data-rbrs],[data-rbplay],[data-rbpick],[data-rbnext],[data-rbprev]'); if (!b) return;
     if ('rbnext' in b.dataset || 'rbprev' in b.dataset) { const u = b.parentElement.querySelector('.rb-pills'); return u?.scrollBy({ left: u.clientWidth * .8 * ('rbprev' in b.dataset ? -1 : 1), behavior: reduce ? 'auto' : 'smooth' }); }
