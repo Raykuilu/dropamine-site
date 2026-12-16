@@ -3743,6 +3743,8 @@ html.adm .tabs [data-view="dps"][hidden]{display:unset}html.adm .tabbar [data-go
 .ge-rd,.ge-src{margin-top:6px!important;font-size:var(--fs-14);line-height:1.35;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.9)}.ge-rd span{color:var(--muted);margin-right:4px}.ge-rd b,.ge-src b{font-family:var(--num);font-weight:600;color:var(--gold)}
 .ge-src a{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
 @media(max-width:700px){.ge-rd{grid-row:6}.ge-src{grid-row:7}}
+/* tampon de fraîcheur commun (16/12, audit de cohérence, règle 3) : « Données de 14:02 · il y a 12 min · source Warcraft Logs » */
+.dstamp{margin:6px 0 0;color:var(--muted);font-size:var(--fs-14);line-height:1.4}.dstamp b{color:var(--cream);font-weight:500;font-variant-numeric:tabular-nums}.dstamp em{font-style:normal;color:var(--gold)}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4744,4 +4746,5 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media (max-width:600px){.dp-gv{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}}
 .ge-rd,.ge-src{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .ge-rd b,.ge-src b{font-family:var(--serif);font-weight:500;font-style:normal}
+.dstamp{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */
