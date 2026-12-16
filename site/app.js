@@ -45,7 +45,7 @@ const I18N = {
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
   viewT: ['Display', 'Affichage'], viewList: ['List', 'Liste'], viewGrid: ['Grid, as in the addon', "Grille, comme dans l'addon"],
   share: ['Share', 'Partager'], close: ['Close', 'Fermer'],
-  geLvl: ['average level', 'niveau moyen'], frData: ['Data from', 'Données de'], frNow: ['just now', 'à l’instant'], frAgo: ['{n} min ago', 'il y a {n} min'], frAgoH: ['{n} h ago', 'il y a {n} h'], frAgoD: ['{n} d ago', 'il y a {n} j'], frSrc: ['source', 'source'], gePick: ['Photo', 'Photo'], gePickTop: ['Top 20 by {s}', 'Top 20 par {s}'], phTop: ['Top 20', 'Top 20'], phRoster: ['Raid roster, last 4 weeks', 'Roster de raid, 4 dernières semaines'], phKills: ['Boss kills · {r}', 'Kills de boss · {r}'], phFirst: ['First kill', 'Premier kill'], phRaids: ['Raids', 'Raids'], phSrcRoster: ['Most present on boss kills, last 4 weeks', 'Les plus présents sur les kills de boss, 4 dernières semaines'], phSrcKill: ['Exact roster of {b}, {d}', 'Roster exact de {b}, {d}'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
+  geLvl: ['average level', 'niveau moyen'], allR: ['All', 'Toutes'], usTip: ['Americas and Oceania (Blizzard US region)', 'Amériques et Océanie (région Blizzard US)'], frData: ['Data from', 'Données de'], frNow: ['just now', 'à l’instant'], frAgo: ['{n} min ago', 'il y a {n} min'], frAgoH: ['{n} h ago', 'il y a {n} h'], frAgoD: ['{n} d ago', 'il y a {n} j'], frSrc: ['source', 'source'], gePick: ['Photo', 'Photo'], gePickTop: ['Top 20 by {s}', 'Top 20 par {s}'], phTop: ['Top 20', 'Top 20'], phRoster: ['Raid roster, last 4 weeks', 'Roster de raid, 4 dernières semaines'], phKills: ['Boss kills · {r}', 'Kills de boss · {r}'], phFirst: ['First kill', 'Premier kill'], phRaids: ['Raids', 'Raids'], phSrcRoster: ['Most present on boss kills, last 4 weeks', 'Les plus présents sur les kills de boss, 4 dernières semaines'], phSrcKill: ['Exact roster of {b}, {d}', 'Roster exact de {b}, {d}'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
   gphBtn: ['Guild photo', 'Photo de guilde'], gphWait: ['Gathering the guild… {a} / {b}', 'La guilde se rassemble… {a} / {b}'], gphNone: ['No 3D portrait is available for this guild yet. Try again in a few minutes.', 'Aucun portrait 3D n’est encore disponible pour cette guilde. Réessaie dans quelques minutes.'], gphSub: ['Top {n} members · Overall score', 'Les {n} meilleurs membres · Score global'],
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
@@ -602,6 +602,10 @@ const PARIS = 'Europe/Paris';
 const parisHm = ms => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', timeZone: PARIS });
 const parisDay = ms => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: PARIS });
 const parisAt = ms => `${parisDay(ms)} · ${parisHm(ms)}`;
+// 16/12 (audit, règle 9) : un nom de boss mène au classement DPS de son raid, filtré sur ce boss ; admins seulement tant que la page DPS l'est
+const dpsBoss = (html, raid, e) => Bnet.admin?.() && raid && e != null ? `<a class="bslink" href="?p=dps&amp;z=${encodeURIComponent(raid)}&amp;b=${encodeURIComponent(e)}" data-dpsgo="${esc(raid)}|${esc(e)}">${html}</a>` : html;
+document.addEventListener('click', e => { const a = e.target.closest?.('[data-dpsgo]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault(); const [z, b] = a.dataset.dpsgo.split('|'); go({ view: 'dps', dpz: z, dpb: b, dcl: '', dprl: '', dpv: '' }); });
 const freshHtml = (ms, src = 'Warcraft Logs') => { if (!Number.isFinite(ms) || ms <= 0) return '';
   const m = Math.max(0, Math.floor((Date.now() - ms) / 6e4)), ago = m < 1 ? t('frNow') : m < 120 ? t('frAgo', { n: m }) : m < 2880 ? t('frAgoH', { n: Math.floor(m / 60) }) : t('frAgoD', { n: Math.floor(m / 1440) });
   return `${t('frData')} <b>${esc(parisDay(ms) === parisDay(Date.now()) ? parisHm(ms) : parisAt(ms))}</b> · ${ago} · ${t('frSrc')} <em>${esc(src)}</em>`; };
@@ -7119,7 +7123,7 @@ function readUrl() {
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   state.dcl = state.view === 'dps' && CLASS[+q.get('cl')] ? +q.get('cl') : 0;   // classement DPS : classe mise en avant (lien du Codex)
-  state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : '';   // classement DPS : rôle, vue Historique
+  state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpb = state.view === 'dps' && /^\d{1,7}$/.test(q.get('b') || '') ? q.get('b') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : '';   // classement DPS : rôle, vue Historique
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -7344,7 +7348,7 @@ const Raids = (() => {
     const known = all.filter(x => x.known || fEU.has(x.b.e) || fUS.has(x.b.e)), unk = all.filter(x => !known.includes(x));
     const cell = (f, lab) => f ? `<div class="rd-fk"><span class="rd-rg">${lab}</span><b>${RGuild.link(f.guild, f.reg || state.region)}</b> <time class="num">${day(f.t)} · ${hm(f.t)}</time><small>${esc(f.realmName || f.realm || '')}</small>${badge(f.status)}</div>`
       : `<div class="rd-fk none"><span class="rd-rg">${lab}</span>${t('rdNobody')}</div>`;
-    const raceRow = x => `<li class="${x.known ? '' : 'unk'}"><div class="rd-bo">${medal(x)}<div><b>${bname(x)}</b><small>${esc(x.r.name)}</small></div></div>${cell(fEU.get(x.b.e), 'EU')}${cell(fUS.get(x.b.e), 'US')}</li>`;
+    const raceRow = x => `<li class="${x.known ? '' : 'unk'}"><div class="rd-bo">${medal(x)}<div><b>${x?.known ? dpsBoss(bname(x), x.r?.id, x.b?.e) : bname(x)}</b><small>${esc(x.r.name)}</small></div></div>${cell(fEU.get(x.b.e), 'EU')}${cell(fUS.get(x.b.e), 'US')}</li>`;
     const race = `<section class="rd-c rd-race"><p class="rd-k">${t('rdRace')}</p><p class="rd-sub">${t('rdRaceSub')}</p>
       <div class="rd-th" aria-hidden="true"><span>${t('rdBoss')}</span><span>${t('rdEU')}</span><span>${t('rdUS')}</span></div>
       ${known.length || unk.length ? `<ol class="rd-rl">${[...known, ...unk.slice(0, 2)].map(raceRow).join('')}</ol>` : `<p class="rd-none">${t('rdNoBoss')}</p>`}${unk.length > 2 ? `<p class="rd-more">${t('rdMoreUnk', { n: unk.length - 2 })}</p>` : ''}</section>`;
@@ -7385,13 +7389,14 @@ const Raids = (() => {
     { login: 'ironroot_raid', name: 'ironroot_raid', title: 'Hyjal Summit', viewers: 233, raid: 'Hyjal Summit' },
     { login: 'mira_heals', name: 'mira_heals', title: 'Onyxia', viewers: 88, raid: 'Onyxia’s Lair' },
   ];
-  let rbReg = 'all', rbRs = 0, rbMain = '', rbPlay = '', rbLv = '';   // rbMain : chaîne choisie pour le lecteur (vide : la plus regardée) ; rbLv : 'none' (aucun live) ou 'demo' pour le contrôle de mise en page
+  let rbReg = '', rbRs = 0, rbMain = '', rbPlay = '', rbLv = '';   // rbMain : chaîne choisie pour le lecteur (vide : la plus regardée) ; rbLv : 'none' (aucun live) ou 'demo' pour le contrôle de mise en page
   // contrôles de démo réservés aux admins ; pour tous les autres, /hs/live en panne ou vide = « aucun live », jamais la démo
   const rbLvA = () => Bnet.admin?.() ? rbLv : '';
   const NO_LIVE = { live: [] };
   const lives = () => { const m = rbLvA(); return m === 'none' ? Promise.resolve(NO_LIVE) : m === 'demo' ? Promise.resolve(null)
     : Hs.get('/hs/live', 60e3).then(x => x && Array.isArray(x.live) ? x : NO_LIVE).catch(() => NO_LIVE); };
-  const rbAbbr = r => ({ barrow: 'BD', hyjal: 'HS', ony: 'Ony' })[r.id] || String(r.en || r.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase();
+  const rbAbbr = r => r.id === 'ony' ? 'Ony' : String(r.name || r.en || '?').replace(/(^|\s)[dl]['’]/gi, '$1').split(/\s+/).filter(w => w && !/^(of|the|de|du|des|la|le|les)$/i.test(w)).map(w => w[0]).join('').slice(0, 3).toUpperCase();   // 16/12 (audit, règle 5) : du nom affiché
+  const rbR = () => rbReg || (state.region === 'us' ? 'us' : 'eu');   // 16/12 (audit, règle 4) : part de la région de l'en-tête
   const rbRegChip = g => g ? `<span class="rb-rg">${esc(String(g).toUpperCase())}</span>` : '';
   // source d'un kill : « wcl », « addon » ou « both » (serveur) ; avant ces champs, le statut « logged » vaut Warcraft Logs, le reste l'addon
   const rbSrc = f => { const s = f?.source || (f?.status === 'logged' ? 'wcl' : 'addon'); return s === 'addon' ? `<span class="rb-src">${t('rbAddonS')}</span>` : '<span class="rb-src w">WCL</span>'; };
@@ -7449,7 +7454,7 @@ const Raids = (() => {
     const nDown = raids.reduce((n, r) => n + r.bosses.filter(b => down.has(b.e)).length, 0);
     const bName = e => { const x = bx.get(e); return x?.known ? esc(x.b.name) : t('rdUnk'); }, rName = e => esc(bx.get(e)?.r.name || '');
     const chrono = all.filter(f => first.get(f.e) === f).sort((a, b) => b.t - a.t);
-    const fRow = f => `<li><time class="num"><small>${day(f.t)}</small><b>${hm(f.t)}</b></time><div><p><b>${RGuild.link(f.guild || '', f.reg)}</b>${rbRegChip(f.reg)} ${t('rbFirstOf', { b: `<b>${bName(f.e)}</b>` })}</p><small>${rName(f.e)}${rbSrc(f)}</small></div></li>`;
+    const fRow = f => `<li><time class="num"><small>${day(f.t)}</small><b>${hm(f.t)}</b></time><div><p><b>${RGuild.link(f.guild || '', f.reg)}</b>${rbRegChip(f.reg)} ${t('rbFirstOf', { b: `<b>${bx.get(f.e)?.known ? dpsBoss(bName(f.e), bx.get(f.e).r?.id, f.e) : bName(f.e)}</b>` })}</p><small>${rName(f.e)}${rbSrc(f)}</small></div></li>`;
     // lives
     const demo = !lv, L = (lv ? lv.live : RB_DEMO).slice().sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
     const lp = livePart(L, demo);
@@ -7476,7 +7481,7 @@ const Raids = (() => {
               : `<li class="ny"><div><b>${bName(b.e)}</b><small>${t('rbNotYet')}</small></div><span aria-hidden="true">—</span></li>`; }).join('')}</ol></section>`; }).join('')}</div>`;
     // top guildes : les deux régions, filtres région et type de royaume ; podium (2, 1, 3) puis la suite
     const gl = [...(j.guilds || []).map(g => ({ ...g, reg })), ...(jo?.guilds || []).map(g => ({ ...g, reg: other }))]
-      .filter(g => (rbReg === 'all' || g.reg === rbReg) && (!rbRs || rbRsOf(g) === rbRs))
+      .filter(g => (rbR() === 'all' || g.reg === rbR()) && (!rbRs || rbRsOf(g) === rbRs))
       .sort((a, b) => (b.killed || []).length - (a.killed || []).length || (a.last || 0) - (b.last || 0));
     const gN = g => raids.reduce((n, r) => n + r.bosses.filter(b => (g.killed || []).includes(b.e)).length, 0);
     const gRs = g => { const id = rbRsOf(g); return id ? esc(rsLabel(id)) : ''; };
@@ -7486,7 +7491,7 @@ const Raids = (() => {
       <small class="rb-gp">${raids.map(r => `${rbAbbr(r)} ${r.bosses.filter(b => (g.killed || []).includes(b.e)).length}/${r.bosses.length}`).join(' · ')}</small></div><em class="num">${gN(g)}<small>/${tot}</small></em></li>`).join('');
     const chip = (attr, v, cur, l) => `<button type="button" class="chip${cur === v ? ' on' : ''}" ${attr}="${v}" aria-pressed="${cur === v}">${l}</button>`;
     const guilds = `<section class="rb-tg"><div class="rb-hd"><h2>${t('rbTop')}</h2><p class="rb-sub">${t('rbByProg')}</p></div>
-      <div class="rd-f" role="group">${[['all', t('rdAll')], ['eu', 'EU'], ['us', 'US']].map(([v, l]) => chip('data-rbreg', v, rbReg, l)).join('')}</div>
+      <div class="rd-f" role="group">${[['all', t('allR')], ['eu', 'EU'], ['us', `<span title="${esc(t('usTip'))}">US</span>`]].map(([v, l]) => chip('data-rbreg', v, rbR(), l)).join('')}</div>
       <div class="rd-f" role="group">${[[0, t('rbAllRealms')], ...RULESETS.map(([id, l]) => [id, L2(l)])].map(([v, l]) => chip('data-rbrs', v, rbRs, esc(l))).join('')}</div>
       ${podium}${rest ? `<ol class="rb-gl">${rest}</ol>` : ''}</section>`;
     const firsts = `<section class="rb-ch"><div class="rb-hd"><h2>${t('rbFirsts')}</h2><p class="rb-sub">${t('rbLatestFirst')}</p></div>
@@ -7745,16 +7750,16 @@ const RGuild = (() => {
     const P = { ...P0, total: P0.total - raids.filter(raidShut).reduce((n, r) => n + (((P0.raids || []).find(x => x.id === r.id) || r).total || 0), 0) };   // sans les raids pas encore ouverts
     const bars = raids.map(r => { const p = (P.raids || []).find(x => x.id === r.id) || r, pc = p.total ? Math.round(100 * p.down / p.total) : 0;
       if (raidShut(r)) return `<li class="rg-shut"><span>${esc(nm(r.name))}</span><span class="ro-s">${roWhen(raidAt(r), tz)}</span></li>`;
-      return `<li><span>${esc(nm(r.name))}</span><span class="rg-bar"><i style="width:${pc}%"></i></span><b class="num">${p.down}/${p.total}</b></li>`; }).join('');
+      return `<li><span>${esc(nm(r.name))}</span><span class="rb-sq" role="img" aria-label="${p.down}/${p.total}">${Array.from({ length: Math.min(40, p.total || 0) }, (_, i) => `<i class="${i < p.down ? 'g' : ''}"></i>`).join('')}</span><b class="num">${p.down}/${p.total}</b></li>`; }).join('');
     const fc = [[fi.world, t('rgFW'), ' gold'], [fi.region, t('rgFR', { r: R }), ''], [j.guild.realmName ? fi.realm : 0, t('rgFR', { r: esc(j.guild.realmName || '') }), '']]
       .filter(([n]) => n).map(([n, l, c]) => `<span class="rg-fc"><span class="rg-b${c}">${l}</span> × ${n}</span>`).join('');
     const prog = `<section class="rg-card rg-prog"><p class="rg-big"><b class="num">${P.down}</b><span class="num">/${P.total}</span><small>${t('rgDown')}</small></p>
       <ul class="rg-bars">${bars}</ul>${fc ? `<p class="rg-fcs">${fc}</p>` : ''}</section>`;
-    const boss = b => { const k = b.kill, w = k && when(k.t, reg);
-      return `<li class="${k ? '' : 'ny'}"><div><b>${b.name ? esc(nm(b.name)) : t('rgUnk')}</b><small>${k ? `<span class="num">${w.day} · ${w.hm}</span> ${src(k)}` : t('rgNotYet')}</small></div>${k ? badge(k.first, j) : ''}</li>`; };
+    const boss = (b, r) => { const k = b.kill, w = k && when(k.t, reg);
+      return `<li class="${k ? '' : 'ny'}"><div><b>${b.name ? dpsBoss(esc(nm(b.name)), r?.id, b.e) : t('rgUnk')}</b><small>${k ? `<span class="num">${w.day} · ${w.hm}</span> ${src(k)}` : t('rgNotYet')}</small></div>${k ? badge(k.first, j) : ''}</li>`; };
     const card = r => raidShut(r) ? `<section class="rg-card rg-raid rg-shut"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) : ''}</small></header>${roHtml(r, tz)}</section>`
       : `<section class="rg-card rg-raid"><header><h3>${esc(nm(r.name))}</h3><small>${r.size ? t('rgPlayers', { n: r.size }) + ' · ' : ''}<span class="num">${r.down}/${r.total}</span></small></header>
-      <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(boss).join('')}</ol></section>`;
+      <ol>${(r.bosses || []).slice().sort((a, b) => a.order - b.order).map(b => boss(b, r)).join('')}</ol></section>`;
     // deux colonnes équilibrées (09/12, contrôle de mise en page : 1, 8 et 13 boss côte à côte laissaient 700 px de vide) : le plus gros raid d'abord,
     // chacun dans la colonne la moins chargée (en-tête compté pour 2 boss) ; la dernière carte de la colonne courte s'allonge jusqu'en bas
     const load = [0, 0], put = [[], []];
@@ -7998,14 +8003,14 @@ const DPS_IC = { '4/combat': 'ability_backstab', '4/subtlety': 'ability_stealth'
 Object.assign(I18N, {
   dpsTitle: ['DPS Rankings', 'Classement DPS'],
   dpSub: ['Every specialization, ranked by the average of its top 100 parses. ◆ best parse · ◇ patch estimate.', 'Chaque spécialisation, classée par la moyenne de ses 100 meilleurs scores. ◆ meilleur score · ◇ estimation de patch.'],
-  dpSubGap: ['EU vs US: the same top 100 average, computed in each region.', 'EU contre US : la même moyenne du top 100, calculée dans chaque région.'],
+  dpSubGap: ['EU vs US: the same top 100 average, computed in each region.', 'EU face à US : la même moyenne du top 100, calculée dans chaque région.'],
   dpSubHist: ['History of the top 100 average, one curve per specialization. Hover a curve to read it; tick specializations to compare.', 'Historique de la moyenne du top 100, une courbe par spécialisation. Survole une courbe pour la lire ; coche des spécialisations pour comparer.'],
   dpEx: ['Example data', 'Données d’exemple'], dpNew: ['New data', 'Nouvelles données'],
   dpUpd: ['Updated {a} · refreshed every 1–3 h · source {s}', 'Mis à jour {a} · actualisé toutes les 1 à 3 h · source {s}'],
   dpNow: ['just now', 'à l’instant'], dpAgo: ['{n} min ago', 'il y a {n} min'], dpAgoH: ['{n} h ago', 'il y a {n} h'],
   dpRank: ['Ranking', 'Classement'], dpHist: ['History', 'Historique'], dpView: ['View', 'Vue'],
   dpHeal: ['Healing', 'Soins'], dpTank: ['Tank', 'Tank'], dpRole: ['Role', 'Rôle'], dpRaid: ['Raid', 'Raid'], dpBoss: ['Boss', 'Boss'], dpAllB: ['All bosses · {n}', 'Tous les boss · {n}'],
-  dpReg: ['Region', 'Région'], dpAll: ['All', 'Toutes'], dpGapO: ['EU vs US', 'EU contre US'], dpSpec: ['Specialization', 'Spécialisation'],
+  dpReg: ['Region', 'Région'], dpAll: ['All', 'Toutes'], dpGapO: ['EU vs US', 'EU face à US'], dpSpec: ['Specialization', 'Spécialisation'],
   dpBarD: ['Top 100 average DPS · ◆ best · ◇ patch', 'Moyenne top 100 DPS · ◆ meilleur · ◇ patch'], dpBarH: ['Top 100 average HPS · ◆ best · ◇ patch', 'Moyenne top 100 HPS · ◆ meilleur · ◇ patch'],
   dpBarT: ['Top 100 average DPS of tank specs · ◆ best', 'Moyenne top 100 DPS des spés tank · ◆ meilleur'], dpThreat: ['threat coming soon', 'menace à venir'],
   dp7: ['7 days', '7 jours'], dpAvg: ['Top 100 avg', 'Moy. top 100'], dpBest: ['Best', 'Meilleur'], dpDpsS: ['top 100 average DPS', 'moyenne top 100 DPS'], dpHealS: ['top 100 average HPS', 'moyenne top 100 HPS'], dpTankS: ['top 100 average DPS of tank specs', 'moyenne top 100 DPS des spés tank'],
@@ -8023,7 +8028,7 @@ Object.assign(I18N, {
   dpGapT: ['Top 100 average {m} · EU / US', 'Moyenne top 100 {m} · EU / US'], dpGap: ['Gap', 'Écart'], dpGapE: ['EU ahead', 'EU devant'], dpGapU: ['US ahead', 'US devant'], dpEven: ['even', 'égalité'],
   dpGapP: ['The gap is the difference between the EU and US top 100 averages of each specialization. A big gap usually means one region has more geared or more practiced players on that specialization, not that it plays differently.',
     'L’écart est la différence entre les moyennes du top 100 EU et US de chaque spécialisation. Un grand écart veut souvent dire qu’une région a des joueurs mieux équipés ou plus rodés sur cette spé, pas qu’elle se joue autrement.'],
-  dpGaps: ['Biggest gaps', 'Plus grands écarts'], dpGapsS: ['EU vs US', 'EU contre US'],
+  dpGaps: ['Biggest gaps', 'Plus grands écarts'], dpGapsS: ['EU vs US', 'EU face à US'],
   dpHistT: ['History', 'Historique'], dpR7: ['7 d', '7 j'], dpR30: ['30 d', '30 j'], dpRAll: ['Since launch', 'Depuis l’ouverture'], dpR30N: ['Available once there are 30 days of data', 'Disponible quand il y aura 30 jours de données'],
   dpSpecs: ['Specializations', 'Spécialisations'], dpShown: ['{a} of {b} shown', '{a} sur {b} affichées'], dpNone: ['None', 'Aucune'], dpTop5: ['Top 5 only', 'Top 5 seulement'],
   dpNSpecs: ['{n} spec|{n} specs', '{n} spé|{n} spés'], dpOf: ['#{a} of {b}', '#{a} sur {b}'], dpUpc: ['Patch {d} · upcoming', 'Patch {d} · à venir'], dpPatchL: ['Patch {d}', 'Patch {d}'],
@@ -8129,7 +8134,7 @@ const Dps = (() => {
     return { days, series }; };
 
   // ---------- filtres ----------
-  let boss = 0, reg = 'all', range = 'all', raf = 0, t0 = 0, last = 0, boards = [], ndT = 0, built = '', io = null, seen = true, hov = '', sel = {}, chart = null;
+  let boss = 0, reg = '', range = 'all', raf = 0, t0 = 0, last = 0, boards = [], ndT = 0, built = '', io = null, seen = true, hov = '', sel = {}, chart = null;
   const role = () => ROLES.includes(state.dprl) ? state.dprl : 'dps', view = () => state.dpv === 'hist' ? 'hist' : 'rank';
   const merge = (a, b) => { const m = new Map(); for (const x of [...(a ?? []), ...(b ?? [])]) { const o = m.get(x.id); if (!o) { m.set(x.id, { ...x, per: { ...x.per }, n: 1 }); continue; }
     o.avg = (o.avg * o.n + x.avg) / (o.n + 1); o.prev = o.prev != null && x.prev != null ? (o.prev * o.n + x.prev) / (o.n + 1) : null; o.best = Math.max(o.best, x.best); o.t7 = o.t7 != null && x.t7 != null ? (o.t7 * o.n + x.t7) / (o.n + 1) : o.t7 ?? x.t7; o.n++;
@@ -8408,8 +8413,10 @@ const Dps = (() => {
     const el = $('#dps-panel'); if (!el) return;
     if (!Bnet.ready?.()) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) return home();
+    if (!reg) reg = state.region === 'us' ? 'us' : 'eu';   // 16/12 (audit, règle 4) : région de l'en-tête
     if (!ZL) { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); zones().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!M || M.z !== zone().id) { if (MZ[zone().id]) M = MZ[zone().id]; else { if (!el.querySelector('.dp')) el.innerHTML = waitBox('dps'); getMain().then(() => { if (state.view === 'dps') draw(); }); return; } }
+    if (state.dpb) { boss = M.bosses.some(x => String(x.e) === String(state.dpb)) ? String(state.dpb) : 0; state.dpb = ''; }   // lien d'un boss (Raids, fiche de guilde)
     if (built === key() && el.querySelector('.dp')) { boards.forEach(B => { B.W = 0; }); wake(); return; }
     el.innerHTML = html(); built = key(); boards = []; after(true);   // arrivée : de la mise à jour précédente vers l'actuelle
     clearInterval(poll); let tick = 0; poll = setInterval(() => { if (state.view !== 'dps' || document.hidden) return; const at = M.at, live = M.live;

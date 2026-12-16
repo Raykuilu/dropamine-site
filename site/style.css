@@ -3745,6 +3745,16 @@ html.adm .tabs [data-view="dps"][hidden]{display:unset}html.adm .tabbar [data-go
 @media(max-width:700px){.ge-rd{grid-row:6}.ge-src{grid-row:7}}
 /* tampon de fraîcheur commun (16/12, audit de cohérence, règle 3) : « Données de 14:02 · il y a 12 min · source Warcraft Logs » */
 .dstamp{margin:6px 0 0;color:var(--muted);font-size:var(--fs-14);line-height:1.4}.dstamp b{color:var(--cream);font-weight:500;font-variant-numeric:tabular-nums}.dstamp em{font-style:normal;color:var(--gold)}
+/* audit de cohérence (16/12), règles 10 à 12 : puces séparées pour 2 à 4 choix, pilule à chevron pour une liste longue (« Raid · Sommet d'Hyjal ») ;
+   une seule pastille (liseré 1 px, rayon 6 px, la couleur porte le sens) ; la progression d'un raid en cases, fiche de guilde comprise */
+.dp-seg{border:0;padding:0;background:none;gap:6px;flex-wrap:wrap}.dp-seg button{border:1px solid var(--l2);background:var(--pn)}.dp-seg button.on{border-color:var(--gold)}
+.dp-dd{border-radius:999px}.dp-dd i::after{content:' ·'}
+.dp-dl{border-radius:6px}.dp-dl.up{background:transparent;color:var(--up);border:1px solid var(--up)}.dp-dl.dn{background:transparent;color:var(--down);border:1px solid var(--down)}
+.dp-mt,.dp-mk{background:transparent;color:var(--gold);border:1px solid var(--gold);border-radius:6px;font-weight:500}
+.rb-src{border-style:solid;border-radius:6px}.rd-b{border-radius:6px}
+.rg-bars .rb-sq{margin-top:0}.rg-bars .rb-sq i{width:14px;height:14px}
+.rg-b{border-radius:6px}.rg-b.gold{background:transparent;border-color:var(--gold);color:var(--gold)}.rg-src{border-style:solid;border-radius:6px}
+a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim);text-underline-offset:3px}a.bslink:hover{color:var(--gold)}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4747,4 +4757,6 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .ge-rd,.ge-src{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .ge-rd b,.ge-src b{font-family:var(--serif);font-weight:500;font-style:normal}
 .dstamp{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
+.rb-src{font-family:var(--serif);font-weight:500;font-style:normal}
+.rd-b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 /* ==== fin charte typo D2 ==== */

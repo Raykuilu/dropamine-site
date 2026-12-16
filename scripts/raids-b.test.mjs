@@ -37,7 +37,7 @@ test('Raids B : course EU + US (le plus ancien premier kill gagne), sources facu
 });
 
 test('Raids B : top guildes filtrées par région et type de royaume, podium 2-1-3', () => {
-  assert.ok(mod.includes("(rbReg === 'all' || g.reg === rbReg) && (!rbRs || rbRsOf(g) === rbRs)"));
+  assert.ok(mod.includes("(rbR() === 'all' || g.reg === rbR()) && (!rbRs || rbRsOf(g) === rbRs)"));
   assert.ok(mod.includes('[pod[1], pod[0], pod[2]]'));
   assert.ok(/\.rb-pod\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(css));
   assert.ok(/\.rb-top\{display:grid;grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\)/.test(css), 'PC : lecteur sur 2/3, course sur 1/3');
