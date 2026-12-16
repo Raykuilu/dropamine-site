@@ -363,6 +363,13 @@ setTimeout(() => { const go = () => PATCHW.run().catch(() => {}); go(); setInter
 const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, cost: m.cost ?? null } : null; };   // public : le prix seul (CHEF)
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 // 16/12 (CHEF) : refus 429 des robots d'aperçu sur les pages partagées, par jour UTC (7 jours, en mémoire), dans /admin/health
+// 16/12 (CHEF, « admin avec le moins d'erreurs possible ») : ce qui n'est pas une erreur est compté ici (par jour UTC, 7 jours, en mémoire),
+// visible dans /admin/health → info : délai isolé du fil de lecture, gel pendant un repos, messages de démarrage
+const INFO = {};
+function noteInfo(k) { const d = new Date().toISOString().slice(0, 10); (INFO[d] ??= {})[k] = (INFO[d][k] ?? 0) + 1;
+  for (const x of Object.keys(INFO)) if (x < new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10)) delete INFO[x]; }
+// délais du fil de lecture : une erreur seulement s'il y en a READ_TIMEOUT_BURST en 10 min (vraie panne), un délai isolé = info
+const READ_TIMEOUT_BURST = 3, readTimeouts = [];
 const ROBOTS429 = {}, BOT_UA = /bot\b|crawl|spider|slurp|preview|facebookexternalhit|discord|whatsapp|telegram/i;   // bot\b : pas les téléphones CUBOT_… (DEV PERF)
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
@@ -637,7 +644,7 @@ async function health() {
   // 15/12 (nuit) : pastilles de la salle de contrôle (admin 4.8), mêmes vérifications présentées en liste
   const cf = { state: !cfStats.at ? 'unknown' : Date.now() - Date.parse(cfStats.at) < 2 * 3600e3 ? 'ok' : 'warn' };
   const pl = pills({ ...c, curseforge: cf, backup: { state: 'unknown' } }, apiSummary(ROUTE_LOG.all()));
-  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, pills: pl, streamers: STREAMERS.counts(), robots429: { ...ROBOTS429 } };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
+  return { at: new Date().toISOString(), overall: worst(Object.values(c).map(x => x.state)), checks: c, pills: pl, streamers: STREAMERS.counts(), robots429: { ...ROBOTS429 }, info: JSON.parse(JSON.stringify(INFO)) };   // 09/12 : cas « à confirmer » pour l'accueil de l'admin
 }
 // ---------------------------------------------------------------- pilote automatique (30/11)
 // Chien de garde du relevé : chaque minute, statut demandé au fil (30 s au plus). 3 silences d'affilée, ou aucune activité depuis
@@ -824,7 +831,10 @@ function startCrawlWorker() {
           const r = await reader.call(fn, ...args);
           if (fn !== 'char' || r) return r;
         } catch (err) {
-          console.warn('lecture du relevé :', fn, err.message); ERRORS.record('warn', 'crawl', 'lecture du relevé : ' + err.message, { fn });
+          console.warn('lecture du relevé :', fn, err.message);
+          if (/délai dépassé/.test(err.message)) { const t = Date.now(); readTimeouts.push(t); while (readTimeouts.length && t - readTimeouts[0] > 10 * 60e3) readTimeouts.shift();
+            if (readTimeouts.length >= READ_TIMEOUT_BURST) { ERRORS.record('warn', 'crawl', `lecture du relevé : ${readTimeouts.length} délais dépassés en 10 min`, { fn }); readTimeouts.length = 0; } else noteInfo('lecture : délai isolé'); }
+          else ERRORS.record('warn', 'crawl', 'lecture du relevé : ' + err.message, { fn });
           // 03/12 : plus de repli dans le relevé après une erreur ou un délai dépassé du fil de lecture (sauf une fiche, lue par sa clé) :
           // à 08:40, deux pages de guilde relancées dans le relevé l'ont bloqué 47 s
           if (fn !== 'char') throw err;
@@ -843,6 +853,10 @@ const setReaders = () => { reader = readerMux(readFast, readSlow, readMid); };
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {
   const msg = String(m.msg ?? '');
+  // 16/12 (CHEF) : pas des erreurs → info : messages de démarrage, gel pendant une attente (« repos » : hors de notre code, ramasse-miettes ou autre fil)
+  if (/^WAL : recopie par un fil à part|^démarrage : réglage relay = /.test(msg)) { noteInfo('démarrage'); return; }
+  // (prudence : un autre chemin non marqué du même fil peut tourner pendant l'attente → au-delà de 3 s, ça reste une erreur)
+  { const g = /^fil du relevé figé (\d+) ms \(dernière étape : repos,/.exec(msg); if (g && +g[1] < 3000) { noteInfo('gel pendant un repos'); return; } }
   const src = source === 'crawl' && /blizzard|jeton|oauth|passerelle|disjoncteur/i.test(msg) ? 'blizzard' : source;
   const level = src === 'blizzard' && /403|401|refus/i.test(msg) ? 'error' : (m.level === 'error' ? 'error' : 'warn');
   ERRORS.record(level, src, msg);
@@ -1005,7 +1019,8 @@ const server = createServer(async (req, res) => {
     if (lim.limited) {
       // journal : une ligne au plus par adresse, compteur et minute (l'adresse elle-même n'est pas écrite)
       // 16/12 (CHEF, « les erreurs continuent ») : robot sur une page partagée (/w/, /wrapped/) → toujours refusé, mais compté (robots429), pas une erreur
-      if (/^\/(w|wrapped)\//.test(url.pathname) && BOT_UA.test(String(req.headers['user-agent'] || ''))) { const d = new Date().toISOString().slice(0, 10); ROBOTS429[d] = (ROBOTS429[d] ?? 0) + 1; for (const k of Object.keys(ROBOTS429)) if (k < new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10)) delete ROBOTS429[k]; }
+      if (/^\/(w|wrapped)\//.test(url.pathname) && (!String(req.headers['user-agent'] || '').trim() || BOT_UA.test(String(req.headers['user-agent'])))) {   // ua vide = robot (16/12 : 24 des 47 refus, aucun navigateur)
+ const d = new Date().toISOString().slice(0, 10); ROBOTS429[d] = (ROBOTS429[d] ?? 0) + 1; for (const k of Object.keys(ROBOTS429)) if (k < new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10)) delete ROBOTS429[k]; }
       else if (lim.first) ERRORS.record('warn', 'http', `429 trop de requêtes : ${req.method} ${url.pathname}`, { route: url.pathname, bucket: lim.bucket, max: lim.max, status: 429, ua: String(req.headers['user-agent'] || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120) || null, top: lim.top });   // top : chemins de la minute (02/12) ; ua (16/12, accord du user) : nom du robot, tronqué, sans l'adresse IP, placé avant top (contexte coupé à 500 caractères)
       return send(res, 429, { error: 'trop de requêtes' }, { ...cors, 'Retry-After': '60' });
     }

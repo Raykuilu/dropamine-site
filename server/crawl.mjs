@@ -1837,7 +1837,9 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
     const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap, heapUsed: process.memoryUsage().heapUsed };   // heapUsed : 16/12 (CHEF)
     stalls.push(e); if (stalls.length > 20) stalls.shift();
-    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${activity.label}, marquée ${Math.max(0, e.lastAgoMs)} ms avant le gel)`);
+    // 16/12 (CHEF) : « X (finie) » ne disait pas la vérité : le gel est APRÈS la fin de X, dans du code non marqué → « après X »
+    const lab = /^(.+) \(finie\)$/.exec(activity.label);
+    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${lab ? 'après ' + lab[1] : activity.label}, marquée ${Math.max(0, e.lastAgoMs)} ms avant le gel, tas ${Math.round(e.heapUsed / 1048576)} Mo)`);
   };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne
