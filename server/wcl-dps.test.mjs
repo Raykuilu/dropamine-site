@@ -47,7 +47,7 @@ test('wcl-dps : 3 raids — Hyjal d abord, boss lus dans les zones, seuls les bo
   assert.equal(pagesOf(c).length, 3 * Math.ceil(2 * 4 / 3));
   assert.ok(!JSON.stringify(saved).includes('Joueur') && !JSON.stringify(saved).includes('"G"'));
   const v = d.view({ raid: 'barrow' });
-  assert.equal(v.raid, 'barrow'); assert.deepEqual(v.bosses.map(b => b.e), [253490]);
+  assert.equal(v.raid, 'barrow'); assert.deepEqual(v.bosses.map(b => b.e), [3490], "numéro du jeu, comme /hs/raids");
   const fire = v.rows.find(r => r.class === 'Mage' && r.spec === 'Fire' && r.region === 'EU');
   assert.equal(fire.avg, 1050.5); assert.equal(fire.best, 1100); assert.equal(fire.euUs, 10.5);
   assert.equal(d.view({ raid: 'zzz' }).raid, 'hyjal');
