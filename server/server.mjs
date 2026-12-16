@@ -1020,7 +1020,7 @@ const server = createServer(async (req, res) => {
         const adm = adminLoginSession({ current: session(req), battletag: stored.battletag, bnetId, owner: bnetId !== 'passkey' ? ownerOf({ bnetId }) : null,
           accountChars: ACCOUNT_CHARS, hours: SESSION_HOURS, extra: { viaPasskey: true } });
         AUDIT.log('login', stored.battletag, `clé d'accès « ${stored.name} »${adm.reuse ? ' (session gardée)' : ''}`);
-        ERRORS.record('warn', 'auth', `connexion admin par clé d'accès « ${stored.name} »`);
+        // 16/12 (CHEF) : connexion réussie = événement (journal AUDIT ci-dessus + alerte sécurité), plus une ligne d'erreur (badge rouge pour rien)
         alertOut(ALERTS.security('passkeyLogin', 'Connexion admin par clé', `Clé d’accès « ${stored.name} » utilisée`));
         if (adm.reuse) return send(res, 200, { ok: true, to: '/admin/' }, nc);
         const id = randomBytes(24).toString('base64url'); sessions.set(id, adm.session);

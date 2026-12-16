@@ -57,3 +57,9 @@ test('server.mjs : route des icônes avant les outils internes', () => {
   assert.ok(src.indexOf('if (adminIcons(req, res, url)) return;') > 0);
   assert.ok(src.indexOf('if (adminIcons(req, res, url)) return;') < src.indexOf('if (internal && await internal(req, res, url)) return;'));
 });
+
+test('connexion admin par clé réussie : événement, pas une ligne du journal des erreurs (16/12)', () => {
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.ok(!src.includes("ERRORS.record('warn', 'auth', `connexion admin par clé"));
+  assert.ok(src.includes("AUDIT.log('login', stored.battletag, `clé d'accès"));
+});
