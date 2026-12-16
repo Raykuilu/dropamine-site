@@ -95,10 +95,10 @@ test('« Tous les raids » (16/12, user) : chaque raid compte pareil, best = max
   assert.match(mod, /ALLOK = ms\.filter\(m => m\.live\)\.length >= 2;/);
   assert.match(mod, /const live = ms\.filter\(m => m\.live\)/);
   assert.match(mod, /o\.s \+= x\.avg \* w; o\.w \+= w; o\.best = Math\.max\(o\.best, x\.best \?\? 0\);/);
-  assert.match(mod, /<select data-dpboss disabled>/); assert.match(mod, /\['hist', t\('dpHist'\), zone\(\)\.all \? t\('dpHistAll'\) : ''\]/);
+  assert.match(mod, /<select data-dpboss disabled>/); assert.match(mod, /\['hist', t\('dpHist'\)\]/, 'Historique ouvert en « Tous les raids »'); assert.doesNotMatch(app, /dpHistAll/);
   assert.match(app, /dpPartAll: \['Average of \{n\} raid\{s\} · \{z\}', 'Moyenne de \{n\} raid\{s\} · \{z\}'\]/); assert.match(mod, /const W = \(\) => 1, reg/, 'pas de pondération par boss');
-  assert.match(mod, /if \(M\.z === 'all'\) return Promise\.resolve\(\{ days: \[\], series: \{\} \}\);/);
-  assert.match(mod, /M\.hist\[`\$\{METRIC\[role\]\}\|\$\{R\}`\]/, 'historique d’exemple : clé sans le raid');
+  assert.match(mod, /if \(z === 'all'\) \{ const zs = \(M\.parts \?\? \[\]\)\.map\(p => p\.z\); return zs\.length \? Promise\.all\(zs\.map\(id => histOf\(role, R, id\)\)\)\.then\(avgH\)/);
+  assert.match(mod, /m\?\.hist\?\.\[`\$\{METRIC\[role\]\}\|\$\{R\}`\]/, 'historique d’exemple : clé sans le raid');
 });
 
 test('curseur de percentile (16/12, maquette B) : mesure ?m=best|pNN, interpolation du top 100, 101 quantiles, état estimé, échelle dilatée', () => {
@@ -138,4 +138,19 @@ test('percentile (16/12, 95e sous la moyenne) : percentile et moyenne de référ
   const L = [{ per: { a: { avg: 1100 }, b: { avg: 920, med: 912, p75: 940, p95: 975 } } }, { per: { a: { avg: 900 }, b: { avg: 800, med: 790, p75: 810, p95: 850 } } }];
   const es = [...new Set(L.flatMap(x => Object.keys(x.per)))], W = L.filter(x => es.some(e => qOk(x.per[e]))), qb = es.filter(e => W.every(x => qOk(x.per[e])));
   assert.deepEqual(qb, ['b']); assert.ok(L[0].per.b.p95 > L[0].per.b.avg, 'le 95e reste au-dessus de la moyenne du même boss');
+});
+
+test('historique (16/12, « Plus d’historique ? ») : « Tous les raids » = moyenne des raids, « Toutes » = EU et US à poids égal', () => {
+  assert.doesNotMatch(mod, /if \(zone\(\)\.all\) \{ boss = 0; if \(state\.dpv\) state\.dpv = ''; \}/, 'la vue Historique n’est plus remise à Classement');
+  assert.doesNotMatch(mod, /const trends = async \(\) => \{ if \(zone\(\)\.all\) return;/);
+  assert.match(mod, /const histReg = async \(role, reg\) => reg === 'eu' \|\| reg === 'us' \? histOf\(role, reg\.toUpperCase\(\)\) : avgH\(await Promise\.all\(\[histOf\(role, 'EU'\), histOf\(role, 'US'\)\]\)\)/);
+  assert.doesNotMatch(mod, /region=all/);
+  const src = mod.match(/const avgH = (hs => \{[\s\S]*?return \{ days, series \}; \});/)[1], avgH = new Function('return ' + src)();
+  const a = { days: ['2026-12-09', '2026-12-10'], series: { 'rogue-subtlety': [{ d: '2026-12-09', avg: 900, best: 1000 }, { d: '2026-12-10', avg: 1000, best: 1100 }] } };
+  const b = { days: ['2026-12-10'], series: { 'rogue-subtlety': [{ d: '2026-12-10', avg: 800, best: 1200 }], 'mage-fire': [{ d: '2026-12-10', avg: 700, best: null }] } };
+  const h = avgH([a, b]);
+  assert.deepEqual(h.days, ['2026-12-09', '2026-12-10']);
+  assert.deepEqual(h.series['rogue-subtlety'], [{ d: '2026-12-09', avg: 900, best: 1000 }, { d: '2026-12-10', avg: 900, best: 1200 }], 'poids égal, best = max');
+  assert.deepEqual(h.series['mage-fire'], [{ d: '2026-12-10', avg: 700, best: null }]);
+  assert.deepEqual(avgH([]), { days: [], series: {} });
 });
