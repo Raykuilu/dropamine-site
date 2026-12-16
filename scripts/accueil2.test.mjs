@@ -57,7 +57,7 @@ test('images de guilde : présentes, légères, dimensions réservées', () => {
 test("rien de perdu : présentation, vidéo, étapes et FAQ restent dans la page et vont sur Télécharger", () => {
   for (const c of ['intro', 'howit', 'feature', 'also', 'startfaq', 'trio']) { assert.match(html, new RegExp(`class="(panel )?${c}\\b`), c); assert.match(app, new RegExp(`#home > \\.${c}\\b`), c); }
   assert.match(html, /id="get-more"/); assert.match(html, /data-yt="/);
-  assert.match(app, /if \(state\.view === 'get'\) (Home2\.place\(\)|tryStep\(\(\) => Home2\.place\(\)\));/);
+  assert.match(app, /if \(state\.view === 'get'\) (Home2\.place\(\)|tryStep\('Home2\.place', \(\) => Home2\.place\(\)\));/);
 });
 test('connecté : replis sans rien retirer, jamais de grand zéro, la synchro et la semaine sur quelques lignes', () => {
   const dash = cut('if (Home2.on()) return `${banner}', 'prochaines actions : une toutes');

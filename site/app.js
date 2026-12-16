@@ -8266,37 +8266,36 @@ function hit(extra = {}) {
 const LIGHT_VIEWS = VIEWS;
 // 16/12 (user : « Clic sur raid amené à l'accueil », « N'importe ») : une étape du dessin qui plante (données, script, déploiement en cours)
 // n'empêche plus le reste : la page demandée reste affichée (squelette ou attente et sa relance) et l'adresse suit, pour toutes les vues
-const tryStep = f => { try { f(); } catch (e) { console.error(e); } };
+// étape en échec : journalisée avec son nom (console.warn, visible en prod), le dessin continue
+const tryStep = (name, f) => { try { f(); } catch (e) { console.warn('[dropamine] étape du dessin en échec :', name, state.view, e); } };
 function render(push) {
   // premier dessin : la structure de chargement statique (index.html, admins) laisse place à la vraie page
   if (document.documentElement.dataset.boot) delete document.documentElement.dataset.boot;
   $('#bootsk')?.remove();
-  tryStep(applyStatic);
-  tryStep(() => Stale.reset());   // « données de hh:mm » : seulement pour les adresses lues par la page dessinée
+  tryStep('applyStatic', applyStatic);
+  tryStep('Stale.reset', () => Stale.reset());   // « données de hh:mm » : seulement pour les adresses lues par la page dessinée
   // une page qui plante au dessin : message clair à sa place (jamais de page vide), le reste du site continue
-  if (state.view === 'home') try { renderHome(); } catch (e) { console.error(e); }
-  if (state.view === 'get') tryStep(() => Home2.place());
+  if (state.view === 'home') tryStep('renderHome', renderHome);
+  if (state.view === 'get') tryStep('Home2.place', () => Home2.place());
   const wait = DATA.partial && !LIGHT_VIEWS.includes(state.view);
   if (wait) { const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = pageSkel(); loadFull().then(() => { if (!DATA.partial) render(false); }); }
-  else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.error(e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
-  tryStep(markNav);
-  try {
-  requestAnimationFrame(fitPh);   // 15/12 : textes d'aide des champs des pages (« Find a member… », LFG) : version courte s'il le faut
-  requestAnimationFrame(secSpy);   // sous-menu de sections : l'onglet de la section visible
-  Bnet.header();
+  else try { (RENDER[state.view] || (() => {}))(); } catch (e) { console.warn('[dropamine] étape du dessin en échec :', 'RENDER.' + state.view, state.view, e); const box = PANEL[state.view] && $(PANEL[state.view]); if (box) box.innerHTML = oops(state.view); }
+  tryStep('markNav', markNav);
+  requestAnimationFrame(() => tryStep('fitPh', fitPh));   // 15/12 : textes d'aide des champs des pages (« Find a member… », LFG) : version courte s'il le faut
+  requestAnimationFrame(() => tryStep('secSpy', secSpy));   // sous-menu de sections : l'onglet de la section visible
+  tryStep('Bnet.header', () => Bnet.header());
   document.body.classList.add('pv');   // présentation de la maquette validée : pages de lecture à 760 px, états communs, contrôles segmentés
-  if (state.view === 'privacy') privacyPv();
-  $('#sub').textContent = `${t('tab.rank').toUpperCase()} · FOREVER ${state.region.toUpperCase()}`;   // un seul mot pour les classements, le même que l'onglet (audit T9)
-  $('#region').value = state.region;
-  rsSelect(); if (!RSINFO[state.region]) loadRsInfo(state.region).then(rsSelect);
-  document.title = state.view === 'home' ? t('title') : `${t(TITLES[state.view])} · Dropamine`;
-  animate($('#' + state.view));
+  if (state.view === 'privacy') tryStep('privacyPv', privacyPv);
+  tryStep('sub', () => { $('#sub').textContent = `${t('tab.rank').toUpperCase()} · FOREVER ${state.region.toUpperCase()}`; });   // un seul mot pour les classements, le même que l'onglet (audit T9)
+  tryStep('region', () => { $('#region').value = state.region; });
+  tryStep('rsSelect', () => { rsSelect(); if (!RSINFO[state.region]) loadRsInfo(state.region).then(rsSelect); });
+  tryStep('title', () => { document.title = state.view === 'home' ? t('title') : `${t(TITLES[state.view])} · Dropamine`; });
+  tryStep('animate', () => animate($('#' + state.view)));
   // dons : seulement sur les pages de l'addon, jamais à côté des données Blizzard (classements, fiches, guildes)
-  $('#foot-coffee').hidden = !['home', 'get', 'news'].includes(state.view);
-  Pause.check();
-  } catch (e) { console.error(e); }
-  tryStep(() => writeUrl(push));
-  tryStep(hit);
+  tryStep('foot-coffee', () => { $('#foot-coffee').hidden = !['home', 'get', 'news'].includes(state.view); });
+  tryStep('Pause.check', () => Pause.check());
+  tryStep('writeUrl', () => writeUrl(push));
+  tryStep('hit', hit);
 }
 // changement de page : l'onglet est sélectionné et la page s'affiche tout de suite, avec la goutte de chargement ;
 // le contenu (classement, fiche…) est dessiné à l'image suivante, après que le navigateur a montré le bouton et la goutte
@@ -8331,7 +8330,7 @@ const Pause = (() => {
 const PANEL = { dps: '#dps2-panel', noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
-  tryStep(() => QPop.hide());
+  tryStep('QPop.hide', () => QPop.hide());
   // une fiche choisie dans la recherche plein écran (téléphone) : on la referme
   document.body.classList.remove('search-open'); $('#search-btn')?.setAttribute('aria-expanded', false);
   const changedView = patch.view && patch.view !== state.view;
@@ -8340,11 +8339,11 @@ function go(patch) {
   Object.assign(state, patch);
   const n = ++goN, box = newPage && PANEL[state.view] && $(PANEL[state.view]);
   if (box) {
-    tryStep(() => writeUrl(true)); tryStep(markNav); box.innerHTML = pageSkel();
+    tryStep('writeUrl', () => writeUrl(true)); tryStep('markNav', markNav); box.innerHTML = pageSkel();
     let ran = false; const run = () => { if (ran || n !== goN) return; ran = true; render(false); };
     requestAnimationFrame(() => setTimeout(run, 0)); setTimeout(run, 300);
   } else render(true);
-  tryStep(() => Ribbon.swell(changedView ? 1 : .45));
+  tryStep('Ribbon.swell', () => Ribbon.swell(changedView ? 1 : .45));
   // nouvelle page : on repart du haut, tout de suite (un défilement animé se faisait interrompre par le nouvel affichage)
   if (changedView) { scrollTo({ top: 0, behavior: 'auto' }); requestAnimationFrame(() => scrollTo({ top: 0, behavior: 'auto' })); }
 }

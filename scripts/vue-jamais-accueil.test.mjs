@@ -8,22 +8,24 @@ const fn = name => { const a = app.indexOf(`\nfunction ${name}(`) + 1; return ap
 const render = fn('render'), go = fn('go');
 
 test('go : l’adresse change au clic, avant le dessin ; le dessin vient à l’image suivante ou après 300 ms (onglet en arrière-plan), une seule fois', () => {
-  assert.match(go, /tryStep\(\(\) => writeUrl\(true\)\); tryStep\(markNav\); box\.innerHTML = pageSkel\(\);/);
+  assert.match(go, /tryStep\('writeUrl', \(\) => writeUrl\(true\)\); tryStep\('markNav', markNav\); box\.innerHTML = pageSkel\(\);/);
   assert.match(go, /let ran = false; const run = \(\) => \{ if \(ran \|\| n !== goN\) return; ran = true; render\(false\); \};/, 'render(false) : une seule entrée d’historique par clic');
   assert.match(go, /requestAnimationFrame\(\(\) => setTimeout\(run, 0\)\); setTimeout\(run, 300\);/);
   assert.doesNotMatch(go, /requestAnimationFrame\(\(\) => setTimeout\(\(\) => \{ if \(n === goN\) render\(true\)/);
-  assert.match(go, /tryStep\(\(\) => QPop\.hide\(\)\)/, 'une fenêtre qui plante n’empêche pas la navigation');
+  assert.match(go, /tryStep\('QPop\.hide', \(\) => QPop\.hide\(\)\)/, 'une fenêtre qui plante n’empêche pas la navigation');
 });
 
-test('render : la page affichée (markNav) et l’adresse (writeUrl) passent toujours, quelle que soit l’étape qui plante, pour toutes les vues', () => {
-  assert.match(app, /const tryStep = f => \{ try \{ f\(\); \} catch \(e\) \{ console\.error\(e\); \} \};/);
-  assert.match(render, /try \{ \(RENDER\[state\.view\] \|\| \(\(\) => \{\}\)\)\(\); \} catch \(e\) \{[^}]*box\.innerHTML = oops\(state\.view\); \}/, 'la page qui plante : son message à sa place');
-  assert.match(render, /tryStep\(markNav\);\n  try \{\n/);
-  assert.match(render, /\} catch \(e\) \{ console\.error\(e\); \}\n  tryStep\(\(\) => writeUrl\(push\)\);\n  tryStep\(hit\);\n\}$/);
-  assert.ok(render.indexOf('tryStep(markNav)') < render.indexOf('Pause.check()') && render.indexOf('Pause.check()') < render.indexOf('writeUrl(push)'));
-  // aucune étape non gardée hors du bloc try entre markNav et writeUrl
-  const body = render.slice(render.indexOf('tryStep(markNav);'), render.indexOf('tryStep(() => writeUrl(push))'));
-  assert.equal((body.match(/^  try \{$/gm) || []).length, 1);
+test('render : chaque étape est gardée et journalisée avec son nom (console.warn) ; la page affichée (markNav) et l’adresse (writeUrl) passent toujours, pour toutes les vues', () => {
+  assert.match(app, /const tryStep = \(name, f\) => \{ try \{ f\(\); \} catch \(e\) \{ console\.warn\('\[dropamine\] étape du dessin en échec :', name, state\.view, e\); \} \};/);
+  assert.match(render, /catch \(e\) \{ console\.warn\('\[dropamine\] étape du dessin en échec :', 'RENDER\.' \+ state\.view, state\.view, e\); const box = [^}]*box\.innerHTML = oops\(state\.view\); \}/, 'la page qui plante : son message à sa place');
+  assert.match(render, /tryStep\('writeUrl', \(\) => writeUrl\(push\)\);\n  tryStep\('hit', hit\);\n\}$/);
+  // entre le dessin de la page et l'adresse : chaque instruction est une étape gardée (ou une ligne sans risque)
+  const body = render.slice(render.indexOf("tryStep('markNav', markNav);"), render.indexOf("tryStep('writeUrl'"));
+  const lines = body.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('//'));
+  for (const l of lines) assert.ok(/^(tryStep\('|requestAnimationFrame\(\(\) => tryStep\('|if \(state\.view === 'privacy'\) tryStep\('|document\.body\.classList\.add\('pv'\);)/.test(l), 'étape non gardée : ' + l);
+  const names = [...body.matchAll(/tryStep\('([^']+)'/g)].map(m => m[1]);
+  assert.equal(new Set(names).size, names.length, 'noms uniques');
+  assert.ok(names.includes('Pause.check') && names.includes('Bnet.header') && names.includes('animate'));
 });
 
 test('Raids : un échec des données laisse la page Raids avec l’attente et sa relance (AutoRetry), jamais l’accueil', () => {

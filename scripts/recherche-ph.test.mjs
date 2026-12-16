@@ -28,5 +28,5 @@ test('champs des pages guilde et LFG : version courte du texte d’aide quand la
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   assert.match(app, /data-gq [^>]*data-t-ph="gq" data-t-ph-short="gqS">/); assert.match(app, /data-hq [^>]*data-t-ph="hsQ" data-t-ph-short="hsQS">/);
   assert.match(app, /gqS: \['Member…', 'Membre…'\]/); assert.match(app, /hsQS: \['Search…', 'Chercher…'\]/);
-  assert.match(app, /for \(const id of \['guild-panel', 'runs-panel'\]\)/); assert.match(app, /requestAnimationFrame\(fitPh\);/);
+  assert.match(app, /for \(const id of \['guild-panel', 'runs-panel'\]\)/); assert.match(app, /requestAnimationFrame\((fitPh|\(\) => tryStep\('fitPh', fitPh\))\);/);
 });
