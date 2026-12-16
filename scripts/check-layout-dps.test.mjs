@@ -40,3 +40,18 @@ test('fichiers touchés → groupe dps (contrôle des pages touchées)', () => {
   assert.match(map, /dps: \['dps'\] \};/);
   assert.match(map, /Dps: \['dps'\]/);
 });
+
+test('dps au-delà de 2200 px : élargissement hors de main.wrap accepté, pour #dps seulement et dans l\'écran', () => {
+  const m = src.match(/\n(\s*)if \((W > 2200 && a\.matches\('main\.wrap'\) && e\.closest\('#dps'\) && r\.left >= -0\.5 && r\.right <= W \+ 0\.5)\) break;/);
+  assert.ok(m, 'exception introuvable');
+  const ok = new Function('W', 'a', 'e', 'r', 'return !!(' + m[2] + ')');
+  const main = { matches: s => s === 'main.wrap' }, panel = { matches: s => s === '.panel' };
+  const inDps = { closest: s => (s === '#dps' ? {} : null) }, ailleurs = { closest: () => null };
+  assert.equal(ok(3440, main, inDps, { left: 0, right: 3300 }), true);
+  assert.equal(ok(2200, main, inDps, { left: 0, right: 2150 }), false, '2200 px et moins : faute comme avant');
+  assert.equal(ok(3440, main, ailleurs, { left: 0, right: 3300 }), false, 'autre page : faute comme avant');
+  assert.equal(ok(3440, panel, inDps, { left: 0, right: 3300 }), false, 'dépasse d\'une carte de la page dps : faute comme avant');
+  assert.equal(ok(3440, main, inDps, { left: 0, right: 3500 }), false, 'sort de l\'écran : faute');
+  // placée avant le calcul de la faute, dans la boucle des cartes
+  assert.ok(src.indexOf(m[0]) < src.indexOf("kind: 'dépasse de sa carte'"));
+});

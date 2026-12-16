@@ -318,6 +318,10 @@ const CHECK = `(() => {
       const acs = getComputedStyle(a);
       if (scrolls(acs)) { ok = true; break; }
       if (a.matches(CARDS)) {
+        // classement DPS (16/12, voulu) : au-delà de 2200 px, DPS et Soins côte à côte, la page s'élargit hors de main.wrap ; accepté
+        // pour #dps seulement, tant qu'elle reste dans l'écran (le défilement horizontal reste une faute) ; ses lignes restent contrôlées
+        // contre leurs propres cartes
+        if (W > 2200 && a.matches('main.wrap') && e.closest('#dps') && r.left >= -0.5 && r.right <= W + 0.5) break;
         const ar = a.getBoundingClientRect();
         const padR = parseFloat(acs.borderRightWidth) || 0;
         if (r.right > ar.right - padR + 1.5 && !ok && e.parentElement && rep.has(e.parentElement)) { rep.add(e); break; }
