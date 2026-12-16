@@ -139,3 +139,12 @@ test('server.mjs : CF_STATS créé après la lecture de server/.env', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.ok(src.indexOf('const ENV_FILE') < src.indexOf('const CF_STATS = makeCfAnalytics()'));
 });
+
+test('cloudflare : clé masquée même quand elle chevauche la coupure à 300 caractères (DEV PERF 16/12)', async () => {
+  for (const pos of [230, 250, 260, 270, 276, 283, 299]) {
+    const f = async () => ({ ok: false, status: 400, json: async () => ({ errors: [{ message: 'x'.repeat(pos - 17) + TOKEN + ' fin' }] }) });
+    const r = await makeCfAnalytics({ token: TOKEN, zoneId: ZONE, fetch: f }).get();
+    for (let k = 6; k <= TOKEN.length; k++) assert.ok(!r.error.includes(TOKEN.slice(0, k)), `pos ${pos} : ${k} caractères visibles`);
+    assert.ok(r.error.length <= 300);
+  }
+});

@@ -39,7 +39,7 @@ const has = (set, name) => !set || !set.fields || set.fields.some(f => f === nam
 export function makeCfAnalytics({ token = process.env.CF_API_TOKEN, zoneId = process.env.CF_ZONE_ID, fetch: f = globalThis.fetch, now = Date.now,
   limits = CF_ANALYTICS, budget = makeBudget({ max5: limits.MAX_5MIN, maxHour: limits.MAX_HOUR, now }) } = {}) {
   const linked = !!(token && zoneId && ZONE_RE.test(String(zoneId)));
-  const hide = s => { let m = String(s ?? '').slice(0, 300); if (token) m = m.split(token).join('***'); return m.replace(/Bearer\s+\S+/gi, 'Bearer ***'); };
+  const hide = s => { let m = String(s ?? ''); if (token) m = m.split(token).join('***'); return m.replace(/Bearer\s+\S+/gi, 'Bearer ***').slice(0, 300); };   // masquer AVANT de couper (DEV PERF 16/12)
   let cache = null, settings = null, inflight = null;
 
   async function gql(query, variables) {
