@@ -113,7 +113,9 @@ test('retour de connexion refusé (02/12) : raison notée au journal, sans Battl
 
 test('02/12 : journal et sessions écrits avant de quitter sur signal ; /me refusé avec cookie noté au journal (sans BattleTag)', () => {
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(src, /EXITS\.record\('signal ' \+ sig, \{ mem: memNow\(\) \}\); try \{ AUDIT\.save\(\); \} catch \{[^}]*\} try \{ sessions\.save\(\); \}/);
+  // 16/12 : arrêt passé par shutdown() (signal ou parent disparu) — journal et sessions toujours écrits avant de quitter
+  assert.match(src, /try \{ EXITS\.record\(why, \{ mem: memNow\(\) \}\); \} catch \{[^}]*\}\n  try \{ AUDIT\.save\(\); \} catch \{[^}]*\} try \{ sessions\.save\(\); \}/);
+  assert.match(src, /process\.on\(sig, \(\) => shutdown\('signal ' \+ sig/);
   assert.ok(src.includes("(dsid || recent) && me401.ok()"));
   assert.match(src, /AUDIT\.log\('me-401', '', /);
 });
