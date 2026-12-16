@@ -8,7 +8,8 @@
 import { underBudget, wclGameId } from './wcl-raids.mjs';
 
 export const WCL_DPS = { RAID: 'hyjal', REGIONS: ['EU', 'US'], BATCH: 10, MAX_PTS_HOUR: 600, MAX_SHARE: 0.6, STALE_H: 24, CLASSES_H: 24,
-  HIST_DAYS: 35, EVERY_MS: 10 * 60e3, HEALERS: ['Holy', 'Discipline', 'Restoration'] };
+  EVERY_MS: 10 * 60e3, HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
+  RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
 const RATE = 'rateLimitData { limitPerHour pointsSpentThisHour pointsResetIn }';
 const slug = v => String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -18,9 +19,10 @@ export const cellKey = (e, region, s) => `${e}|${region}|${specKey(s)}`;
 export const dayOf = t => new Date(t).toISOString().slice(0, 10);
 
 // gameData → [{ className, specName, metric }] ; dps pour tous, hps pour les spés de soin
-export function specsOf(classes, healers = WCL_DPS.HEALERS) {
+// role : heal (hps), tank (dps des spés tank ; la menace viendra des tables Threat des rapports, après la mesure), dps (le reste)
+export function specsOf(classes, healers = WCL_DPS.HEALERS, tanks = WCL_DPS.TANKS) {
   return (classes ?? []).flatMap(c => (c?.specs ?? []).map(s => ({ className: slug(c.slug ?? c.name), specName: slug(s.slug ?? s.name) })))
-    .filter(s => s.className && s.specName).map(s => ({ ...s, metric: healers.includes(s.specName) ? 'hps' : 'dps' }));
+    .filter(s => s.className && s.specName).map(s => { const tank = tanks.includes(specKey(s)), heal = !tank && healers.includes(s.specName); return { ...s, metric: heal ? 'hps' : 'dps', role: tank ? 'tank' : heal ? 'heal' : 'dps' }; });
 }
 
 // une page de classement → { best, avg, n } (avg = moyenne des lignes reçues, au plus 100)
@@ -38,6 +40,19 @@ export function dirtyBosses({ encounters, kills, readAt, now, staleH = WCL_DPS.S
     .filter(x => x.kill > x.read || now - x.read > staleH * 3600e3).sort((a, b) => a.read - b.read).map(x => x.e);
 }
 
+const histVal = x => (typeof x === 'number' ? x : Number.isFinite(x?.a) ? x.a : null);   // ancien format : un nombre
+
+// historique pour le grand graphique : une série par spé du rôle choisi (dps | hps | tank), une région, 7 j, 30 j ou tout
+export function history(st, { metric = 'dps', region = 'EU', range = '30d', now = Date.now(), ranges = WCL_DPS.RANGES } = {}) {
+  const role = metric === 'hps' ? 'heal' : metric === 'tank' ? 'tank' : 'dps';
+  const n = Object.hasOwn(ranges, range) ? ranges[range] : 30; const from = n == null ? '' : dayOf(now - (n - 1) * 86400e3);
+  const days = Object.keys(st.hist ?? {}).filter(d => d >= from).sort();
+  const specs = (st.specs ?? []).filter(s => (s.role ?? (s.metric === 'hps' ? 'heal' : 'dps')) === role);
+  const series = {};
+  for (const s of specs) { const k = specKey(s); const pts = days.map(d => { const x = st.hist[d]?.[region]?.[k]; return x == null ? null : { d, avg: histVal(x), best: typeof x === 'object' ? x.b ?? null : null }; }).filter(Boolean); if (pts.length) series[k] = pts; }
+  return { metric: role === 'heal' ? 'hps' : role === 'tank' ? 'tank' : 'dps', region, range: Object.hasOwn(ranges, range) ? range : '30d', days, series };
+}
+
 // tableau public : par région et par spé, moyenne sur les boss lus (avg) et meilleur (best), détail par boss, tendance 7 j, écart EU / US
 export function view(st, { encounters = [], names = {}, now = Date.now() } = {}) {
   const rows = [];
@@ -46,8 +61,8 @@ export function view(st, { encounters = [], names = {}, now = Date.now() } = {})
     for (const e of encounters) { const c = st.cells?.[cellKey(e, region, s)]; if (!c || c.n === 0) continue; per[e] = { avg: c.avg, best: c.best, n: c.n }; avgs.push(c.avg); best = Math.max(best ?? 0, c.best); }
     if (!avgs.length) continue;
     const avg = r1(avgs.reduce((x, y) => x + y, 0) / avgs.length);
-    const old = st.hist?.[dayOf(now - 7 * 86400e3)]?.[region]?.[specKey(s)];
-    rows.push({ class: s.className, spec: s.specName, metric: s.metric, region, avg, best, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
+    const old = histVal(st.hist?.[dayOf(now - 7 * 86400e3)]?.[region]?.[specKey(s)]);
+    rows.push({ class: s.className, spec: s.specName, metric: s.metric, role: s.role ?? (s.metric === 'hps' ? 'heal' : 'dps'), region, avg, best, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
   }
   for (const r of rows) if (r.region === 'EU') { const us = rows.find(x => x.region === 'US' && x.class === r.class && x.spec === r.spec); r.euUs = us?.avg ? r1((r.avg / us.avg - 1) * 100) : null; }
   return { at: st.at, label: 'moyenne du top 100 par spé', bosses: encounters.map(e => ({ e, name: names[e] ?? null, readAt: st.readAt?.[e] ? new Date(st.readAt[e]).toISOString() : null })), rows };
@@ -99,20 +114,19 @@ export function makeWclDps({ client, zone = () => null, kills = () => [], load =
     } catch (err) { st.err = String(err?.message ?? err).slice(0, 200); log('Warcraft Logs (DPS) : ' + st.err, 'warn'); persist(); }
     finally { running = false; }
   }
-  // valeur du jour : moyenne des boss lus, par région et spé ; les jours au-delà de HIST_DAYS sont oubliés
+  // valeur du jour : moyenne des boss lus (a) et meilleur (b), par région et spé ; gardé sans limite de durée
   function snapshot(encounters) {
     const day = dayOf(now()); const v = view(st, { encounters, now: now() });
-    st.hist[day] = {}; for (const r of v.rows) (st.hist[day][r.region] ??= {})[`${r.class}/${r.spec}`] = r.avg;
-    for (const d of Object.keys(st.hist)) if (d < dayOf(now() - opts.HIST_DAYS * 86400e3)) delete st.hist[d];
+    st.hist[day] = {}; for (const r of v.rows) (st.hist[day][r.region] ??= {})[`${r.class}/${r.spec}`] = { a: r.avg, b: r.best };
   }
   // écart mesuré après un patch : valeur du dernier jour lu avant patchDate → valeur la plus récente, au moins MEASURE_AFTER_D jours après
   // (moyenne EU et US quand les deux existent) ; null tant que les logs post-patch manquent
   function measured({ class: c, spec, patchDate }, afterD = 2) {
     const days = Object.keys(st.hist).sort(); const key = `${c}/${spec}`;
-    const val = d => { const v = opts.REGIONS.map(r => st.hist[d]?.[r]?.[key]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const val = d => { const v = opts.REGIONS.map(r => histVal(st.hist[d]?.[r]?.[key])).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const before = days.filter(d => d < patchDate && val(d) != null).pop();
     const after = days.filter(d => d >= dayOf(Date.parse(patchDate) + afterD * 86400e3) && val(d) != null).pop();
     return before && after ? r1((val(after) / val(before) - 1) * 100) : null;
   }
-  return { run, measured, view: o => view(st, { now: now(), encounters: st.encounters, names: st.names, ...o }), info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), specs: st.specs?.length ?? 0 }) };
+  return { run, measured, history: o => history(st, { now: now(), ...o }), view: o => view(st, { now: now(), encounters: st.encounters, names: st.names, ...o }), info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), specs: st.specs?.length ?? 0 }) };
 }

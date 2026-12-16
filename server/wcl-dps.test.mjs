@@ -82,3 +82,25 @@ test('server.mjs : lecteur DPS branché après le suivi WCL, route /hs/dps sans 
   assert.match(src, /WCL\.FIRST_MS \+ 300e3/);
   assert.match(readFileSync(new URL('./lib.mjs', import.meta.url), 'utf8'), /wclDps: \[0, 1\]/);
 });
+
+test('wcl-dps : rôles dps / heal / tank (Protection Guerrier et Paladin, Gardien)', async () => {
+  const { specsOf } = await import('./wcl-dps.mjs');
+  const sp = specsOf([{ slug: 'Warrior', specs: [{ slug: 'Arms' }, { slug: 'Protection' }] }, { slug: 'Paladin', specs: [{ slug: 'Holy' }, { slug: 'Protection' }] }, { slug: 'Druid', specs: [{ slug: 'Feral' }, { slug: 'Guardian' }, { slug: 'Restoration' }] }]);
+  assert.deepEqual(sp.map(s => `${s.className}/${s.specName}:${s.role}:${s.metric}`), ['Warrior/Arms:dps:dps', 'Warrior/Protection:tank:dps', 'Paladin/Holy:heal:hps', 'Paladin/Protection:tank:dps', 'Druid/Feral:dps:dps', 'Druid/Guardian:tank:dps', 'Druid/Restoration:heal:hps']);
+});
+
+test('wcl-dps : historique sans limite, /hs/dps/history par rôle, région et période (avg et best)', async () => {
+  const { history } = await import('./wcl-dps.mjs');
+  const specs = [{ className: 'Mage', specName: 'Fire', metric: 'dps', role: 'dps' }, { className: 'Priest', specName: 'Holy', metric: 'hps', role: 'heal' }, { className: 'Warrior', specName: 'Protection', metric: 'dps', role: 'tank' }];
+  const hist = { '2025-01-01': { EU: { 'Mage/Fire': 900 } }, '2026-12-01': { EU: { 'Mage/Fire': { a: 1000, b: 1200 }, 'Warrior/Protection': { a: 500, b: 600 } } }, '2026-12-16': { EU: { 'Mage/Fire': { a: 1100, b: 1300 } }, US: { 'Mage/Fire': { a: 1, b: 2 } } } };
+  const now = Date.UTC(2026, 11, 16, 12);
+  const all = history({ specs, hist }, { metric: 'dps', region: 'EU', range: 'all', now });
+  assert.deepEqual(all.days, ['2025-01-01', '2026-12-01', '2026-12-16']); assert.deepEqual(all.series['Mage/Fire'][0], { d: '2025-01-01', avg: 900, best: null });
+  const w = history({ specs, hist }, { metric: 'dps', region: 'EU', range: '7d', now }); assert.deepEqual(w.series, { 'Mage/Fire': [{ d: '2026-12-16', avg: 1100, best: 1300 }] });
+  assert.deepEqual(Object.keys(history({ specs, hist }, { metric: 'tank', range: '30d', now }).series), ['Warrior/Protection']);
+  assert.equal(history({ specs, hist }, { metric: 'zzz', range: 'zzz', now }).range, '30d');
+  const d = makeWclDps({ client: { gql: async () => ({}) }, load: () => ({ hist, specs }), now: () => now });
+  assert.equal(d.history({ metric: 'dps', region: 'US', range: '7d' }).series['Mage/Fire'][0].avg, 1);
+  const { readFileSync } = await import('node:fs'); const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.ok(src.indexOf("url.pathname === '/hs/dps/history'") > 0 && src.indexOf("url.pathname === '/hs/dps/history'") < src.indexOf("url.pathname === '/hs/dps' "));
+});

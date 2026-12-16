@@ -996,6 +996,13 @@ const server = createServer(async (req, res) => {
       return sendJsonText(res, 200, body, { ...cors, 'Cache-Control': 'public, max-age=60' });
     }
     // 16/12 (CHEF, page DPS, visible des admins côté site) : classement par spé, chiffres seulement (aucun nom), mis à jour toutes les 10 min au plus
+    // 16/12 (CHEF, grand graphique) : historique quotidien d'un rôle (metric = dps | hps | tank), d'une région (EU | US), sur 7d | 30d | all
+    if (url.pathname === '/hs/dps/history' && req.method === 'GET') {
+      if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
+      const q = url.searchParams, metric = ['dps', 'hps', 'tank'].includes(q.get('metric')) ? q.get('metric') : 'dps';
+      const region = q.get('region') === 'US' || q.get('region') === 'us' ? 'US' : 'EU', range = ['7d', '30d', 'all'].includes(q.get('range')) ? q.get('range') : '30d';
+      return send(res, 200, WCLD.history({ metric, region, range }), { ...cors, 'Cache-Control': 'public, max-age=600' });
+    }
     if (url.pathname === '/hs/dps' && req.method === 'GET') {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
       return send(res, 200, { ...WCLD.view(), info: WCLD.info(), estimates: PATCHW.estimates(x => WCLD.measured(x)) }, { ...cors, 'Cache-Control': 'public, max-age=300' });
