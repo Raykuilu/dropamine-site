@@ -182,3 +182,50 @@ test('dps : boss en échec 3 fois de suite → mis de côté 1 h (part rendue au
   t += 3600e3; fail = false; const d5 = mk(); await d5.run();
   assert.ok(pagesOf(base).length > n, 'relu après 1 h'); assert.equal(saved.readAt['253337'] > 0 || saved.readAt[253337] > 0, true);
 });
+
+test('dps (16/12, lots 0 et 1) : médiane, 75e, 95e, moyenne tronquée du top ; n et « peu fiable » si n < 30 ; historique par mesure', async () => {
+  const { quantile, trimmed } = await import('./wcl-dps.mjs');
+  assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5); assert.equal(quantile([10], 0.95), 10); assert.equal(quantile([], 0.5), null);
+  assert.equal(trimmed(Array.from({ length: 20 }, (_, i) => i === 19 ? 1000 : 10), 0.05), 10, '5 % retirés de chaque côté');
+  const p = pageStats({ rankings: Array.from({ length: 100 }, (_, i) => ({ amount: 100 + i, startTime: D0 })) });
+  assert.deepEqual([p.med, p.p75, p.p95, p.n], [149.5, 174.3, 194.1, 100]); assert.equal(p.trim, 149.5);
+  const s = { className: 'Mage', specName: 'Fire', metric: 'dps' };
+  const st = { specs: [s], regions: ['EU'], raids: { hyjal: { encounters: [3337, 3338], names: {} } }, hist: {},
+    cells: { [cellKey(3337, 'EU', s)]: { avg: 10, best: 20, n: 100, med: 9, p75: 12, p95: 18, trim: 10 }, [cellKey(3338, 'EU', s)]: { avg: 20, best: 30, n: 12, med: 19, p75: 22, p95: 28, trim: 20 } } };
+  const v = view(st, { raid: 'hyjal' }); const r = v.rows[0];
+  assert.deepEqual([r.avg, r.med, r.p75, r.p95, r.trim, r.best, r.n, r.low], [15, 14, 17, 23, 15, 30, 112, true]);
+  assert.equal(r.perBoss[3338].low, true); assert.equal(r.perBoss[3337].low, false);
+  assert.deepEqual(v.measures, ['avg', 'med', 'p75', 'p95', 'trim', 'best']); assert.equal(v.lowN, 30);
+  // cellule lue avant le lot : mesures nulles, pas d'erreur
+  const old = view({ ...st, cells: { [cellKey(3337, 'EU', s)]: { avg: 10, best: 20, n: 50 } } }, { raid: 'hyjal' }).rows[0];
+  assert.deepEqual([old.med, old.trim, old.low], [null, null, false]);
+  const day = '2026-12-16'; st.hist[day] = { hyjal: { EU: { 'Mage/Fire': { a: 15, b: 30, m: 14, q75: 17, q95: 23, t: 15, n: 112 } } } };
+  st.hist['2026-12-15'] = { hyjal: { EU: { 'Mage/Fire': { a: 11, b: 20 } } } };
+  const h = history(st, { raid: 'hyjal', now: Date.parse(day + 'T12:00:00Z') }).series['Mage/Fire'];
+  assert.deepEqual(h.at(-1), { d: day, avg: 15, best: 30, med: 14, p75: 17, p95: 23, trim: 15, n: 112 });
+  assert.deepEqual(h.at(-2), { d: '2026-12-15', avg: 11, best: 20 }, 'jours anciens : avg et best seulement');
+});
+
+test('dps (16/12, lot 0) : sonde du schéma une fois par semaine — arguments, énumérations, clés d une vraie page (jamais de valeurs), admin seulement', async () => {
+  const t = Date.UTC(2026, 11, 16, 9), kills = [kill(3337, t - 60e3)];
+  const base = fakeClient(); const seen = [];
+  const client = { calls: base.calls, async gql(q) {
+    const d = await base.gql(q); seen.push(q);
+    if (q.includes('__type(name: "Encounter")')) d.__type = { fields: [{ name: 'characterRankings', args: [{ name: 'metric', description: 'metric', type: { kind: 'ENUM', name: 'CharacterRankingMetricType' } }, { name: 'page', type: { kind: 'SCALAR', name: 'Int' } }, { name: 'bracket', type: { kind: 'NON_NULL', name: null, ofType: { kind: 'SCALAR', name: 'Int' } } }] }] };
+    if (q.includes('e0: __type(name: "CharacterRankingMetricType")')) d.e0 = { enumValues: [{ name: 'dps' }, { name: 'hps' }, { name: 'bossdps' }] };
+    if (d.c0?.encounter?.characterRankings) d.c0.encounter.characterRankings = { page: 1, hasMorePages: true, count: 100, ...d.c0.encounter.characterRankings };
+    return d; } };
+  let saved = null;
+  const mk = (now) => makeWclDps({ client, zones: () => ZONES, kills: () => kills, now: () => now, opts, load: () => saved, save: x => { saved = JSON.parse(JSON.stringify(x)); } });
+  const d = mk(t); await d.run();
+  const sc = d.info().schema;
+  assert.deepEqual(sc.args.map(a => [a.name, a.type, a.kind]), [['metric', 'CharacterRankingMetricType', 'ENUM'], ['page', 'Int', 'SCALAR'], ['bracket', 'Int', 'SCALAR']]);
+  assert.deepEqual(sc.enums, { CharacterRankingMetricType: ['dps', 'hps', 'bossdps'] });
+  assert.deepEqual(sc.keys.top, { page: 1, hasMorePages: true, count: 100 });
+  assert.ok(sc.keys.row.includes('amount') && sc.keys.row.includes('name'), 'noms des CLÉS seulement');
+  assert.ok(!JSON.stringify(sc).includes('Joueur'), 'aucune valeur de joueur gardée');
+  const n = seen.filter(q => q.includes('__type')).length; assert.equal(n, 2);
+  await mk(t + 86400e3).run(); assert.equal(seen.filter(q => q.includes('__type')).length, n, 'pas de nouvelle sonde avant 7 jours');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /info: \{ at: WCLD\.info\(\)\.at \}/, 'route publique : at seulement (la sonde reste dans l admin)');
+});

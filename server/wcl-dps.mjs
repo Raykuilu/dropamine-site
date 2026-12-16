@@ -14,7 +14,7 @@
 // reconstruits sans coût à partir de la date des combats du top actuel (startTime) : points marqués rec (biais : meilleurs scores actuels seulement).
 import { underBudget, wclGameId } from './wcl-raids.mjs';
 
-export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3, CLASSES_H: 24, DAYS_MAX: 90,
+export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, LOW_N: 30, MEASURES: ['avg', 'med', 'p75', 'p95', 'trim', 'best'], RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
   HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
   RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
@@ -32,6 +32,10 @@ export function specsOf(classes, healers = WCL_DPS.HEALERS, tanks = WCL_DPS.TANK
 }
 
 // une page de classement → { best, avg, n, days } ; days : jour UTC du combat → [somme, nombre, meilleur] (date de startTime)
+// quantile linéaire (type 7, comme numpy/Excel) d'une liste triée croissante ; q dans [0, 1]
+export function quantile(srt, q) { if (!srt.length) return null; const h = (srt.length - 1) * q, lo = Math.floor(h), hi = Math.ceil(h); return srt[lo] + (srt[hi] - srt[lo]) * (h - lo); }
+// moyenne sans la part cut de chaque extrémité (au moins une valeur gardée)
+export function trimmed(srt, cut) { if (!srt.length) return null; const k = Math.min(Math.floor(srt.length * cut), Math.floor((srt.length - 1) / 2)); const m = srt.slice(k, srt.length - k); return m.reduce((x, y) => x + y, 0) / m.length; }
 export function pageStats(json, daysMax = WCL_DPS.DAYS_MAX) {
   let j = json; if (typeof j === 'string') { try { j = JSON.parse(j); } catch { j = null; } }
   const rows = (Array.isArray(j?.rankings) ? j.rankings : []).filter(r => Number.isFinite(+r?.amount) && +r.amount > 0);
@@ -43,7 +47,11 @@ export function pageStats(json, daysMax = WCL_DPS.DAYS_MAX) {
     const d = dayOf(t), x = (days[d] ??= [0, 0, 0]); x[0] = r1(x[0] + +r.amount); x[1]++; x[2] = Math.max(x[2], r1(+r.amount));
   }
   const keep = Object.keys(days).sort().slice(-daysMax);
-  return { best: r1(Math.max(...a)), avg: r1(a.reduce((x, y) => x + y, 0) / a.length), n: a.length, days: Object.fromEntries(keep.map(d => [d, days[d]])) };
+  // 16/12 (user : « calculateur mega complet et precis ») : médiane, 75e, 95e et moyenne tronquée (sans 5 % de chaque côté) DU TOP lu
+  const srt = [...a].sort((x, y) => x - y);
+  return { best: r1(Math.max(...a)), avg: r1(a.reduce((x, y) => x + y, 0) / a.length), n: a.length,
+    med: r1(quantile(srt, 0.5)), p75: r1(quantile(srt, 0.75)), p95: r1(quantile(srt, 0.95)), trim: r1(trimmed(srt, 0.05)),
+    days: Object.fromEntries(keep.map(d => [d, days[d]])) };
 }
 
 // quels boss relire : ceux qui ont un kill plus récent que leur dernière lecture ; les moins récemment lus d'abord
@@ -81,7 +89,8 @@ export function history(st, { raid = 'hyjal', metric = 'dps', region = 'EU', ran
   const series = {};
   for (const s of specs) {
     const k = specKey(s);
-    const pts = days.map(d => { const r = real[d], x = r ? r[region]?.[k] : rec[d]?.[region]?.[k]; if (x == null) return null; const p = { d, avg: histVal(x), best: typeof x === 'object' ? x.b ?? null : null }; if (!r) p.rec = true; return p; }).filter(Boolean);
+    const pts = days.map(d => { const r = real[d], x = r ? r[region]?.[k] : rec[d]?.[region]?.[k]; if (x == null) return null; const o = typeof x === 'object' ? x : {}; const p = { d, avg: histVal(x), best: o.b ?? null };
+      for (const [k, h] of [['med', 'm'], ['p75', 'q75'], ['p95', 'q95'], ['trim', 't'], ['n', 'n']]) if (o[h] != null) p[k] = o[h]; if (!r) p.rec = true; return p; }).filter(Boolean);   // mesures présentes seulement (jours d'avant le 16/12 : avg et best)
     if (pts.length) series[k] = pts;
   }
   return { raid, metric: role === 'heal' ? 'hps' : role === 'tank' ? 'tank' : 'dps', region, range: Object.hasOwn(ranges, range) ? range : '30d', days, series,
@@ -94,15 +103,20 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
   const R = st.raids?.[raid] ?? { encounters: [], names: {} }, encounters = R.encounters ?? [];
   const rows = [];
   for (const region of st.regions ?? opts.REGIONS) for (const s of st.specs ?? []) {
-    const per = {}; const avgs = []; let best = null;
-    for (const e of encounters) { const c = st.cells?.[cellKey(e, region, s)]; if (!c || c.n === 0) continue; per[wclGameId(e)] = { avg: c.avg, best: c.best, n: c.n }; avgs.push(c.avg); best = Math.max(best ?? 0, c.best); }
+    const per = {}; const avgs = []; let best = null, n = 0, minN = Infinity; const q = { med: [], p75: [], p95: [], trim: [] };
+    for (const e of encounters) { const c = st.cells?.[cellKey(e, region, s)]; if (!c || c.n === 0) continue;
+      per[wclGameId(e)] = { avg: c.avg, best: c.best, n: c.n, med: c.med ?? null, p75: c.p75 ?? null, p95: c.p95 ?? null, trim: c.trim ?? null, low: c.n < opts.LOW_N };
+      avgs.push(c.avg); best = Math.max(best ?? 0, c.best); n += c.n; minN = Math.min(minN, c.n);
+      for (const k of Object.keys(q)) if (Number.isFinite(c[k])) q[k].push(c[k]); }
     if (!avgs.length) continue;
-    const avg = r1(avgs.reduce((x, y) => x + y, 0) / avgs.length);
+    const mean = v => (v.length ? r1(v.reduce((x, y) => x + y, 0) / v.length) : null);
+    const avg = mean(avgs);
     const old = histVal(st.hist?.[dayOf(now - 7 * 86400e3)]?.[raid]?.[region]?.[specKey(s)]);
-    rows.push({ class: s.className, spec: s.specName, metric: s.metric, role: roleOf(s), region, avg, best, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
+    // med, p75, p95, trim : moyenne des boss qui les ont (null avant la 1re relecture) ; n : parses lus, tous boss ; low : un boss a moins de LOW_N parses
+    rows.push({ class: s.className, spec: s.specName, metric: s.metric, role: roleOf(s), region, avg, best, med: mean(q.med), p75: mean(q.p75), p95: mean(q.p95), trim: mean(q.trim), n, low: minN < opts.LOW_N, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
   }
   for (const r of rows) if (r.region === 'EU') { const us = rows.find(x => x.region === 'US' && x.class === r.class && x.spec === r.spec); r.euUs = us?.avg ? r1((r.avg / us.avg - 1) * 100) : null; }
-  return { raid, raids: opts.RAIDS, at: st.at, label: 'moyenne du top 100 par spé',
+  return { raid, raids: opts.RAIDS, at: st.at, label: 'moyenne du top 100 par spé', measures: opts.MEASURES, lowN: opts.LOW_N,
     // 16/12 (CHEF) : numéros du jeu, comme /hs/raids (Onyxia 251084 → 1084) ; l'état garde les numéros WCL
     bosses: encounters.map(e => ({ e: wclGameId(e), name: R.names?.[e] ?? null, readAt: st.readAt?.[e] ? new Date(st.readAt[e]).toISOString() : null })), rows };
 }
@@ -127,6 +141,29 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
   // file pleine : part réservée (RESERVE sur l'heure glissante, quota total sous SLICE_TOP) ; file vide : jusqu'à MAX_SHARE
   const dirtyAll = () => { const all = kills() ?? []; return opts.RAIDS.flatMap(raid => { const enc = st.raids[raid]?.encounters ?? []; if (!enc.length) return [];
     const toWcl = new Map(enc.map(id => [wclGameId(id), id])); return dirtyBosses({ encounters: enc, kills: all.map(k => ({ ...k, e: toWcl.get(+k.e) })).filter(k => k.e != null), readAt: st.readAt }).filter(e => !paused(e)); }); };
+  // types d'un argument GraphQL : nom final (NON_NULL / LIST déroulés) et genre
+  const tname = t => { let x = t; for (let i = 0; i < 4 && x && !x.name; i++) x = x.ofType; return x ? { name: x.name ?? null, kind: x.kind ?? null } : { name: null, kind: null }; };
+  async function probe() {
+    try {
+      const T = 'type { kind name ofType { kind name ofType { kind name ofType { kind name } } } }';
+      const d = await call(`__type(name: "Encounter") { fields { name args { name description ${T} } } }`);
+      const fr = (d?.__type?.fields ?? []).find(x => x?.name === 'characterRankings');
+      const args = (fr?.args ?? []).map(a => ({ name: String(a.name).slice(0, 40), type: tname(a.type).name, kind: tname(a.type).kind, desc: String(a.description ?? '').slice(0, 160) }));
+      const enums = [...new Set(args.filter(a => a.kind === 'ENUM' && /^[A-Za-z_]+$/.test(a.type ?? '')).map(a => a.type))].slice(0, 12);
+      let vals = {};
+      if (enums.length) { const e = await call(enums.map((t, i) => `e${i}: __type(name: "${t}") { enumValues { name } }`).join(' ')); vals = Object.fromEntries(enums.map((t, i) => [t, (e?.[`e${i}`]?.enumValues ?? []).map(v => String(v.name).slice(0, 40))])); }
+      st.schema = { ...(st.schema ?? {}), at: now(), args, enums: vals }; persist();
+    } catch (err) { st.schema = { ...(st.schema ?? {}), at: now(), err: String(err?.message ?? err).slice(0, 200) }; log('Warcraft Logs (DPS, sonde du schéma) : ' + st.schema.err, 'warn'); }
+  }
+  // clés (jamais les valeurs) d'une vraie page de classement : ce que WCL renvoie par parse (count ? duration ? bracketData ?)
+  function noteKeys(json) {
+    let j = json; if (typeof j === 'string') { try { j = JSON.parse(j); } catch { return; } }
+    if (!j || typeof j !== 'object' || st.schema?.keys) return;
+    const r0 = Array.isArray(j.rankings) ? j.rankings[0] : null; if (!r0) return;
+    const nested = Object.fromEntries(Object.entries(r0).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v)).map(([k, v]) => [k, Object.keys(v).slice(0, 30)]));
+    const top = Object.fromEntries(Object.entries(j).filter(([k, v]) => k !== 'rankings' && (typeof v !== 'object' || v === null)).map(([k, v]) => [k, typeof v === 'number' || typeof v === 'boolean' ? v : typeof v]));
+    st.schema = { ...(st.schema ?? {}), keys: { top, row: Object.keys(r0).slice(0, 60), nested } };
+  }
   const canSpend = () => queued()
     ? underBudget(lastRate, opts.SLICE_TOP) && !(lastRate?.limitPerHour > 0 && spentHour() >= lastRate.limitPerHour * opts.RESERVE)
     : underBudget(lastRate, opts.MAX_SHARE);
@@ -138,6 +175,8 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
       if (!known.length) return;
       await call('', true);   // quota relu à chaque passe : jamais de décision sur un vieux relevé
       s0 = sp0();
+      // 16/12 (lot 0, CHEF) : sonde du schéma WCL (arguments de characterRankings, valeurs des énumérations), une fois par semaine, ≈ 2 points
+      if (canSpend() && !(now() - (st.schema?.at ?? 0) < opts.SCHEMA_MS)) await probe();
       // nouveaux kills à lire → part réservée demandée au suivi dès sa prochaine passe (même si ce tour-ci n'a plus de quota)
       if (dirtyAll().length) pending = true;
       if (!canSpend()) return;
@@ -166,6 +205,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
             const part = cells.slice(i, i + opts.BATCH);
             const q = part.map((c, k) => `c${k}: worldData { encounter(id: ${e}) { characterRankings(className: "${c.s.className}", specName: "${c.s.specName}", metric: ${c.s.metric}, serverRegion: "${slug(c.region)}") } }`).join(' ');
             const d = await call(q); lots++;
+            noteKeys(d?.c0?.encounter?.characterRankings);
             part.forEach((c, k) => { st.cells[cellKey(c.e, c.region, c.s)] = { ...pageStats(d?.[`c${k}`]?.encounter?.characterRankings, opts.DAYS_MAX), at: now() }; });
           }
           delete st.fails[e]; delete st.pause[e]; cur = null;
@@ -188,7 +228,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
   function snapshot(raid) {
     const day = dayOf(now()); const v = view(st, { raid, now: now(), opts });
     const h = (st.hist[day] ??= {}); h[raid] = {};
-    for (const r of v.rows) (h[raid][r.region] ??= {})[`${r.class}/${r.spec}`] = { a: r.avg, b: r.best };
+    for (const r of v.rows) (h[raid][r.region] ??= {})[`${r.class}/${r.spec}`] = { a: r.avg, b: r.best, m: r.med, q75: r.p75, q95: r.p95, t: r.trim, n: r.n };
   }
   // écart mesuré après un patch (Hyjal, puis les autres raids) : valeur du dernier jour lu avant patchDate → valeur la plus récente,
   // au moins afterD jours après (moyenne EU et US quand les deux existent) ; null tant que les logs post-patch manquent
@@ -209,5 +249,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
     view: o => view(st, { now: now(), opts, ...o }),
     // admin seulement (points dépensés) ; le public n'a que at
     info: () => ({ at: st.at, err: st.err, cells: Object.keys(st.cells).length, spentHour: spentHour(), perLot: st.price.n ? r1(st.price.p / st.price.n) : null, lots: st.price.n, specs: st.specs?.length ?? 0,
-      raids: Object.fromEntries(Object.entries(st.raids).map(([r, x]) => [r, x.encounters.length])) }) };
+      raids: Object.fromEntries(Object.entries(st.raids).map(([r, x]) => [r, x.encounters.length])),
+      // 16/12 (lot 0) : sonde du schéma, admin seulement
+      schema: st.schema ? { at: new Date(st.schema.at).toISOString(), err: st.schema.err ?? null, args: st.schema.args ?? [], enums: st.schema.enums ?? {}, keys: st.schema.keys ?? null } : null }) };
 }
