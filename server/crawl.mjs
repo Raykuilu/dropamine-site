@@ -1629,12 +1629,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       let added = 0;
       const src = fillTurn++ % 3;
       if (src === 0) {   // listes de guilde dues (une à la fois, la plus ancienne d'abord)
-        for (const g of dueGuilds(db, d, open, 20))
+        for (const g of sync('dueGuilds', () => dueGuilds(db, d, open, 20)))
           if (!schedSkip.has('g:' + g.key)) { if (sched.add('g:' + g.key, 'p3', { kind: 'roster', data: g }).state === 'added') { added++; break; } }
       } else if (src === 1) {   // relectures (reg / hot → p2 ; le reste → p3)
         for (const w of sync('pickWork', () => pickWork(db, 5, schedSkip, d, open))) if (sched.add(w.key, w.why === 'reg' || w.why === 'hot' ? 'p2' : 'p3', { kind: 'char', data: w }).state === 'added') added++;
       } else {   // découverte : région la plus en retard sur sa part, sonde de guilde, 60 jamais lus
-        const w = sync('pickFresh', () => { for (const r of regionPick.order(regionShares(countsNow().waitingBy), open)) { const x = pickFresh(db, schedSkip, [r], s => probes[r]?.next(s)); if (x) { regionPick.took(r); return x; } } return null; });
+        const w = sync('pickFresh', () => { for (const r of regionPick.order(regionShares(countsNow().waitingBy), open)) { const x = pickFresh(db, schedSkip, [r], s => sync('sonde : lot', () => probes[r]?.next(s))); if (x) { regionPick.took(r); return x; } } return null; });
         discovering = !!w || discovering;
         if (w && sched.add(w.key, 'p3', { kind: 'char', data: { ...w, lane: 'disc' } }).state === 'added') added++;
       }
@@ -1644,7 +1644,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // chaque jour en p2 (le profil seul s'ils ne se sont pas connectés) pour voir les compteurs de boss à 1 ; RAID_WATCH.DAY par jour au plus
     if (raidWatch.day !== d) { raidWatch.day = d; raidWatch.n = 0; }
     if (isoDay(d) >= RAID_OPEN && raidWatch.n < raidWatchDay && sched.needsFill('p2')) {
-      const { rows, cursor } = raidWatchPick(db, raidWatch.cursor ?? '', d, { regions: open }); raidWatch.cursor = cursor;
+      const { rows, cursor } = sync('raidWatchPick', () => raidWatchPick(db, raidWatch.cursor ?? '', d, { regions: open })); raidWatch.cursor = cursor;
       for (const r of rows) if (raidWatch.n < raidWatchDay && !schedSkip.has(r.key) && sched.add(r.key, 'p2', { kind: 'char', data: { ...r, why: 'raid' } }).state === 'added') raidWatch.n++;
     }
   }
@@ -1820,7 +1820,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const tasks = makeTaskTimes();
   // 08/12 : une fois la tâche finie, l'étape devient « <tâche> (finie) » : un gel qui arrive ensuite (écriture non mesurée, recopie
   // du WAL, ramasse-miettes) n'est plus compté à la tâche (avant : 15 011 gels « pickWork » en 7 jours, sans savoir lesquels l'étaient)
-  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { tasks.add(name, performance.now() - a); mark(name + ' (finie)'); } };
+  // 16/12 (DEV PERF, CHEF) : toute tâche synchrone de plus d'1 s est journalisée avec son nom (les sync imbriqués désignent le coupable)
+  const sync = (name, fn) => { mark(name); const a = performance.now(); try { return fn(); } finally { const ms = performance.now() - a; tasks.add(name, ms); mark(name + ' (finie)'); if (ms > 1000) log.warn(`tâche lente ${name} ${Math.round(ms)} ms`); } };
   // 30/11 : retard de la boucle du fil du relevé (ms), sur la dernière minute complète : p50, p99, max, moyenne
   const loopH = monitorEventLoopDelay({ resolution: 20 }); loopH.enable();
   let loopStat = null;
@@ -1828,18 +1829,24 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   // 02/12 (soir) : détecteur de gel. Un battement par seconde ; s'il arrive plus de 2 s en retard, le fil a été figé : journal avec
   // la dernière étape marquée (mark : tâches mesurées, tranches, appels du fil principal) et les 10 derniers gels dans le statut.
   let activity = { label: 'démarrage', at: Date.now() };
-  const mark = label => { activity = { label, at: Date.now() }; };
+  // 16/12 (DEV PERF) : trace des 8 dernières marques, pour dire ce qui a tourné PENDANT un gel
+  const trail = [];
+  const mark = label => { const at = Date.now(); activity = { label, at }; trail.push([label, at]); if (trail.length > 8) trail.shift(); };
   const BEAT_MS = 250, stalls = []; let beatAt = Date.now();
   const gwRecent = (now = Date.now()) => !!(lastCheck && gatewayUp(lastCheck.status) && now - Date.parse(lastCheck.at) < 5 * 60e3);
   function frozeRecently(now = Date.now(), win = 60e3) { return stalls.some(s => now - Date.parse(s.at) < win); }
   const beat = () => {
-    const now = Date.now(), gap = now - beatAt - BEAT_MS; beatAt = now;   // 02/12 (soir) : battement à 250 ms (à 1 s, un gel de 1,3 s pouvait n'en montrer que 0,3)
+    const now = Date.now(), prev = beatAt, gap = now - beatAt - BEAT_MS; beatAt = now;   // 02/12 (soir) : battement à 250 ms (à 1 s, un gel de 1,3 s pouvait n'en montrer que 0,3)
     if (gap <= 1000) return;   // 02/12 (soir) : cible « 0 gel au-dessus de 1 s » : seuil à 1 s (2 s cachait les gels de 1 à 2 s)
-    const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap, heapUsed: process.memoryUsage().heapUsed };   // heapUsed : 16/12 (CHEF)
+    const e = { at: new Date(now).toISOString(), ms: gap, last: activity.label, lastAgoMs: now - activity.at - gap, heapUsed: process.memoryUsage().heapUsed,
+      pendant: trail.filter(([, at]) => at > prev).map(([l, at]) => `${l} +${at - prev}`), avant: [...trail].reverse().find(([, at]) => at <= prev)?.[0] ?? null };   // heapUsed : 16/12 (CHEF)
     stalls.push(e); if (stalls.length > 20) stalls.shift();
-    // 16/12 (CHEF) : « X (finie) » ne disait pas la vérité : le gel est APRÈS la fin de X, dans du code non marqué → « après X »
-    const lab = /^(.+) \(finie\)$/.exec(activity.label);
-    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${lab ? 'après ' + lab[1] : activity.label}, marquée ${Math.max(0, e.lastAgoMs)} ms avant le gel, tas ${Math.round(e.heapUsed / 1048576)} Mo)`);
+    // 16/12 (DEV PERF, CHEF) : « X (finie) » est posé à la fin du bloc, AVANT que le battement tourne : lastAgoMs < 0 → le gel était PENDANT X ;
+    // lastAgoMs ≥ 0 → APRÈS X (code non marqué). Détail (marques pendant le gel, étape d'avant, tâches les plus longues) en JSON, pour la lecture par SSH.
+    const lab = /^(.+) \(finie\)$/.exec(activity.label), when = lab ? (e.lastAgoMs < 0 ? 'pendant ' : 'après ') + lab[1] : activity.label;
+    let det = ''; try { const sn = tasks.snapshot(), top = w => Object.entries(w ?? {}).slice(0, 5).map(([k, v]) => `${k} ${v.n}× max ${v.max}`);
+      det = ' ' + JSON.stringify({ pendant: e.pendant, avant: e.avant, now: top(sn.now), prev: top(sn.prev) }).slice(0, 700); } catch { /* détail facultatif */ }
+    log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${when}, marquée ${Math.abs(e.lastAgoMs)} ms ${e.lastAgoMs < 0 ? 'après le début du gel' : 'avant le gel'}, tas ${Math.round(e.heapUsed / 1048576)} Mo)${det}`);
   };
   // 30/11 (incident de 15:24) : les comptes du statut parcourent 1,1 M de lignes (environ 4 s, fil bloqué). /hs/status et le flux
   // en direct (feed) les demandaient à chaque appel : le fil, occupé, laissait expirer ses propres appels au relais (fausse « panne

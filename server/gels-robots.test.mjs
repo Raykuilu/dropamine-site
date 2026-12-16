@@ -18,19 +18,22 @@ test('relevé : marques file / lecture / repos et heapUsed dans les gels', () =>
   assert.match(crawl, /const sleep = ms => \{ try \{ mark\('repos'\); \} catch/); assert.match(crawl, /setTimeout\(\(\) => \{ try \{ mark\('repos \(fini\)'\); \}/, 'marque au réveil');
   assert.equal(crawl.split("mark('lecture : début')").length - 1, 2);
   assert.match(crawl, /j = sched\.next\(\);\n\s+if \(j\) mark\('file : tâche ' \+ j\.kind\);/);
-  assert.match(crawl, /lastAgoMs: now - activity\.at - gap, heapUsed: process\.memoryUsage\(\)\.heapUsed \}/);
+  assert.match(crawl, /lastAgoMs: now - activity\.at - gap, heapUsed: process\.memoryUsage\(\)\.heapUsed,/);
 });
 
 test('E1 (16/12, « admin avec le moins d erreurs ») : ua vide = robot, délais isolés et infos de démarrage hors erreurs, libellé « après X »', () => {
   assert.match(srv, /\(!String\(req\.headers\['user-agent'\] \|\| ''\)\.trim\(\) \|\| BOT_UA\.test/);
   assert.match(srv, /READ_TIMEOUT_BURST = 3/); assert.match(srv, /else noteInfo\('lecture : délai isolé'\)/);
   assert.match(srv, /\^WAL : recopie par un fil à part\|\^démarrage : réglage relay = /);
-  const g = /const g = \/(.+?)\/\.exec\(msg\); if \(g && \+g\[1\] < 3000\)/.exec(srv); assert.ok(g);
+  const g = /const g = \/(.+?)\/\.exec\(msg\);/.exec(srv); assert.ok(g);
   const re = new RegExp(g[1]);
-  assert.ok(re.test('fil du relevé figé 1300 ms (dernière étape : repos, marquée 5 ms avant le gel, tas 80 Mo)'));
-  assert.ok(!re.test('fil du relevé figé 1300 ms (dernière étape : repos (fini), marquée 5 ms avant le gel)'), 'repos (fini) = notre code → erreur');
-  assert.ok(!re.test('fil du relevé figé 1300 ms (dernière étape : après file : remplissage, marquée 5 ms)'));
+  assert.ok(re.test('fil du relevé figé 1300 ms (dernière étape : repos, marquée 5 ms avant le gel, tas 80 Mo) {}'));
+  assert.ok(!re.test('fil du relevé figé 1300 ms (dernière étape : repos (fini), marquée 5 ms avant le gel, tas 80 Mo)'), 'repos (fini) = notre code → erreur');
+  assert.ok(!re.test('fil du relevé figé 1300 ms (dernière étape : pendant file : remplissage, marquée 5 ms après le début du gel, tas 80 Mo)'));
+  assert.match(srv, /rising = REST_HEAP\.length >= 2 && REST_HEAP\[1\] > REST_HEAP\[0\] && heap > REST_HEAP/, 'tas en hausse sur 3 gels → erreur');
   assert.match(srv, /info: JSON\.parse\(JSON\.stringify\(INFO\)\) \};/);
-  assert.match(crawl, /const lab = \/\^\(\.\+\) \\\(finie\\\)\$\/\.exec\(activity\.label\);/);
-  assert.match(crawl, /lab \? 'après ' \+ lab\[1\] : activity\.label/);
+  assert.match(crawl, /when = lab \? \(e\.lastAgoMs < 0 \? 'pendant ' : 'après '\) \+ lab\[1\] : activity\.label/, 'pendant X si le gel est dans le bloc');
+  assert.match(crawl, /if \(ms > 1000\) log\.warn\(`tâche lente \$\{name\}/);
+  for (const n of ['dueGuilds', 'raidWatchPick', 'sonde : lot']) assert.ok(crawl.includes(`sync('${n}', () =>`), n);
+  assert.match(crawl, /pendant: trail\.filter\(\(\[, at\]\) => at > prev\)/);
 });
