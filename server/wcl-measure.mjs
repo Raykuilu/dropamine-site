@@ -32,7 +32,7 @@ export function pageFacts(json) {
     keys: rows[0] ? Object.keys(rows[0]).slice(0, 30) : [] };
 }
 
-export function makeWclMeasure({ client, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_MEASURE }) {
+export function makeWclMeasure({ client, zone = () => null, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_MEASURE }) {
   let result = load() ?? null, running = false;
   async function rate() { return (await client.gql(`query { ${RATE} }`))?.rateLimitData ?? null; }
   async function run() {
@@ -44,15 +44,19 @@ export function makeWclMeasure({ client, load = () => null, save = () => {}, set
       const r0 = await rate();
       if (r0?.limitPerHour > 0 && spent(r0) >= r0.limitPerHour * opts.MAX_SHARE) { out.done = false; out.error = 'quota déjà haut, mesure remise à plus tard'; return (result = out); }
       const r0b = await rate();
-      const g = await client.gql(`query { ${RATE} gameData { classes { id slug name specs { id slug name } } } }`);
+      // numéro WCL du boss : lu dans la zone (sur Forever, WCL ajoute 250000 au numéro du jeu, ex. Onyxia 251084) ; repli : opts.ENCOUNTER
+      const z = Number(zone()); const zq = Number.isInteger(z) && z > 0 ? ` worldData { zone(id: ${z}) { encounters { id } } }` : '';
+      const g = await client.gql(`query { ${RATE} gameData { classes { id slug name specs { id slug name } } }${zq} }`);
+      const ids = (g?.worldData?.zone?.encounters ?? []).map(x => +x?.id).filter(Number.isInteger);
+      out.encounter = ids.find(id => id === opts.ENCOUNTER || id - 250000 === opts.ENCOUNTER) ?? ids[0] ?? opts.ENCOUNTER; out.zone = zq ? z : null;
       const r1 = await rate();
       const specs = pickSpecs(g?.gameData?.classes);
       out.classes = (g?.gameData?.classes ?? []).map(c => ({ c: slug(c.slug ?? c.name), specs: (c.specs ?? []).map(s => slug(s.slug ?? s.name)) }));
       out.specs = specs;
       if (specs.length < 2) throw new Error('moins de deux spés trouvées dans gameData');
-      const a = await client.gql(`query { ${rankQ('a', specs[0], opts.ENCOUNTER, opts.REGION)} }`);
+      const a = await client.gql(`query { ${rankQ('a', specs[0], out.encounter, opts.REGION)} }`);
       const r2 = await rate();
-      const b = await client.gql(`query { ${rankQ('b0', specs[0], opts.ENCOUNTER, opts.REGION)} ${rankQ('b1', specs[1], opts.ENCOUNTER, opts.REGION)} }`);
+      const b = await client.gql(`query { ${rankQ('b0', specs[0], out.encounter, opts.REGION)} ${rankQ('b1', specs[1], out.encounter, opts.REGION)} }`);
       const r3 = await rate();
       Object.assign(out, {
         limitPerHour: r0?.limitPerHour ?? null, spentBefore: spent(r0), spentAfter: spent(r3),

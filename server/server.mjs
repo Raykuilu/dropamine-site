@@ -310,6 +310,7 @@ if (WCLT) setTimeout(() => { WCLT.run(); setInterval(() => WCLT.run(), WCL.EVERY
 const WCL_MEASURE_FILE = STATE_DIR + 'wcl-measure.json';
 const WCLM = WCLT ? makeWclMeasure({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
+  zone: () => WCLT.info().zones.find(z => z.raid === 'hyjal')?.zone ?? null,
   load: () => { try { return existsSync(WCL_MEASURE_FILE) ? JSON.parse(readFileSync(WCL_MEASURE_FILE, 'utf8')) : null; } catch { return null; } },
   save: v => { writeFileSync(WCL_MEASURE_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_MEASURE_FILE + '.tmp', WCL_MEASURE_FILE); },
   settings: () => SETTINGS.get(),
@@ -317,7 +318,7 @@ const WCLM = WCLT ? makeWclMeasure({
 }) : null;
 if (WCLM) setTimeout(() => { const go = () => WCLM.run().catch(() => {}); go(); const t = setInterval(() => (WCLM.result()?.done ? clearInterval(t) : go()), WCL.EVERY_MS); t.unref(); }, WCL.FIRST_MS + 120e3).unref();
 const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, encounter: m.encounter, region: m.region, limitPerHour: m.limitPerHour ?? null, cost: m.cost ?? null,
-  specs: m.specs ?? null, pageA: m.pageA ? { rows: m.pageA.rows, hasMore: m.pageA.hasMore, bytes: m.pageA.bytes, keys: m.pageA.keys } : null, resetCrossed: m.resetCrossed ?? null } : null; };
+  zone: m.zone ?? null, specs: m.specs ?? null, pageA: m.pageA ? { rows: m.pageA.rows, hasMore: m.pageA.hasMore, bytes: m.pageA.bytes, keys: m.pageA.keys } : null, resetCrossed: m.resetCrossed ?? null } : null; };
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse

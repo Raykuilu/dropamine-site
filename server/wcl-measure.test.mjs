@@ -15,7 +15,7 @@ function fakeClient({ costs = { rate: 0, gameData: 1, page: 2 }, start = 100, fa
     else if (q.includes('characterRankings')) spentNow += costs.page * (q.match(/characterRankings/g).length);
     else spentNow += costs.rate;
     const rl = { limitPerHour: 3600, pointsSpentThisHour: spentNow, pointsResetIn: 1000 };
-    if (q.includes('gameData')) return { rateLimitData: rl, gameData: { classes: CLASSES } };
+    if (q.includes('gameData')) return { rateLimitData: rl, gameData: { classes: CLASSES }, ...(q.includes('zone(id: 1048)') ? { worldData: { zone: { encounters: [{ id: 253338 }, { id: 253337 }] } } } : {}) };
     if (q.includes('b0:')) return { b0: { encounter: { characterRankings: page(100) } }, b1: { encounter: { characterRankings: page(80) } } };
     if (q.includes('a:')) return { a: { encounter: { characterRankings: page(100) } } };
     return { rateLimitData: rl };
@@ -34,6 +34,12 @@ test('wcl-measure : prix d’une page, de 2 pages groupées et de gameData ; auc
   assert.ok(c.calls.some(q => q.includes('encounter(id: 3337)') && q.includes('serverRegion: "EU"') && q.includes('metric: dps')));
   assert.equal(c.calls.filter(q => q.includes('characterRankings')).length, 2, 'deux appels de classement seulement (A et B)');
   const n = c.calls.length; await m.run(); assert.equal(c.calls.length, n, 'une seule fois');
+});
+
+test('wcl-measure : numéro WCL du boss lu dans la zone (décalage 250000)', async () => {
+  const c = fakeClient(); const r = await makeWclMeasure({ client: c, zone: () => 1048 }).run();
+  assert.equal(r.encounter, 253337); assert.equal(r.zone, 1048);
+  assert.ok(c.calls.filter(q => q.includes('characterRankings')).every(q => q.includes('encounter(id: 253337)')));
 });
 
 test('wcl-measure : réglage wclMeasure = 0 → aucun appel ; quota déjà haut → remise à plus tard, sans classement', async () => {
