@@ -133,10 +133,10 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
   // historique à part : fichier dédié s'il existe ; sinon l'ancien champ hist du fichier d'état (reprise, écrit dès la 1re passe)
   { const h = saveHist ? (() => { try { return loadHist(); } catch { return null; } })() : null;
     if (h?.hist && typeof h.hist === 'object') st.hist = h.hist; }
-  let histDirty = !!saveHist && !!loaded?.hist && Object.keys(loaded.hist).length > 0, histDay = histDirty ? '' : dayOf(now());
+  let histDirty = !!saveHist && !!loaded?.hist && Object.keys(loaded.hist).length > 0, histDay = histDirty ? '' : dayOf(now()), histAt = now();
   function flushHist(force = false) {
-    if (!saveHist || !histDirty || (!force && dayOf(now()) === histDay)) return false;
-    try { saveHist({ v: 1, hist: st.hist }); histDirty = false; histDay = dayOf(now()); return true; }
+    if (!saveHist || !histDirty || (!force && dayOf(now()) === histDay && now() - histAt < 6 * 3600e3)) return false;   // jour changé, ou 6 h depuis la dernière écriture (arrêt brutal : au plus 6 h perdues)
+    try { saveHist({ v: 1, hist: st.hist }); histDirty = false; histDay = dayOf(now()); histAt = now(); return true; }
     catch (err) { log('Warcraft Logs (DPS, historique, disque) : ' + err.message, 'warn'); return false; }
   }
   const persist = () => { if (saveHist) flushHist(); try { save(saveHist ? { ...st, hist: undefined } : st); } catch (err) { log('Warcraft Logs (DPS, disque) : ' + err.message, 'warn'); } };

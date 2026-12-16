@@ -239,7 +239,9 @@ test('dps (16/12) : historique dans son propre fichier — une écriture par jou
   assert.equal(main.hist, undefined, 'plus d historique dans wcl-dps.json'); assert.equal(writes, 0, 'pas avant la fin du jour');
   assert.equal(d.flushHist(true), true, 'écrit à l arrêt'); assert.ok(hf.hist['2026-12-16']?.hyjal);
   assert.equal(d.flushHist(true), false, 'rien de changé → rien écrit');
-  t += 86400e3; kills.push(kill(3337, t - 60e3)); await d.run(); assert.equal(writes, 2, 'nouveau jour → une écriture');
+  t += 3 * 3600e3; kills.push(kill(3337, t - 60e3)); await d.run(); assert.equal(writes, 1, 'moins de 6 h → pas d écriture');
+  t += 3 * 3600e3 + 60e3; kills.push(kill(3337, t - 60e3)); await d.run(); assert.equal(writes, 2, '6 h depuis la dernière écriture → écrit (arrêt brutal : 6 h perdues au plus)');
+  t += 86400e3; kills.push(kill(3337, t - 60e3)); await d.run(); assert.equal(writes, 3, 'nouveau jour → une écriture');
   assert.ok(d.history({ raid: 'hyjal', range: '7d' }).days.length >= 1);
   // reprise : ancien champ hist du fichier d'état, pas de fichier à part
   const legacy = { ...main, hist: hf.hist }; hf = null; writes = 0;
