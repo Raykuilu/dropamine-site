@@ -94,3 +94,5 @@
   .gd-cta .gd-act{flex-direction:column;width:100%}
 }
 @media (max-width:420px){.gd-kf-m dl{grid-template-columns:minmax(0,1fr)}.gd-kf-m dl>div:nth-last-child(2){border-bottom:1px solid var(--line)}}
+/* /now/ (scripts/now-pages.mjs) : actualité des raids en phrases courtes, largeur de lecture */
+.nw{max-width:var(--w-read)}

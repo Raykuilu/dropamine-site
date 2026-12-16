@@ -77,7 +77,7 @@ test('une seule page Noël, ?p=christmas : anciennes adresses = redirection imm�
   assert.match(app, /const P_ALIAS = \{ christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' \};/); assert.match(app, /q\.set\('p', state\.view === 'noel' \? 'christmas' : state\.view\)/);
   const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' }; for (const k of ['christmas', 'noel', 'secret', 'secret-stranger']) assert.equal(P_ALIAS[k] || k, 'noel');
   for (const f of [app, html]) { assert.doesNotMatch(f, /\?p=noel['"&]|secret-stranger\/|illustre-inconnu/); }   // plus aucun lien vers les anciennes adresses
-  assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = await writeNoel\(root\);[\s\S]*\.\.\.noel\];/);
+  assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = await writeNoel\(root\);[\s\S]*\.\.\.noel[,\]]/);
 });
 
 // bloc « Les lutins » : la vraie fonction du site, avec de fausses réponses du serveur

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { siteHeader, siteFooter, siteTabbar } from './site-chrome.mjs';
 import { ME_JS } from './wrapped-pages.mjs';
 import { writeNoel } from './noel-pages.mjs';
+import { writeNow } from './now-pages.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = 'https://dropamine.app';
@@ -126,6 +127,7 @@ ${siteTabbar({ lang })}
 </body></html>
 `;
 }
+export const gdPage = page;   // gabarit commun, repris par /now/ (scripts/now-pages.mjs)
 const keyBox = (k, t, cls) => `<section class="gd-kf ${cls}" aria-label="${esc(t.key)}"><p class="gd-eb">${esc(t.key)}</p><dl>${k.map(([v, l]) => `<div><dt class="num">${esc(v)}</dt><dd>${esc(l)}</dd></div>`).join('')}</dl></section>`;
 const btns = (t, lang) => `<a class="btn gold" href="${CURSEFORGE}" rel="noopener">${esc(t.addon)}</a><a class="btn ghost" href="/?p=rank">${esc(t.hs)} →</a>`;
 
@@ -197,7 +199,9 @@ export async function writeGuides(root = ROOT) {
   const last = guides.map(g => g.en.data_date).sort().at(-1);
   // page de Noël lisible sans JavaScript (14/12) : écrite et ajoutée au plan du site ici, sans toucher au relevé
   let noel = []; try { noel = await writeNoel(root); } catch (err) { console.warn(`· page de Noël : ${err.message}`); }
-  return [...guideUrls(guides).map(loc => ({ loc, lastmod: last })), ...noel];
+  // /now/ (16/12) : actualité des raids en texte, pour Gemini et les moteurs (scripts/now-pages.mjs), même principe
+  let now = []; try { now = await writeNow(root); } catch (err) { console.warn(`· page /now/ : ${err.message}`); }
+  return [...guideUrls(guides).map(loc => ({ loc, lastmod: last })), ...noel, ...now];
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

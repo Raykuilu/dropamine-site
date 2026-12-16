@@ -45,6 +45,7 @@ site/wrapped/index.html
 site/fr/
 # Guides (04/12) : pages écrites par le relevé (scripts/guides-pages.mjs) ; g.css est versionné
 site/guides/*/
+site/now/
 site/guides/index.html
 # Page de Noël lisible sans JavaScript (14/12) : écrite par le relevé (scripts/noel-pages.mjs)
 site/secret-stranger/
