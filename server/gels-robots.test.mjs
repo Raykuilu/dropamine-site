@@ -37,3 +37,10 @@ test('E1 (16/12, « admin avec le moins d erreurs ») : ua vide = robot, délais
   for (const n of ['dueGuilds', 'raidWatchPick', 'sonde : lot']) assert.ok(crawl.includes(`sync('${n}', () =>`), n);
   assert.match(crawl, /pendant: trail\.filter\(\(\[, at\]\) => at > prev\)/);
 });
+
+test('E2 (16/12, DEV PERF) : sonde par lots de 25, budget FILL_MS avant chaque requête, veille des raids jamais affamée', () => {
+  assert.match(crawl, /export function makeGuildProbe\(db, region, batch = 25,/);
+  assert.match(crawl, /const left = \(\) => performance\.now\(\) - t0 < FILL_MS;/);
+  assert.match(crawl, /if \(!left\(\)\) break;\n\s+if \(src === 0\)/);
+  assert.match(crawl, /if \(raidDue && !left\(\) && \(raidWatch\.skipped = \(raidWatch\.skipped \?\? 0\) \+ 1\) <= 4\) return;/);
+});

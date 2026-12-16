@@ -690,9 +690,10 @@ export function makeRegionPicker() {
     counts: () => ({ ...picked }),
   };
 }
-// sonde de guilde : file par région, remplie par lots de 200 guildes sans aucun membre lu (absentes de gagg), dans l'ordre des clés ;
+// 16/12 (E2, DEV PERF : lot de 200 ≈ 987 lectures, ≈ 3 s à froid en prod, suspect n° 1 des gels « remplissage ») : lots de 25.
+// sonde de guilde : file par région, remplie par lots de 25 guildes sans aucun membre lu (absentes de gagg), dans l'ordre des clés ;
 // chaque guilde n'est sondée qu'une fois par tour (le temps que gagg la prenne) ; tour fini : on repart du début
-export function makeGuildProbe(db, region, batch = 200, { now = Date.now, rest = 10 * 60e3 } = {}) {
+export function makeGuildProbe(db, region, batch = 25, { now = Date.now, rest = 10 * 60e3 } = {}) {
   const start = `${region}/`, end = `${region}0`;   // clés « région/… » : seulement celles de la région ('0' suit '/')
   let cursor = start, queue = [], probed = new Set(), done = 0, idleUntil = 0;   // tour fini : pause de rest (10 min) avant le suivant
   const q = db.prepare(`SELECT g.key AS gk, (SELECT c.key FROM chars c INDEXED BY chars_probe WHERE c.guild = g.key AND c.fetched IS NULL AND c.gone = 0 AND c.guild IS NOT NULL ORDER BY c.level DESC, c.key LIMIT 1) AS ck
@@ -739,14 +740,17 @@ export function saveBossLog(db, key, list, now = Date.now()) {
 // 02/12 (soir) : raideurs à relire, guilde par guilde (curseur sur la clé de guilde, index chars_guild), 20 au plus par appel.
 // La requête d'origine (chars JOIN guilds ... ORDER BY fetched) prenait chars_due (gone=?) : toute la table relue à chaque remplissage,
 // le même gel que « en attente : lecture ». Les « + » interdisent ces index ; un tour fini, on repart du début.
-export function raidWatchPick(db, cursor, day, { regions = null, minN60 = RAID_WATCH.MIN_N60, limit = 20, maxGuilds = 8 } = {}) {
+// 16/12 (E2, DEV PERF : 8 guildes ≈ 454 lectures, ≈ 1,4 s, suspect n° 2) : 2 guildes au plus et budgetMs (40 ms) ; au moins une guilde traitée
+// (sinon le curseur n'avancerait jamais)
+export function raidWatchPick(db, cursor, day, { regions = null, minN60 = RAID_WATCH.MIN_N60, limit = 20, maxGuilds = 2, budgetMs = 40, clock = () => performance.now() } = {}) {
+  const t0 = clock();
   const guilds = db.prepare('SELECT key FROM guilds WHERE key > ? AND +n60 >= ? ORDER BY key LIMIT ?');
   const members = db.prepare('SELECT key, region, slug FROM chars WHERE guild = ? AND +level >= 60 AND +gone = 0 AND +fetched IS NOT NULL AND +fetched < ?');
   const rows = []; let cur = cursor ?? '';
   for (const g of guilds.all(cur, minN60, maxGuilds)) {
     for (const r of members.all(g.key, day)) if (!regions || regions.includes(r.region)) rows.push({ key: r.key, region: r.region, slug: r.slug });
     cur = g.key;
-    if (rows.length >= limit) break;
+    if (rows.length >= limit || clock() - t0 >= budgetMs) break;
   }
   if (cur === (cursor ?? '') && !rows.length) cur = '';   // tour fini (ou aucune guilde) : retour au début
   else if (guilds.all(cur, minN60, 1).length === 0) cur = '';
@@ -1625,9 +1629,12 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // 09/12 (« file : remplissage », p95 3 s, max 17 s en prod) : 40 tours d'un bloc ; arrêt après FILL_MS (60 ms, DEV SERVEUR), la file
     // reprend au passage suivant d'un ouvrier (needsFill reste vrai), le fil rend la main entre deux
     const t0 = performance.now();
-    for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')) && performance.now() - t0 < FILL_MS; round++) {
+    // 16/12 (E2, DEV PERF) : le budget est vérifié avant CHAQUE requête (avant : entre deux tours seulement) ; temps écoulé → sortie, needsFill reste vrai
+    const left = () => performance.now() - t0 < FILL_MS;
+    for (let round = 0; round < 40 && (sched.needsFill('p3') || sched.needsFill('p2')) && left(); round++) {
       let added = 0;
       const src = fillTurn++ % 3;
+      if (!left()) break;
       if (src === 0) {   // listes de guilde dues (une à la fois, la plus ancienne d'abord)
         for (const g of sync('dueGuilds', () => dueGuilds(db, d, open, 20)))
           if (!schedSkip.has('g:' + g.key)) { if (sched.add('g:' + g.key, 'p3', { kind: 'roster', data: g }).state === 'added') { added++; break; } }
@@ -1643,7 +1650,11 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // 02/12 (raids, validé par le user) : à partir du 9/12, les 60 des guildes d'au moins RAID_WATCH.MIN_N60 niveaux 60 sont relus
     // chaque jour en p2 (le profil seul s'ils ne se sont pas connectés) pour voir les compteurs de boss à 1 ; RAID_WATCH.DAY par jour au plus
     if (raidWatch.day !== d) { raidWatch.day = d; raidWatch.n = 0; }
-    if (isoDay(d) >= RAID_OPEN && raidWatch.n < raidWatchDay && sched.needsFill('p2')) {
+    // budget écoulé : la veille des raids est sautée, mais jamais plus de 4 fois de suite (pas de famine ; elle-même bornée à 40 ms)
+    const raidDue = isoDay(d) >= RAID_OPEN && raidWatch.n < raidWatchDay && sched.needsFill('p2');
+    if (raidDue && !left() && (raidWatch.skipped = (raidWatch.skipped ?? 0) + 1) <= 4) return;
+    if (raidDue) {
+      raidWatch.skipped = 0;
       const { rows, cursor } = sync('raidWatchPick', () => raidWatchPick(db, raidWatch.cursor ?? '', d, { regions: open })); raidWatch.cursor = cursor;
       for (const r of rows) if (raidWatch.n < raidWatchDay && !schedSkip.has(r.key) && sched.add(r.key, 'p2', { kind: 'char', data: { ...r, why: 'raid' } }).state === 'added') raidWatch.n++;
     }

@@ -34,3 +34,15 @@ test('raideurs : 60 des guildes d’au moins 5 niveaux 60, non relus aujourd’h
   assert.deepEqual(b.rows.map(r => r.key), ['us-s-y']);
   assert.equal(b.cursor, '', 'tour fini : retour au début');
 });
+
+test('raideurs (16/12, E2) : 2 guildes au plus par appel, arrêt au budget de temps, mais toujours au moins une guilde (le curseur avance)', () => {
+  const db = base();
+  const g = db.prepare('INSERT INTO guilds (key, region, slug, n60) VALUES (?, ?, ?, ?)');
+  for (const k of ['eu-c', 'eu-d', 'eu-e']) g.run(k, 'eu', 'x', 7);
+  const one = raidWatchPick(db, '', 100, { budgetMs: 0 });
+  assert.equal(one.cursor, 'eu-a-big', 'budget 0 : une guilde quand même'); assert.equal(one.rows.length, 27);
+  let t = 0; const two = raidWatchPick(db, '', 100, { clock: () => (t += 1), limit: 1000 });
+  assert.equal(two.cursor, 'eu-c', '2 guildes au plus (eu-a-big, eu-a-small écartée n60 < 5, eu-c)');
+  let n = 0, cur = '', guard = 0; do { const r = raidWatchPick(db, cur, 100, { budgetMs: 0 }); n += r.rows.length; cur = r.cursor; } while (cur && ++guard < 20);
+  assert.equal(n, 28, 'un tour complet quand même, guilde par guilde'); assert.ok(guard < 20);
+});
