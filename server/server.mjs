@@ -327,6 +327,8 @@ const WCLM = WCLT ? makeWclMeasure({
 // 16/12 (CHEF, go du user « page DPS ») : classement DPS / Heal / Tank par spé des 3 raids (wcl-dps.mjs), chiffres seulement, dans /hs/dps.
 // 16/12 nuit : lancé par wclPass après le suivi (file vide), arrêt à 70 % du quota, seuls les boss avec de nouveaux kills ; réglage wclDps = 0 → arrêté.
 const WCL_DPS_FILE = STATE_DIR + 'wcl-dps.json';
+// 16/12 (CHEF, page DPS en ligne) : ?raid= ou ?zone= (nom du raid ou id de zone WCL) ; Hyjal par défaut
+const dpsRaid = q => { const v = String(q.get('raid') ?? q.get('zone') ?? ''); if (WCL_DPS.RAIDS.includes(v)) return v; const z = WCLT?.info().zones.find(x => String(x.zone) === v); return z && WCL_DPS.RAIDS.includes(z.raid) ? z.raid : WCL_DPS.RAIDS[0]; };
 const WCLD = WCLT ? makeWclDps({
   client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
   zones: () => Object.fromEntries(WCLT.info().zones.map(z => [z.raid, z.zone])),
@@ -1003,13 +1005,13 @@ const server = createServer(async (req, res) => {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
       const q = url.searchParams, metric = ['dps', 'hps', 'tank'].includes(q.get('metric')) ? q.get('metric') : 'dps';
       const region = q.get('region') === 'US' || q.get('region') === 'us' ? 'US' : 'EU', range = ['7d', '30d', 'all'].includes(q.get('range')) ? q.get('range') : '30d';
-      const raid = WCL_DPS.RAIDS.includes(q.get('raid')) ? q.get('raid') : WCL_DPS.RAIDS[0];
+      const raid = dpsRaid(q);
       return send(res, 200, WCLD.history({ raid, metric, region, range }), { ...cors, 'Cache-Control': 'public, max-age=600' });
     }
     if (url.pathname === '/hs/dps' && req.method === 'GET') {
       if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
-      const raid = WCL_DPS.RAIDS.includes(url.searchParams.get('raid')) ? url.searchParams.get('raid') : WCL_DPS.RAIDS[0];   // ?raid=hyjal|barrow|ony
-      return send(res, 200, { ...WCLD.view({ raid }), info: { at: WCLD.info().at }, estimates: PATCHW.estimates(x => WCLD.measured(x)) }, { ...cors, 'Cache-Control': 'public, max-age=300' });
+      const raid = dpsRaid(url.searchParams);   // ?raid= ou ?zone= : hyjal|barrow|ony (ou l'id de zone WCL)
+      return send(res, 200, { ...WCLD.view({ raid }), zone: WCLT.info().zones.find(z => z.raid === raid)?.zone ?? null, info: { at: WCLD.info().at }, estimates: PATCHW.estimates(x => WCLD.measured(x)) }, { ...cors, 'Cache-Control': 'public, max-age=300' });
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {

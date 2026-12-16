@@ -122,6 +122,8 @@ test('server.mjs : lecteur DPS lancé dans la chaîne du suivi (après la mesure
   assert.match(src, /ready: \(\) => \{ const i = WCLT\.info\(\); return !i\.running && i\.todo === 0; \}/);
   assert.ok(!/WCLD\.run\(\)\.catch\(\(\) => \{\}\); go\(\); setInterval/.test(src), 'plus de minuterie propre');
   assert.match(src, /info: \{ at: WCLD\.info\(\)\.at \}/);
+  assert.match(src, /const dpsRaid = q => \{ const v = String\(q\.get\('raid'\) \?\? q\.get\('zone'\)/, '?raid= et ?zone= acceptés');
+  assert.match(src, /zone: WCLT\.info\(\)\.zones\.find\(z => z\.raid === raid\)\?\.zone \?\? null/);
   assert.match(src, /dps: WCLD\?\.info\(\) \?\? null/);
   assert.ok(src.indexOf("url.pathname === '/hs/dps/history'") > 0 && src.indexOf("url.pathname === '/hs/dps/history'") < src.indexOf("url.pathname === '/hs/dps' "));
   assert.match(readFileSync(new URL('./lib.mjs', import.meta.url), 'utf8'), /wclDps: \[0, 1\]/);
