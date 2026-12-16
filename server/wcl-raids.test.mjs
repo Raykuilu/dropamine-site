@@ -608,10 +608,11 @@ test('wcl : relecture légère des rosters — file vide seulement, 1 rapport pa
   assert.equal((await tr.run()).refreshed, 10, 'une semaine plus tard : de nouveau');
 });
 
-test('serveur : arrêt garanti sur signal ou parent disparu, sans passe WCL ensuite, heure journalisée (16/12)', async () => {
+test('serveur : arrêt garanti sur signal, sans passe WCL ensuite, heure journalisée ; parent disparu seulement noté (16/12)', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /function shutdown\(why, code\) \{\n  if \(STOPPING\) return; STOPPING = true; LISTENING = false;/);
   assert.match(src, /setTimeout\(\(\) => process\.exit\(code\), 4e3\)\.unref\(\);/);
   assert.match(src, /process\.on\(sig, \(\) => shutdown\('signal ' \+ sig/);
-  assert.match(src, /if \(process\.ppid !== PPID0\) shutdown\(/);
+  assert.match(src, /if \(!orphanSeen && process\.ppid !== PPID0\) \{ orphanSeen = true; console\.log\(`parent disparu/, 'orphelin : noté une fois');
+  assert.doesNotMatch(src, /PPID0\) shutdown\(/, 'orphelin : jamais d arrêt (DEV PERF)');
 });

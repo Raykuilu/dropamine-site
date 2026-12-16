@@ -375,7 +375,8 @@ process.on('unhandledRejection', err => { EXITS.record('promesse rejetée', { me
 // d'analytics.mjs et les dernières minutes du journal étaient perdues à chaque redémarrage
 // 16/12 (CHEF, EADDRINUSE en boucle à 03:30 et 03:56, quota WCL qui monte seul) : arrêt garanti et daté. Sur un signal : plus aucune passe WCL,
 // sauvegardes, journal avec l'heure, sortie immédiate (filet : 4 s). Processus orphelin (parent npm disparu sans nous transmettre le signal,
-// soupçon du « processus fantôme ») : même arrêt, vérifié toutes les 5 s.
+// soupçon du « processus fantôme ») : 16/12 (DEV PERF) seulement NOTÉ au journal, une fois, jamais d'arrêt (un lanceur qui se détache
+// changerait aussi le ppid) — preuve d'abord, décision ensuite.
 let STOPPING = false;
 function shutdown(why, code) {
   if (STOPPING) return; STOPPING = true; LISTENING = false;
@@ -387,7 +388,9 @@ function shutdown(why, code) {
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => shutdown('signal ' + sig, 128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]));
 const PPID0 = process.ppid;
-setInterval(() => { if (process.ppid !== PPID0) shutdown(`parent disparu (${PPID0} → ${process.ppid})`, 1); }, 5e3).unref();
+let orphanSeen = false;
+console.log(`serveur : pid ${process.pid}, parent ${PPID0}`);
+setInterval(() => { if (!orphanSeen && process.ppid !== PPID0) { orphanSeen = true; console.log(`parent disparu à ${new Date().toISOString()} : pid ${process.pid}, parent ${PPID0} → ${process.ppid} (aucun arrêt)`); try { EXITS.record('parent disparu', { mem: memNow() }); } catch { /* disque */ } } }, 5e3).unref();
 process.on('exit', code => EXITS.record('arrêt du processus', { code, mem: EXITS.last() }));
 setInterval(() => EXITS.sample(memNow()), 60e3).unref();
 const STARTED_AT = new Date().toISOString();
