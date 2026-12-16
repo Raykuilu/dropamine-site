@@ -50,7 +50,8 @@ export function pageStats(json, daysMax = WCL_DPS.DAYS_MAX) {
   // 16/12 (user : « calculateur mega complet et precis ») : médiane, 75e, 95e et moyenne tronquée (sans 5 % de chaque côté) DU TOP lu
   const srt = [...a].sort((x, y) => x - y);
   return { best: r1(Math.max(...a)), avg: r1(a.reduce((x, y) => x + y, 0) / a.length), n: a.length,
-    med: r1(quantile(srt, 0.5)), p75: r1(quantile(srt, 0.75)), p95: r1(quantile(srt, 0.95)), trim: r1(trimmed(srt, 0.05)),
+    // arrondis à l'unité (16/12, DEV PERF : des DPS, la décimale n'apporte rien et grossit l'historique)
+    med: Math.round(quantile(srt, 0.5)), p75: Math.round(quantile(srt, 0.75)), p95: Math.round(quantile(srt, 0.95)), trim: Math.round(trimmed(srt, 0.05)),
     days: Object.fromEntries(keep.map(d => [d, days[d]])) };
 }
 
@@ -109,8 +110,8 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
       avgs.push(c.avg); best = Math.max(best ?? 0, c.best); n += c.n; minN = Math.min(minN, c.n);
       for (const k of Object.keys(q)) if (Number.isFinite(c[k])) q[k].push(c[k]); }
     if (!avgs.length) continue;
-    const mean = v => (v.length ? r1(v.reduce((x, y) => x + y, 0) / v.length) : null);
-    const avg = mean(avgs);
+    const mean = v => (v.length ? Math.round(v.reduce((x, y) => x + y, 0) / v.length) : null);   // med, p75, p95, trim : à l'unité
+    const avg = r1(avgs.reduce((x, y) => x + y, 0) / avgs.length);
     const old = histVal(st.hist?.[dayOf(now - 7 * 86400e3)]?.[raid]?.[region]?.[specKey(s)]);
     // med, p75, p95, trim : moyenne des boss qui les ont (null avant la 1re relecture) ; n : parses lus, tous boss ; low : un boss a moins de LOW_N parses
     rows.push({ class: s.className, spec: s.specName, metric: s.metric, role: roleOf(s), region, avg, best, med: mean(q.med), p75: mean(q.p75), p95: mean(q.p95), trim: mean(q.trim), n, low: minN < opts.LOW_N, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
@@ -122,13 +123,23 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
 }
 
 // zones : () => { hyjal: <zone WCL>, barrow: …, ony: … } ; kills : kills du suivi (numéros du jeu) ; busy : passe du suivi en cours ; queued : file du suivi non vide
-export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy = () => false, queued = () => false, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_DPS }) {
+// loadHist / saveHist (16/12, CHEF) : historique dans son propre fichier, écrit une fois par jour UTC et à l'arrêt (flushHist(true))
+export function makeWclDps({ loadHist = () => null, saveHist = null, client, zones = () => ({}), kills = () => [], busy = () => false, queued = () => false, load = () => null, save = () => {}, settings = async () => ({}), log = () => {}, now = Date.now, opts = WCL_DPS }) {
   const loaded = load();
   const st = { v: 2, at: null, specs: null, specsAt: 0, raids: {}, regions: opts.REGIONS, cells: {}, readAt: {}, hist: {}, spent: [], err: null, ...(loaded?.v === 2 ? loaded : {}) };
   let running = false, lastRate = null, pending = true;
   st.price ??= { n: 0, p: 0 }; st.fails ??= {}; st.pause ??= {};   // 16/12 (CHEF) : boss en échec FAIL_MAX fois de suite → mis de côté FAIL_PAUSE_MS
   const paused = e => (st.pause[e] ?? 0) > now();   // lots lus et points dépensés (prix moyen d'un lot de BATCH cellules)
-  const persist = () => { try { save(st); } catch (err) { log('Warcraft Logs (DPS, disque) : ' + err.message, 'warn'); } };
+  // historique à part : fichier dédié s'il existe ; sinon l'ancien champ hist du fichier d'état (reprise, écrit dès la 1re passe)
+  { const h = saveHist ? (() => { try { return loadHist(); } catch { return null; } })() : null;
+    if (h?.hist && typeof h.hist === 'object') st.hist = h.hist; }
+  let histDirty = !!saveHist && !!loaded?.hist && Object.keys(loaded.hist).length > 0, histDay = histDirty ? '' : dayOf(now());
+  function flushHist(force = false) {
+    if (!saveHist || !histDirty || (!force && dayOf(now()) === histDay)) return false;
+    try { saveHist({ v: 1, hist: st.hist }); histDirty = false; histDay = dayOf(now()); return true; }
+    catch (err) { log('Warcraft Logs (DPS, historique, disque) : ' + err.message, 'warn'); return false; }
+  }
+  const persist = () => { if (saveHist) flushHist(); try { save(saveHist ? { ...st, hist: undefined } : st); } catch (err) { log('Warcraft Logs (DPS, disque) : ' + err.message, 'warn'); } };
   const spentHour = () => { const t0 = now() - 3600e3; st.spent = st.spent.filter(x => x.t > t0); return r1(st.spent.reduce((a, x) => a + x.p, 0)); };
   // base : relevé de départ d'une passe (les points du suivi entre deux passes ne sont pas comptés au DPS)
   async function call(query, base = false) {
@@ -219,7 +230,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
         if (st.fails[cur] >= opts.FAIL_MAX) { st.pause[cur] = now() + opts.FAIL_PAUSE_MS; delete st.fails[cur]; log(`Warcraft Logs (DPS) : boss ${wclGameId(cur)} en échec ${opts.FAIL_MAX} fois de suite → mis de côté ${opts.FAIL_PAUSE_MS / 60e3} min`, 'warn'); } }
       st.err = String(err?.message ?? err).slice(0, 200); log('Warcraft Logs (DPS) : ' + st.err, 'warn'); persist(); }
     finally {
-      running = false;
+      running = false; flushHist();   // changement de jour ou reprise de l'ancien champ, même sans lecture
       if (lots) { pts = r1(sp0() - s0); st.price.n += lots; st.price.p = r1(st.price.p + pts); persist();
         log(`Warcraft Logs (DPS) : ${lots} lot(s), ${pts} point(s) (${r1(pts / lots)} par lot)${queued() ? ', part réservée (file du suivi non vide)' : ''}`); }
     }
@@ -227,7 +238,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
   // valeur du jour d'un raid : moyenne des boss lus (a) et meilleur (b), par région et spé ; gardé sans limite de durée
   function snapshot(raid) {
     const day = dayOf(now()); const v = view(st, { raid, now: now(), opts });
-    const h = (st.hist[day] ??= {}); h[raid] = {};
+    const h = (st.hist[day] ??= {}); h[raid] = {}; histDirty = true;
     for (const r of v.rows) (h[raid][r.region] ??= {})[`${r.class}/${r.spec}`] = { a: r.avg, b: r.best, m: r.med, q75: r.p75, q95: r.p95, t: r.trim, n: r.n };
   }
   // écart mesuré après un patch (Hyjal, puis les autres raids) : valeur du dernier jour lu avant patchDate → valeur la plus récente,
@@ -242,7 +253,7 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], busy 
     }
     return null;
   }
-  return { run, measured,
+  return { run, measured, flushHist,
     // le DPS a-t-il encore à lire ? (le suivi lui laisse alors RESERVE du quota)
     wants: () => pending,
     history: o => history(st, { now: now(), opts, ...o }),

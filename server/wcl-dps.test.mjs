@@ -188,7 +188,7 @@ test('dps (16/12, lots 0 et 1) : médiane, 75e, 95e, moyenne tronquée du top ; 
   assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5); assert.equal(quantile([10], 0.95), 10); assert.equal(quantile([], 0.5), null);
   assert.equal(trimmed(Array.from({ length: 20 }, (_, i) => i === 19 ? 1000 : 10), 0.05), 10, '5 % retirés de chaque côté');
   const p = pageStats({ rankings: Array.from({ length: 100 }, (_, i) => ({ amount: 100 + i, startTime: D0 })) });
-  assert.deepEqual([p.med, p.p75, p.p95, p.n], [149.5, 174.3, 194.1, 100]); assert.equal(p.trim, 149.5);
+  assert.deepEqual([p.med, p.p75, p.p95, p.n], [150, 174, 194, 100], "arrondis à l unité"); assert.equal(p.trim, 150);
   const s = { className: 'Mage', specName: 'Fire', metric: 'dps' };
   const st = { specs: [s], regions: ['EU'], raids: { hyjal: { encounters: [3337, 3338], names: {} } }, hist: {},
     cells: { [cellKey(3337, 'EU', s)]: { avg: 10, best: 20, n: 100, med: 9, p75: 12, p95: 18, trim: 10 }, [cellKey(3338, 'EU', s)]: { avg: 20, best: 30, n: 12, med: 19, p75: 22, p95: 28, trim: 20 } } };
@@ -228,4 +228,23 @@ test('dps (16/12, lot 0) : sonde du schéma une fois par semaine — arguments, 
   await mk(t + 86400e3).run(); assert.equal(seen.filter(q => q.includes('__type')).length, n, 'pas de nouvelle sonde avant 7 jours');
   const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /info: \{ at: WCLD\.info\(\)\.at \}/, 'route publique : at seulement (la sonde reste dans l admin)');
+});
+
+test('dps (16/12) : historique dans son propre fichier — une écriture par jour UTC et à l arrêt, reprise de l ancien champ, état principal allégé', async () => {
+  let t = Date.UTC(2026, 11, 16, 10); const kills = [kill(3337, t - 60e3)];
+  let main = null, hf = null, writes = 0;
+  const mk = (o = {}) => makeWclDps({ client: fakeClient(), zones: () => ZONES, kills: () => kills, now: () => t, opts,
+    save: x => { main = JSON.parse(JSON.stringify(x)); }, loadHist: () => hf, saveHist: v => { hf = JSON.parse(JSON.stringify(v)); writes++; }, ...o });
+  const d = mk(); await d.run();
+  assert.equal(main.hist, undefined, 'plus d historique dans wcl-dps.json'); assert.equal(writes, 0, 'pas avant la fin du jour');
+  assert.equal(d.flushHist(true), true, 'écrit à l arrêt'); assert.ok(hf.hist['2026-12-16']?.hyjal);
+  assert.equal(d.flushHist(true), false, 'rien de changé → rien écrit');
+  t += 86400e3; kills.push(kill(3337, t - 60e3)); await d.run(); assert.equal(writes, 2, 'nouveau jour → une écriture');
+  assert.ok(d.history({ raid: 'hyjal', range: '7d' }).days.length >= 1);
+  // reprise : ancien champ hist du fichier d'état, pas de fichier à part
+  const legacy = { ...main, hist: hf.hist }; hf = null; writes = 0;
+  const d3 = mk({ load: () => legacy }); assert.ok(d3.history({ raid: 'hyjal', range: '7d' }).days.includes('2026-12-16'));
+  await d3.run(); assert.equal(writes, 1, 'ancien historique recopié dès la 1re écriture'); assert.ok(hf.hist['2026-12-16']);
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /try \{ WCLD\?\.flushHist\(true\); \} catch/, 'écrit à l arrêt du serveur');
 });

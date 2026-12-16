@@ -333,7 +333,7 @@ const WCLM = WCLT ? makeWclMeasure({
 }) : null;
 // 16/12 (CHEF, go du user « page DPS ») : classement DPS / Heal / Tank par spé des 3 raids (wcl-dps.mjs), chiffres seulement, dans /hs/dps.
 // 16/12 nuit : lancé par wclPass après le suivi (file vide), arrêt à 70 % du quota, seuls les boss avec de nouveaux kills ; réglage wclDps = 0 → arrêté.
-const WCL_DPS_FILE = STATE_DIR + 'wcl-dps.json';
+const WCL_DPS_FILE = STATE_DIR + 'wcl-dps.json', WCL_DPS_HIST_FILE = STATE_DIR + 'wcl-dps-history.json';
 // 16/12 (CHEF, page DPS en ligne) : ?raid= ou ?zone= (nom du raid ou id de zone WCL) ; Hyjal par défaut
 const dpsRaid = q => { const v = String(q.get('raid') ?? q.get('zone') ?? ''); if (WCL_DPS.RAIDS.includes(v)) return v; const z = WCLT?.info().zones.find(x => String(x.zone) === v); return z && WCL_DPS.RAIDS.includes(z.raid) ? z.raid : WCL_DPS.RAIDS[0]; };
 const WCLD = WCLT ? makeWclDps({
@@ -344,6 +344,9 @@ const WCLD = WCLT ? makeWclDps({
   queued: () => WCLT.info().todo > 0,
   load: () => { try { return existsSync(WCL_DPS_FILE) ? JSON.parse(readFileSync(WCL_DPS_FILE, 'utf8')) : null; } catch { return null; } },
   save: v => { writeFileSync(WCL_DPS_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_DPS_FILE + '.tmp', WCL_DPS_FILE); },
+  // 16/12 (CHEF, DEV PERF) : historique dans .state/wcl-dps-history.json, écrit une fois par jour et à l'arrêt
+  loadHist: () => { try { return existsSync(WCL_DPS_HIST_FILE) ? JSON.parse(readFileSync(WCL_DPS_HIST_FILE, 'utf8')) : null; } catch { return null; } },
+  saveHist: v => { writeFileSync(WCL_DPS_HIST_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_DPS_HIST_FILE + '.tmp', WCL_DPS_HIST_FILE); },
   settings: () => SETTINGS.get(),
   log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
 }) : null;
@@ -391,6 +394,7 @@ function shutdown(why, code) {
   try { EXITS.record(why, { mem: memNow() }); } catch { /* disque */ }
   try { AUDIT.save(); } catch { /* disque */ } try { sessions.save(); } catch { /* disque */ }
   try { WCLT?.flushGlogs(true); } catch { /* disque */ }
+  try { WCLD?.flushHist(true); } catch { /* disque */ }
   process.exit(code);
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => shutdown('signal ' + sig, 128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]));
