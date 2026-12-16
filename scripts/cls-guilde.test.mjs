@@ -15,5 +15,5 @@ test('guirlande de Noël : place réservée dès le premier rendu (index.html), 
 });
 
 test('bandeau de guilde : la ligne « Total de la guilde » toujours là (« … » avant /hs/guild)', () => {
-  assert.match(app, /<br>\$\{capF\(t\('gTotalOf'\)\)\} <b>\$\{G\.total != null \? fmt\(G\.total\) : '…'\}<\/b><\/p><\/div>/);
+  assert.match(app, /<br>\$\{capF\(t\('gTotalOf'\)\)\} <b>\$\{G\.total != null \? fmt\(G\.total\) : '…'\}<\/b><\/p>\$\{extraHtml\(\)\}<\/div>/);
 });

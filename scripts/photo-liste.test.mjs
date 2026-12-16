@@ -13,12 +13,12 @@ test('place : barre du bas, après « Voir sur l\'armurerie », avant le bouton 
   assert.match(css, /@media\(max-width:700px\)\{\.ge-a:has\(\.ge-pk:not\(\[hidden\]\)\)\{height:auto;flex-direction:row;flex-wrap:wrap/);
 });
 
-test('choix : Top 20 seulement, ni roster ni kill ; ensemble inconnu → top:score', () => {
-  assert.doesNotMatch(gh, /['"`](roster|kill):|\/hs\/guildlogs\?/); assert.match(gh, /<option value="top:\$\{x\}"/);
+test('choix : Top 20 pour tous ; roster et kill pour les admins quand /hs/guildlogs répond ; ensemble inconnu → top:score', () => {
+  assert.match(gh, /o\('top:' \+ x,/); assert.match(gh, /const xtra = \(\) => RW\(\) && !NOSET/);
   const ids = eval(gh.match(/const PSETS = (\[[^\]]*\])/)[1]);
   assert.equal(ids[0], 'score'); assert.ok(ids.length >= 4 && ids.every(x => /^[a-z]+$/.test(x)));
   for (const x of ids) assert.match(app, x === 'score' ? /id === 'score' \? SCORE_SK/ : new RegExp(`\\{ id: '${x}'`), 'stat inconnue : ' + x);
-  assert.match(gh, /return PSETS\.some\(x => 'top:' \+ x === v\) \? v : 'top:score'/);
+  assert.match(gh, /if \(PSETS\.some\(x => 'top:' \+ x === v\)\) return v;/); assert.match(gh, /return 'top:score'; \};/);
 });
 
 test('serveur : set= seulement hors top:score ; auto=1 seulement pour top:score ; liste montrée aux admins quand la réponse porte set', () => {

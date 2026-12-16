@@ -45,7 +45,7 @@ const I18N = {
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
   viewT: ['Display', 'Affichage'], viewList: ['List', 'Liste'], viewGrid: ['Grid, as in the addon', "Grille, comme dans l'addon"],
   share: ['Share', 'Partager'], close: ['Close', 'Fermer'],
-  geLvl: ['average level', 'niveau moyen'], gePick: ['Photo', 'Photo'], gePickTop: ['Top 20 by {s}', 'Top 20 par {s}'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
+  geLvl: ['average level', 'niveau moyen'], gePick: ['Photo', 'Photo'], gePickTop: ['Top 20 by {s}', 'Top 20 par {s}'], phTop: ['Top 20', 'Top 20'], phRoster: ['Raid roster, last 4 weeks', 'Roster de raid, 4 dernières semaines'], phKills: ['Boss kills · {r}', 'Kills de boss · {r}'], phFirst: ['First kill', 'Premier kill'], phRaids: ['Raids', 'Raids'], phSrcRoster: ['Most present on boss kills, last 4 weeks', 'Les plus présents sur les kills de boss, 4 dernières semaines'], phSrcKill: ['Exact roster of {b}, {d}', 'Roster exact de {b}, {d}'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
   gphBtn: ['Guild photo', 'Photo de guilde'], gphWait: ['Gathering the guild… {a} / {b}', 'La guilde se rassemble… {a} / {b}'], gphNone: ['No 3D portrait is available for this guild yet. Try again in a few minutes.', 'Aucun portrait 3D n’est encore disponible pour cette guilde. Réessaie dans quelques minutes.'], gphSub: ['Top {n} members · Overall score', 'Les {n} meilleurs membres · Score global'],
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
@@ -4020,8 +4020,32 @@ const GuildHead = (() => {
   // 15/12 (DEV SERVEUR, en ligne 14:16 UTC) : reason toujours présent ; seuls ceux-ci arrêtent la découverte ; « auto » la continue
   const STOP = ['complete', 'limit', 'paused', 'nodata', 'click'];
   let pick = { k: '', v: '' };   // choix gardé pour la guilde ouverte seulement (pas dans l'adresse)
-  const setOf = () => { const v = cur?.G?.key === pick.k ? pick.v : ''; return PSETS.some(x => 'top:' + x === v) ? v : 'top:score'; };
-  const pickHtml = () => `<label class="ge-pk"><span>${t('gePick')}</span><select data-gph>${PSETS.map(x => `<option value="top:${x}"${'top:' + x === setOf() ? ' selected' : ''}>${esc(t('gePickTop', { s: skillById(x).label() }))}</option>`).join('')}</select></label>`;
+  // 16/12 (CHEF, maquette roster v2, admins seulement) : « Roster de raid, 4 dernières semaines » et « Kills de boss » en plus des Top 20.
+  // Raids et kills : /hs/guildlogs?k= (Warcraft Logs, relevé par le serveur) ; la photo : /hs/guildphoto?…&set=roster:<raid> | kill:<id>.
+  // Tant que /hs/guildlogs répond 404 (ou rien), ces choix n'existent pas ; si le serveur refuse le choix (400), ils disparaissent et la photo revient au Top 20.
+  const RW = () => !!Bnet.admin?.(), MAXP = 40, NK = 5; let NOSET = false;
+  const logsOf = j => (Array.isArray(j?.raids) ? j.raids : []).filter(r => r?.id && Array.isArray(r.kills) && r.kills.length)
+    .map(r => ({ id: String(r.id), name: String(r.name || r.id), size: +r.size || 0, done: +r.done || 0, of: +r.of || 0,
+      kills: r.kills.filter(k => k?.id).map(k => ({ id: String(k.id), boss: String(k.boss || ''), at: k.at, size: +k.size || +r.size || 0, first: !!k.first, url: /^https:\/\/[a-z.]*warcraftlogs\.com\//.test(k.url || '') ? k.url : '' })) }));
+  const LOGS = new Map();
+  const logs = key => { if (!LOGS.has(key)) LOGS.set(key, fetch(`${API}/hs/guildlogs?k=${encodeURIComponent(key)}`, { cache: 'no-store', ...tmo(10e3) }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(logsOf, () => [])); return LOGS.get(key); };
+  const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString(LANG === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' }); };
+  const killOf = id => { for (const r of cur?.R || []) { const k = r.kills.find(x => x.id === id); if (k) return { r, k }; } return null; };
+  const xtra = () => RW() && !NOSET && cur?.R?.length ? cur.R : null;
+  const setOf = () => { const v = cur?.G?.key === pick.k ? pick.v : '', R = xtra();
+    if (PSETS.some(x => 'top:' + x === v)) return v;
+    if (R && (v.startsWith('roster:') ? R.some(r => 'roster:' + r.id === v) : v.startsWith('kill:') && killOf(v.slice(5)))) return v;
+    return 'top:score'; };
+  const pickHtml = () => { const R = xtra(), v = setOf(), o = (x, l) => `<option value="${esc(x)}"${x === v ? ' selected' : ''}>${esc(l)}</option>`;
+    const top = PSETS.map(x => o('top:' + x, t('gePickTop', { s: skillById(x).label() }))).join('');
+    const more = R ? `<optgroup label="${esc(t('phTop'))}">${top}</optgroup><optgroup label="${esc(t('phRoster'))}">${R.map(r => o('roster:' + r.id, `${r.name}${r.size ? ' · ' + r.size : ''}`)).join('')}</optgroup>`
+      + R.map(r => `<optgroup label="${esc(t('phKills', { r: r.name }))}">${r.kills.slice(0, NK).map(k => o('kill:' + k.id, `${new Set(r.kills.map(x => x.boss)).size < 2 ? day(k.at) + ' · ' + k.size : k.boss + ' · ' + day(k.at)}${k.first ? ' ★' : ''}`)).join('')}</optgroup>`).join('') : top;
+    return `<label class="ge-pk"><span>${t('gePick')}</span><select data-gph>${more}</select></label>`; };
+  // ligne « Raids » et source du choix, sous le nom (admins, quand les logs sont là)
+  const extraHtml = () => { const R = xtra(); if (!R) return ''; const v = setOf(), wcl = u => `<a href="${esc(u || 'https://www.warcraftlogs.com/')}" target="_blank" rel="noopener noreferrer">Warcraft Logs</a>`, x = v.startsWith('kill:') && killOf(v.slice(5));
+    const src = v.startsWith('roster:') ? `${esc(t('phSrcRoster'))} · ${wcl()}` : x ? `${x.k.first ? `<b>★ ${esc(t('phFirst'))}</b> · ` : ''}${esc(t('phSrcKill', { b: x.k.boss, d: day(x.k.at) }))} · ${wcl(x.k.url)}` : '';
+    return `<p class="ge-rd"><span>${t('phRaids')}</span> ${R.map(r => `${esc(r.name)}${r.of ? ` <b>${r.done}/${r.of}</b>` : ''}`).join(' · ')}</p>${src ? `<p class="ge-src">${src}</p>` : ''}`; };
+  const repick = () => { const p = $('#ge .ge-pk'); if (p && !p.contains(document.activeElement)) { const h = p.hidden; p.outerHTML = pickHtml(); if (h) $('#ge .ge-pk').hidden = true; } };
   const ordered = (L, set) => { if (set === 'top:score') return GuildPhoto.best(L); const sk = skillById(set.slice(4)), v = p => +(sk.get?.(p)) || 0;
     return [...L].filter(p => !p.optout).sort((a, b) => v(b) - v(a)); };
   let cur = null, run = 0, chain = Promise.resolve();
@@ -4030,7 +4054,7 @@ const GuildHead = (() => {
   const sils = async L => Object.fromEntries((await Promise.all([...new Set([...L.map(x => x.body), 'inconnue'])].filter(b => SIL[b]).map(async b => [b, await sil(b)]))).filter(x => x[1]));
 
   // 15/12 (CLS) : la ligne « Total de la guilde » toujours là (« … » tant que /hs/guild manque) : le bandeau ne grandit plus à l'arrivée
-  const words = G => `<div class="ge-h"><h2>${esc(G.name)}</h2><p class="ge-s">${G.faction ? `<i class="${G.faction === 'HORDE' ? 'h' : ''}"></i>${G.faction === 'HORDE' ? 'Horde' : 'Alliance'}` : ''}${G.faction && G.rank ? ' · ' : ''}${G.rank ? t('geRank', { r: ord(G.rank), s: esc(rsLabel(G.rs)), g: esc(state.region.toUpperCase()) }) : ''}<br>${capF(t('gTotalOf'))} <b>${G.total != null ? fmt(G.total) : '…'}</b></p></div>
+  const words = G => `<div class="ge-h"><h2>${esc(G.name)}</h2><p class="ge-s">${G.faction ? `<i class="${G.faction === 'HORDE' ? 'h' : ''}"></i>${G.faction === 'HORDE' ? 'Horde' : 'Alliance'}` : ''}${G.faction && G.rank ? ' · ' : ''}${G.rank ? t('geRank', { r: ord(G.rank), s: esc(rsLabel(G.rs)), g: esc(state.region.toUpperCase()) }) : ''}<br>${capF(t('gTotalOf'))} <b>${G.total != null ? fmt(G.total) : '…'}</b></p>${extraHtml()}</div>
     <ul class="ge-n">${G.kpis.map(([n, l]) => `<li><b>${n}</b><span>${l}</span></li>`).join('')}</ul>`;
   // G : { key, name, slug, faction, rank, rs, total, kpis, players } ; sans players : la liste des membres arrive encore
   function show(G) {
@@ -4042,6 +4066,7 @@ const GuildHead = (() => {
       s = el(); s.addEventListener('click', e => { if (e.target.closest('.ge-dl')) save(); });
       s.addEventListener('change', e => { const x = e.target.closest('[data-gph]'); if (!x || !cur) return; pick = { k: cur.G.key, v: x.value };
         run++; cur.state = ''; cur.photo = null; say(''); show(cur.G); });
+      { const c = cur; Bnet.whenReady().then(() => RW() ? logs(G.key) : []).then(L => { if (cur !== c || !L.length) return; c.R = L; repick(); if (c.G) $('.ge-t', el()).innerHTML = words(c.G); }, () => {}); }   // admin connu après /me
     }
     cur.G = G; $('.ge-t', s).innerHTML = words(G); s.classList.toggle('ge0', !!G.players && G.players.length < 2);
     if (G.faction && G.faction !== cur.faction) { cur.faction = G.faction; for (const i of $$('.ge-fl,.ge-d', s)) { i.src = `/img/gph/decor-${G.faction === 'HORDE' ? 'horde' : 'alliance'}.webp`; i.hidden = false; } }
@@ -4058,7 +4083,7 @@ const GuildHead = (() => {
   // une photo à la fois : le moteur ne sait pas en dessiner deux ensemble
   const draw = (G, renders, opt, live) => chain = chain.catch(() => {}).then(async () => {
     if (!live()) return null;
-    const cv = document.createElement('canvas'), n = await DropShare.guildPhoto(cv, { name: '', sub: () => '', faction: G.faction, renders, max: TOP, light: true, ...opt });
+    const cv = document.createElement('canvas'), n = await DropShare.guildPhoto(cv, { name: '', sub: () => '', faction: G.faction, renders, max: cur?.max || TOP, light: true, ...opt });
     return n > 1 && live() ? cv : null;
   });
   async function paint(me, c) {
@@ -4068,7 +4093,7 @@ const GuildHead = (() => {
     try { had = JSON.parse(kept.sig); } catch { /* rien de gardé, ou illisible */ } if (had?.v !== VER) kept = null;   // faite par une version d'avant : refaite
     if (kept) { const i = new Image(); i.src = URL.createObjectURL(kept.blob); await i.decode().catch(() => {}); if (!live()) return; i.alt = ''; put(i); ready(c, had.all); }   // la photo gardée et son bouton tout de suite ; la suite ne fait que la mettre à jour
     // une place par membre, dans l'ordre du score : elle ne change plus ensuite
-    const L = ordered(G.players, set).slice(0, TOP).map(p => ({ id: who(p.render), mine: p.render, body: bodyOf(p), src: '' })); let extra = [];
+    const xs = !set.startsWith('top:'), L = xs ? [] : ordered(G.players, set).slice(0, TOP).map(p => ({ id: who(p.render), mine: p.render, body: bodyOf(p), src: '' })); let extra = [];
     const fill = j => { extra = []; (j.renders || []).forEach((src, i) => {
       const n = who(src), body = j.bodies?.[i] || 'inconnue', s = L.find(x => x.src && who(x.src) === n) || L.find(x => x.id === n) || L.find(x => !x.src && !x.id && x.body === body) || L.find(x => !x.src && !x.id && x.body === 'inconnue') || L.find(x => !x.src && !x.id);
       if (s) { s.src = src; s.id = n; } else extra.push({ src, body }); }); };
@@ -4082,6 +4107,9 @@ const GuildHead = (() => {
       say(`<span class="ge-prog" style="--p:${(a / Math.max(1, j.expected)).toFixed(3)}" aria-hidden="true"></span><span class="ge-tk"><b>${t('geTaking', { a: fmt(a), b: fmt(j.expected) })}</b> <span class="ge-nr">· ${t('geNoReload')}</span><span class="ge-nrs">· ${t('geNoReloadS')}</span></span>`); };
     const stopNote = j => { const v = { a: fmt(Math.min(j.known, j.expected)), b: fmt(j.expected) }; return `<span class="ge-sl">${esc(t('geStop', v))}</span><span class="ge-ss">${esc(t('geStopS', v))}</span>`; };
     let j = await GuildPhoto.call(G.key, 'GET', q); if (!live()) return;
+    if (xs && !ok(j)) { NOSET = true; pick.v = ''; repick(); $('.ge-t', el()).innerHTML = words(G); run++; c.state = ''; say(''); show(G); return; }   // 400 : choix pas encore servi
+    if (xs && ok(j)) for (let i = 0; i < Math.min(j.expected, MAXP); i++) L.push({ id: '', mine: '', body: j.bodies?.[i] || 'inconnue', src: '' });
+    c.max = Math.max(TOP, L.length);
     // 15/12 (user : « Oui ») : ouverte à tous ; montrée d'emblée (pas de saut de mise en page), retirée si une réponse lisible n'a pas « set » (serveur d'avant)
     if (ok(j) && !j.set) { const pk = $('#ge .ge-pk'); if (pk) pk.hidden = true; }
     if (ok(j)) { L.length = Math.min(L.length, j.expected); fill(j); if (j.expected < 2) return none(c); }
