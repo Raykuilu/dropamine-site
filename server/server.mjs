@@ -363,7 +363,7 @@ setTimeout(() => { const go = () => PATCHW.run().catch(() => {}); go(); setInter
 const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, cost: m.cost ?? null } : null; };   // public : le prix seul (CHEF)
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 // 16/12 (CHEF) : refus 429 des robots d'aperçu sur les pages partagées, par jour UTC (7 jours, en mémoire), dans /admin/health
-const ROBOTS429 = {}, BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|discord|whatsapp|telegram/i;
+const ROBOTS429 = {}, BOT_UA = /bot\b|crawl|spider|slurp|preview|facebookexternalhit|discord|whatsapp|telegram/i;   // bot\b : pas les téléphones CUBOT_… (DEV PERF)
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
 // 10/12 (audit) : le mode repart de « first » à chaque démarrage ; n'est noté au journal (alerte admin) que s'il diffère du dernier mode gardé sur le disque

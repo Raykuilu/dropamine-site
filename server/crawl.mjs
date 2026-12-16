@@ -1060,7 +1060,8 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
   const feed = []; let feedId = 0;
   const note = ev => { feed.push({ id: ++feedId, t: Date.now(), ...ev }); if (feed.length > 200) feed.shift(); };
   // 16/12 (CHEF, gels) : « repos » marqué avant chaque attente (mark est défini plus bas : appelé seulement en marche)
-  const sleep = ms => { try { mark('repos'); } catch { /* avant l'initialisation */ } return new Promise(r => setTimeout(r, ms)); };
+  // (DEV PERF) « repos (fini) » au réveil : un gel marqué « repos » est PENDANT l'attente, « repos (fini) » = notre code juste après une attente
+  const sleep = ms => { try { mark('repos'); } catch { /* avant l'initialisation */ } return new Promise(r => setTimeout(() => { try { mark('repos (fini)'); } catch { /* idem */ } r(); }, ms)); };
   // garde-fous durs (crawl-lib.GUARD, 29/11) : un appel toutes les 1/rate s avec ±20 % d'aléa (jamais de rafale, jamais plus de
   // PER_SEC), budget par heure et par jour pour les deux régions ensemble, visiteurs compris, et au plus INFLIGHT requêtes en cours.
   // Un visiteur (recherche, fiche demandée) passe avant le relevé de fond, qui lui cède la place tant qu'il attend.

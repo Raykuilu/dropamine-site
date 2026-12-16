@@ -6,8 +6,8 @@ const srv = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8'), craw
 
 test('429 : robot sur /w/ ou /wrapped/ → compté (robots429), navigateur → erreur', () => {
   const bot = new RegExp(/BOT_UA = \/(.+?)\/i;/.exec(srv)[1], 'i');
-  for (const ua of ['Twitterbot/1.0', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Discordbot/2.0)', 'WhatsApp/2.23', 'TelegramBot (like TwitterBot)', 'Slackbot-LinkExpanding 1.0', 'Googlebot', 'Yahoo! Slurp', 'SkypeUriPreview']) assert.ok(bot.test(ua), ua);
-  for (const ua of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1', '']) assert.ok(!bot.test(ua), ua);
+  for (const ua of ['Twitterbot/1.0', 'facebookexternalhit/1.1', 'Mozilla/5.0 (compatible; Discordbot/2.0)', 'WhatsApp/2.23', 'TelegramBot (like TwitterBot)', 'Slackbot-LinkExpanding 1.0', 'Googlebot', 'Yahoo! Slurp', 'SkypeUriPreview', 'Mozilla/5.0 (compatible; bingbot/2.0)', 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)']) assert.ok(bot.test(ua), ua);
+  for (const ua of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1', 'Mozilla/5.0 (Linux; Android 10; CUBOT_X30) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', '']) assert.ok(!bot.test(ua), ua);
   assert.match(srv, /if \(\/\^\\\/\(w\|wrapped\)\\\/\/\.test\(url\.pathname\) && BOT_UA\.test\(/);
   assert.match(srv, /\n\s+else if \(lim\.first\) ERRORS\.record\('warn', 'http', `429/, 'le navigateur garde l erreur');
   assert.match(srv, /return send\(res, 429/, 'toujours refusé');
@@ -15,7 +15,7 @@ test('429 : robot sur /w/ ou /wrapped/ → compté (robots429), navigateur → e
 });
 
 test('relevé : marques file / lecture / repos et heapUsed dans les gels', () => {
-  assert.match(crawl, /const sleep = ms => \{ try \{ mark\('repos'\); \} catch/);
+  assert.match(crawl, /const sleep = ms => \{ try \{ mark\('repos'\); \} catch/); assert.match(crawl, /setTimeout\(\(\) => \{ try \{ mark\('repos \(fini\)'\); \}/, 'marque au réveil');
   assert.equal(crawl.split("mark('lecture : début')").length - 1, 2);
   assert.match(crawl, /j = sched\.next\(\);\n\s+if \(j\) mark\('file : tâche ' \+ j\.kind\);/);
   assert.match(crawl, /lastAgoMs: now - activity\.at - gap, heapUsed: process\.memoryUsage\(\)\.heapUsed \}/);
