@@ -143,9 +143,9 @@ test('percentile (16/12, 95e sous la moyenne) : percentile et moyenne de référ
 test('historique (16/12, « Plus d’historique ? ») : « Tous les raids » = moyenne des raids, « Toutes » = EU et US à poids égal', () => {
   assert.doesNotMatch(mod, /if \(zone\(\)\.all\) \{ boss = 0; if \(state\.dpv\) state\.dpv = ''; \}/, 'la vue Historique n’est plus remise à Classement');
   assert.doesNotMatch(mod, /const trends = async \(\) => \{ if \(zone\(\)\.all\) return;/);
-  assert.match(mod, /const histReg = async \(role, reg\) => reg === 'eu' \|\| reg === 'us' \? histOf\(role, reg\.toUpperCase\(\)\) : avgH\(await Promise\.all\(\[histOf\(role, 'EU'\), histOf\(role, 'US'\)\]\)\)/);
+  assert.match(mod, /const histReg = async \(role, reg\) => reg === 'eu' \|\| reg === 'us' \? histOf\(role, reg\.toUpperCase\(\)\) : avgH\(await Promise\.all\(\[histOf\(role, 'EU'\), histOf\(role, 'US'\)\]\), \['EU', 'US'\]\)/);
   assert.doesNotMatch(mod, /region=all/);
-  const src = mod.match(/const avgH = (hs => \{[\s\S]*?return \{ days, series \}; \});/)[1], avgH = new Function('return ' + src)();
+  const src = mod.match(/const avgH = (\(hs, tags\) => \{[\s\S]*?return \{ days, series \}; \});/)[1], avgH = new Function('return ' + src)();
   const a = { days: ['2026-12-09', '2026-12-10'], series: { 'rogue-subtlety': [{ d: '2026-12-09', avg: 900, best: 1000 }, { d: '2026-12-10', avg: 1000, best: 1100 }] } };
   const b = { days: ['2026-12-10'], series: { 'rogue-subtlety': [{ d: '2026-12-10', avg: 800, best: 1200 }], 'mage-fire': [{ d: '2026-12-10', avg: 700, best: null }] } };
   const h = avgH([a, b]);
@@ -153,4 +153,17 @@ test('historique (16/12, « Plus d’historique ? ») : « Tous les raids » = m
   assert.deepEqual(h.series['rogue-subtlety'], [{ d: '2026-12-09', avg: 900, best: 1000 }, { d: '2026-12-10', avg: 900, best: 1200 }], 'poids égal, best = max');
   assert.deepEqual(h.series['mage-fire'], [{ d: '2026-12-10', avg: 700, best: null }]);
   assert.deepEqual(avgH([]), { days: [], series: {} });
+});
+
+test('historique « Toutes » (16/12) : un jour à une seule région est marqué (only), tracé en pointillé, info-bulle « EU seulement »', () => {
+  const src = mod.match(/const avgH = (\(hs, tags\) => \{[\s\S]*?return \{ days, series \}; \});/)[1], avgH = new Function('return ' + src)();
+  const eu = { days: ['2026-12-15', '2026-12-16'], series: { 'rogue-subtlety': [{ d: '2026-12-15', avg: 900, best: 1000 }, { d: '2026-12-16', avg: 1000, best: 1100 }] } };
+  const us = { days: ['2026-12-15'], series: { 'rogue-subtlety': [{ d: '2026-12-15', avg: 800, best: 950 }] } };
+  assert.deepEqual(avgH([eu, us], ['EU', 'US']).series['rogue-subtlety'], [{ d: '2026-12-15', avg: 850, best: 1000 }, { d: '2026-12-16', avg: 1000, best: 1100, only: 'EU' }]);
+  assert.deepEqual(avgH([us, eu], ['US', 'EU']).series['rogue-subtlety'].at(-1).only, 'EU');
+  assert.equal(avgH([eu, us]).series['rogue-subtlety'].at(-1).only, undefined, 'moyenne des raids : pas de marque');
+  assert.equal(avgH([eu], ['EU']).series['rogue-subtlety'].at(-1).only, undefined, 'une seule région choisie : pas de marque');
+  assert.match(mod, /avgH\(await Promise\.all\(\[histOf\(role, 'EU'\), histOf\(role, 'US'\)\]\), \['EU', 'US'\]\)/);
+  assert.match(mod, /stroke-dasharray="5 5"/); assert.match(mod, /\$\{p\.only \? `<p>\$\{esc\(t\('dpOnly', \{ r: p\.only \}\)\)\}<\/p>` : ''\}/);
+  assert.match(app, /dpOnly: \['\{r\} only', '\{r\} seulement'\]/);
 });
