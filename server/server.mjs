@@ -364,12 +364,12 @@ const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, 
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 // 16/12 (CHEF) : refus 429 des robots d'aperçu sur les pages partagées, par jour UTC (7 jours, en mémoire), dans /admin/health
 // 16/12 (CHEF, « admin avec le moins d'erreurs possible ») : ce qui n'est pas une erreur est compté ici (par jour UTC, 7 jours, en mémoire),
-// visible dans /admin/health → info : délai isolé du fil de lecture, gel pendant un repos, messages de démarrage
+// visible dans /admin/health → info : délai isolé du fil de lecture, messages de démarrage
 const INFO = {};
 function noteInfo(k) { const d = new Date().toISOString().slice(0, 10); (INFO[d] ??= {})[k] = (INFO[d][k] ?? 0) + 1;
   for (const x of Object.keys(INFO)) if (x < new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 10)) delete INFO[x]; }
 // délais du fil de lecture : une erreur seulement s'il y en a READ_TIMEOUT_BURST en 10 min (vraie panne), un délai isolé = info
-const READ_TIMEOUT_BURST = 3, readTimeouts = [], REST_HEAP = [];   // REST_HEAP : tas (Mo) des 2 derniers gels « repos »
+const READ_TIMEOUT_BURST = 3, readTimeouts = [];
 const ROBOTS429 = {}, BOT_UA = /bot\b|crawl|spider|slurp|preview|facebookexternalhit|discord|whatsapp|telegram/i;   // bot\b : pas les téléphones CUBOT_… (DEV PERF)
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
 // 03/12 (revue de sécurité) : choix de l'entrée de X-Forwarded-For fait sur le trafic réel (ratelimit.mjs) : noté au journal, sans adresse
@@ -853,14 +853,10 @@ const setReaders = () => { reader = readerMux(readFast, readSlow, readMid); };
 // journal venu d'un fil (console.warn / console.error du relevé ou des statistiques) : Blizzard repéré au texte
 function logFromWorker(m, source) {
   const msg = String(m.msg ?? '');
-  // 16/12 (CHEF) : pas des erreurs → info : messages de démarrage, gel pendant une attente (« repos » : hors de notre code, ramasse-miettes ou autre fil)
+  // 16/12 (CHEF) : pas des erreurs → info : messages de démarrage. Les gels restent TOUS des erreurs, « repos » compris (DEV PERF : l'étiquette
+  // est partagée par les boucles du fil ; un gel « repos » est du vrai code non marqué ou le ramasse-miettes) : on les corrige, on ne les cache pas.
   if (/^WAL : recopie par un fil à part|^démarrage : réglage relay = /.test(msg)) { noteInfo('démarrage'); return; }
   // (prudence : un autre chemin non marqué du même fil peut tourner pendant l'attente → au-delà de 3 s, ça reste une erreur)
-  // (DEV PERF : un setTimeout ne gèle pas le fil → gel « repos » = hors de notre code ; CHEF : info avec le tas ; s'il monte 3 gels de suite → erreur)
-  { const g = /^fil du relevé figé \d+ ms \(dernière étape : repos,.*tas (\d+) Mo/.exec(msg);
-    if (g) { const heap = +g[1], rising = REST_HEAP.length >= 2 && REST_HEAP[1] > REST_HEAP[0] && heap > REST_HEAP[REST_HEAP.length - 1];
-      REST_HEAP.push(heap); if (REST_HEAP.length > 2) REST_HEAP.shift();
-      if (!rising) { noteInfo('gel pendant un repos'); return; } } }
   const src = source === 'crawl' && /blizzard|jeton|oauth|passerelle|disjoncteur/i.test(msg) ? 'blizzard' : source;
   const level = src === 'blizzard' && /403|401|refus/i.test(msg) ? 'error' : (m.level === 'error' ? 'error' : 'warn');
   ERRORS.record(level, src, msg);

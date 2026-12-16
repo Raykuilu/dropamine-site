@@ -1496,6 +1496,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
       if (!res.ok) throw new Error(`${region}${path} → ${res.status}`);
       brk.ok(); onBreakerClosed();
       if (opts) opts.lastModified = res.headers.get('last-modified') || null;
+      mark('réponse : ' + String(path).split('/').slice(1, 4).join('/'));   // 16/12 (DEV PERF) : reprise d'un await réseau (lecture du corps, JSON.parse)
       return res.json();
     });
   }
@@ -1855,7 +1856,7 @@ export function startCrawl({ stateDir, clientId, clientSecret, readRaw, netCheck
     // 16/12 (DEV PERF, CHEF) : « X (finie) » est posé à la fin du bloc, AVANT que le battement tourne : lastAgoMs < 0 → le gel était PENDANT X ;
     // lastAgoMs ≥ 0 → APRÈS X (code non marqué). Détail (marques pendant le gel, étape d'avant, tâches les plus longues) en JSON, pour la lecture par SSH.
     const lab = /^(.+) \(finie\)$/.exec(activity.label), when = lab ? (e.lastAgoMs < 0 ? 'pendant ' : 'après ') + lab[1] : activity.label;
-    let det = ''; try { const sn = tasks.snapshot(), top = w => Object.entries(w ?? {}).slice(0, 5).map(([k, v]) => `${k} ${v.n}× max ${v.max}`);
+    let det = ''; try { const sn = tasks.snapshot(), top = w => Object.entries(w ?? {}).slice(0, 3).map(([k, v]) => `${k} ${v.n}× max ${v.max}`);
       det = ' ' + JSON.stringify({ pendant: e.pendant, avant: e.avant, now: top(sn.now), prev: top(sn.prev) }).slice(0, 700); } catch { /* détail facultatif */ }
     log.warn(`fil du relevé figé ${gap} ms (dernière étape : ${when}, marquée ${Math.abs(e.lastAgoMs)} ms ${e.lastAgoMs < 0 ? 'après le début du gel' : 'avant le gel'}, tas ${Math.round(e.heapUsed / 1048576)} Mo)${det}`);
   };
