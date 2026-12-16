@@ -100,3 +100,16 @@ test('« Tous les raids » (16/12, user) : chaque raid compte pareil, best = max
   assert.match(mod, /if \(M\.z === 'all'\) return Promise\.resolve\(\{ days: \[\], series: \{\} \}\);/);
   assert.match(mod, /M\.hist\[`\$\{METRIC\[role\]\}\|\$\{R\}`\]/, 'historique d’exemple : clé sans le raid');
 });
+
+test('curseur de percentile (16/12, maquette B) : mesure ?m=best|pNN, interpolation du top 100, 101 quantiles, état estimé, échelle dilatée', () => {
+  assert.match(app, /state\.dpm = state\.view === 'dps' && \/\^\(best\|p\\d\{1,2\}\)\$\/\.test\(q\.get\('m'\) \|\| ''\)/);
+  assert.match(app, /if \(state\.dpm\) q\.set\('m', state\.dpm\);/);
+  assert.match(mod, /const EST_MIN = 5, QK = \['med', 'p75', 'p95', 'trim'\]/);
+  assert.match(mod, /if \(o\.q\) v = o\.q\[Math\.min\(o\.q\.length - 1, P\)\];/, 'vraie distribution dès qu’elle existe');
+  assert.match(mod, /\[\[50, o\.med\], \[75, o\.p75\], \[95, o\.p95\], \[100, Math\.max\(o\.p95, best \?\? o\.p95\)\]\]/);
+  assert.match(mod, /return \{ v, e: !!o\.low \|\| \(above != null && above < EST_MIN\) \};/);
+  assert.match(mod, /const SCL = \[\[0, 0\], \[50, 40\], \[75, 62\], \[95, 85\], \[99, 100\]\];/);
+  assert.match(mod, /\['avg', t\('dpMAvg'\)\], \['best', t\('dpBest'\)\], \['pct', t\('dpMPct'\), ok \? '' : t\('dpPctNo'\)\]\]/, 'Percentile grisé tant que /hs/dps n’a pas de quantiles');
+  assert.match(app, /dpPctT: \['Percentiles of the top 100', 'Percentiles du top 100'\]/);
+  assert.match(mod, /if \(reduce \|\| P0 === to\) \{ setM/, 'mouvement réduit : pas de glissement');
+});

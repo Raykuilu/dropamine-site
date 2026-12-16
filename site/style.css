@@ -3759,6 +3759,30 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dp-exb{margin:0 0 14px;padding:10px 14px;border:1px solid var(--gold);border-radius:6px;color:var(--cream);font-size:var(--fs-16);line-height:1.4}.dp-exb b{color:var(--gold);font-weight:600}
 /* DPS : lecture partielle (16/12) : « Basé sur 1 boss sur 13 · lecture en cours » ; boss pas encore lus grisés dans la liste */
 .dp-part{margin:0 0 14px;color:var(--muted);font-size:var(--fs-16);line-height:1.4}.dp-dd select option:disabled{color:var(--faint)}
+/* DPS : carte « Mesure » et curseur de percentile (16/12, maquette B) */
+.dp-mc-top{margin:0 0 18px}
+.dp-mc-side{position:sticky;top:calc(var(--navh,78px) + 12px);z-index:3;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+@media (min-width:1400px){.dp-mc-top{display:none}}
+.dp-mseg{display:flex;width:100%;box-sizing:border-box}.dp-mseg button{flex:1 1 auto;text-align:center;padding-left:8px;padding-right:8px;white-space:nowrap}
+.dp-mseg button:disabled{opacity:.45;cursor:not-allowed}
+.dp-mbig{margin:16px 0 4px;font:500 calc(var(--fs-20)*var(--s))/1.1 var(--serif);color:var(--cream)}
+.dp-mbig b{font:600 calc(var(--fs-40)*var(--s))/1 var(--serif);color:var(--gold-hi,#e8c88a)}.dp-mbig sup{font-size:calc(var(--fs-16)*var(--s));color:var(--gold-hi,#e8c88a);margin-right:6px}
+.dp-mrd{margin:0;color:var(--muted);font-size:calc(var(--fs-14)*var(--s))}
+.dp-msl{position:relative;height:30px;margin:44px 10px 0}
+.dp-mtr{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:linear-gradient(90deg,#c49a5c,#e8c88a) 0 0/var(--x) 100% no-repeat,rgba(232,200,138,.16)}
+.dp-mtr i{position:absolute;top:-5px;width:1px;height:14px;background:rgba(232,200,138,.55)}
+.dp-mth{position:absolute;left:var(--x);top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff3d6,#e8c88a 55%,#a8803f);box-shadow:0 0 0 3px rgba(26,18,8,.8),0 2px 8px rgba(0,0,0,.5);pointer-events:none}
+.dp-mbu{position:absolute;left:var(--x);bottom:calc(100% + 2px);transform:translateX(-50%);padding:2px 8px;border-radius:999px;background:#2a1f12;border:1px solid var(--l2);color:var(--cream);font:500 calc(var(--fs-14)*var(--s))/1.3 var(--serif);white-space:nowrap;pointer-events:none}
+.dp-msl input{position:absolute;inset:-8px 0;width:100%;height:calc(100% + 16px);margin:0;opacity:0;cursor:pointer}.dp-msl input:disabled{cursor:default}
+.dp-msl:has(input:focus-visible) .dp-mth{outline:2px solid var(--cream);outline-offset:3px}
+.dp-mtk{position:relative;height:34px;margin:8px 10px 0}
+.dp-mtk button{all:unset;position:absolute;top:0;transform:translateX(-50%);padding:3px 9px;border-radius:999px;cursor:pointer;color:var(--muted);font-size:calc(var(--fs-14)*var(--s));white-space:nowrap}
+.dp-mtk button:last-child{transform:translateX(-80%)}.dp-mtk button.on{background:linear-gradient(#e8c88a,#c49a5c);color:#1a1208}.dp-mtk button:focus-visible{outline:2px solid var(--cream)}
+.dp-mtk button:disabled{cursor:default}
+.dp-mnote{margin:10px 0 0;color:var(--faint);font-size:calc(var(--fs-12)*var(--s));line-height:1.4}
+.dp-mc.off :is(.dp-mbig,.dp-mrd,.dp-msl,.dp-mtk){opacity:.38}
+.dp-row.dp-est .dp-av{font-style:italic}.dp-row.dp-est .dp-av::before{content:"≈\00a0"}.dp-row.dp-est .dp-tube{opacity:.6}
+.dp-estp{display:inline-block;margin-left:6px;padding:1px 7px;border:1px dashed rgba(232,200,138,.5);border-radius:999px;color:var(--muted);font:italic calc(var(--fs-12)*var(--s))/1.2 var(--serif);vertical-align:1px;white-space:nowrap}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4765,4 +4789,5 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .rd-b{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none}
 .dp-exb{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .dp-part{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+.dp-row.dp-est .dp-av{font-style:normal}
 /* ==== fin charte typo D2 ==== */

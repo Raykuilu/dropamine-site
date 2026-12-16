@@ -7123,7 +7123,7 @@ function readUrl() {
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   state.dcl = state.view === 'dps' && CLASS[+q.get('cl')] ? +q.get('cl') : 0;   // classement DPS : classe mise en avant (lien du Codex)
-  state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpb = state.view === 'dps' && /^\d{1,7}$/.test(q.get('b') || '') ? q.get('b') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : '';   // classement DPS : rôle, vue Historique
+  state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpb = state.view === 'dps' && /^\d{1,7}$/.test(q.get('b') || '') ? q.get('b') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : ''; state.dpm = state.view === 'dps' && /^(best|p\d{1,2})$/.test(q.get('m') || '') ? q.get('m') : '';   // classement DPS : rôle, vue Historique
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -7140,7 +7140,7 @@ function writeUrl(push) {
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rguild' && state.rg) q.set('g', state.rg);
-  if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); if (state.dpz) q.set('z', state.dpz); }
+  if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); if (state.dpz) q.set('z', state.dpz); if (state.dpm) q.set('m', state.dpm); }
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
@@ -8005,7 +8005,7 @@ Object.assign(I18N, {
   dpSub: ['Every specialization, ranked by the average of its top 100 parses. ◆ best parse · ◇ patch estimate.', 'Chaque spécialisation, classée par la moyenne de ses 100 meilleurs scores. ◆ meilleur score · ◇ estimation de patch.'],
   dpSubGap: ['EU vs US: the same top 100 average, computed in each region.', 'EU face à US : la même moyenne du top 100, calculée dans chaque région.'],
   dpSubHist: ['History of the top 100 average, one curve per specialization. Hover a curve to read it; tick specializations to compare.', 'Historique de la moyenne du top 100, une courbe par spécialisation. Survole une courbe pour la lire ; coche des spécialisations pour comparer.'],
-  dpEx: ['Example data', 'Données d’exemple'], dpHistAll: ['No history for all raids together: choose a raid', 'Pas d’historique pour tous les raids ensemble : choisis un raid'], dpPartAll: ['Average of {n} raid{s} · {z}', 'Moyenne de {n} raid{s} · {z}'], dpCov: ['{z}: {a} of {n} bosses read', '{z} : {a} sur {n} boss lus'], dpFootR: ['each raid counted equally', 'chaque raid compte pareil'], dpPart: ['Based on {a} of {n} bosses · reading in progress', 'Basé sur {a} boss sur {n} · lecture en cours'], dpNotRead: ['not read yet', 'pas encore lu'], dpExB: ['not real rankings yet: the real ones will appear here once the server reads Warcraft Logs.', 'ce ne sont pas encore les vrais classements : ils s’afficheront ici dès que le serveur lira Warcraft Logs.'], dpNew: ['New data', 'Nouvelles données'],
+  dpEx: ['Example data', 'Données d’exemple'], dpHistAll: ['No history for all raids together: choose a raid', 'Pas d’historique pour tous les raids ensemble : choisis un raid'], dpMeas: ['Measure', 'Mesure'], dpMAvg: ['Top 100 average', 'Moyenne top 100'], dpMPct: ['Percentile', 'Percentile'], dpMed: ['Median', 'Médiane'], dpPctW: ['percentile', 'percentile'], dpPctS: ['{p} pct', '{p} pct'], dpPctR1: ['1 parse out of 100 does better.', '1 parse sur 100 fait mieux.'], dpPctR: ['{n} parses out of 100 do better.', '{n} parses sur 100 font mieux.'], dpPctT: ['Percentiles of the top 100', 'Percentiles du top 100'], dpPctNo: ['Percentiles arrive as bosses are read again.', 'Les percentiles arrivent au fil des prochaines lectures des boss.'], dpPctE: ['{n} spec{s} estimated: fewer than {m} parses above', '{n} spé{s} estimée{s} : moins de {m} parses au-dessus'], dpPctOk: ['Enough parses for every spec at this percentile', 'Assez de parses pour toutes les spés à ce percentile'], dpPctMiss: ['{n} spec{s} without percentile yet', '{n} spé{s} sans percentile pour l’instant'], dpEstP: ['estimated', 'estimé'], dpEstT: ['Few parses here (fewer than {m} above this percentile, or a boss under 30 parses)', 'Peu de parses ici (moins de {m} au-dessus de ce percentile, ou un boss sous 30 parses)'], dpBarB: ['Best parse {m}', 'Meilleur parse {m}'], dpBarP: ['{p} {m} · ◆ best', '{p} {m} · ◆ meilleur'], dpTopB: ['by best parse', 'au meilleur parse'], dpTopP: ['at the {p}', 'au {p}'], dpGapM: ['Biggest gaps', 'Plus gros écarts'], dpGapMS: ['with the top 100 average', 'avec la moyenne top 100'], dpSubM: ['Every specialization, ranked by the chosen measure. Drag the slider from the typical player (median) to the elite (99th).', 'Chaque spécialisation, classée à la mesure choisie. Glisse le curseur du joueur ordinaire (médiane) à l’élite (99e).'], dpFootP: ['Percentile of the top 100 parses read per spec and boss; « estimated » when fewer than {m} parses lie above it.', 'Percentile des 100 meilleurs parses lus par spé et par boss ; « estimé » quand moins de {m} parses se trouvent au-dessus.'], dpPartAll: ['Average of {n} raid{s} · {z}', 'Moyenne de {n} raid{s} · {z}'], dpCov: ['{z}: {a} of {n} bosses read', '{z} : {a} sur {n} boss lus'], dpFootR: ['each raid counted equally', 'chaque raid compte pareil'], dpPart: ['Based on {a} of {n} bosses · reading in progress', 'Basé sur {a} boss sur {n} · lecture en cours'], dpNotRead: ['not read yet', 'pas encore lu'], dpExB: ['not real rankings yet: the real ones will appear here once the server reads Warcraft Logs.', 'ce ne sont pas encore les vrais classements : ils s’afficheront ici dès que le serveur lira Warcraft Logs.'], dpNew: ['New data', 'Nouvelles données'],
   dpUpd: ['Updated {a} · refreshed every 1–3 h · source {s}', 'Mis à jour {a} · actualisé toutes les 1 à 3 h · source {s}'],
   dpNow: ['just now', 'à l’instant'], dpAgo: ['{n} min ago', 'il y a {n} min'], dpAgoH: ['{n} h ago', 'il y a {n} h'],
   dpRank: ['Ranking', 'Classement'], dpHist: ['History', 'Historique'], dpView: ['View', 'Vue'],
@@ -8075,7 +8075,7 @@ const Dps = (() => {
   const zone = () => { const l = realZ(); if (state.dpz === 'all' || (!state.dpz && ALLOK)) return ZALL; const z = l.find(x => x.id === state.dpz); return z ?? l.slice().sort((a, b) => (b.opensAt || 0) - (a.opensAt || 0) || b.order - a.order)[0]; };
   const zName = (z = zone(), sz = true) => { const n = typeof z.name === 'object' ? L2([z.name?.en, z.name?.fr]) || z.name?.en : String(z.name ?? z.id); return sz && z.size ? `${n} (${z.size})` : n; };
   const ZONE_OF = () => zName();
-  const OPEN = '2026-12-09', TR = 1.4, ROLES = ['dps', 'heal', 'tank'], METRIC = { dps: 'dps', heal: 'hps', tank: 'tank' };
+  let trv = 1.4; const OPEN = '2026-12-09', TR = 1.4, ROLES = ['dps', 'heal', 'tank'], METRIC = { dps: 'dps', heal: 'hps', tank: 'tank' };
   const ez = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
   const ezb = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.5 * Math.pow(x - 1, 3) + 1.5 * Math.pow(x - 1, 2);   // léger dépassement (glissement des lignes)
   const hash = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -8095,7 +8095,7 @@ const Dps = (() => {
     const reg = { EU: {}, US: {} }, hist = {};
     for (const role of ROLES) for (const [k, c, a, b, best] of EX[role]) {
       const id = `${c}-${k}`, g = (hash(id + 'gap') - .5) * .12, gg = Math.abs(g) < .012 ? 0 : g, t7 = role === 'dps' && k === 'fire' ? 11.4 : +(1 + hash(id + 't7') * 3.8).toFixed(1);
-      const per = r => Object.fromEntries(zb.map((x, i) => { const f = (.9 + .2 * hash(`${id}-${i}-${r}`)) * zf(id); return [x.e, { avg: +(b * f).toFixed(1), best: Math.round(best * f), n: 100 }]; }));
+      const per = r => Object.fromEntries(zb.map((x, i) => { const f = (.9 + .2 * hash(`${id}-${i}-${r}`)) * zf(id); const av = b * f, bs = best * f; return [x.e, { avg: +av.toFixed(1), best: Math.round(bs), n: 100, med: +(av * .985).toFixed(1), p75: +(av + (bs - av) * (.26 + .08 * hash(id + i))).toFixed(1), p95: +(av + (bs - av) * (.66 + .1 * hash(id + 'p' + i))).toFixed(1), low: false }]; }));
       const est = !hy ? null : EX_EST.find(x => x.c === c && x.k === k && role === 'dps');
       for (const [R, f0] of [['EU', 1 + gg / 2], ['US', 1 - gg / 2]]) { const f = f0 * zf(id);
         (reg[R][role] ??= []).push({ id, k, c, avg: +(b * f).toFixed(1), best: Math.round(best * f), prev: +(a * f).toFixed(1), per: per(R), t7 });
@@ -8113,7 +8113,7 @@ const Dps = (() => {
     const reg = { EU: {}, US: {} };
     for (const r of j.rows ?? []) { const c = DPS_CLS[lc(r.class)], k = lc(r.spec), R = String(r.region).toUpperCase(); if (!c || !k || !reg[R] || !Number.isFinite(+r.avg)) continue;
       const role = ROLES.includes(r.role) ? r.role : r.metric === 'hps' ? 'heal' : 'dps';
-      (reg[R][role] ??= []).push({ id: `${c}-${k}`, k, c, avg: +r.avg, best: +r.best || +r.avg, per: r.perBoss ?? {}, t7: Number.isFinite(+r.trend7) && r.trend7 != null ? +r.trend7 : null }); }
+      (reg[R][role] ??= []).push({ id: `${c}-${k}`, k, c, avg: +r.avg, best: +r.best || +r.avg, per: r.perBoss ?? {}, ...qf(r), nb: +r.bosses || 1, t7: Number.isFinite(+r.trend7) && r.trend7 != null ? +r.trend7 : null }); }
     const est = (j.estimates ?? []).map(x => ({ c: DPS_CLS[lc(x.class)], k: lc(x.spec), pct: +x.pct, date: String(x.patchDate ?? '').slice(0, 10), meas: Number.isFinite(+x.measuredPct) && x.measuredPct != null ? +x.measuredPct : null, src: x.source }))
       .filter(x => x.c && x.k && Number.isFinite(x.pct) && /^\d{4}-\d\d-\d\d$/.test(x.date)).map(x => ({ ...x, id: `${x.c}-${x.k}` }));
     const bs = (j.bosses ?? []).filter(b => b && b.e != null).map(b => ({ e: b.e, name: String(b.name ?? b.e), read: !('readAt' in b) || !!b.readAt }));   // readAt null : boss pas encore lu
@@ -8131,8 +8131,8 @@ const Dps = (() => {
     const W = () => 1, reg = { EU: {}, US: {} };
     for (const Rg of ['EU', 'US']) for (const r of ROLES) { const acc = new Map();
       for (const m of live) for (const x of m.reg[Rg]?.[r] ?? []) { const w = W(m), o = acc.get(x.id) ?? { id: x.id, k: x.k, c: x.c, s: 0, w: 0, best: 0, ts: 0, tw: 0 };
-        o.s += x.avg * w; o.w += w; o.best = Math.max(o.best, x.best ?? 0); if (x.t7 != null) { o.ts += x.t7 * w; o.tw += w; } acc.set(x.id, o); }
-      if (acc.size) reg[Rg][r] = [...acc.values()].map(o => ({ id: o.id, k: o.k, c: o.c, avg: +(o.s / o.w).toFixed(1), best: o.best || null, per: {}, t7: o.tw ? +(o.ts / o.tw).toFixed(1) : null })); }
+        o.s += x.avg * w; o.w += w; o.best = Math.max(o.best, x.best ?? 0); if (x.t7 != null) { o.ts += x.t7 * w; o.tw += w; } for (const k of QK) if (x[k] != null) { o['s' + k] = (o['s' + k] ?? 0) + x[k]; o['c' + k] = (o['c' + k] ?? 0) + 1; } if (x.pn != null) o.pn = (o.pn ?? 0) + x.pn; o.nb = (o.nb ?? 0) + (x.nb || 1); o.low = !!(o.low || x.low); acc.set(x.id, o); }
+      if (acc.size) reg[Rg][r] = [...acc.values()].map(o => ({ id: o.id, k: o.k, c: o.c, avg: +(o.s / o.w).toFixed(1), best: o.best || null, per: {}, t7: o.tw ? +(o.ts / o.tw).toFixed(1) : null, ...Object.fromEntries(QK.map(k => [k, o['c' + k] ? o['s' + k] / o['c' + k] : null])), pn: o.pn ?? null, nb: o.nb || 1, low: !!o.low, q: null })); }
     const est = [...new Map(live.flatMap(m => m.est).map(x => [x.id + x.date, x])).values()];
     return { live: true, z: 'all', at: live.map(m => m.at).sort().at(-1), bosses: allB, est, reg, hist: {}, parts: live.map(m => ({ z: m.z, a: m.bosses.filter(b => b.read !== false).length, n: m.bosses.length })) }; };
   const getAll = (force = false) => { if (!force && MP.all) return MP.all.then(m => { if (zone().all) M = m; return m; });
@@ -8156,18 +8156,36 @@ const Dps = (() => {
   // ---------- filtres ----------
   let boss = 0, reg = '', range = 'all', raf = 0, t0 = 0, last = 0, boards = [], ndT = 0, built = '', io = null, seen = true, hov = '', sel = {}, chart = null;
   const role = () => ROLES.includes(state.dprl) ? state.dprl : 'dps', view = () => state.dpv === 'hist' ? 'hist' : 'rank';
+  // 16/12 (user, maquette B « Parfait l'animation ») : mesure du classement « Moyenne top 100 · Meilleur · Percentile » (?m=best, ?m=p95).
+  // Lot Q1 : med, p75, p95 du TOP 100 lu (par boss) ; le curseur interpole entre eux et le meilleur parse, et prend les 101 quantiles (q) dès qu'ils existent.
+  // « estimé » : low (un boss sous 30 parses) ou moins de EST_MIN parses au-dessus du percentile (par boss).
+  const EST_MIN = 5, QK = ['med', 'p75', 'p95', 'trim'], nn = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
+  const qf = o => ({ med: nn(o?.med), p75: nn(o?.p75), p95: nn(o?.p95), trim: nn(o?.trim), pn: nn(o?.n), low: !!o?.low, q: Array.isArray(o?.q) && o.q.length >= 100 ? o.q.map(Number) : null });
+  const qavg = (a, b) => { const o = {}; for (const k of QK) o[k] = a[k] != null && b[k] != null ? (a[k] + b[k]) / 2 : a[k] ?? b[k] ?? null; o.low = !!(a.low || b.low); o.q = a.q && b.q ? a.q.map((v, i) => (v + b.q[i]) / 2) : a.q ?? b.q ?? null; return o; };
+  const hasQ = () => !!M && ROLES.some(r => [...(M.reg.EU?.[r] ?? []), ...(M.reg.US?.[r] ?? [])].some(x => x.med != null || x.q || Object.values(x.per ?? {}).some(p => nn(p?.med) != null || Array.isArray(p?.q))));
+  const meas = () => { const m = view() === 'rank' && reg !== 'gap' ? state.dpm || '' : ''; return m === 'best' ? { k: 'best' } : /^p\d{1,2}$/.test(m) && hasQ() ? { k: 'pct', P: Math.min(99, +m.slice(1)) } : { k: 'avg' }; };
+  const pv1 = (o, P, best, nb = 1) => { let v = null;
+    if (o.q) v = o.q[Math.min(o.q.length - 1, P)];
+    else if (o.med != null && o.p75 != null && o.p95 != null) { const A = [[50, o.med], [75, o.p75], [95, o.p95], [100, Math.max(o.p95, best ?? o.p95)]];
+      if (P <= 50) v = Math.max(0, o.med - (50 - P) / 25 * (o.p75 - o.med));   // sous la médiane : pas de minimum dans /hs/dps, pente 50 → 75 prolongée
+      else { const i = A.findIndex(a => a[0] >= P), [x0, y0] = A[i - 1], [x1, y1] = A[i]; v = y0 + (y1 - y0) * (P - x0) / (x1 - x0); } }
+    if (v == null || !Number.isFinite(v)) return null;
+    const above = o.pn != null ? o.pn / nb * (100 - P) / 100 : null; return { v, e: !!o.low || (above != null && above < EST_MIN) }; };
+  const pv = (x, P) => { const bs = boss ? [] : Object.values(x.per ?? {}).map(p => pv1(qf(p), P, nn(p?.best))).filter(Boolean);   // tous les boss : moyenne des boss relus
+    return bs.length ? { v: bs.reduce((n, b) => n + b.v, 0) / bs.length, e: bs.some(b => b.e) } : pv1(x, P, x.best, x.nb || 1); };
   const merge = (a, b) => { const m = new Map(); for (const x of [...(a ?? []), ...(b ?? [])]) { const o = m.get(x.id); if (!o) { m.set(x.id, { ...x, per: { ...x.per }, n: 1 }); continue; }
-    o.avg = (o.avg * o.n + x.avg) / (o.n + 1); o.prev = o.prev != null && x.prev != null ? (o.prev * o.n + x.prev) / (o.n + 1) : null; o.best = Math.max(o.best, x.best); o.t7 = o.t7 != null && x.t7 != null ? (o.t7 * o.n + x.t7) / (o.n + 1) : o.t7 ?? x.t7; o.n++;
-    for (const [e, p] of Object.entries(x.per ?? {})) { const q = o.per[e]; o.per[e] = q ? { avg: (q.avg + p.avg) / 2, best: Math.max(q.best, p.best), n: q.n + p.n } : p; } } return [...m.values()]; };
+    o.avg = (o.avg * o.n + x.avg) / (o.n + 1); o.prev = o.prev != null && x.prev != null ? (o.prev * o.n + x.prev) / (o.n + 1) : null; o.best = Math.max(o.best, x.best); o.t7 = o.t7 != null && x.t7 != null ? (o.t7 * o.n + x.t7) / (o.n + 1) : o.t7 ?? x.t7; o.n++; Object.assign(o, qavg(o, x)); o.pn = o.pn != null || x.pn != null ? (o.pn ?? 0) + (x.pn ?? 0) : null; o.nb = Math.max(o.nb || 1, x.nb || 1);
+    for (const [e, p] of Object.entries(x.per ?? {})) { const q = o.per[e]; o.per[e] = q ? { ...qavg(qf(q), qf(p)), avg: (q.avg + p.avg) / 2, best: Math.max(q.best, p.best), n: (q.n ?? 0) + (p.n ?? 0) } : p; } } return [...m.values()]; };
   // lignes d'un rôle pour la région et le boss choisis ; prev : mise à jour précédente (exemple), sinon la dernière vue sur cet appareil
   const rows = (r, rg = reg) => {
     const E = M.reg.EU?.[r], U = M.reg.US?.[r];
     let L = rg === 'eu' ? (E ?? []).map(x => ({ ...x })) : rg === 'us' ? (U ?? []).map(x => ({ ...x })) : merge(E, U);
-    if (boss) L = L.filter(x => x.per?.[boss]).map(x => ({ ...x, avg: x.per[boss].avg, best: x.per[boss].best, prev: x.prev != null ? x.prev * x.per[boss].avg / x.avg : null }));
+    if (boss) L = L.filter(x => x.per?.[boss]).map(x => ({ ...x, ...qf(x.per[boss]), nb: 1, avg: x.per[boss].avg, best: x.per[boss].best, prev: x.prev != null ? x.prev * x.per[boss].avg / x.avg : null }));
     L = L.filter(x => Number.isFinite(x.avg) && x.avg > 0).map(x => ({ ...x, ic: icOf(x.c, x.k), eu: E?.find(y => y.id === x.id)?.avg ?? null, us: U?.find(y => y.id === x.id)?.avg ?? null }));
     if (M.live) { const fk = `${M.z}|${r}|${rg}|${boss}`; let S = {}; try { S = JSON.parse(localStorage.getItem('dropDpsPrev') || '{}') || {}; } catch { /* rien */ }
       const o = S[fk], cur = Object.fromEntries(L.map(x => [x.id, x.avg])), prev = !o ? null : o.at === M.at ? o.prev : o.cur;
       L.forEach(x => { x.prev = prev?.[x.id] ?? null; }); if (!o || o.at !== M.at) { S[fk] = { at: M.at, cur, prev: o?.cur ?? null }; try { localStorage.setItem('dropDpsPrev', JSON.stringify(S).slice(0, 6e4)); } catch { /* plein */ } } }
+    const ms = meas(); if (ms.k !== 'avg') { const n0 = L.length; L = L.map(x => { const o = ms.k === 'best' ? { v: x.best, e: false } : pv(x, ms.P); return o ? { ...x, base: x.avg, prev: x.avg, avg: o.v, est: o.e } : null; }).filter(Boolean); L.miss = n0 - L.length; }   // pastille ↑/↓ : écart de rang avec la moyenne top 100
     return L;
   };
   const rankOf = (L, key) => { const o = L.map((d, i) => i).sort((x, y) => (L[y][key] ?? -1) - (L[x][key] ?? -1)), r = []; o.forEach((i, k) => { r[i] = k; }); return r; };
@@ -8182,18 +8200,22 @@ const Dps = (() => {
     `<linearGradient id="dpg-${c}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".98"/><stop offset=".45" stop-color="${col}" stop-opacity=".82"/><stop offset="1" stop-color="${col}" stop-opacity=".5"/></linearGradient>`).join('')}
     <pattern id="dp-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="rgba(229,154,130,.18)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#e59a82" stroke-width="2"/></pattern></defs></svg>`;
   const rowHtml = (d, rk, dr, r) => { const e = estOf(d.id), wait = e && e.meas == null;
-    return `<li class="dp-row${state.dcl && state.dcl !== d.c ? ' dp-dim' : ''}${e ? ' dp-hasE' : ''}" data-id="${d.id}" style="--col:${CLASS_COL[d.c] || 'var(--cream)'}">
+    return `<li class="dp-row${state.dcl && state.dcl !== d.c ? ' dp-dim' : ''}${e ? ' dp-hasE' : ''}${d.est ? ' dp-est' : ''}" data-id="${d.id}" style="--col:${CLASS_COL[d.c] || 'var(--cream)'}">
     <span class="dp-rk num">${rk + 1}</span>${img(d, 38)}
-    <div class="dp-nm"><b>${name(d)}${r === 'tank' ? `<span class="dp-tk"> ${cls(d)}</span>` : ''}</b><a class="dp-cl" href="?p=stats#cx-classes" data-dpcx="${d.c}" title="${esc(t('dpToCx'))}">${cls(d)}</a>${chip(dr)}<span class="dp-trm" aria-hidden="true"></span></div>
+    <div class="dp-nm"><b>${name(d)}${r === 'tank' ? `<span class="dp-tk"> ${cls(d)}</span>` : ''}</b><a class="dp-cl" href="?p=stats#cx-classes" data-dpcx="${d.c}" title="${esc(t('dpToCx'))}">${cls(d)}</a>${chip(dr)}${d.est ? `<span class="dp-estp" title="${esc(t('dpEstT', { m: EST_MIN }))}">${t('dpEstP')}</span>` : ''}<span class="dp-trm" aria-hidden="true"></span></div>
     <div class="dp-bw">${e ? `<span class="dp-eb${wait ? ' w' : ''}"><span class="dp-ebl">${estTxt(e)}</span><span class="dp-ebs" aria-hidden="true">◇ ${wait ? pc(e.pct, 0) + ' …' : `${pc(e.pct, 0)} → <b class="up">${pc(e.meas)}</b>`}</span></span>` : ''}<span class="dp-tube" aria-hidden="true"><svg><path fill="url(#dpg-${d.c})"/><path class="dp-gl" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4"/><g fill="rgba(255,255,255,.35)"></g></svg>${wait ? `<i class="dp-ez${e.pct < 0 ? ' dn' : ''}" data-pct="${e.pct}"></i>` : ''}<i class="dp-bt"></i></span></div>
     <span class="dp-tr" aria-hidden="true"></span>
     <span class="dp-av num">${fmt(d.avg)}</span><span class="dp-bs num">${fmt(d.best)}</span></li>`; };
-  const barL = r => t(r === 'dps' ? 'dpBarD' : r === 'heal' ? 'dpBarH' : 'dpBarT');
+  const ordS = P => P === 50 ? t('dpMed') : LANG === 'fr' ? `${P}e` : `${P}${[11, 12, 13].includes(P % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][P % 10] ?? 'th'}`;
+  const ordPlain = P => P === 50 ? t('dpMed') : `${ordS(P)} ${t('dpPctW')}`;
+  const ordP = P => P === 50 ? `<b>${t('dpMed')}</b>` : `<b>${P}</b><sup>${ordS(P).replace(/^\d+/, '')}</sup> ${t('dpPctW')}`;
+  const mLab = () => { const m = meas(); return m.k === 'best' ? t('dpBest') : m.k === 'pct' ? (m.P === 50 ? t('dpMed') : t('dpPctS', { p: ordS(m.P) })) : t('dpAvg'); };
+  const barL = r => { const m = meas(), u = r === 'heal' ? 'HPS' : 'DPS'; return m.k === 'best' ? t('dpBarB', { m: u }) : m.k === 'pct' ? t('dpBarP', { p: ordPlain(m.P), m: u }) : t(r === 'dps' ? 'dpBarD' : r === 'heal' ? 'dpBarH' : 'dpBarT'); };
   const sec = r => { const L = rows(r); if (!L.length) return `<section class="dp-sec dp-${r}" data-dprole="${r}"></section>`;
     const ra = rankOf(L, 'prev'), rb = rankOf(L, 'avg'), ord = L.map((d, i) => i).sort((x, y) => rb[x] - rb[y]), hasP = L.some(x => x.prev != null);
     return `<section class="dp-sec dp-${r}" data-dprole="${r}" aria-label="${esc(r === 'dps' ? 'DPS' : t(r === 'heal' ? 'dpHeal' : 'dpTank'))}">${r !== 'dps' ? `<h2 class="dp-h2">${t(r === 'heal' ? 'dpHeal' : 'dpTank')}<small>${t(r === 'heal' ? 'dpHealS' : 'dpTankS')}</small></h2>` : ''}
-      <div class="dp-ph" aria-hidden="true"><span>#</span><span></span><span>${t('dpSpec')}</span><span>${barL(r)}${r === 'tank' ? ` <em class="dp-tbd">${t('dpThreat')}</em>` : ''}</span><span>${t('dp7')}</span><span>${t('dpAvg')}</span><span>${t('dpBest')}</span></div>
-      <div class="dp-mh" aria-hidden="true"><span>${t('dpSpec')} · ${t('dp7').toLowerCase()}</span><span>${t('dpAvg')}<br>◆ ${t('dpBest').toLowerCase()}</span></div>
+      <div class="dp-ph" aria-hidden="true"><span>#</span><span></span><span>${t('dpSpec')}</span><span>${barL(r)}${r === 'tank' ? ` <em class="dp-tbd">${t('dpThreat')}</em>` : ''}</span><span>${t('dp7')}</span><span>${esc(mLab())}</span><span>${t('dpBest')}</span></div>
+      <div class="dp-mh" aria-hidden="true"><span>${t('dpSpec')} · ${t('dp7').toLowerCase()}</span><span>${esc(mLab())}<br>◆ ${t('dpBest').toLowerCase()}</span></div>
       ${r === 'tank' ? `<p class="dp-tbdm">${barL(r)} <em class="dp-tbd">${t('dpThreat')}</em></p>` : ''}
       <ol class="dp-board">${ord.map(i => rowHtml(L[i], rb[i], hasP && L[i].prev != null ? ra[i] - rb[i] : null, r)).join('')}</ol></section>`; };
   const seg = (k, cur, opts, lab, cl = '') => `<div class="dp-seg${cl ? ' ' + cl : ''}" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-${k}="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
@@ -8216,11 +8238,45 @@ const Dps = (() => {
   const patches = () => { const P = [...new Map(M.est.map(e => [e.date, e])).values()].sort((a, b) => a.date < b.date ? -1 : 1);
     return `<div class="dp-card"><h3>${t('dpPat')}</h3><ul class="dp-mv">${P.length ? P.map(e => { const m = M.est.some(x => x.date === e.date && x.meas != null);
       return `<li>${dm(e.date)}<span class="${m ? 'dp-ok' : ''}">${t(m ? 'dpPatM' : 'dpPatW')}</span></li>`; }).join('') : `<li>${t('dpPat0')}</li>`}<li>${t('dpNext')}<span>${t('dpNextV')}</span></li></ul></div>`; };
-  const side = () => `<aside class="dp-side">${me()}<div class="dp-card dp-topc"><h3>${t('dpTop')}</h3><div class="dp-kp" id="dp-kp"></div><button type="button" class="dp-shb" data-dpcard="" id="dp-kpsh">${t('dpShare')}</button></div>
-      <div class="dp-card"><h3>${t('dpMov')}<small>${t('dpMovS')}</small></h3><ul class="dp-mv" id="dp-mv"></ul></div>${patches()}</aside>`;
+  const SCL = [[0, 0], [50, 40], [75, 62], [95, 85], [99, 100]];   // échelle dilatée vers le haut : 0–50 = 40 % de la piste, 50–75 22 %, 75–95 23 %, 95–99 15 %
+  const p2x = P => { const i = Math.max(1, SCL.findIndex(a => a[0] >= P)), [a, x0] = SCL[i - 1], [b, x1] = SCL[i]; return x0 + (x1 - x0) * (P - a) / (b - a); };
+  const x2p = x => { const i = Math.max(1, SCL.findIndex(a => a[1] >= x)), [a, x0] = SCL[i - 1], [b, x1] = SCL[i]; return Math.max(0, Math.min(99, Math.round(a + (b - a) * (x - x0) / (x1 - x0)))); };
+  let curP = 95, drag = null, anim = 0, rq = 0;
+  const note = () => { const m = meas(); if (m.k !== 'pct') return esc(t(hasQ() ? 'dpPctT' : 'dpPctNo'));
+    const L = rows(role()), ne = L.filter(x => x.est).length, top = !L.some(x => x.q);
+    return [top ? t('dpPctT') : '', ne ? t('dpPctE', { n: ne, m: EST_MIN }) : t('dpPctOk'), L.miss ? t('dpPctMiss', { n: L.miss }) : ''].filter(Boolean).map(esc).join(' · '); };
+  const mcard = cl => { const m = meas(), on = m.k === 'pct', P = on ? m.P : curP, ok = hasQ();
+    return `<div class="dp-card dp-mc ${cl}${on ? '' : ' off'}"><h3>${t('dpMeas')}</h3>${seg('dpm', m.k, [['avg', t('dpMAvg')], ['best', t('dpBest')], ['pct', t('dpMPct'), ok ? '' : t('dpPctNo')]], t('dpMeas'), 'dp-mseg')}
+      <p class="dp-mbig" data-mbig>${ordP(P)}</p><p class="dp-mrd" data-mrd>${esc(t(P === 99 ? 'dpPctR1' : 'dpPctR', { n: 100 - P }))}</p>
+      <div class="dp-msl" style="--x:${p2x(P).toFixed(2)}%"><span class="dp-mtr" aria-hidden="true">${[50, 75, 95].map(v => `<i style="left:${p2x(v)}%"></i>`).join('')}</span><span class="dp-mth" aria-hidden="true"></span><span class="dp-mbu" aria-hidden="true" data-mbu>${esc(ordS(P))}</span>
+        <input type="range" min="0" max="1000" step="1" value="${Math.round(p2x(P) * 10)}" data-dpsl aria-label="${esc(t('dpMPct'))}" aria-valuetext="${esc(ordPlain(P))}"${on ? '' : ' disabled'}></div>
+      <div class="dp-mtk">${[[50, t('dpMed')], [75, '75'], [95, '95'], [99, '99']].map(([v, l]) => `<button type="button" data-dpp="${v}" style="left:${p2x(v)}%"${on ? '' : ' disabled'}${P === v ? ' class="on"' : ''}>${esc(l)}</button>`).join('')}</div>
+      <p class="dp-mnote" data-mnote>${note()}</p></div>`; };
+  const syncCard = c => { const m = meas(), on = m.k === 'pct', P = on ? m.P : curP, s = $('[data-dpsl]', c); c.classList.toggle('off', !on);
+    $$('[data-dpm]', c).forEach(b => { const v = b.dataset.dpm === m.k; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+    $('[data-mbig]', c).innerHTML = ordP(P); $('[data-mrd]', c).textContent = t(P === 99 ? 'dpPctR1' : 'dpPctR', { n: 100 - P }); $('[data-mbu]', c).textContent = ordS(P); $('.dp-msl', c).style.setProperty('--x', p2x(P).toFixed(2) + '%');
+    s.disabled = !on; if (s !== drag) s.value = Math.round(p2x(P) * 10); s.setAttribute('aria-valuetext', ordPlain(P));
+    $$('[data-dpp]', c).forEach(b => { b.disabled = !on; b.classList.toggle('on', +b.dataset.dpp === P); }); $('[data-mnote]', c).innerHTML = note(); };
+  const setM = (m, url = true) => { state.dpm = m; if (/^p\d/.test(m)) curP = +m.slice(1); if (url) writeUrl(false); };
+  const remeasure = () => { rq = 0; if (state.view !== 'dps' || view() !== 'rank' || reg === 'gap' || !$('#dps-panel .dp-lay')) return; const k = boards;   // seul le classement est refait : la carte et son curseur restent en place
+    for (const r of ROLES) { const sc = $(`#dps-panel .dp-${r}`); if (sc) sc.outerHTML = sec(r); }
+    $$('#dps-panel .dp-mc').forEach(syncCard); const f = $('#dps-panel .dp-foot'); if (f) f.outerHTML = foot(); const sb = $('#dps-panel .dp-subt'); if (sb) sb.textContent = t(meas().k === 'avg' ? 'dpSub' : 'dpSubM');
+    built = key(); boards = k; play(false, .55); };
+  const glide = to => { const P0 = meas().k === 'pct' ? meas().P : curP, x0 = p2x(P0), x1 = p2x(to); cancelAnimationFrame(anim); anim = 0;
+    if (reduce || P0 === to) { setM(`p${to}`); remeasure(); return; }
+    const t1 = performance.now(), step = now => { const k = Math.min(1, (now - t1) / 600), P = x2p(x0 + (x1 - x0) * ez(k)); if (state.dpm !== `p${P}`) { setM(`p${P}`, false); remeasure(); }
+      anim = k < 1 ? requestAnimationFrame(step) : 0; if (!anim) { setM(`p${to}`); remeasure(); } }; anim = requestAnimationFrame(step); };
+  document.addEventListener('input', e => { const sl = e.target.closest?.('#dps-panel [data-dpsl]'); if (!sl) return; cancelAnimationFrame(anim); anim = 0; drag = sl; const P = x2p(+sl.value / 10);
+    if (state.dpm === `p${P}`) { sl.closest('.dp-msl').style.setProperty('--x', p2x(P).toFixed(2) + '%'); return; } setM(`p${P}`, false); $$('#dps-panel .dp-mc').forEach(syncCard); if (!rq) rq = requestAnimationFrame(remeasure); });
+  document.addEventListener('change', e => { const sl = e.target.closest?.('#dps-panel [data-dpsl]'); if (!sl) return; drag = null; writeUrl(false); $$('#dps-panel .dp-mc').forEach(syncCard); });
+  document.addEventListener('click', e => { const b = e.target.closest?.('#dps-panel [data-dpm],#dps-panel [data-dpp]'); if (!b || b.disabled) return;
+    if (b.dataset.dpm) { const k = b.dataset.dpm, m = k === 'best' ? 'best' : k === 'pct' ? `p${curP}` : ''; if (m === (state.dpm || '') && meas().k === k) return; setM(m); remeasure(); return; }
+    glide(+b.dataset.dpp); });
+  const side = () => `<aside class="dp-side">${me()}${mcard('dp-mc-side')}<div class="dp-card dp-topc"><h3 id="dp-toph">${t('dpTop')}</h3><div class="dp-kp" id="dp-kp"></div><button type="button" class="dp-shb" data-dpcard="" id="dp-kpsh">${t('dpShare')}</button></div>
+      <div class="dp-card"><h3 id="dp-mvh">${t('dpMov')}<small>${t('dpMovS')}</small></h3><ul class="dp-mv" id="dp-mv"></ul></div>${patches()}</aside>`;
   const sideGap = L => `<aside class="dp-side">${me()}<div class="dp-card"><h3>${t('dpGaps')}<small>${t('dpGapsS')}</small></h3><ul class="dp-mv">${L.filter(x => x.eu && x.us).map(x => ({ x, g: 100 * (x.eu / x.us - 1) }))
     .sort((a, b) => Math.abs(b.g) - Math.abs(a.g)).slice(0, 4).map(({ x, g }) => `<li>${img(x, 26)}<span style="color:${CLASS_COL[x.c]}">${full(x)}</span><span class="num">${pc(Math.abs(g))} ${t(g >= 0 ? 'dpGapE' : 'dpGapU')}</span></li>`).join('')}</ul></div>${patches()}</aside>`;
-  const head = () => `<div class="dp-hero"><div><h1>${t('dpsTitle')}</h1><p class="dp-subt">${t(view() === 'hist' ? 'dpSubHist' : reg === 'gap' ? 'dpSubGap' : 'dpSub')}</p></div>
+  const head = () => `<div class="dp-hero"><div><h1>${t('dpsTitle')}</h1><p class="dp-subt">${t(view() === 'hist' ? 'dpSubHist' : reg === 'gap' ? 'dpSubGap' : meas().k === 'avg' ? 'dpSub' : 'dpSubM')}</p></div>
       <div class="dp-hr">${M.live ? '' : `<span class="dp-mk">${t('dpEx')}</span>`}<p class="dp-upd" role="status"><span class="dp-nd" hidden>${t('dpNew')}</span><span class="dp-ago">${freshHtml(Date.parse(M.at))}</span></p></div></div>${M.live && M.parts ? `<p class="dp-part" role="note" title="${esc(M.parts.map(p => t('dpCov', { z: zName(realZ().find(z => z.id === p.z) ?? { id: p.z, name: p.z }, false), a: p.a, n: p.n })).join(' · '))}">${t('dpPartAll', { n: M.parts.length, z: M.parts.map(p => esc(zName(realZ().find(z => z.id === p.z) ?? { id: p.z, name: p.z }, false))).join(', ') })}</p>` : M.live && M.bosses.some(b => b.read === false) ? `<p class="dp-part" role="note">${t('dpPart', { a: M.bosses.filter(b => b.read !== false).length, n: M.bosses.length })}</p>` : ''}${M.live ? '' : `<p class="dp-exb" role="note"><b>${t('dpEx')}</b> · ${t('dpExB')}</p>`}`;
   const bar = () => `<div class="dp-bar">${seg('dpv', view(), [['rank', t('dpRank')], ['hist', t('dpHist'), zone().all ? t('dpHistAll') : '']], t('dpView'))}
       ${seg('dprl', role(), [['dps', 'DPS'], ['heal', t('dpHeal')], ['tank', t('dpTank')]], t('dpRole'), 'dp-rls')}
@@ -8228,7 +8284,7 @@ const Dps = (() => {
       ${view() === 'rank' ? zone().all ? `<label class="dp-dd"><i>${t('dpBoss')}</i><select data-dpboss disabled><option>${esc(t('dpAllB', { n: M.bosses.length }))}</option></select></label>` : `<label class="dp-dd"><i>${t('dpBoss')}</i><select data-dpboss>${[`<option value="0">${esc(t('dpAllB', { n: M.bosses.length }))}</option>`, ...M.bosses.map(b => `<option value="${esc(String(b.e))}"${String(boss) === String(b.e) ? ' selected' : ''}${b.read === false ? ' disabled' : ''}>${esc(b.name)}${b.read === false ? ` · ${esc(t('dpNotRead'))}` : ''}</option>`)].join('')}</select></label>` : ''}
       ${seg('dprg', view() === 'hist' && reg === 'gap' ? 'all' : reg, [['all', t('dpAll')], ['eu', 'EU'], ['us', 'US'], ...(view() === 'rank' ? [['gap', t('dpGapO')]] : [])], t('dpReg'))}
       ${state.dcl && CLASS[state.dcl] && view() === 'rank' ? `<button type="button" class="dp-clx" data-dpcl="0" style="color:${CLASS_COL[state.dcl]}" aria-label="${esc(t('dpClX'))}">${esc(capF(L2(CLASS[state.dcl])))} <span aria-hidden="true">✕</span></button>` : ''}</div>`;
-  const foot = () => `<p class="dp-foot">${view() === 'hist' ? t('dpHistN') : t('dpFoot', { r: role() === 'heal' ? 'HPS' : 'DPS', z: zone().all && M.parts?.length ? M.parts.map(p => esc(zName(realZ().find(z => z.id === p.z) ?? { id: p.z, name: p.z }))).join(', ') : esc(ZONE_OF()), b: zone().all && M.parts ? t('dpFootR') : boss ? esc(M.bosses.find(b => String(b.e) === String(boss))?.name ?? '') : t('dpFootB', { n: M.bosses.length }) })}${M.live ? '' : ' ' + t('dpFootEx')}</p>`;
+  const foot = () => `<p class="dp-foot">${view() === 'hist' ? t('dpHistN') : t('dpFoot', { r: role() === 'heal' ? 'HPS' : 'DPS', z: zone().all && M.parts?.length ? M.parts.map(p => esc(zName(realZ().find(z => z.id === p.z) ?? { id: p.z, name: p.z }))).join(', ') : esc(ZONE_OF()), b: zone().all && M.parts ? t('dpFootR') : boss ? esc(M.bosses.find(b => String(b.e) === String(boss))?.name ?? '') : t('dpFootB', { n: M.bosses.length }) })}${meas().k === 'pct' ? ' ' + t('dpFootP', { m: EST_MIN }) : ''}${M.live ? '' : ' ' + t('dpFootEx')}</p>`;
   const gapHtml = () => { const r = role(), L = rows(r, 'all').filter(x => x.eu && x.us), mx = Math.max(...L.map(x => Math.max(x.eu, x.us)), 1) * 1.04, ord = L.slice().sort((a, b) => b.avg - a.avg);
     const tube = (v, R, d) => `<div class="dp-gr"><span>${R}</span><span class="dp-gt"><i style="--w:${(100 * v / mx).toFixed(2)}%;--col:${CLASS_COL[d.c]}"></i></span><b class="num">${fmt(v)}</b></div>`;
     return `<div class="dp-lay"><div class="dp-cols1"><p class="dp-gp">${t('dpGapP')}</p>${metaHtml()}<div class="dp-me-top">${me()}</div>
@@ -8237,7 +8293,7 @@ const Dps = (() => {
         return `<li class="dp-grow${state.dcl && state.dcl !== d.c ? ' dp-dim' : ''}" style="--col:${CLASS_COL[d.c]}"><span class="dp-rk num">${i + 1}</span>${img(d, 38)}<div class="dp-nm"><b>${name(d)}</b><a class="dp-cl" href="?p=stats#cx-classes" data-dpcx="${d.c}">${cls(d)}</a></div>
           <div class="dp-g2">${tube(d.eu, 'EU', d)}${tube(d.us, 'US', d)}</div><span class="dp-gv num">${ev ? '≈ 0' : pc(Math.abs(g))}<small>${t(ev ? 'dpEven' : g >= 0 ? 'dpGapE' : 'dpGapU')}</small></span></li>`; }).join('')}</ol></div>${sideGap(L)}</div>`; };
   const rankHtml = () => `<div class="dp-lay"><div class="dp-cols"><div class="dp-c1">${metaHtml()}<div class="dp-me-top">${me()}</div>${sec('dps')}</div><div class="dp-c2">${sec('heal')}${sec('tank')}</div></div>${side()}</div>`;
-  const html = () => `<div class="dp" data-role="${role()}" data-v="${view()}" data-reg="${reg}">${defs()}${head()}${bar()}${view() === 'hist' ? histHtml() : reg === 'gap' ? gapHtml() : rankHtml()}${foot()}</div>`;
+  const html = () => `<div class="dp" data-role="${role()}" data-v="${view()}" data-reg="${reg}">${defs()}${head()}${bar()}${view() === 'hist' ? histHtml() : reg === 'gap' ? gapHtml() : mcard('dp-mc-top') + rankHtml()}${foot()}</div>`;
 
   // ---------- liquide (barres du classement) ----------
   const liquid = (w, h, tt, ph, amp) => {
@@ -8264,9 +8320,9 @@ const Dps = (() => {
     const moving = p < 1, re = W !== B.W; B.W = W; B.el.style.height = B.L.length * rh + 'px';
     B.L.forEach((d, i) => {
       const v = d.from + (d.to - d.from) * ez(p), y = (d.rFrom + (d.rTo - d.rFrom) * ezb(p)) * rh, fw = W * v / B.max;
-      d.cur = v;
+      d.cur = v; d.rNow = y / rh;
       if (moving || re || !d.placed) { d.el.style.transform = `translateY(${y.toFixed(1)}px)`; d.el.style.zIndex = moving && d.rFrom !== d.rTo ? 5 : 1; d.el.classList.toggle('dp-go', moving); d.av.textContent = fmt(v);
-        d.rk.textContent = (p < .5 ? d.rFrom : d.rTo) + 1; d.bt.style.left = (4 + W * d.best / B.max).toFixed(1) + 'px';
+        d.rk.textContent = Math.round(p < .5 ? d.rFrom : d.rTo) + 1; d.bt.style.left = (4 + W * d.best / B.max).toFixed(1) + 'px';
         if (d.ez) { const pct = +d.ez.dataset.pct, zw = Math.max(12, fw * Math.abs(pct) / 100); d.ez.style.width = zw.toFixed(1) + 'px'; d.ez.style.left = (4 + (pct < 0 ? Math.max(0, fw - zw) : fw)).toFixed(1) + 'px'; }
         d.placed = !moving; }
       const sl = Math.abs(d.to - d.from) / 25 * Math.exp(-sinceS * 1.3) + .25;
@@ -8285,20 +8341,22 @@ const Dps = (() => {
       const tr = $('.dp-tr', el), trm = $('.dp-trm', el); if (tr) tr.innerHTML = sv ? `${sv}<small class="${(d.t7 ?? 0) >= 0 ? 'up' : 'dn'}">${pc(d.t7)}</small>` : ''; if (trm) trm.innerHTML = sv && !e ? spark(s, CLASS_COL[d.c], null, 44, 16) : ''; } } };
   const side2 = () => {   // meilleure spé et plus gros mouvements du rôle affiché
     const L = rows(sideRole()); if (!L.length) return; const ra = rankOf(L, 'prev'), rb = rankOf(L, 'avg'), top = L[rb.indexOf(0)], kp = $('#dp-kp'), mv = $('#dp-mv'), sh = $('#dp-kpsh');
-    if (kp) kp.innerHTML = `${img(top, 56)}<div><b>${name(top)}</b><small style="color:${CLASS_COL[top.c]}">${cls(top)}</small></div><span class="num">${fmt(top.avg)}<small>${t('dpAvg')}</small></span>`;
+    const ms = meas(), th = $('#dp-toph'), mh = $('#dp-mvh'); if (th) th.innerHTML = ms.k === 'avg' ? t('dpTop') : `${t('dpTop')}<small>${esc(ms.k === 'best' ? t('dpTopB') : t('dpTopP', { p: ordPlain(ms.P) }))}</small>`;
+    if (mh) mh.innerHTML = ms.k === 'avg' ? `${t('dpMov')}<small>${t('dpMovS')}</small>` : `${t('dpGapM')}<small>${t('dpGapMS')}</small>`;
+    if (kp) kp.innerHTML = `${img(top, 56)}<div><b>${name(top)}</b><small style="color:${CLASS_COL[top.c]}">${cls(top)}</small></div><span class="num">${top.est ? '≈ ' : ''}${fmt(top.avg)}<small>${esc(mLab())}</small></span>`;
     if (sh) sh.dataset.dpcard = top.id;
     const m = L.some(x => x.prev != null) ? L.map((d, i) => ({ d, dr: d.prev == null ? 0 : ra[i] - rb[i], dv: d.avg - (d.prev ?? d.avg) })).filter(x => x.dr).sort((x, y) => Math.abs(y.dr) - Math.abs(x.dr) || y.dv - x.dv).slice(0, 4) : [];
     if (mv) mv.innerHTML = m.length ? m.map(x => `<li>${img(x.d, 26)}<span style="color:${CLASS_COL[x.d.c]}">${full(x.d)}</span>${chip(x.dr)}</li>`).join('') : `<li>${t('dpMov0')}</li>`;
   };
   const frame = now => {
     raf = 0; if (state.view !== 'dps' || document.hidden || !boards.length) return;
-    const s = (now - t0) / 1e3, p = reduce ? 1 : Math.min(1, s / TR);
+    const s = (now - t0) / 1e3, p = reduce ? 1 : Math.min(1, s / trv);
     if (p < 1 || now - last > 40 || reduce) { last = now; boards.forEach(B => paint(B, p, reduce ? 0 : now / 1e3, s)); }
     if (p >= 1 && !boards.done) { boards.done = true; boards.forEach(B => B.L.slice().sort((x, y) => x.rTo - y.rTo).forEach(d => B.el.append(d.el))); }   // ordre du DOM = rang (lecteurs d'écran)
     if (!reduce && seen) raf = requestAnimationFrame(frame);
   };
   const wake = () => { if (!raf && state.view === 'dps' && !document.hidden) raf = requestAnimationFrame(frame); };
-  const play = (fresh = true) => {   // nouvelles données : pastille « Nouvelles données » 3 s, puis l'ondulation de repos
+  const play = (fresh = true, tr = TR) => { trv = tr;   // nouvelles données : pastille « Nouvelles données » 3 s, puis l'ondulation de repos
     const prev = boards; boards = ROLES.map(r => mount(r, prev.find(b => b.r === r))).filter(Boolean);
     t0 = performance.now(); boards.done = false; side2(); trends();
     if (fresh) { const nd = $('#dps-panel .dp-nd'); if (nd) { nd.hidden = false; clearTimeout(ndT); ndT = setTimeout(() => { nd.hidden = true; }, 3e3); } }
@@ -8421,7 +8479,7 @@ const Dps = (() => {
 
   // ---------- page ----------
   const home = () => setTimeout(() => { if (state.view !== 'dps') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique
-  const key = () => `${LANG}|${zone().id}|${role()}|${view()}|${boss}|${reg}|${state.dcl}|${M?.at}|${M?.live}`;
+  const key = () => `${LANG}|${zone().id}|${role()}|${view()}|${boss}|${reg}|${state.dcl}|${state.dpm}|${M?.at}|${M?.live}`;
   const after = async (fresh) => { if (view() === 'hist') { boards = []; cancelAnimationFrame(raf); raf = 0; histSync(); return; }
     if (reg === 'gap') { boards = []; cancelAnimationFrame(raf); raf = 0; await meta(); const el = $('#dps-panel .dp-cols1'); if (el && META && !el.querySelector('.dp-meta')) el.querySelector('.dp-gp')?.insertAdjacentHTML('afterend', metaHtml()); return; }
     play(fresh); await meta(); const c1 = $('#dps-panel .dp-c1'); if (c1 && META && !c1.querySelector('.dp-meta')) c1.insertAdjacentHTML('afterbegin', metaHtml()); };
