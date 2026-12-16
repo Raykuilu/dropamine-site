@@ -498,6 +498,7 @@ test('wcl : liste plafonnée à 20 % du budget, espacée quand la file attend', 
     const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate(), ...data } }) });
     if (query.includes('worldData')) return { ok: true, status: 200, json: async () => ({ data: { ...zones.data, rateLimitData: rate() } }) };
     if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); readCalls++; spent += codes.length; return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: null }]))); }
+    if (!query.includes('reportData')) return ok({});   // relevé du quota seul (après la remise)
     listCalls++; spent += 1;
     // chaque page : 100 rapports nouveaux, toujours une page de plus
     return ok({ reportData: { reports: { has_more_pages: true, last_page: 25, data: Array.from({ length: 100 }, (_, i) => ({ code: `c${variables.start}-${variables.page}-${i}`, endTime: variables.start + 60e3 })) } } });
@@ -517,4 +518,23 @@ test('wcl : aucune passe tant que le port n est pas à nous (2e processus au red
   const src = (await import('node:fs')).readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
   assert.match(src, /const wclPass = \(\) => !LISTENING \? Promise\.resolve\(\) :/);
   assert.match(src, /server\.listen\(CFG\.port, \(\) => \{ LISTENING = true;/);
+});
+
+test('wcl : après un redémarrage (quota inconnu), quota relu seul avant la liste → plafond appliqué dès la 1re passe', async () => {
+  let spent = 700, listCalls = 0, rateOnly = 0; const t = T0;
+  const rate = () => ({ limitPerHour: 1000, pointsSpentThisHour: spent, pointsResetIn: 3000 });
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query, variables } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: rate(), ...data } }) });
+    if (!query.includes('reportData') && !query.includes('worldData')) { rateOnly++; return ok({}); }
+    if (query.includes('worldData')) assert.fail('zones gardées : pas relues');
+    if (query.includes('r0:')) { spent += 10; return ok({ r0: { report: null } }); }
+    listCalls++; spent += 1;
+    return ok({ reportData: { reports: { has_more_pages: true, last_page: 25, data: Array.from({ length: 100 }, (_, i) => ({ code: `c${variables.start}-${variables.page}-${i}`, endTime: variables.start + 60e3 })) } } });
+  };
+  const load = () => ({ v: 1, zonesAt: t, zones: [{ raid: 'hyjal', zone: 3002, name: 'Hyjal Summit', encounters: [{ e: 3337, name: 'R' }] }], listAt: t - 3 * 3600e3 });
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load });
+  await tr.run();
+  assert.equal(rateOnly, 1, 'un relevé seul'); assert.equal(listCalls, 20, '(800 − 700) × 20 % = 20 pages, pas 300');
 });

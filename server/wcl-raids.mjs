@@ -23,6 +23,7 @@ export const WCL = {
   // à la première page sans rien de nouveau
   LIST_SHARE: 0.2,
   LIST_BUSY_MS: 45 * 60e3,
+  LIST_CAP_BLIND: 40,                          // quota illisible : 40 pages de liste au plus (5 % du quota)
   // 14/12 : Warcraft Logs refuse la page 26 (« The maximum allowed page is 25 ») ; une période plus longue est coupée en deux.
   // La liste n'est PAS triée par heure de début (vérifié) : reprendre au plus ancien rapport vu en sauterait. endTime filtre l'heure de début.
   PAGE_CAP: 25,
@@ -207,8 +208,10 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       let listed = 0, pages = 0, stopped = null;
       const queued = new Set(st.todo.map(x => x.code)), listedCodes = new Set();
       let listErr = null, useless = 0;
+      // 16/12 (DEV PERF) : quota non gardé sur disque → après un redémarrage, relevé seul (sans coût) avant le plafond, jamais une liste sans plafond
+      if (!freshRate()) { try { setRate((await client.gql(`query { ${RATE} }`)).rateLimitData); } catch { /* sans relevé : plafond prudent ci-dessous */ } }
       const rl0 = freshRate(), spent0 = rl0 ? +rl0.pointsSpentThisHour || 0 : 0;
-      const listCap = rl0?.limitPerHour > 0 ? Math.max(1, (rl0.limitPerHour * WCL.MAX_SHARE - spent0) * WCL.LIST_SHARE) : Infinity;
+      const listCap = rl0?.limitPerHour > 0 ? Math.max(1, (rl0.limitPerHour * WCL.MAX_SHARE - spent0) * WCL.LIST_SHARE) : WCL.LIST_CAP_BLIND;
       const busy = st.todo.length > 0 && t0 - (st.listAt ?? 0) < WCL.LIST_BUSY_MS;
       const listZones = [...st.zones].filter(z => !busy || st.rescan[z.zone]).sort((a, b) => (st.zoneAt[a.zone] ?? 0) - (st.zoneAt[b.zone] ?? 0));
       if (busy && !listZones.length) stopped = 'liste espacée';

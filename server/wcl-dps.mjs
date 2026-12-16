@@ -143,7 +143,8 @@ export function makeWclDps({ client, zones = () => ({}), kills = () => [], ready
         for (const e of dirtyBosses({ encounters, kills: k2, readAt: st.readAt })) {
           const cells = opts.REGIONS.flatMap(region => st.specs.map(s => ({ e, region, s })));
           for (let i = 0; i < cells.length; i += opts.BATCH) {
-            if (!canSpend()) { persist(); return; }
+            // 16/12 (DEV PERF) : le suivi a la priorité — une passe du suivi démarrée (ou une file revenue) arrête le DPS entre deux lots
+            if (!canSpend() || !ready()) { persist(); return; }
             const part = cells.slice(i, i + opts.BATCH);
             const q = part.map((c, k) => `c${k}: worldData { encounter(id: ${e}) { characterRankings(className: "${c.s.className}", specName: "${c.s.specName}", metric: ${c.s.metric}, serverRegion: "${slug(c.region)}") } }`).join(' ');
             const d = await call(q);

@@ -128,3 +128,8 @@ test('server.mjs : lecteur DPS lancé dans la chaîne du suivi (après la mesure
   assert.ok(src.indexOf("url.pathname === '/hs/dps/history'") > 0 && src.indexOf("url.pathname === '/hs/dps/history'") < src.indexOf("url.pathname === '/hs/dps' "));
   assert.match(readFileSync(new URL('./lib.mjs', import.meta.url), 'utf8'), /wclDps: \[0, 1\]/);
 });
+
+test('dps : une passe du suivi qui démarre arrête le DPS entre deux lots (16/12, DEV PERF)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('./wcl-dps.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(!canSpend\(\) \|\| !ready\(\)\) \{ persist\(\); return; \}/);
+});
