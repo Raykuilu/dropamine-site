@@ -35,18 +35,20 @@ jobs:
             test -s voix/$n.onnx.json || curl -fsSL --retry 6 --retry-delay 20 --retry-all-errors -o voix/$n.onnx.json "$base/$v.onnx.json"
           done
           ls -la voix
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
       - name: Synthèse et MP3
         run: |
           mkdir -p extraits
           i=0
           for n in fr_FR-siwis-medium fr_FR-tom-medium fr_FR-upmc-medium; do
             i=$((i+1)); short=$(echo $n | cut -d- -f2)
-            t0=$(date +%s.%N)
+            t0=$(date +%s%N)
             python -m piper -m voix/$n.onnx -f $n.wav --sentence-silence 0.35 < radio/texte.txt
-            t1=$(date +%s.%N)
+            t1=$(date +%s%N)
             ffmpeg -loglevel error -y -i $n.wav -codec:a libmp3lame -q:a 2 extraits/radio-essai-$i-$short.mp3
             d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 extraits/radio-essai-$i-$short.mp3)
-            echo "$short : synthèse $(echo "$t1 - $t0" | bc) s, durée $d s" | tee -a extraits/durees.txt
+            echo "$short : synthèse $(( (t1 - t0) / 1000000 )) ms, durée $d s" | tee -a extraits/durees.txt
           done
           ls -la extraits
       - uses: actions/upload-artifact@v4
