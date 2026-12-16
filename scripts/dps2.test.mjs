@@ -1,9 +1,9 @@
-// Classement DPS v2, tableau de bord (16/12, maquette C) : ?p=dps2, admins seulement, données d'exemple, palier S/A/B/C, clés FR/EN
+// Classement DPS v2, tableau de bord (16/12, maquette C) : ?p=dps2, admins seulement, format /hs/dps2 validé par le CHEF, palier S/A/B/C, clés FR/EN
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 const rd = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const app = rd('site/app.js'), css = rd('site/style.css'), html = rd('site/index.html'), J = JSON.parse(rd('site/dps-exemple.json'));
+const app = rd('site/app.js'), css = rd('site/style.css'), html = rd('site/index.html'), J = JSON.parse(rd('site/dps2-exemple.json'));
 const mod = app.slice(app.indexOf('const Dps2 = (() => {'), app.indexOf('const RENDER = {'));
 
 test('vue dps2 : panneau, rendu, titre, admins seulement, sans entrée de menu, la page ?p=dps ne change pas', () => {
@@ -14,22 +14,36 @@ test('vue dps2 : panneau, rendu, titre, admins seulement, sans entrée de menu, 
   assert.match(app, /state\.d2 = state\.view === 'dps2' \?/); assert.match(app, /if \(state\.view === 'dps2'\) for \(const \[k, v\] of Object\.entries\(state\.d2 \?\? \{\}\)\) if \(v\) q\.set\(k, v\);/);
 });
 
-test('palier (16/12, CHEF) : S à partir de 110, A de 100 à 109, B de 92 à 99, C sous 92 ; lettre sur chaque ligne du classement', () => {
-  const tier = new Function('return ' + mod.match(/const tier = (v => [^;]+);/)[1])();
-  assert.deepEqual([130, 110, 109, 100, 99, 92, 91, 60].map(tier), ['S', 'S', 'A', 'A', 'B', 'B', 'C', 'C']);
+test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route ne répond pas ; un seul appel, réglages côté page', () => {
+  assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps2\?raid=\$\{encodeURIComponent\(z \|\| 'hyjal'\)\}`\)/);
+  assert.match(mod, /\.catch\(\(\) => fetch\('dps2-exemple\.json'\)/);
+  assert.equal((mod.match(/fetch\(/g) ?? []).length, 2);
+  assert.ok(!existsSync(new URL('../site/dps-exemple.json', import.meta.url)), 'ancien exemple retiré');
+});
+
+test('palier (16/12, CHEF) : seuils de method.tiers, S à partir de 110, A de 100 à 109, B de 92 à 99, C sous 92 ; lettre sur chaque ligne', () => {
+  const tier = new Function('J', 'return ' + mod.match(/const tier = (\(v, T = [^;]+);/)[1])(J);
+  assert.deepEqual([130, 110, 109, 100, 99, 92, 91, 60].map(v => tier(v)), ['S', 'S', 'A', 'A', 'B', 'B', 'C', 'C']);
+  for (const r of J.lists.single.dps) assert.equal(tier(r.idx['95']), r.tier, `${r.class}/${r.spec}`);
   assert.match(mod, /<span class="dv-t dv-t\$\{T\}" title=/);
   for (const x of ['S', 'A', 'B', 'C']) assert.match(css, new RegExp(`\\.dv-t${x}\\{background:`));
 });
 
-test('données d’exemple : forme de la maquette C, aucun nom de joueur', () => {
-  assert.equal(J.sample, true); assert.equal(J.days.length, 7);
-  for (const k of ['dps|single', 'dps|all', 'heal|single', 'heal|all', 'tank|single', 'tank|all']) assert.ok(J.views[k]?.rows.length, k);
-  const D = J.views['dps|single'].rows; assert.equal(D.length, 20);
-  assert.deepEqual(D.slice(0, 8).map(r => `${r.k} ${r.idx}`), ['subtlety 117', 'combat 115', 'fire 113', 'fury 108', 'destruction 106', 'marksmanship 104', 'arcane 103', 'assassination 101']);
-  for (const r of D) { assert.ok(Number.isFinite(r.idx) && Number.isFinite(r.eu) && Number.isFinite(r.us) && r.d7.length === 7, r.k); assert.deepEqual(Object.keys(r).sort(), ['c', 'd7', 'eu', 'idx', 'k', 'n', 'pr', 'us']); }
-  assert.equal(J.views['dps|all'].rows[0].k, 'fury', '« Avec plusieurs cibles » : Fureur en tête');
-  assert.deepEqual(J.patch.specs.map(s => s.k), ['fire', 'combat', 'fury']); assert.equal(J.patch.specs[2].meas, null);
-  assert.ok(J.zones[0].bosses.some(b => b.cleave && b.name.fr === 'Conseil des Épines'));
+test('exemple de DEV SERVEUR : forme validée, et le site en reconnaît chaque classe et chaque spé', () => {
+  assert.ok(J._exemple); assert.equal(J.raid, 'hyjal');
+  const DPS_CLS = Function(`return ${app.match(/const DPS_CLS = (\{[^}]+\});/)[1]}`)(), lc = s => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  const SPEC = app.slice(app.indexOf('const DPS_SPEC = {'), app.indexOf('const DPS_CLS'));
+  for (const sc of ['single', 'all']) for (const r of ['dps', 'heal', 'tank']) for (const x of J.lists[sc][r]) {
+    assert.ok(DPS_CLS[lc(x.class)], x.class); assert.match(SPEC, new RegExp(`\\b${lc(x.spec)}: \\[`), x.spec);
+    assert.ok(['95', '75', '50'].every(p => Number.isFinite(x.idx[p])) && Number.isFinite(x.region.EU.idx95) && Number.isFinite(x.region.US.idx95));
+  }
+  assert.equal(J.method.notes.length, 3); assert.ok(J.bosses.some(b => b.cleave));
+  assert.ok(J.patches.at(-1).specs.some(s => s.status === 'mesuré') && J.patches.at(-1).specs.some(s => s.status !== 'mesuré'));
+});
+
+test('pied de page : définition de l’indice, puis les 3 phrases de method.notes ; anglais à défaut de { en, fr }', () => {
+  assert.match(mod, /notes = \(M\.notes \?\? \[\]\)\.map/); assert.match(mod, /<ul>\$\{notes\.map\(x => `<li>\$\{esc\(x\)\}<\/li>`\)\.join\(''\)\}<\/ul>/);
+  for (const i of [0, 1, 2]) assert.match(app, new RegExp(`dvNote${i}: \\['`));
 });
 
 test('clés FR/EN : toutes les clés dv* utilisées existent, en anglais et en français', () => {
@@ -37,7 +51,7 @@ test('clés FR/EN : toutes les clés dv* utilisées existent, en anglais et en f
   for (const k of used) assert.match(app, new RegExp(`\\b${k}: \\['[^']+',\\s+'[^']+'\\]`), k);
 });
 
-test('style : bloc .dv avant la charte D2, pas de taille de police en px, mouvement réduit sans animation', () => {
+test('style : bloc .dv avant la charte D2, pas de taille de police en px, pas d’animation', () => {
   const i = css.indexOf('/* ---------- Classement DPS v2'), d2 = css.indexOf('/* ==== Charte typo D2');
   assert.ok(i > 0 && i < d2); const blk = css.slice(i, d2);
   assert.doesNotMatch(blk, /font(-size)?:[^;}]*\b\d+px/); assert.doesNotMatch(blk, /animation|transition/);
