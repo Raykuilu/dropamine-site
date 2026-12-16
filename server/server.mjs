@@ -373,7 +373,21 @@ process.on('uncaughtExceptionMonitor', (err, origin) => EXITS.record('exception'
 process.on('unhandledRejection', err => { EXITS.record('promesse rejetée', { message: String(err?.message ?? err).slice(0, 300), mem: memNow() }); throw err; });
 // 02/12 : journal (enregistré toutes les 10 min) et sessions (5 s) écrits AVANT de quitter : ce gestionnaire passait avant celui
 // d'analytics.mjs et les dernières minutes du journal étaient perdues à chaque redémarrage
-for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { EXITS.record('signal ' + sig, { mem: memNow() }); try { AUDIT.save(); } catch { /* disque */ } try { sessions.save(); } catch { /* disque */ } process.exit(128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]); });
+// 16/12 (CHEF, EADDRINUSE en boucle à 03:30 et 03:56, quota WCL qui monte seul) : arrêt garanti et daté. Sur un signal : plus aucune passe WCL,
+// sauvegardes, journal avec l'heure, sortie immédiate (filet : 4 s). Processus orphelin (parent npm disparu sans nous transmettre le signal,
+// soupçon du « processus fantôme ») : même arrêt, vérifié toutes les 5 s.
+let STOPPING = false;
+function shutdown(why, code) {
+  if (STOPPING) return; STOPPING = true; LISTENING = false;
+  console.log(`arrêt du serveur (${why}) à ${new Date().toISOString()}, pid ${process.pid}`);
+  setTimeout(() => process.exit(code), 4e3).unref();
+  try { EXITS.record(why, { mem: memNow() }); } catch { /* disque */ }
+  try { AUDIT.save(); } catch { /* disque */ } try { sessions.save(); } catch { /* disque */ }
+  process.exit(code);
+}
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => shutdown('signal ' + sig, 128 + ({ SIGHUP: 1, SIGINT: 2, SIGTERM: 15 })[sig]));
+const PPID0 = process.ppid;
+setInterval(() => { if (process.ppid !== PPID0) shutdown(`parent disparu (${PPID0} → ${process.ppid})`, 1); }, 5e3).unref();
 process.on('exit', code => EXITS.record('arrêt du processus', { code, mem: EXITS.last() }));
 setInterval(() => EXITS.sample(memNow()), 60e3).unref();
 const STARTED_AT = new Date().toISOString();

@@ -607,3 +607,11 @@ test('wcl : relecture légère des rosters — file vide seulement, 1 rapport pa
   t += 7 * 86400e3; read.length = 0;
   assert.equal((await tr.run()).refreshed, 10, 'une semaine plus tard : de nouveau');
 });
+
+test('serveur : arrêt garanti sur signal ou parent disparu, sans passe WCL ensuite, heure journalisée (16/12)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.match(src, /function shutdown\(why, code\) \{\n  if \(STOPPING\) return; STOPPING = true; LISTENING = false;/);
+  assert.match(src, /setTimeout\(\(\) => process\.exit\(code\), 4e3\)\.unref\(\);/);
+  assert.match(src, /process\.on\(sig, \(\) => shutdown\('signal ' \+ sig/);
+  assert.match(src, /if \(process\.ppid !== PPID0\) shutdown\(/);
+});
