@@ -537,6 +537,8 @@ test('wcl : après un redémarrage (quota inconnu), quota relu seul avant la lis
   const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load });
   await tr.run();
   assert.equal(rateOnly, 1, 'un relevé seul'); assert.equal(listCalls, 20, '(800 − 700) × 20 % = 20 pages, pas 300');
+});
+
 test('wcl : journal de guilde (16/12, roster) — joueurs de chaque kill, premier kill marqué, lien du combat, roster du raid par assiduité', async () => {
   const { rosterKills, addGuildKill } = await import('./wcl-raids.mjs');
   const rep = (code, start, fights) => ({ code, startTime: start, guild: { name: 'La Guilde', server: { slug: 's', name: 'S', region: { slug: 'eu' } } },
@@ -571,4 +573,37 @@ test('wcl : journal de guilde (16/12, roster) — joueurs de chaque kill, premie
   // gardé au redémarrage
   const tr2 = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load: () => saved });
   assert.deepEqual(tr2.roster('eu/la guilde', 'kill:B2-7'), ['bob', 'kim']);
+});
+
+test('wcl : relecture légère des rosters — file vide seulement, 1 rapport par guilde et raid et semaine, les plus actives d abord', async () => {
+  assert.deepEqual([WCL.REFRESH_MS, WCL.REFRESH_PASS], [7 * 86400e3, 10]);
+  let t = T0 + 3600e3; const read = [];
+  const zones = { data: { rateLimitData: { limitPerHour: 1000, pointsSpentThisHour: 1, pointsResetIn: 3000 }, worldData: { zones: [{ id: 3002, name: 'Hyjal Summit', encounters: [{ id: 253337, name: 'Rage' }] }] } } };
+  const g = name => ({ name, server: { slug: 's', name: 'S', region: { slug: 'eu' } } });
+  // guildes déjà « finies » (premier kill connu, plus ancien que leurs rapports) : sans relecture, jamais relues
+  let list = [];
+  for (let i = 0; i < 12; i++) for (let j = 0; j <= (i === 11 ? 3 : 0); j++) list.push({ code: `G${i}r${j}`, startTime: T0 + 60e3 * (j + 1), endTime: T0 + 60e3 * (j + 2), guild: g(`G${i}`) });
+  const f = async (url, opt) => {
+    if (url.endsWith('/oauth/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok-test', expires_in: 360000 }) };
+    const { query } = JSON.parse(opt.body);
+    const ok = data => ({ ok: true, status: 200, json: async () => ({ data: { rateLimitData: zones.data.rateLimitData, ...data } }) });
+    if (query.includes('worldData')) return { ok: true, status: 200, json: async () => zones };
+    if (query.includes('r0:')) { const codes = query.split('report(code: "').slice(1).map(s => s.split('"')[0]); read.push(...codes);
+      return ok(Object.fromEntries(codes.map((c, i) => [`r${i}`, { report: { code: c, startTime: T0, guild: g(c.split('r')[0]), masterData: { actors: [{ id: 1, name: 'Bob' }] }, fights: [{ id: 2, encounterID: 253337, endTime: 1e3, kill: true, friendlyPlayers: [1] }] } }]))); }
+    if (!query.includes('reportData')) return ok({});
+    return ok({ reportData: { reports: { has_more_pages: false, data: list } } });
+  };
+  const firsts = Array.from({ length: 12 }, (_, i) => ({ e: 3337, t: Math.floor((T0 - 86400e3) / 1000), guild: `G${i}`, realm: 's', realmName: 'S', region: 'eu', code: 'old' }));
+  const load = () => ({ v: 1, zonesAt: t, zones: [{ raid: 'hyjal', zone: 3002, name: 'Hyjal Summit', encounters: [{ e: 3337, name: 'Rage' }] }], firsts });
+  const tr = makeWclTracker({ client: makeWclClient({ clientId: 'id', clientSecret: 's', fetchImpl: f, now: () => t }), now: () => t, load });
+  const r1 = await tr.run();
+  assert.equal(r1.read, 0, 'rien pour les premiers kills'); assert.equal(r1.refreshed, 10, '10 par passe au plus');
+  assert.equal(read[0], 'G11r3', 'la guilde la plus active d abord, son rapport le plus récent');
+  assert.ok(tr.guildLogs('eu/g11').raids[0].kills.length === 1);
+  t += 12 * 60e3; read.length = 0;
+  const r2 = await tr.run(); assert.equal(r2.refreshed, 2, 'les 2 dernières guildes, puis plus rien cette semaine'); assert.equal(read.length, 2);
+  t += 12 * 60e3; list = list.map(x => ({ ...x, code: x.code + 'b', endTime: x.endTime + 600e3 })); read.length = 0;
+  assert.equal((await tr.run()).refreshed ?? 0, 0, 'déjà relue cette semaine');
+  t += 7 * 86400e3; read.length = 0;
+  assert.equal((await tr.run()).refreshed, 10, 'une semaine plus tard : de nouveau');
 });

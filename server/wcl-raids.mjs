@@ -24,6 +24,9 @@ export const WCL = {
   LIST_SHARE: 0.2,
   // 16/12 (CHEF, photo de roster) : kills par guilde avec leurs joueurs (lus dans la même requête des combats)
   GLOG_KILLS: 20, GLOG_GUILDS: 1500, GLOG_PLAYERS: 40,
+  // 16/12 (CHEF : journal figé des guildes qui ont déjà tous leurs premiers kills) : relecture légère, file du suivi vide seulement,
+  // au plus 1 rapport récent par guilde, par raid et par semaine, guildes les plus actives d'abord, REFRESH_PASS rapports par passe au plus
+  REFRESH_MS: 7 * 86400e3, REFRESH_PASS: 10, REFRESH_KEEP: 3000,
   LIST_BUSY_MS: 45 * 60e3,
   LIST_CAP_BLIND: 40,                          // quota illisible : 40 pages de liste au plus (5 % du quota)
   // 14/12 : Warcraft Logs refuse la page 26 (« The maximum allowed page is 25 ») ; une période plus longue est coupée en deux.
@@ -207,7 +210,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
   // toute requête, le quota n'était jamais relu et le suivi restait figé (vu de 23:40 à 02:40 le soir de l'ouverture).
   // Un quota plus vieux que son pointsResetIn est oublié. Zones sans boss (lues avant la sortie) : relues au plus toutes les 30 min.
   // seen : code → fin du rapport déjà lu ; todo : rapports à lire [{ code, zone, end }] (sur disque : rien perdu au redémarrage)
-  const st = { glogs: new Map(), zones: null, zonesAt: 0, rescan: {}, hourly: [], firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
+  const st = { refresh: new Map(), refreshAt: {}, glogs: new Map(), zones: null, zonesAt: 0, rescan: {}, hourly: [], firsts: new Map(), seen: new Map(), todo: [], active: new Map(), lastRun: 0, zoneAt: {}, at: null, rate: null, rateAt: 0, err: null, running: false };
   // 16/12 (CHEF, courbe admin) : consommation par heure de quota (fenêtre repérée par la minute de remise à zéro), 24 gardées
   const setRate = r => { if (r) { st.rate = r; st.rateAt = now(); noteHour(r); } };
   function noteHour(r) {
@@ -225,6 +228,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Number.isFinite(s?.lastRun)) st.lastRun = s.lastRun;
     if (Number.isFinite(s?.zonesAt)) st.zonesAt = s.zonesAt;
     if (Number.isFinite(s?.listAt)) st.listAt = s.listAt;
+    if (Array.isArray(s?.refresh)) st.refresh = new Map(s.refresh.filter(x => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1]?.code === 'string'));
+    if (s?.refreshAt && typeof s.refreshAt === 'object') st.refreshAt = s.refreshAt;
     if (Array.isArray(s?.glogs)) st.glogs = new Map(s.glogs.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]?.kills) && Array.isArray(x[1]?.names)));
     if (Array.isArray(s?.hourly)) st.hourly = s.hourly.filter(x => Number.isFinite(x?.end) && Number.isFinite(x?.spent)).slice(-24);
     if (s?.rescan && typeof s.rescan === 'object') for (const [z, v] of Object.entries(s.rescan)) if (Number.isFinite(v)) st.rescan[z] = v;
@@ -234,7 +239,13 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
     if (Array.isArray(s?.active)) st.active = new Map(s.active.filter(x => Array.isArray(x) && typeof x[0] === 'string' && Number.isInteger(x[1]?.zone) && Number.isFinite(x[1]?.end)));
     st.at = s?.at ?? null;
   } catch { /* état illisible : on repart de zéro */ }
-  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, listAt: st.listAt, hourly: st.hourly, glogs: [...st.glogs.entries()], zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  const persist = () => save({ v: 1, at: st.at, lastRun: st.lastRun, zoneAt: st.zoneAt, zonesAt: st.zonesAt, rescan: st.rescan, listAt: st.listAt, hourly: st.hourly, glogs: [...st.glogs.entries()], refresh: [...st.refresh.entries()], refreshAt: st.refreshAt, zones: st.zones, firsts: [...st.firsts.values()], seen: [...st.seen.entries()], todo: st.todo, active: [...st.active.entries()] });
+  // candidat à la relecture légère : le rapport le plus récent par guilde et par zone (rapport sans intérêt pour les premiers kills)
+  function noteRefresh(x, zone) {
+    const region = String(x.guild?.server?.region?.slug ?? '').toLowerCase(); if (!x.guild?.name || !WCL.REGIONS.includes(region)) return;
+    const id = region + '/' + String(x.guild.name).trim().toLowerCase().slice(0, 60) + '|' + zone, prev = st.refresh.get(id);
+    if (!prev || x.endTime > prev.end) st.refresh.set(id, { code: x.code, zone, end: x.endTime, n: (prev?.n ?? 0) + 1 }); else prev.n++;
+  }
   async function run() {
     if (st.running) return { skipped: 'en cours' };
     st.running = true;
@@ -290,7 +301,7 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
                 if (typeof x?.code !== 'string' || !Number.isFinite(x.endTime) || listedCodes.has(x.code)) continue;
                 listed++; listedCodes.add(x.code);
                 if (queued.has(x.code) || (st.seen.get(x.code) === x.endTime && !(st.rescan[z.zone] && x.endTime <= st.rescan[z.zone]))) continue;
-                if (!worthReading(x, encsOf.get(z.zone), st.firsts)) { useless++; continue; }
+                if (!worthReading(x, encsOf.get(z.zone), st.firsts)) { useless++; noteRefresh(x, z.zone); continue; }
                 st.todo.push({ code: x.code, zone: z.zone, end: x.endTime }); queued.add(x.code); fresh++;
               }
               // tranche déjà listée (recouvrement) : une page sans rien de nouveau → la suite aussi, on passe (pas en relecture)
@@ -361,6 +372,22 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
         readErr = String(err?.message ?? err).slice(0, 200); stopped ??= 'lecture';
         log('Warcraft Logs (lecture) : ' + readErr, 'warn');
       }
+      // 3) relecture légère (roster) : file vide seulement, 1 rapport par guilde, raid et semaine, les plus actives d'abord
+      let refreshed = 0;
+      if (!st.todo.length && !readErr && !listErr) {
+        const due = [...st.refresh.entries()].filter(([id, c]) => !(t0 - (st.refreshAt[id] ?? 0) < WCL.REFRESH_MS) && !st.seen.has(c.code))
+          .sort((a, b) => b[1].n - a[1].n || b[1].end - a[1].end).slice(0, WCL.REFRESH_PASS);
+        try {
+          for (let i = 0; i < due.length && underBudget(freshRate()); i += WCL.BATCH) {
+            const part = due.slice(i, i + WCL.BATCH), d = await client.gql(qFights(part.map(([, c]) => c.code))); setRate(d.rateLimitData);
+            part.forEach(([id, c], k) => { const rep = d[`r${k}`]?.report, encs = encsOf.get(c.zone);
+              if (rep) { mergeFirsts(st.firsts, killsOfReports([rep], encs?.size ? encs : null)); for (const x of rosterKills(rep, encs?.size ? encs : null)) addGuildKill(st.glogs, x); }
+              st.seen.set(c.code, c.end); st.refreshAt[id] = t0; st.refresh.delete(id); refreshed++; });
+          }
+        } catch (err) { log('Warcraft Logs (relecture roster) : ' + String(err?.message ?? err).slice(0, 200), 'warn'); }
+      }
+      if (st.refresh.size > WCL.REFRESH_KEEP) st.refresh = new Map([...st.refresh.entries()].sort((a, b) => b[1].end - a[1].end).slice(0, WCL.REFRESH_KEEP));
+      for (const id of Object.keys(st.refreshAt)) if (t0 - st.refreshAt[id] > WCL.REFRESH_MS) delete st.refreshAt[id];
       if (st.glogs.size > WCL.GLOG_GUILDS) { const keep = [...st.glogs.entries()].sort((a, b) => (b[1].kills[0]?.t ?? 0) - (a[1].kills[0]?.t ?? 0)).slice(0, WCL.GLOG_GUILDS); st.glogs = new Map(keep); }
       // rapports oubliés après SEEN_TTL (fenêtre de 12 h largement couverte)
       if (st.seen.size > WCL.SEEN_MAX) { const keep = [...st.seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, WCL.SEEN_MAX); st.seen = new Map(keep); }
@@ -368,8 +395,8 @@ export function makeWclTracker({ client, now = Date.now, load = () => null, save
       if (!st.err || read) st.at = new Date(now()).toISOString();   // passe en échec sans rien lire : l'heure affichée ne bouge pas
       persist();
       const rl = st.rate;
-      log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s) dont ${useless} sans intérêt, ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
-      return { pages, reports: listed, useless, read, todo: st.todo.length, added, refused, stopped };
+      log(`Warcraft Logs : ${pages} page(s) de liste, ${listed} rapport(s) dont ${useless} sans intérêt, ${read} lu(s), ${st.todo.length} en attente, ${added} premier(s) kill(s) nouveau(x)${refused ? `, ${refused} rapport(s) privé(s) sauté(s)` : ''}${refreshed ? `, ${refreshed} relu(s) pour les rosters` : ''}${stopped ? ` (arrêt : ${stopped})` : ''}${rl ? ` · quota ${rl.pointsSpentThisHour}/${rl.limitPerHour}` : ''}`);
+      return { pages, reports: listed, useless, read, todo: st.todo.length, added, refused, refreshed, stopped };
     } catch (err) {
       st.err = String(err?.message ?? err).slice(0, 200);
       log('Warcraft Logs : ' + st.err, 'warn');
