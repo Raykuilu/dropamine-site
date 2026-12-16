@@ -188,21 +188,21 @@ test('dps (16/12, lots 0 et 1) : médiane, 75e, 95e, moyenne tronquée du top ; 
   assert.equal(quantile([1, 2, 3, 4], 0.5), 2.5); assert.equal(quantile([10], 0.95), 10); assert.equal(quantile([], 0.5), null);
   assert.equal(trimmed(Array.from({ length: 20 }, (_, i) => i === 19 ? 1000 : 10), 0.05), 10, '5 % retirés de chaque côté');
   const p = pageStats({ rankings: Array.from({ length: 100 }, (_, i) => ({ amount: 100 + i, startTime: D0 })) });
-  assert.deepEqual([p.med, p.p75, p.p95, p.n], [150, 174, 194, 100], "arrondis à l unité"); assert.equal(p.trim, 150);
+  assert.deepEqual([p.med, p.p75, p.p95, p.n], [150, 174, 194, 100], "arrondis à l unité"); assert.equal(p.trim, 150); assert.deepEqual([p.min, p.p25], [100, 125], 'min et 25e du top (curseur, 16/12)');
   const s = { className: 'Mage', specName: 'Fire', metric: 'dps' };
   const st = { specs: [s], regions: ['EU'], raids: { hyjal: { encounters: [3337, 3338], names: {} } }, hist: {},
-    cells: { [cellKey(3337, 'EU', s)]: { avg: 10, best: 20, n: 100, med: 9, p75: 12, p95: 18, trim: 10 }, [cellKey(3338, 'EU', s)]: { avg: 20, best: 30, n: 12, med: 19, p75: 22, p95: 28, trim: 20 } } };
+    cells: { [cellKey(3337, 'EU', s)]: { avg: 10, best: 20, n: 100, min: 4, p25: 7, med: 9, p75: 12, p95: 18, trim: 10 }, [cellKey(3338, 'EU', s)]: { avg: 20, best: 30, n: 12, min: 14, p25: 17, med: 19, p75: 22, p95: 28, trim: 20 } } };
   const v = view(st, { raid: 'hyjal' }); const r = v.rows[0];
   assert.deepEqual([r.avg, r.med, r.p75, r.p95, r.trim, r.best, r.n, r.low], [15, 14, 17, 23, 15, 30, 112, true]);
-  assert.equal(r.perBoss[3338].low, true); assert.equal(r.perBoss[3337].low, false);
-  assert.deepEqual(v.measures, ['avg', 'med', 'p75', 'p95', 'trim', 'best']); assert.equal(v.lowN, 30);
+  assert.deepEqual([r.min, r.p25, r.perBoss[3337].min, r.perBoss[3338].p25], [9, 12, 4, 17]); assert.equal(r.perBoss[3338].low, true); assert.equal(r.perBoss[3337].low, false);
+  assert.deepEqual(v.measures, ['avg', 'min', 'p25', 'med', 'p75', 'p95', 'trim', 'best']); assert.equal(v.lowN, 30);
   // cellule lue avant le lot : mesures nulles, pas d'erreur
   const old = view({ ...st, cells: { [cellKey(3337, 'EU', s)]: { avg: 10, best: 20, n: 50 } } }, { raid: 'hyjal' }).rows[0];
   assert.deepEqual([old.med, old.trim, old.low], [null, null, false]);
-  const day = '2026-12-16'; st.hist[day] = { hyjal: { EU: { 'Mage/Fire': { a: 15, b: 30, m: 14, q75: 17, q95: 23, t: 15, n: 112 } } } };
+  const day = '2026-12-16'; st.hist[day] = { hyjal: { EU: { 'Mage/Fire': { a: 15, b: 30, mn: 9, q25: 12, m: 14, q75: 17, q95: 23, t: 15, n: 112 } } } };
   st.hist['2026-12-15'] = { hyjal: { EU: { 'Mage/Fire': { a: 11, b: 20 } } } };
   const h = history(st, { raid: 'hyjal', now: Date.parse(day + 'T12:00:00Z') }).series['Mage/Fire'];
-  assert.deepEqual(h.at(-1), { d: day, avg: 15, best: 30, med: 14, p75: 17, p95: 23, trim: 15, n: 112 });
+  assert.deepEqual(h.at(-1), { d: day, avg: 15, best: 30, min: 9, p25: 12, med: 14, p75: 17, p95: 23, trim: 15, n: 112 });
   assert.deepEqual(h.at(-2), { d: '2026-12-15', avg: 11, best: 20 }, 'jours anciens : avg et best seulement');
 });
 

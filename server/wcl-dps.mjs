@@ -14,7 +14,7 @@
 // reconstruits sans coût à partir de la date des combats du top actuel (startTime) : points marqués rec (biais : meilleurs scores actuels seulement).
 import { underBudget, wclGameId } from './wcl-raids.mjs';
 
-export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, LOW_N: 30, MEASURES: ['avg', 'med', 'p75', 'p95', 'trim', 'best'], RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
+export const WCL_DPS = { RAIDS: ['hyjal', 'barrow', 'ony'], REGIONS: ['EU', 'US'], BATCH: 10, MAX_SHARE: 0.7, LOW_N: 30, MEASURES: ['avg', 'min', 'p25', 'med', 'p75', 'p95', 'trim', 'best'], RESERVE: 0.08, SLICE_TOP: 0.8, FAIL_MAX: 3, FAIL_PAUSE_MS: 3600e3, SCHEMA_MS: 7 * 86400e3, CLASSES_H: 24, DAYS_MAX: 90,
   HEALERS: ['Holy', 'Discipline', 'Restoration'], TANKS: ['Warrior/Protection', 'Paladin/Protection', 'Druid/Guardian'],
   RANGES: { '7d': 7, '30d': 30, all: null } };   // historique sans limite de durée (CHEF) : quelques Ko par jour
 
@@ -51,7 +51,7 @@ export function pageStats(json, daysMax = WCL_DPS.DAYS_MAX) {
   const srt = [...a].sort((x, y) => x - y);
   return { best: r1(Math.max(...a)), avg: r1(a.reduce((x, y) => x + y, 0) / a.length), n: a.length,
     // arrondis à l'unité (16/12, DEV PERF : des DPS, la décimale n'apporte rien et grossit l'historique)
-    med: Math.round(quantile(srt, 0.5)), p75: Math.round(quantile(srt, 0.75)), p95: Math.round(quantile(srt, 0.95)), trim: Math.round(trimmed(srt, 0.05)),
+    min: Math.round(srt[0]), p25: Math.round(quantile(srt, 0.25)), med: Math.round(quantile(srt, 0.5)), p75: Math.round(quantile(srt, 0.75)), p95: Math.round(quantile(srt, 0.95)), trim: Math.round(trimmed(srt, 0.05)),
     days: Object.fromEntries(keep.map(d => [d, days[d]])) };
 }
 
@@ -91,7 +91,7 @@ export function history(st, { raid = 'hyjal', metric = 'dps', region = 'EU', ran
   for (const s of specs) {
     const k = specKey(s);
     const pts = days.map(d => { const r = real[d], x = r ? r[region]?.[k] : rec[d]?.[region]?.[k]; if (x == null) return null; const o = typeof x === 'object' ? x : {}; const p = { d, avg: histVal(x), best: o.b ?? null };
-      for (const [k, h] of [['med', 'm'], ['p75', 'q75'], ['p95', 'q95'], ['trim', 't'], ['n', 'n']]) if (o[h] != null) p[k] = o[h]; if (!r) p.rec = true; return p; }).filter(Boolean);   // mesures présentes seulement (jours d'avant le 16/12 : avg et best)
+      for (const [k, h] of [['min', 'mn'], ['p25', 'q25'], ['med', 'm'], ['p75', 'q75'], ['p95', 'q95'], ['trim', 't'], ['n', 'n']]) if (o[h] != null) p[k] = o[h]; if (!r) p.rec = true; return p; }).filter(Boolean);   // mesures présentes seulement (jours d'avant le 16/12 : avg et best)
     if (pts.length) series[k] = pts;
   }
   return { raid, metric: role === 'heal' ? 'hps' : role === 'tank' ? 'tank' : 'dps', region, range: Object.hasOwn(ranges, range) ? range : '30d', days, series,
@@ -104,9 +104,9 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
   const R = st.raids?.[raid] ?? { encounters: [], names: {} }, encounters = R.encounters ?? [];
   const rows = [];
   for (const region of st.regions ?? opts.REGIONS) for (const s of st.specs ?? []) {
-    const per = {}; const avgs = []; let best = null, n = 0, minN = Infinity; const q = { med: [], p75: [], p95: [], trim: [] };
+    const per = {}; const avgs = []; let best = null, n = 0, minN = Infinity; const q = { min: [], p25: [], med: [], p75: [], p95: [], trim: [] };
     for (const e of encounters) { const c = st.cells?.[cellKey(e, region, s)]; if (!c || c.n === 0) continue;
-      per[wclGameId(e)] = { avg: c.avg, best: c.best, n: c.n, med: c.med ?? null, p75: c.p75 ?? null, p95: c.p95 ?? null, trim: c.trim ?? null, low: c.n < opts.LOW_N };
+      per[wclGameId(e)] = { avg: c.avg, best: c.best, n: c.n, min: c.min ?? null, p25: c.p25 ?? null, med: c.med ?? null, p75: c.p75 ?? null, p95: c.p95 ?? null, trim: c.trim ?? null, low: c.n < opts.LOW_N };
       avgs.push(c.avg); best = Math.max(best ?? 0, c.best); n += c.n; minN = Math.min(minN, c.n);
       for (const k of Object.keys(q)) if (Number.isFinite(c[k])) q[k].push(c[k]); }
     if (!avgs.length) continue;
@@ -114,7 +114,7 @@ export function view(st, { raid = 'hyjal', now = Date.now(), opts = WCL_DPS } = 
     const avg = r1(avgs.reduce((x, y) => x + y, 0) / avgs.length);
     const old = histVal(st.hist?.[dayOf(now - 7 * 86400e3)]?.[raid]?.[region]?.[specKey(s)]);
     // med, p75, p95, trim : moyenne des boss qui les ont (null avant la 1re relecture) ; n : parses lus, tous boss ; low : un boss a moins de LOW_N parses
-    rows.push({ class: s.className, spec: s.specName, metric: s.metric, role: roleOf(s), region, avg, best, med: mean(q.med), p75: mean(q.p75), p95: mean(q.p95), trim: mean(q.trim), n, low: minN < opts.LOW_N, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
+    rows.push({ class: s.className, spec: s.specName, metric: s.metric, role: roleOf(s), region, avg, best, min: mean(q.min), p25: mean(q.p25), med: mean(q.med), p75: mean(q.p75), p95: mean(q.p95), trim: mean(q.trim), n, low: minN < opts.LOW_N, bosses: avgs.length, perBoss: per, trend7: old ? r1((avg / old - 1) * 100) : null });
   }
   for (const r of rows) if (r.region === 'EU') { const us = rows.find(x => x.region === 'US' && x.class === r.class && x.spec === r.spec); r.euUs = us?.avg ? r1((r.avg / us.avg - 1) * 100) : null; }
   return { raid, raids: opts.RAIDS, at: st.at, label: 'moyenne du top 100 par spé', measures: opts.MEASURES, lowN: opts.LOW_N,
@@ -239,7 +239,7 @@ export function makeWclDps({ loadHist = () => null, saveHist = null, client, zon
   function snapshot(raid) {
     const day = dayOf(now()); const v = view(st, { raid, now: now(), opts });
     const h = (st.hist[day] ??= {}); h[raid] = {}; histDirty = true;
-    for (const r of v.rows) (h[raid][r.region] ??= {})[`${r.class}/${r.spec}`] = { a: r.avg, b: r.best, m: r.med, q75: r.p75, q95: r.p95, t: r.trim, n: r.n };
+    for (const r of v.rows) (h[raid][r.region] ??= {})[`${r.class}/${r.spec}`] = { a: r.avg, b: r.best, mn: r.min, q25: r.p25, m: r.med, q75: r.p75, q95: r.p95, t: r.trim, n: r.n };
   }
   // écart mesuré après un patch (Hyjal, puis les autres raids) : valeur du dernier jour lu avant patchDate → valeur la plus récente,
   // au moins afterD jours après (moyenne EU et US quand les deux existent) ; null tant que les logs post-patch manquent
