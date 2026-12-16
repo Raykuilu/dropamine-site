@@ -605,7 +605,7 @@ const parisAt = ms => `${parisDay(ms)} · ${parisHm(ms)}`;
 // 16/12 (audit, règle 9) : un nom de boss mène au classement DPS de son raid, filtré sur ce boss ; admins seulement tant que la page DPS l'est
 const dpsBoss = (html, raid, e) => Bnet.admin?.() && raid && e != null ? `<a class="bslink" href="?p=dps&amp;z=${encodeURIComponent(raid)}&amp;b=${encodeURIComponent(e)}" data-dpsgo="${esc(raid)}|${esc(e)}">${html}</a>` : html;
 document.addEventListener('click', e => { const a = e.target.closest?.('[data-dpsgo]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-  e.preventDefault(); const [z, b] = a.dataset.dpsgo.split('|'); go({ view: 'dps', dpz: z, dpb: b, dcl: '', dprl: '', dpv: '' }); });
+  e.preventDefault(); const [z, b] = a.dataset.dpsgo.split('|'); go({ view: 'dps', dpz: z, dpb: b, dcl: '', dprl: '', dpv: '', d2: { z, b } }); });
 const freshHtml = (ms, src = 'Warcraft Logs') => { if (!Number.isFinite(ms) || ms <= 0) return '';
   const m = Math.max(0, Math.floor((Date.now() - ms) / 6e4)), ago = m < 1 ? t('frNow') : m < 120 ? t('frAgo', { n: m }) : m < 2880 ? t('frAgoH', { n: Math.floor(m / 60) }) : t('frAgoD', { n: Math.floor(m / 1440) });
   return `${t('frData')} <b>${esc(parisDay(ms) === parisDay(Date.now()) ? parisHm(ms) : parisAt(ms))}</b> · ${ago} · ${t('frSrc')} <em>${esc(src)}</em>`; };
@@ -780,8 +780,7 @@ function tieDigits(vals, fmtD, base) {
 const DEC_BASE = { score: 2, kd: 2, hpk: 1 };
 const GROUP_COLOR = { lvl: 'var(--lvl)', wpn: 'var(--wpn)', prf: 'var(--prf)', pvp: '#a874d6', stat: 'var(--rim)', book: 'var(--gold)' };
 const VIEWS = ['home', 'rank', 'char', 'guild', 'runs', 'news', 'stats', 'get', 'join', 'privacy', 'app', 'about', 'raids'];   // raids : ouverte à tous (02/12)
-VIEWS.push('dps');   // dps : classement DPS (16/12), admins seulement (Dps.render renvoie les autres à l'accueil)
-VIEWS.push('dps2');   // dps2 : classement DPS v2, tableau de bord (16/12), admins seulement, sans entrée de menu
+VIEWS.push('dps');   // dps : classement DPS (16/12), admins seulement ; v2 « tableau de bord » (Dps2) à la place de l'ancien (Dps), 16/12 (user : « Remplace, créé pas une autre »)
 VIEWS.push('noel');   // page Noël (14/12) : voir NOEL_OPEN
 VIEWS.push('rguild');   // page guilde de la course aux raids (09/12, admins seulement jusqu'à validation)
 
@@ -7112,7 +7111,7 @@ $$('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
 /* ---------- Navigation : l'adresse porte l'état (partage, retour arrière) ---------- */
 const tabs = $$('.tabs button[data-view]');   // l'onglet Wrapped (data-wr) ouvre le Wrapped, pas une vue
 // noms d'adresse des vues : Noël s'appelle ?p=christmas (15/12) ; anciens noms gardés comme alias
-const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' };
+const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel', dps2: 'dps' };   // ?p=dps2 (v2 avant le remplacement) → ?p=dps, sans entrée d'historique
 function readUrl() {
   const q = new URLSearchParams(location.search);
   const v = P_ALIAS[q.get('p')] || q.get('p');
@@ -7125,7 +7124,7 @@ function readUrl() {
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
   state.dcl = state.view === 'dps' && CLASS[+q.get('cl')] ? +q.get('cl') : 0;   // classement DPS : classe mise en avant (lien du Codex)
   state.dprl = state.view === 'dps' && ['heal', 'tank'].includes(q.get('rl')) ? q.get('rl') : ''; state.dpz = state.view === 'dps' && /^[a-z0-9-]{2,20}$/.test(q.get('z') || '') ? q.get('z') : ''; state.dpb = state.view === 'dps' && /^\d{1,7}$/.test(q.get('b') || '') ? q.get('b') : ''; state.dpv = state.view === 'dps' && q.get('v') === 'hist' ? 'hist' : ''; state.dpm = state.view === 'dps' && /^(best|p\d{1,2})$/.test(q.get('m') || '') ? q.get('m') : '';   // classement DPS : rôle, vue Historique
-  state.d2 = state.view === 'dps2' ? Object.fromEntries(['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b'].map(k => [k, q.get(k) || '']).filter(([, v]) => /^[a-z0-9-]{1,20}$/.test(v))) : {};   // classement DPS v2
+  state.d2 = state.view === 'dps' ? Object.fromEntries(['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b'].map(k => [k, q.get(k) || (k === 'pc' ? (q.get('m') || '').match(/^p(95|75|50)$/)?.[1] ?? '' : '')]).filter(([, v]) => /^[a-z0-9-]{1,20}$/.test(v))) : {};   // classement DPS v2
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -7142,8 +7141,7 @@ function writeUrl(push) {
   if (state.view === 'char' && state.c) q.set('c', state.c);
   if (state.view === 'guild' && state.g) q.set('g', state.g);
   if (state.view === 'rguild' && state.rg) q.set('g', state.rg);
-  if (state.view === 'dps2') for (const [k, v] of Object.entries(state.d2 ?? {})) if (v) q.set(k, v);
-  if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); if (state.dpz) q.set('z', state.dpz); if (state.dpm) q.set('m', state.dpm); }
+  if (state.view === 'dps') { if (state.dcl) q.set('cl', state.dcl); if (state.dprl) q.set('rl', state.dprl); if (state.dpv) q.set('v', state.dpv); if (state.dpz) q.set('z', state.dpz); if (state.dpm) q.set('m', state.dpm); for (const [k, v] of Object.entries(state.d2 ?? {})) if (v) q.set(k, v); }
   if (state.view === 'guild' && !state.g) { if (state.gsk && state.gsk !== 'score') q.set('gk', state.gsk); if (state.gcls) q.set('gc', state.gcls); if (state.gdg || state.gdw) q.set('gd', state.gdg ? '1' : '7'); if (state.gfac) q.set('gf', state.gfac); if (state.gpg > 1) q.set('gp', state.gpg); }
   if (state.view === 'runs') { [['q', 'hq'], ['lv', 'hl'], ['ty', 'ht'], ['d', 'hd'], ['role', 'hr'], ['when', 'hw']].forEach(([k, v]) => { if (state[v]) q.set(k, state[v]); }); if (state.pf && state.pf !== 'all') q.set('f', state.pf); if (state.rtab === 'ideas' || state.rtab === 'explore') q.set('tab', state.rtab); if (state.runFocus) q.set('run', state.runFocus); if (state.hh) q.set('h', state.hh); }
   history[push ? 'pushState' : 'replaceState'](null, '', q.toString() ? '?' + q : location.pathname);
@@ -8517,12 +8515,12 @@ const Dps = (() => {
     if (state.dpb) { boss = M.bosses.some(x => String(x.e) === String(state.dpb)) ? String(state.dpb) : 0; state.dpb = ''; }   // lien d'un boss (Raids, fiche de guilde)
     if (built === key() && el.querySelector('.dp')) { boards.forEach(B => { B.W = 0; }); wake(); return; }
     el.innerHTML = html(); built = key(); boards = []; after(true);   // arrivée : de la mise à jour précédente vers l'actuelle
-    clearInterval(poll); let tick = 0; poll = setInterval(() => { if (state.view !== 'dps' || document.hidden) return; const at = M.at, live = M.live;
+    clearInterval(poll); let tick = 0; poll = setInterval(() => { if (state.view !== 'dps' || document.hidden || $('#dps-panel')?.hidden) return; const at = M.at, live = M.live;
       const ag = $('#dps-panel .dp-ago'); if (ag && M) ag.innerHTML = freshHtml(Date.parse(M.at)); if (++tick % 5) return;   // tampon chaque minute, données toutes les 5 min
       getMain(true).then(m => { if (state.view === 'dps' && (m.at !== at || m.live !== live)) { HP.clear(); redraw(view() === 'rank' && m.live === live); } }); }, 6e4);   // relue toutes les 5 min : animation seulement si les données ont changé
   };
   document.addEventListener('visibilitychange', wake);
-  let rz = 0; addEventListener('resize', () => { if (state.view !== 'dps') return; boards.forEach(B => { B.W = 0; }); side2(); wake(); clearTimeout(rz); rz = setTimeout(() => { if (view() === 'hist') drawChart(); }, 150); });
+  let rz = 0; addEventListener('resize', () => { if (state.view !== 'dps' || !M || $('#dps-panel')?.hidden) return; boards.forEach(B => { B.W = 0; }); side2(); wake(); clearTimeout(rz); rz = setTimeout(() => { if (view() === 'hist') drawChart(); }, 150); });
   document.addEventListener('error', e => { const im = e.target; if (im?.classList?.contains('dp-ico') && im.dataset.fb && im.src !== im.dataset.fb) im.src = im.dataset.fb; }, true);   // icône de spé absente : icône de la classe
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.dp-shm')) cardClose(); });
   document.addEventListener('pointermove', e => { if (e.target.closest?.('#dp-ch .dp-svg')) tip(e); });
@@ -8592,7 +8590,7 @@ Object.assign(I18N, {
   dvNote2: ['The 95th percentile is worldwide (EU + US), like Warcraft Logs; the region is only a filter.', 'Le 95e centile est au niveau monde ; la région reste un filtre.'],
   dvFootEx: ['Example data: the figures are made up until the server route is online.', 'Données d’exemple : les chiffres sont inventés tant que la route du serveur n’est pas en ligne.'],
 });
-// ---------- Classement DPS v2, « tableau de bord » (maquette C choisie par le user, 16/12) : admins seulement, ?p=dps2 ; ?p=dps ne change pas ----------
+// ---------- Classement DPS v2, « tableau de bord » (maquette C choisie par le user, 16/12) : remplace l'ancien sur ?p=dps (user : « Remplace, créé pas une autre »), admins seulement ----------
 // Patch en tête (fiole avant / après, estimé en hachures), 4 chiffres clés, classement (top 8 puis « Voir les N spés ») avec lettre de palier
 // S/A/B/C, jour par jour, EU face à US. Indice : 100 = spé moyenne du rôle, boss par boss. Données : GET /hs/dps2?raid= (format validé par le CHEF,
 // 16/12 : lists.single|all.dps|heal|tank, idx par centile, region, keys, hist, patches, euUs, method.notes) ; tant que la route ne répond pas,
@@ -8620,7 +8618,7 @@ const Dps2 = (() => {
       .catch(() => fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ))   // route pas encore en ligne : exemple
       .then(j => { J = j; return j; }).catch(() => { JP = null; return null; }); };
   const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') ? d[k] : ''; return o; };
-  const set = o => { const p = { ...P(), ...o }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
+  const set = o => { const p = { ...P(), ...o }; Object.assign(state, { dcl: 0, dprl: '', dpz: '', dpb: '', dpv: '', dpm: '' }); state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
   const isDef = p => p.pc === '95' && p.rg === 'all' && !p.b && p.md === 'live';
   // lignes d'un rôle et d'une liste pour les réglages : centile (idx), région (rapport EU ou US / monde, au 95e), boss (perBoss.idx95, 95e)
   const rows = (p, sc = p.sc) => { const R = J.lists[sc]?.[p.rl] ?? [];
@@ -8707,22 +8705,25 @@ const Dps2 = (() => {
       <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
       ${foot(p)}</div>`; };
 
-  const home = () => setTimeout(() => { if (state.view !== 'dps2') return; state.view = 'home'; render(false); }, 0);
-  const draw = () => { const el = $('#dps2-panel'); if (!el) return;
-    if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps2'); Bnet.whenReady?.().then(() => { if (state.view === 'dps2') draw(); }); return; }
+  const home = () => setTimeout(() => { if (state.view !== 'dps') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique
+  // un seul des deux panneaux de la section #dps : la v2, ou l'ancien classement en repli (ni /hs/dps2 ni l'exemple ne répondent)
+  const show = v2 => { const a = $('#dps2-panel'), b = $('#dps-panel'); if (a) a.hidden = !v2; if (b) b.hidden = v2; };
+  const old = () => { show(false); Dps.render(); };   // squelette et message d'erreur du routeur : PANEL.dps = #dps2-panel
+  const draw = () => { const el = $('#dps2-panel'); if (!el) return; show(true);
+    if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) return home();
-    const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps2'); load(z).then(j => { if (j && state.view === 'dps2') draw(); }); return; }
+    const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (state.view === 'dps') (j ? draw : old)(); }); return; }
     el.innerHTML = html(); chart(); };
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-dv],#dps2-panel [data-dvmore]'); if (!b || b.disabled) return;
     if (b.dataset.dvmore != null) { more = !more; const ol = $('#dps2-panel .dv-list'); ol?.classList.toggle('all', more); b.setAttribute('aria-expanded', more); b.textContent = t(more ? 'dvLess' : 'dvMore', { n: ol?.children.length ?? 0 }); return; }
     const k = b.dataset.dv, v = b.dataset.v; if (P()[k] === v) return; set({ [k]: v }); });
   document.addEventListener('change', e => { const s = e.target.closest?.('#dps2-panel [data-dvb]'); if (!s) return; set({ b: /^\d{1,7}$/.test(s.value) ? s.value : '' }); });
   document.addEventListener('toggle', e => { if (e.target.matches?.('#dps2-panel .dv-aff')) aff = e.target.open; }, true);
-  addEventListener('resize', () => { if (state.view !== 'dps2') return; clearTimeout(rz); rz = setTimeout(chart, 120); });
+  addEventListener('resize', () => { if (state.view !== 'dps' || $('#dps2-panel')?.hidden) return; clearTimeout(rz); rz = setTimeout(chart, 120); });
   return { render: draw };
 })();
-const RENDER = { dps: () => Dps.render(), dps2: () => Dps2.render(), noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
-const TITLES = { dps: 'dpsTitle', dps2: 'dpsTitle', noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
+const RENDER = { dps: () => Dps2.render(), noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
+const TITLES = { dps: 'dpsTitle', noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
 // onglet sélectionné et page affichée (sans la dessiner) : posé tout de suite au changement de page
 function markNav() {
   const nv = state.view === 'guild' ? 'rank' : state.view === 'rguild' ? 'raids' : state.view;   // les Guildes sont un sous-onglet des Hiscores (plus d'onglet à part)
@@ -8862,7 +8863,7 @@ const Pause = (() => {
     return st.rate === 0 || !!(b.blocked || b.open || b.tokenPaused || b.pause || st.queue?.paused?.length) || Date.parse(st.tokenPausedUntil || 0) > Date.now() || !(at - Date.parse(st.lastReadAt) < 10 * 60e3); };
   return { check, halted, paused: () => !!st && (st.rate === 0 || !!st.blizzard?.blocked) };
 })();
-const PANEL = { dps: '#dps-panel', noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
+const PANEL = { dps: '#dps2-panel', noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
   QPop.hide();

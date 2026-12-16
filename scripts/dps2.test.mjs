@@ -6,12 +6,22 @@ const rd = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const app = rd('site/app.js'), css = rd('site/style.css'), html = rd('site/index.html'), J = JSON.parse(rd('site/dps2-exemple.json'));
 const mod = app.slice(app.indexOf('const Dps2 = (() => {'), app.indexOf('const RENDER = {'));
 
-test('vue dps2 : panneau, rendu, titre, admins seulement, sans entrée de menu, la page ?p=dps ne change pas', () => {
-  assert.match(app, /VIEWS\.push\('dps2'\);/); assert.match(app, /dps2: \(\) => Dps2\.render\(\)/); assert.match(app, /const TITLES = \{ dps: 'dpsTitle', dps2: 'dpsTitle',/);
-  assert.match(html, /<section class="view" id="dps2" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><\/section>/);
-  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) return home\(\);/, 'visiteurs et membres : accueil');
-  assert.doesNotMatch(html, /data-view="dps2"|data-go="dps2"/, 'pas d’entrée de menu');
-  assert.match(app, /state\.d2 = state\.view === 'dps2' \?/); assert.match(app, /if \(state\.view === 'dps2'\) for \(const \[k, v\] of Object\.entries\(state\.d2 \?\? \{\}\)\) if \(v\) q\.set\(k, v\);/);
+test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 est la page ?p=dps ; ?p=dps2 y renvoie sans entrée d’historique ; admins seulement', () => {
+  assert.match(app, /const RENDER = \{ dps: \(\) => Dps2\.render\(\),/); assert.doesNotMatch(app, /VIEWS\.push\('dps2'\)|dps2: \(\) =>|dps2: 'dpsTitle'/);
+  assert.match(app, /const P_ALIAS = \{[^}]*dps2: 'dps' \};/);
+  assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><div class="panel" id="dps-panel" hidden><\/div><\/section>/);
+  assert.doesNotMatch(html, /id="dps2"/);
+  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) return home\(\);/, 'visiteurs et membres : accueil, comme avant ; jamais de données d’exemple');
+  assert.match(mod, /load\(z\)\.then\(j => \{ if \(state\.view === 'dps'\) \(j \? draw : old\)\(\); \}\)/, 'ni route ni exemple : ancien classement');
+});
+
+test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ; cl et v=hist sont sans effet ; un lien de boss du Codex arrive filtré', () => {
+  const rd = app.match(/state\.d2 = state\.view === 'dps' \? (.+?) : \{\};/)[1];
+  const d2 = u => new Function('q', 'return ' + rd)(new URLSearchParams(u));
+  assert.deepEqual(d2('p=dps&rl=heal&z=hyjal&b=3343'), { rl: 'heal', z: 'hyjal', b: '3343' });
+  assert.deepEqual(d2('p=dps&m=p75&cl=8&v=hist'), { pc: '75' }); assert.deepEqual(d2('p=dps&m=best'), {});
+  assert.match(app, /if \(state\.dpm\) q\.set\('m', state\.dpm\); for \(const \[k, v\] of Object\.entries\(state\.d2 \?\? \{\}\)\) if \(v\) q\.set\(k, v\); \}/);
+  assert.match(mod, /Object\.assign\(state, \{ dcl: 0, dprl: '', dpz: '', dpb: '', dpv: '', dpm: '' \}\)/, 'un réglage v2 efface les anciens paramètres');
 });
 
 test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route ne répond pas ; un seul appel, réglages côté page', () => {
@@ -65,4 +75,8 @@ test('photo du jeudi : idxPhoto (95/75/50) sur chaque ligne, ordre de rankPhoto 
     for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].idxPhoto['95'] >= L[i].idxPhoto['95'], `${sc}/${ro} ordre photo`);
   }
   for (const n of J.method.notes) assert.ok(n.en && n.fr);
+});
+
+test('squelette de chargement et message d’erreur du routeur dans le panneau affiché (#dps2-panel)', () => {
+  assert.match(app, /const PANEL = \{ dps: '#dps2-panel',/);
 });

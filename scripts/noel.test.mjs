@@ -74,7 +74,7 @@ test('une seule page Noël, ?p=christmas : anciennes adresses = redirection imm�
     assert.ok(h.includes(`<script>location.replace(${JSON.stringify(to)} + location.hash)</script>`)); assert.match(h, /<body><\/body>/);
     assert.doesNotMatch(h, /<main|<h1|<section|<table|ld\+json|hreflang|style\.css/); assert.ok(h.includes('<title>' + NOEL_META[l].title + '</title>'), 'titre de partage gardé'); assert.ok(h.length < 3000); }
   assert.match(app, /const noelPath = \(\) => LANG === 'fr' \? '\/\?p=christmas&lang=fr' : '\/\?p=christmas';/); assert.match(app, /state\.view === 'noel' \? noelPath\(\)/);
-  assert.match(app, /const P_ALIAS = \{ christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' \};/); assert.match(app, /q\.set\('p', state\.view === 'noel' \? 'christmas' : state\.view\)/);
+  assert.match(app, /const P_ALIAS = \{ christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel'(, dps2: 'dps')? \};/); assert.match(app, /q\.set\('p', state\.view === 'noel' \? 'christmas' : state\.view\)/);
   const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel' }; for (const k of ['christmas', 'noel', 'secret', 'secret-stranger']) assert.equal(P_ALIAS[k] || k, 'noel');
   for (const f of [app, html]) { assert.doesNotMatch(f, /\?p=noel['"&]|secret-stranger\/|illustre-inconnu/); }   // plus aucun lien vers les anciennes adresses
   assert.match(readFileSync(new URL('./guides-pages.mjs', import.meta.url), 'utf8'), /noel = await writeNoel\(root\);[\s\S]*\.\.\.noel[,\]]/);

@@ -12,7 +12,7 @@ test('règle 5 : abréviation tirée du nom affiché', () => {
 });
 test('règle 9 : un boss mène au DPS filtré (admins seulement) ; ?b= choisi à l’arrivée', () => {
   assert.match(app, /const dpsBoss = \(html, raid, e\) => Bnet\.admin\?\.\(\) && raid && e != null \?/);
-  assert.match(app, /go\(\{ view: 'dps', dpz: z, dpb: b, dcl: '', dprl: '', dpv: '' \}\)/);
+  assert.match(app, /go\(\{ view: 'dps', dpz: z, dpb: b, dcl: '', dprl: '', dpv: '', d2: \{ z, b \} \}\)/);
   assert.match(app, /if \(state\.dpb\) \{ boss = M\.bosses\.some/);
 });
 test('règles 10 à 12 : puces, pilule à chevron, une seule pastille, des cases sur la fiche de guilde', () => {
