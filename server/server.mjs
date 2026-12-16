@@ -47,6 +47,7 @@ import { makeNoel } from './noel.mjs';
 import { makeStreamers } from './streamers.mjs';
 import { makeWclClient, makeWclTracker, WCL } from './wcl-raids.mjs';
 import { makeWclMeasure } from './wcl-measure.mjs';
+import { makeWclDps, WCL_DPS } from './wcl-dps.mjs';
 import { makeTwitchClient, makeTwitchLive, thumbExists, TWITCH } from './twitch-live.mjs';
 import { makeOgRenderer, makeOgRoute } from './wrapped-og.mjs';
 import { makeHuntShareRoute, makeHuntData } from './hunt-share.mjs';
@@ -320,6 +321,19 @@ const WCLM = WCLT ? makeWclMeasure({
   settings: () => SETTINGS.get(),
   log: m => console.log(m),
 }) : null;
+// 16/12 (CHEF, go du user « page DPS ») : classement DPS / Heal par spé de Hyjal (wcl-dps.mjs), chiffres seulement, dans /hs/dps.
+// Toutes les 10 min, 5 min après le démarrage ; boss avec de nouveaux kills d'abord ; plafond propre 600 pts/h ; réglage wclDps = 0 → arrêté.
+const WCL_DPS_FILE = STATE_DIR + 'wcl-dps.json';
+const WCLD = WCLT ? makeWclDps({
+  client: makeWclClient({ clientId: process.env.WCL_CLIENT_ID, clientSecret: process.env.WCL_CLIENT_SECRET }),
+  zone: () => WCLT.info().zones.find(z => z.raid === WCL_DPS.RAID)?.zone ?? null,
+  kills: () => ['eu', 'us'].flatMap(r => WCLT.killsFor(r)),
+  load: () => { try { return existsSync(WCL_DPS_FILE) ? JSON.parse(readFileSync(WCL_DPS_FILE, 'utf8')) : null; } catch { return null; } },
+  save: v => { writeFileSync(WCL_DPS_FILE + '.tmp', JSON.stringify(v)); renameSync(WCL_DPS_FILE + '.tmp', WCL_DPS_FILE); },
+  settings: () => SETTINGS.get(),
+  log: (m, level) => (level === 'warn' ? console.warn(m) : console.log(m)),
+}) : null;
+if (WCLD) setTimeout(() => { const go = () => WCLD.run().catch(() => {}); go(); setInterval(go, WCL_DPS.EVERY_MS).unref(); }, WCL.FIRST_MS + 300e3).unref();
 const wclMeasureView = () => { const m = WCLM?.result(); return m ? { at: m.at, done: m.done, error: m.error, cost: m.cost ?? null } : null; };   // public : le prix seul (CHEF)
 // journal des erreurs (Admin v3) : .state/errors.jsonl, 30 jours ; plantages notés sans changer le comportement de Node
 const ERRORS = createErrorLog({ dir: STATE_DIR, root: fileURLToPath(new URL('../', import.meta.url)) });
@@ -971,6 +985,11 @@ const server = createServer(async (req, res) => {
       });
       if (!body) { RAIDS_MEMO.clear(); return send(res, 503, { error: 'raids indisponibles' }, cors); }
       return sendJsonText(res, 200, body, { ...cors, 'Cache-Control': 'public, max-age=60' });
+    }
+    // 16/12 (CHEF, page DPS, visible des admins côté site) : classement par spé, chiffres seulement (aucun nom), mis à jour toutes les 10 min au plus
+    if (url.pathname === '/hs/dps' && req.method === 'GET') {
+      if (!WCLD) return send(res, 503, { error: 'classement indisponible' }, cors);
+      return send(res, 200, { ...WCLD.view(), info: WCLD.info(), estimates: [] }, { ...cors, 'Cache-Control': 'public, max-age=300' });
     }
     // 09/12 (CHEF, page guilde, maquette A) : fiche d'une guilde (?r=eu|us&g=<nom>) ; kills des deux régions pour les rangs et firsts mondiaux
     if (url.pathname === '/hs/raids/guild' && req.method === 'GET') {

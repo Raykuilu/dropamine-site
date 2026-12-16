@@ -73,3 +73,12 @@ test('wcl-dps : une erreur WCL est notée, sans exception', async () => {
   assert.equal(cellKey(1, 'EU', { className: 'Mage', specName: 'Fire' }), '1|EU|Mage/Fire');
   assert.deepEqual(view({}, {}).rows, []);
 });
+
+test('server.mjs : lecteur DPS branché après le suivi WCL, route /hs/dps sans nom, réglage wclDps', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
+  assert.ok(src.indexOf('const WCLD = WCLT ? makeWclDps') > src.indexOf('const WCLT ='));
+  assert.match(src, /url\.pathname === '\/hs\/dps' && req\.method === 'GET'/);
+  assert.match(src, /WCL\.FIRST_MS \+ 300e3/);
+  assert.match(readFileSync(new URL('./lib.mjs', import.meta.url), 'utf8'), /wclDps: \[0, 1\]/);
+});
