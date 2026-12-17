@@ -56,8 +56,8 @@ test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, ad
   assert.ok(app.includes('cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)'));   // sans curve : rankHtml, comme avant
   assert.ok(app.includes("cvOn(p) ? cvPanel(p) : ''"));
   assert.ok(app.includes("['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q']"));   // q dans l'URL
-  assert.ok(app.includes('old.outerHTML = cvHtml(p); Lq.play();'), 'le curseur ne redessine que la liste, barres animées gardées');
-  assert.ok(app.includes('x.animate([{ transform:'), 'réordonnancement animé (FLIP)');
+  assert.ok(app.includes('old.outerHTML = cvHtml(p); Lq.play(wasBar);'), 'le curseur ne redessine que la liste, barres animées gardées');
+  assert.ok(!app.includes('x.animate('), 'plus d’animation de position : réordonnancement instantané (17/12)');
   assert.ok(app.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"), 'mouvement réduit : pas de glissement');
   for (const k of ['dvCvAll', 'dvCvRef', 'dvCvNo', 'dvCvN', 'dvCvQ3', 'dvCvQ1', 'dvCvMed', 'dvCvBest']) assert.ok(app.includes(k + ': ['), k);
   assert.match(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px \+ env\(safe-area-inset-bottom,0px\)\)/);   // dock mobile
@@ -91,22 +91,25 @@ test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extr�
   assert.ok(app.includes("dvCvPart: ['ends not measured', 'extrémités non mesurées']"));
 });
 
-test('glissement du curseur (17/12, user sur mobile) : ordre figé pendant le glissement, pas de 5, réordonnancement au relâchement (150 ms, jamais en mouvement réduit)', () => {
-  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
-  assert.ok(app.includes('if (cvFz) { const pos = new Map(cvFz.order.map('));   // ordre, rangs et flèches figés
+test('glissement du curseur (17/12, user) : réordonnancement LIVE et instantané, un rendu par image, pas de 5, éclat de 120 ms, échelle fixe, aucune animation de position', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(app.includes('const v = Math.round(+r.value / 5) * 5; r.value = v;'));
-  assert.ok(app.includes('cvTm = setTimeout(cvRelease, 200)'));
-  assert.ok(app.includes("document.addEventListener('change', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvRelease(); });"));
-  assert.ok(app.includes("if (anim && !matchMedia('(prefers-reduced-motion: reduce)').matches)"));
-  assert.ok(app.includes("{ duration: 150, easing: 'ease-out' }"));
-  assert.ok(app.includes('cvSync(P()); cvList(!live); };'), 'pas d’animation pendant le glissement');
+  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'), 'un seul rendu par image');
+  assert.ok(!app.includes('cvFz') && !app.includes('cvRelease') && !app.includes('x.animate('), 'ni ordre figé, ni différé, ni animation de position');
+  assert.ok(app.includes("pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl' : ''"));
+  assert.ok(app.includes('const play = instant => {') && app.includes('from: instant ? to : W0.has(id)'), 'barres posées sans remplissage animé pendant le glissement');
+  assert.ok(app.includes('S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;'), 'échelle fixe');
+  assert.ok(app.includes("performance.measure('dv-cv', { start: t0 })"));
+  assert.match(css, /\.dv-cvbar\.dv-fl::before\{[^}]*animation:dvfl \.12s ease-out both\}/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.dv-cvbar\.dv-fl::before\{animation:none;opacity:0\}\}/);
+  assert.ok(css.indexOf('.dv-cvbar.dv-fl::before') < css.indexOf('/* ---------- Classement DPS (v2'), 'animation hors du bloc .dv');
 });
 
 test('graduation des scores (17/12, user) : une seule, au-dessus de la ligne 1, repères réguliers, grille très légère, échelle figée pendant le glissement, « percentile non mesuré »', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(app.includes('[10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6)'));
   assert.ok(app.includes("cvAxis(spc, sv, 'dv-cvaxb')"));
-  assert.ok(app.includes('S = cvFz?.sc && d0 ?'), 'échelle figée (en scores) pendant le glissement');
+  assert.ok(app.includes('S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;'), 'échelle fixe');
   assert.ok(app.includes('bar(r.ix ?? r.v, S, r, null, true)'));
   assert.ok(app.includes("dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré']"));
   assert.match(css, /\.dv-cvl\{--gl:rgba\(243,230,200,\.07\)\}/);
@@ -121,7 +124,7 @@ test('motif des lignes insuffisantes (17/12, user : « 67 parses · il en faut a
   assert.ok(app.includes("dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés']"));
   assert.ok(app.includes("cvWhy(q, n, min, (crv(r) ?? []).some(v => v != null))"));
   // logique : on rejoue cvWhy avec de faux t/ord
-  const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvFz/)[0].replace(/\n  let cvFz$/, '').replace('const cvWhy', 'cvWhy');
+  const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvRk/)[0].replace(/\n  let cvRk$/, '').replace('const cvWhy', 'cvWhy');
   const t = (k, o = {}) => ({ dvCvNo: 'NO', dvCvN: `${o.n} parses · min ${o.m}`, dvCvUnm: `${o.q} nm`, dvCvUnmB: 'boîte nm', dvCvFew: `${o.n} peu` })[k], fmt = x => x, ord = x => x + 'e';
   let cvWhy; new Function('t', 'fmt', 'ord', 'out', m + '; out.f = cvWhy;')(t, fmt, ord, (globalThis.__o = {}));
   cvWhy = globalThis.__o.f;

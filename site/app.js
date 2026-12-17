@@ -8178,7 +8178,7 @@ const Dps2 = (() => {
   // sinon le percentile (ou, en boîte, les percentiles de la boîte) n'est pas mesuré faute de parses près de ce niveau
   const cvWhy = (q, n, m, curve) => n != null && n < m ? `${t('dvCvNo')} · ${t('dvCvN', { n: fmt(n), m })}`
     : curve || (n != null && n >= m) ? (q != null ? t('dvCvUnm', { q: ord(q) }) : t('dvCvUnmB')) + (n != null ? ' · ' + t('dvCvFew', { n: fmt(n) }) : '') : t('dvCvNo') + (n != null ? ` · ${t('dvCvN', { n: fmt(n), m })}` : '');
-  let cvFz = null, cvLast = null, cvTm = 0;   // cvFz : ordre figé pendant le glissement (17/12, user : lignes qui se chevauchent sur mobile)
+  let cvRk = null, cvRaf = 0;   // cvRk : rangs affichés (éclat des lignes qui changent de rang)
   const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
     const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b><small>${cls(d)}</small></span>`;
     const crv = r => p.b ? r.perBoss?.[p.b]?.curve : r.curve, rowO = r => p.b ? r.perBoss?.[p.b] : r, REF = !p.b && p.rl === 'dps' ? J.method?.refCurve?.[p.sc] : null;
@@ -8194,13 +8194,12 @@ const Dps2 = (() => {
           <span class="dv-det dv-five">${five.map(([k, l]) => `<span class="dv-d${k === 'med' ? ' dv-d1' : ''}"><i>${esc(t(l))}</i> <span class="num">${fx(b[k])}</span></span>`).join('')}</span></li>`; }).join('')}</ol>`;
       note = t('dvCvNoteBox', { d: WIN() }) + (ok.some(x => x.b.part) ? ' ' + t('dvCvPartN') : '');
     } else {   // barres au percentile q
-      const Rk = CV.rank(R, g, q, p.b, REF), r50 = new Map(CV.rank(R, g, 50, p.b, REF).rows.map(x => [sp(x.r).id, x.rank])), L = Rk.rows.map(x => ({ ...sp(x.r), v: Math.round(x.idx ?? 100), val: x.val, ix: x.idx, rank: x.rank, dr: r50.has(sp(x.r).id) ? r50.get(sp(x.r).id) - x.rank : null })), S0 = scale(L.length ? L : [{ v: 100 }]), d0 = (() => { const f = L.find(r => r.ix > 0 && r.val > 0); return f ? f.val / f.ix * 100 : null; })(), sc = d0 ? { lo: S0.lo * d0 / 100, hi: S0.hi * d0 / 100 } : null, S = cvFz?.sc && d0 ? { lo: cvFz.sc.lo / d0 * 100, hi: cvFz.sc.hi / d0 * 100 } : S0;   // échelle stable pendant le glissement (en scores), recalculée au relâchement
+      const Rk = CV.rank(R, g, q, p.b, REF), r50 = new Map(CV.rank(R, g, 50, p.b, REF).rows.map(x => [sp(x.r).id, x.rank])), L = Rk.rows.map(x => ({ ...sp(x.r), v: Math.round(x.idx ?? 100), val: x.val, ix: x.idx, rank: x.rank, dr: r50.has(sp(x.r).id) ? r50.get(sp(x.r).id) - x.rank : null })), S0 = scale(L.length ? L : [{ v: 100 }]), d0 = (() => { const f = L.find(r => r.ix > 0 && r.val > 0); return f ? f.val / f.ix * 100 : null; })(), mx = Math.max(0, ...R.map(r => Math.max(0, ...(crv(r) ?? []).filter(Number.isFinite), num(rowO(r)?.box?.best) || 0))), scHi = Math.ceil(mx / 100) * 100,
+        S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;   // échelle FIXE : de 0 au maximum de tous les percentiles (plus haut parse lu), identique pour toutes les lignes et à chaque cran : rien ne saute
       ins = Rk.insufficient.map(x => x.r);
-      if (cvFz) { const pos = new Map(cvFz.order.map((id, i) => [id, i])); L.sort((x, y) => (pos.get(x.id) ?? 1e9) - (pos.get(y.id) ?? 1e9)); L.forEach(r => { const f = cvFz.meta.get(r.id); if (f) { r.rank = f.rank; r.dr = f.dr; } }); }   // glissement en cours : ordre, rangs et flèches figés ; barres et chiffres suivent
-      else cvLast = { sc, order: L.map(r => r.id), meta: new Map(L.map(r => [r.id, { rank: r.rank, dr: r.dr }])) };
-      const sv = d0 ? cvTicks(Math.min(S.lo, S.hi) * d0 / 100, Math.max(S.lo, S.hi) * d0 / 100) : [], spc = sv.map(s => xp(s / d0 * 100, S));
+      const sv = d0 ? cvTicks(0, scHi) : [], spc = sv.map(s => xp(s / d0 * 100, S)), pr = cvRk; cvRk = new Map(L.map(r => [r.id, r.rank]));   // rangs du rendu précédent : éclat sur les lignes qui ont changé de rang
       rowsH = `${d0 ? cvAxis(spc, sv, 'dv-cvaxb') : ''}<ol class="dv-list all dv-cvl" style="--tk:${cvGrid(spc)}">${L.map(r => { const T = tier(r.v);
-        return `<li class="dv-r dv-cvbar" data-id="${esc(r.id)}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span></span>
+        return `<li class="dv-r dv-cvbar${pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl' : ''}" data-id="${esc(r.id)}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span></span>
           ${bar(r.ix ?? r.v, S, r, null, true)}<span class="dv-d dv-d1" title="${esc(t('dvIdxT', { v: r.v }))}"><span class="num">${fmt(r.val)}</span></span>${chip(r.dr)}</li>`; }).join('')}</ol>`;
       note = t('dvCvNoteBar', { m: MU });
     }
@@ -8208,15 +8207,15 @@ const Dps2 = (() => {
     return `<section class="dv-card dv-rank dv-cvon"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvRankL'))}</small></h2><p class="dv-note" role="note">${note}</p>${rowsH}${IN}
       <p class="dv-leg"><span>${t('dvIdxL')}</span>${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: J.method?.tiers?.S ?? 110, a: J.method?.tiers?.A ?? 100, b: J.method?.tiers?.B ?? 92, a1: (J.method?.tiers?.S ?? 110) - 1, b1: (J.method?.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
   // le curseur ne redessine que la liste (jamais le curseur : il garde le doigt) ; les lignes glissent vers leur nouvelle place (FLIP)
-  const cvSet = (v, live) => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(!live); };
-  const cvList = (anim = true) => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
-    old.outerHTML = cvHtml(p); Lq.play();
-    if (anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#dps2-panel .dv-rank .dv-r[data-id]').forEach(x => { const t0 = was.get(x.dataset.id), dy = t0 == null ? 0 : t0 - x.getBoundingClientRect().top; if (Math.abs(dy) > 1) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 150, easing: 'ease-out' }); }); };
-  const cvRelease = () => { clearTimeout(cvTm); if (!cvFz) return; cvFz = null; cvList(true); };   // relâchement ou 200 ms sans mouvement : réordonnancement d’un coup, 150 ms
+  const cvSet = (v, live) => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(); };
+  // réordonnancement LIVE et instantané (17/12, user : le différé donnait du lag) : les lignes changent de place d'un coup, dans le même rendu que barres, chiffres, rangs et flèches ;
+  // aucune animation de position (lignes de même hauteur : ni chevauchement ni trou) ; seul retour : éclat de 120 ms sur les lignes qui changent de rang (.dv-fl)
+  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
+    if (!wasBar) cvRk = null;
+    old.outerHTML = cvHtml(p); Lq.play(wasBar); performance.measure('dv-cv', { start: t0 }); };   // wasBar : barres posées sans remplissage animé
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
     const v = Math.round(+r.value / 5) * 5; r.value = v;   // pas de 5 : les 21 points mesurés, aucune interpolation visible ; − et + restent à l’unité
-    if (!cvFz && cvLast && cvQ(P()) != null) cvFz = cvLast; cvSet(String(v), true); clearTimeout(cvTm); cvTm = setTimeout(cvRelease, 200); });
-  document.addEventListener('change', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvRelease(); });
+    cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v))); });   // un seul rendu par image
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return;
     if (b.dataset.cvall != null) { cvSet(''); return; }
     const q = cvQ(P()); cvSet(String(Math.max(0, Math.min(100, (q ?? 80) + +b.dataset.cvstep)))); });
@@ -8264,9 +8263,9 @@ const Dps2 = (() => {
       if (p < 1 || seen) raf = requestAnimationFrame(frame); };
     const wake = () => { if (!raf && B.length && state.view === 'dps' && !document.hidden) raf = requestAnimationFrame(frame); };
     document.addEventListener('visibilitychange', wake);
-    const play = () => { cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
+    const play = instant => { cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
       const N = [...document.querySelectorAll('#dps2-panel .dv-bar[data-lq]')].map(b => { const i = b.querySelector('i'), svg = i?.querySelector('svg'), to = +b.dataset.w || 0, id = b.dataset.lq;
-        return svg ? { b, i, svg, p: svg.children[0], g: svg.children[1], bb: svg.children[2], id, to, from: W0.has(id) ? W0.get(id) : 0, on: false } : null; }).filter(Boolean);
+        return svg ? { b, i, svg, p: svg.children[0], g: svg.children[1], bb: svg.children[2], id, to, from: instant ? to : W0.has(id) ? W0.get(id) : 0, on: false } : null; }).filter(Boolean);
       if (RM.matches) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
       B = N; if (!B.length) return; t0 = performance.now(); last = 0; seen = true; paint(0, t0 / 1e3, 0);
       const el = $('#dps2-panel .dv-rank'); if (el && 'IntersectionObserver' in window) { io = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }); io.observe(el); }
