@@ -205,7 +205,7 @@ test('transitions fluides (17/12, user) : FLIP 160 ms et scaleX 140 ms, uniqueme
   const fn = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes('{ duration: DPS_ANIM.fastRow, easing: \'ease-out\' }') && fn.includes("transform: 'translateY('"));
   assert.ok(fn.includes('{ duration: DPS_ANIM.fastBar, easing: \'ease-out\' }') && fn.includes("transform: 'scaleX('"));
-  assert.ok(fn.includes('cvTs.length <= 3') && fn.includes('now - x < 200') && fn.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"));
+  assert.ok(fn.includes('cvTs.length <= DPS_ANIM.burst') && fn.includes('now - x < 200') && fn.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"));
   assert.ok(fn.indexOf('first.set(id, li.getBoundingClientRect().top)') < fn.indexOf('an.cancel()'), 'positions visuelles lues avant d’annuler les animations en cours');
   assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'jamais width/left/height');
   assert.match(css, /\.dv-cvl \.dv-bar>i\{transform-origin:0 50%\}/);
@@ -214,8 +214,8 @@ test('transitions fluides (17/12, user) : FLIP 160 ms et scaleX 140 ms, uniqueme
 test('deux régimes d’animation (17/12, user : retrouver le liquide et le déplacement animé, sans lag) : rapide en glissement continu, riche après 150 ms de calme et pour − / + / « Tous » ; durées en tête de fichier ; transform seulement ; interruptible', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   const A = new Function(app.match(/const DPS_ANIM = \{[^}]*\};/)[0] + '; return DPS_ANIM;')();
-  assert.deepEqual(A, { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8 });
-  assert.ok(app.indexOf('const DPS_ANIM') < 400, 'constantes en tête de fichier');
+  assert.deepEqual(A, { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 });
+  assert.ok(app.indexOf('const DPS_ANIM') < 700, 'constantes en tête de fichier');
   const fn = app.match(/  const cvPatch = [\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes("easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards'"), 'cascade de 12 ms, 8 lignes au plus');
   assert.ok(fn.includes('duration: DPS_ANIM.richRow') && fn.includes('Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0)'));
@@ -226,4 +226,12 @@ test('deux régimes d’animation (17/12, user : retrouver le liquide et le dép
   assert.ok(app.includes('const retarget = dur => {') && app.includes('d.from = dur ? c : w;'), 'remplissage depuis la largeur courante, pas depuis 0');
   assert.ok(app.includes('const play = (instant, sec = 1.4) => { TR = sec;'));
   assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'transform seulement');
+});
+
+test('diagnostic ?dbg=1 (17/12) : console « anim: reduced=…, regime=…, rows animées=N », lu une fois avant la réécriture de l’adresse', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);"));
+  assert.ok(app.indexOf('const DPS_DBG') < app.indexOf('const DPS_ANIM'));
+  assert.ok(app.includes("console.log('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place'"));
+  assert.ok(app.includes("chemin=reconstruction ("));
 });

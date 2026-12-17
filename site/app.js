@@ -2,7 +2,8 @@
 'use strict';
 // Durées des animations du classement DPS au curseur (ms) : à ajuster ici. Deux régimes (17/12, user) :
 //  rapide = glissement continu ; riche = dès que le mouvement se calme (CALM sans entrée), clics − / + / « Tous », changement de vue.
-const DPS_ANIM = { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8 };
+const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);   // ?dbg=1 : diagnostic des animations du curseur en console (lu une fois, avant que l'adresse soit réécrite)
+const DPS_ANIM = { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 };
 const SHOT = location.search.includes('shot');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || SHOT;
 if (SHOT) document.documentElement.classList.add('static');
@@ -8244,7 +8245,7 @@ const Dps2 = (() => {
     // transitions (17/12, user) : transform seulement (jamais width/left/height) ; FLIP 160 ms des lignes dont le rang change, scaleX 140 ms des barres (origine à gauche), interruptibles :
     // les positions de départ sont lues AVANT d'annuler les animations en cours (position visuelle), donc pas de saut ; plus de 3 crans en 200 ms ou mouvement réduit : état final posé d'un coup
     const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
-    const anim = !matchMedia('(prefers-reduced-motion: reduce)').matches && cvTs.length <= 3, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
+    const anim = !matchMedia('(prefers-reduced-motion: reduce)').matches && cvTs.length <= DPS_ANIM.burst, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
     if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
     ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) an.cancel(); });
     const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
@@ -8257,15 +8258,17 @@ const Dps2 = (() => {
       if (D.pr?.has(r.id) && D.pr.get(r.id) !== r.rank) { li.classList.remove(un); li.classList.add(fl); } else if (li.classList.contains('dv-fl0') || li.classList.contains('dv-fl1')) li.classList.remove('dv-fl0', 'dv-fl1'); });
     D.insT.forEach(([, s], k) => cvTx(ie[k].querySelector('.dv-wt'), s));
     Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0);   // riche : remplissage liquide de la largeur courante vers la nouvelle ; rapide : posée d'un coup + scaleX
-    let si = 0;
+    let si = 0, na = 0;
     if (anim) D.L.forEach(r => { const li = lis.get(r.id), id = r.id, dy = first.get(id) - li.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
+      if (Math.abs(dy) > 1) na++, li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
       const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
-      if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
+      if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) na++, bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
+    if (DPS_DBG) console.log('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'mouvement réduit' : cvTs.length + ' crans en 200 ms') + ')'));
     return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
   const cvList = rich => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
     if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); return; }
+    if (DPS_DBG) console.log('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (wasBar ? 'aucun' : 'entrée ' + DPS_ANIM.enter + ' ms') + ', rows animées=0, chemin=reconstruction (' + (wasBar ? 'l’ensemble des lignes a changé' : 'depuis la vue boîte') + ')');
     if (!wasBar) cvRk = null;
     old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DPS_ANIM.enter / 1e3); performance.measure('dv-cv', { start: t0 }); };
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
