@@ -3,6 +3,13 @@
 // Durées des animations du classement DPS au curseur (ms) : à ajuster ici. Deux régimes (17/12, user) :
 //  rapide = glissement continu ; riche = dès que le mouvement se calme (CALM sans entrée), clics − / + / « Tous », changement de vue.
 const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);   // ?dbg=1 : diagnostic des animations du curseur en console (lu une fois, avant que l'adresse soit réécrite)
+// interrupteur « Animations » (17/12, user) : réglage mémorisé (localStorage dpsAnim : '1' = activées à la main, même si le système demande moins de mouvement ; '0' = coupées) ; sans réglage : on suit le système
+const dpsAnimSet = () => { try { return localStorage.getItem('dpsAnim'); } catch { return null; } };
+const dpsAnimOn = () => { const s = dpsAnimSet(); return s === '1' ? true : s === '0' ? false : !matchMedia('(prefers-reduced-motion: reduce)').matches; };
+// diagnostic ?dbg=1 AFFICHÉ À L'ÉCRAN (le user ne peut pas utiliser la console) : petite bande en bas
+const dpsDbg = msg => { if (!DPS_DBG) return; console.log(msg); let e = document.getElementById('dv-dbg'); if (!e) { e = document.createElement('div'); e.id = 'dv-dbg'; e.setAttribute('role', 'status'); document.body.append(e); }
+  const js = [...document.scripts].map(s => s.src).find(s => /app\.js/.test(s))?.replace(/^.*\//, '') ?? '?', r = dpsAnimSet();
+  e.textContent = msg + ' · réglage=' + (r === '1' ? 'forcé oui' : r === '0' ? 'forcé non' : 'système') + ' · js=' + js + ' · sw=' + (navigator.serviceWorker?.controller ? 'oui' : 'non'); };
 const DPS_ANIM = { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 };
 const SHOT = location.search.includes('shot');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || SHOT;
@@ -8048,6 +8055,7 @@ Object.assign(I18N, {
   dvNone: ['Nothing yet', 'Rien pour l’instant'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvCvT: ['Percentile', 'Percentile'], dvCvLess: ['One percentile lower', 'Un percentile de moins'], dvCvMore: ['One percentile higher', 'Un percentile de plus'], dvCvPct: ['percentile', 'percentile'], dvCvAll: ['All percentiles', 'Tous les percentiles'], dvCvHint: ['Drag to pick a percentile', 'Glissez pour choisir un percentile'], dvCvRef: ['Ref. {n}', 'Réf. {n}'],
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
+  dvCvAnim: ['Animations', 'Animations'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
   dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré'], dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés'],
@@ -8170,12 +8178,12 @@ const Dps2 = (() => {
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
-  const cvPanel = p => { cvDockAll(); const q = cvQ(p), ref = 80, M = J.method ?? {};
+  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', animations ' + (dpsAnimOn() ? 'activées' : 'coupées')); const q = cvQ(p), ref = 80, M = J.method ?? {};
     return `<section class="dv-card dv-cv${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>
       <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}">${q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
       <button type="button" class="dv-cvb" data-cvstep="1" aria-label="${esc(t('dvCvMore'))}">+</button>
-      <button type="button" class="dv-cva" data-cvall aria-pressed="${q == null}">${t('dvCvAll')}</button></div>
+      <button type="button" class="dv-cva" data-cvall aria-pressed="${q == null}">${t('dvCvAll')}</button><button type="button" class="dv-cva dv-cvan" data-cvanim aria-pressed="${dpsAnimOn()}">${t('dvCvAnim')}</button></div>
       <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="${CVS.length - 1}" step="1" value="${cvIdx(q) ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(cvLab(q))}">
         <span class="dv-cvref" style="left:${(cvIdx(ref) / (CVS.length - 1) * 100).toFixed(2)}%"><i></i><b>${t('dvCvRef', { n: ref })}</b></span><span class="dv-cvk">${CVS.map((x, i) => `<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">${x === 0 ? esc(t('dvCvMinL')) : x === 100 ? esc(t('dvCvMaxL')) : x}</i>`).join('')}</span></div></div></section>`; };
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
@@ -8199,7 +8207,8 @@ const Dps2 = (() => {
   const cvDockAll = () => { cvDock(); requestAnimationFrame(cvDock); setTimeout(cvDock, 300); if (!cvRo && 'ResizeObserver' in window && $('.tabbar')) { cvRo = new ResizeObserver(cvDock); cvRo.observe($('.tabbar')); } };
   ['resize', 'orientationchange', 'load'].forEach(ev => addEventListener(ev, cvDock)); visualViewport?.addEventListener('resize', cvDock);
   const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return; cvOpen = !cvOpen; const P = $('#dps2-panel .dv-cv'); if (P) { P.classList.toggle('open', cvOpen); P.querySelector('.dv-cvq')?.setAttribute('aria-expanded', cvOpen); } };
-  document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold(); });
+  document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold();
+    const bt = e.target.closest?.('#dps2-panel [data-cvanim]'); if (bt) { const on = !dpsAnimOn(); try { localStorage.setItem('dpsAnim', on ? '1' : '0'); } catch { /* navigation privée : réglage non mémorisé */ } bt.setAttribute('aria-pressed', on); dpsDbg('anim: réglage changé, animations ' + (on ? 'activées' : 'coupées')); } });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('#dps2-panel .dv-cvq')) { e.preventDefault(); cvFold(); } });
   let cvRk = null, cvRaf = 0;   // cvRk : rangs affichés (éclat des lignes qui changent de rang)
   const cvHtml = (p, patch) => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
@@ -8245,7 +8254,7 @@ const Dps2 = (() => {
     // transitions (17/12, user) : transform seulement (jamais width/left/height) ; FLIP 160 ms des lignes dont le rang change, scaleX 140 ms des barres (origine à gauche), interruptibles :
     // les positions de départ sont lues AVANT d'annuler les animations en cours (position visuelle), donc pas de saut ; plus de 3 crans en 200 ms ou mouvement réduit : état final posé d'un coup
     const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
-    const anim = !matchMedia('(prefers-reduced-motion: reduce)').matches && cvTs.length <= DPS_ANIM.burst, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
+    const anim = dpsAnimOn() && cvTs.length <= DPS_ANIM.burst, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
     if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
     ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) an.cancel(); });
     const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
@@ -8263,14 +8272,14 @@ const Dps2 = (() => {
       if (Math.abs(dy) > 1) na++, li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
       const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
       if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) na++, bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
-    if (DPS_DBG) console.log('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'mouvement réduit' : cvTs.length + ' crans en 200 ms') + ')'));
+    dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (!dpsAnimOn() ? 'animations coupées' : cvTs.length + ' crans en 200 ms') + ')') + ', lignes animées=' + na);
     return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
   const cvList = rich => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
     if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); return; }
-    if (DPS_DBG) console.log('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (wasBar ? 'aucun' : 'entrée ' + DPS_ANIM.enter + ' ms') + ', rows animées=0, chemin=reconstruction (' + (wasBar ? 'l’ensemble des lignes a changé' : 'depuis la vue boîte') + ')');
+    dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (wasBar ? 'aucun' : 'entrée ' + DPS_ANIM.enter + ' ms') + ', rows animées=0, chemin=reconstruction (' + (wasBar ? 'l’ensemble des lignes a changé' : 'depuis la vue boîte') + ')');
     if (!wasBar) cvRk = null;
-    old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DPS_ANIM.enter / 1e3); performance.measure('dv-cv', { start: t0 }); };
+    old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0); performance.measure('dv-cv', { start: t0 }); };
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
     const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;   // le curseur accroche au cran ; − et + vont au cran voisin
     const now = performance.now(), rich = now - cvIn > DPS_ANIM.calm; cvIn = now;   // 150 ms sans entrée : régime riche ; sinon rapide (un nouveau cran interrompt tout et passe au rapide)
@@ -8302,7 +8311,7 @@ const Dps2 = (() => {
   // le classement est à l'écran ; onglet caché ou classement hors de l'écran : arrêt. prefers-reduced-motion : barres fixes, sans liquide
   const lqDefs = L => `<svg class="dv-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>${[...new Set(L.map(r => r.c))].map(c => { const k = CLASS_COL[c] || '#f3e6c8';
     return `<linearGradient id="dvg-${c}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k}" stop-opacity=".98"/><stop offset=".45" stop-color="${k}" stop-opacity=".82"/><stop offset="1" stop-color="${k}" stop-opacity=".5"/></linearGradient>`; }).join('')}</defs></svg>`;
-  const Lq = (() => { let TR = 1.4; const W0 = new Map(), RM = matchMedia('(prefers-reduced-motion: reduce)'); let B = [], raf = 0, t0 = 0, last = 0, seen = true, io = null;
+  const Lq = (() => { let TR = 1.4; const W0 = new Map(); let B = [], raf = 0, t0 = 0, last = 0, seen = true, io = null;
     const ez = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
     const liquid = (w, h, tt, ph, amp) => { if (w < 2) return ''; const A = Math.min(amp, h * .25, w / 2), P = [], st = Math.max(4, w / 40);
       for (let x = 0; x <= w - A; x += st) P.push([x, .6 + .6 * Math.sin(x / 26 + tt * 2.3 + ph)]);
@@ -8325,7 +8334,7 @@ const Dps2 = (() => {
     const play = (instant, sec = 1.4) => { TR = sec; cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
       const N = [...document.querySelectorAll('#dps2-panel .dv-bar[data-lq]')].map(b => { const i = b.querySelector('i'), svg = i?.querySelector('svg'), to = +b.dataset.w || 0, id = b.dataset.lq;
         return svg ? { b, i, svg, p: svg.children[0], g: svg.children[1], bb: svg.children[2], id, to, from: instant ? to : W0.has(id) ? W0.get(id) : 0, on: false } : null; }).filter(Boolean);
-      if (RM.matches) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
+      if (!dpsAnimOn()) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
       B = N; if (!B.length) return; t0 = performance.now(); last = 0; seen = true; paint(0, t0 / 1e3, 0);
       const el = $('#dps2-panel .dv-rank'); if (el && 'IntersectionObserver' in window) { io = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }); io.observe(el); }
       wake(); };

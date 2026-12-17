@@ -215,14 +215,14 @@ test('deux régimes d’animation (17/12, user : retrouver le liquide et le dép
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   const A = new Function(app.match(/const DPS_ANIM = \{[^}]*\};/)[0] + '; return DPS_ANIM;')();
   assert.deepEqual(A, { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 });
-  assert.ok(app.indexOf('const DPS_ANIM') < 700, 'constantes en tête de fichier');
+  assert.ok(app.indexOf('const DPS_ANIM') < 2500, 'constantes en tête de fichier');
   const fn = app.match(/  const cvPatch = [\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes("easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards'"), 'cascade de 12 ms, 8 lignes au plus');
   assert.ok(fn.includes('duration: DPS_ANIM.richRow') && fn.includes('Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0)'));
   assert.ok(fn.includes('if (!R && bi && w0 > 1'), 'scaleX seulement en régime rapide : le liquide remplit en riche');
   assert.ok(app.includes('rich = now - cvIn > DPS_ANIM.calm'), '150 ms sans entrée : régime riche');
   assert.ok(app.includes("cvSet('', true)") && app.includes('cvNext(q, +b.dataset.cvstep)), true)'), 'clics : régime riche');
-  assert.ok(app.includes('Lq.play(false, matchMedia(\'(prefers-reduced-motion: reduce)\').matches ? 0 : DPS_ANIM.enter / 1e3)'), 'entrée depuis la vue boîte : 900 ms');
+  assert.ok(app.includes('Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0)'), 'entrée depuis la vue boîte : 900 ms');
   assert.ok(app.includes('const retarget = dur => {') && app.includes('d.from = dur ? c : w;'), 'remplissage depuis la largeur courante, pas depuis 0');
   assert.ok(app.includes('const play = (instant, sec = 1.4) => { TR = sec;'));
   assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'transform seulement');
@@ -232,6 +232,18 @@ test('diagnostic ?dbg=1 (17/12) : console « anim: reduced=…, regime=…, rows
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);"));
   assert.ok(app.indexOf('const DPS_DBG') < app.indexOf('const DPS_ANIM'));
-  assert.ok(app.includes("console.log('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place'"));
+  assert.ok(app.includes("dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na"));
   assert.ok(app.includes("chemin=reconstruction ("));
+});
+
+test('interrupteur « Animations » (17/12) : localStorage dpsAnim (1 = forcé même en mouvement réduit, 0 = coupé, sinon système), bouton dans la barre et la feuille, bande de diagnostic à l’écran', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  const g = (v, mm) => new Function('localStorage', 'matchMedia', app.match(/const dpsAnimSet = [^\n]*\nconst dpsAnimOn = [^\n]*/)[0] + '; return dpsAnimOn();')({ getItem: () => v }, () => ({ matches: mm }));
+  assert.equal(g(null, false), true); assert.equal(g(null, true), false);
+  assert.equal(g('1', true), true); assert.equal(g('0', false), false);
+  assert.ok(app.includes('data-cvanim aria-pressed="${dpsAnimOn()}"'));
+  assert.ok(app.includes("localStorage.setItem('dpsAnim', on ? '1' : '0')"));
+  assert.ok(!/prefers-reduced-motion/.test(app.match(/const Lq = [\s\S]*?const lqPaint|const Lq = [^\n]*/)[0]), 'le liquide ne lit plus le système directement');
+  assert.ok(app.includes("e.id = 'dv-dbg'") && app.includes('reglage=') === false && app.includes("' · réglage='"));
+  assert.ok(css.includes('#dv-dbg{position:fixed'));
 });
