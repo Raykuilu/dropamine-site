@@ -3,16 +3,13 @@
 // Durées des animations du classement DPS au curseur (ms) : à ajuster ici. Deux régimes (17/12, user) :
 //  rapide = glissement continu ; riche = dès que le mouvement se calme (CALM sans entrée), clics − / + / « Tous », changement de vue.
 const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);   // ?dbg=1 : diagnostic des animations du curseur en console (lu une fois, avant que l'adresse soit réécrite)
-// interrupteur « Animations » (17/12, user) : réglage mémorisé (localStorage dpsAnim : '1' = activées à la main, même si le système demande moins de mouvement ; '0' = coupées) ; sans réglage : on suit le système
-const dpsAnimSet = () => { try { return localStorage.getItem('dpsAnim'); } catch { return null; } };
-const dpsAnimOn = () => { const s = dpsAnimSet(); return s === '1' ? true : s === '0' ? false : !matchMedia('(prefers-reduced-motion: reduce)').matches; };
 // diagnostic ?dbg=1 AFFICHÉ À L'ÉCRAN (le user ne peut pas utiliser la console) : petite bande en bas
-const DPSD = { p: 0, r: 0, d: 0, g: 0, a: 0, x: 0, c: 0, ms: 0, last: '-' };   // rendus : en place / reconstruction / complets ; g : rendus depuis le dernier geste ; a : animate() lancés ; x : annulés par autre chose que le curseur ; c : annulés par le curseur
+const DPSD = { r: 0, d: 0, g: 0, a: 0, x: 0, ms: 0, last: '-' };   // rendus : en place / reconstruction / complets ; g : rendus depuis le dernier geste ; a : animate() lancés ; x : annulés par autre chose que le curseur ; c : annulés par le curseur
 const dpsAn = (el, kf, o) => { const n = el.animate(kf, o); DPSD.a++; n?.addEventListener?.('cancel', () => DPSD.x++); return n; };
 const dpsDbg = msg => { if (!DPS_DBG) return; if (msg === 'anim: bilan du geste') msg = DPSD.m ?? msg; else DPSD.m = msg; console.log(msg); let e = document.getElementById('dv-dbg'); if (!e) { e = document.createElement('div'); e.id = 'dv-dbg'; e.setAttribute('role', 'status'); document.body.append(e); }
-  const js = [...document.scripts].map(s => s.src).find(s => /app\.js/.test(s))?.replace(/^.*\//, '') ?? '?', r = dpsAnimSet();
-  e.textContent = msg + ' · dernier rendu : ' + DPSD.last + ' ' + DPSD.ms.toFixed(1) + ' ms, animate() appelés=' + DPSD.a + ', annulés par le curseur=' + DPSD.c + ', annulés autrement=' + DPSD.x + ' · rendus : en place=' + DPSD.p + ', reconstruction=' + DPSD.r + ', complets=' + DPSD.d + ', pour ce geste=' + DPSD.g + ' · réglage=' + (r === '1' ? 'forcé oui' : r === '0' ? 'forcé non' : 'système') + ' · js=' + js + ' · sw=' + (navigator.serviceWorker?.controller ? 'oui' : 'non'); };
-const DPS_ANIM = { rowMs: 420, rowEase: 'cubic-bezier(.2,.7,.2,1)', barSec: 1.4, barFallbackMs: 650, enter: 1400, burst: 6 };   // reprise de a3747e36 (version vue par le user) : lignes 420 ms, liquide 1,4 s ; burst : crans en 200 ms au-delà desquels l'état final est posé d'un coup
+  const js = [...document.scripts].map(s => s.src).find(s => /app\.js/.test(s))?.replace(/^.*\//, '') ?? '?';
+  e.textContent = msg + ' · dernier rendu : ' + DPSD.last + ' ' + DPSD.ms.toFixed(1) + ' ms, animate() appelés=' + DPSD.a + ', annulés=' + DPSD.x + ' · rendus : reconstruction=' + DPSD.r + ', complets=' + DPSD.d + ', pour ce geste=' + DPSD.g + ' · js=' + js + ' · sw=' + (navigator.serviceWorker?.controller ? 'oui' : 'non'); };
+const DPS_ANIM = { rowMs: 420, rowEase: 'cubic-bezier(.2,.7,.2,1)' };   // a3747e36 (version vue par le user) : lignes 420 ms ; le liquide remplit les barres en 1,4 s (Lq)
 const SHOT = location.search.includes('shot');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || SHOT;
 if (SHOT) document.documentElement.classList.add('static');
@@ -58,7 +55,7 @@ const I18N = {
   moreW: ['+ {n} other weapon skill{s}', '+ {n} autre{s} compétence{s} d’arme'], lessW: ['Only weapons in use', 'Seulement les armes utilisées'],
   viewT: ['Display', 'Affichage'], viewList: ['List', 'Liste'], viewGrid: ['Grid, as in the addon', "Grille, comme dans l'addon"],
   share: ['Share', 'Partager'], close: ['Close', 'Fermer'],
-  geLvl: ['average level', 'niveau moyen'], allR: ['All', 'Toutes'], usTip: ['Americas and Oceania (Blizzard US region)', 'Amériques et Océanie (région Blizzard US)'], frData: ['Data from', 'Données de'], frNow: ['just now', 'à l’instant'], frAgo: ['{n} min ago', 'il y a {n} min'], frAgoH: ['{n} h ago', 'il y a {n} h'], frAgoD: ['{n} d ago', 'il y a {n} j'], frSrc: ['source', 'source'], gePick: ['Photo', 'Photo'], gePickTop: ['Top 20 by {s}', 'Top 20 par {s}'], phTop: ['Top 20', 'Top 20'], phRoster: ['Raid roster, last 4 weeks', 'Roster de raid, 4 dernières semaines'], phKills: ['Boss kills · {r}', 'Kills de boss · {r}'], phFirst: ['First kill', 'Premier kill'], phRaids: ['Raids', 'Raids'], phSrcRoster: ['Most present on boss kills, last 4 weeks', 'Les plus présents sur les kills de boss, 4 dernières semaines'], phSrcKill: ['Exact roster of {b}, {d}', 'Roster exact de {b}, {d}'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
+  geLvl: ['average level', 'niveau moyen'], allR: ['All', 'Toutes'], usTip: ['Americas and Oceania (Blizzard US region)', 'Amériques et Océanie (région Blizzard US)'], frData: ['Data from', 'Données de'], frNow: ['just now', 'à l’instant'], frAgo: ['{n} min ago', 'il y a {n} min'], frAgoH: ['{n} h ago', 'il y a {n} h'], frAgoD: ['{n} d ago', 'il y a {n} j'], frSrc: ['source', 'source'], gePick: ['Photo', 'Photo'], gePickTop: ['Top 20 by {s}', 'Top 20 par {s}'], phTop: ['Top 20', 'Top 20'], phRoster: ['Raid roster, last 4 weeks', 'Roster de raid, 4 dernières semaines'], phKills: ['Boss kills · {r}', 'Kills de boss · {r}'], phFirst: ['First kill', 'Premier kill'], phRaids: ['Warcraft Logs, last 4 weeks:', 'Logs Warcraft Logs, 4 dernières semaines :'], phRaidsT: ['Kills seen in the tracked logs, not the total progress', 'Kills vus dans les logs suivis, pas la progression totale'], phSrcRoster: ['Most present on boss kills, last 4 weeks', 'Les plus présents sur les kills de boss, 4 dernières semaines'], phSrcKill: ['Exact roster of {b}, {d}', 'Roster exact de {b}, {d}'], geRank: ['{r} in {s}, Forever {g}', '{r} en {s}, Forever {g}'], geSeen: ['{a}/{b} characters discovered for the photo', '{a}/{b} personnages découverts pour la photo'], geTaking: ['Taking the photo… {a}/{b}', 'Photo en cours… {a}/{b}'], geNoReloadS: ['no need to reload', 'inutile de recharger'], geNoReload: ['it fills in by itself, no need to reload', 'elle se complète toute seule, inutile de recharger'], geStopS: ['{a}/{b} for now', '{a}/{b} pour l’instant'], geStop: ['{a} of {b} found for now · the rest will appear on a later visit', '{a} sur {b} trouvés pour l’instant · les autres apparaîtront lors d’une prochaine visite'], geWait: ['Photo on its way…', 'La photo arrive…'], geDl: ['Download the photo', 'Télécharger la photo'], geArm: ['Armory', 'Armurerie'],
   gphBtn: ['Guild photo', 'Photo de guilde'], gphWait: ['Gathering the guild… {a} / {b}', 'La guilde se rassemble… {a} / {b}'], gphNone: ['No 3D portrait is available for this guild yet. Try again in a few minutes.', 'Aucun portrait 3D n’est encore disponible pour cette guilde. Réessaie dans quelques minutes.'], gphSub: ['Top {n} members · Overall score', 'Les {n} meilleurs membres · Score global'],
   hsBtn: ['Hiscores image', 'Image Hiscores'], hsDl: ['Download PNG', 'Télécharger PNG'], hsCopy: ['Copy image', "Copier l'image"], hsCopied: ['Copied', 'Copiée'], hsNoCopy: ['Copy not allowed here', 'Copie impossible ici'],
   hsSkill: ['Skill', 'Compétence'], hsRank: ['Rank', 'Rang'], hsLevel: ['Level', 'Niveau'], hsWeek: ['7 days', '7 jours'], copied: ['Link copied', 'Lien copié'],
@@ -4076,7 +4073,7 @@ const GuildHead = (() => {
   // ligne « Raids » et source du choix, sous le nom (admins, quand les logs sont là)
   const extraHtml = () => { const R = xtra(); if (!R) return ''; const v = setOf(), wcl = u => `<a href="${esc(u || 'https://www.warcraftlogs.com/')}" target="_blank" rel="noopener noreferrer">Warcraft Logs</a>`, x = v.startsWith('kill:') && killOf(v.slice(5));
     const src = v.startsWith('roster:') ? `${esc(t('phSrcRoster'))} · ${wcl()}` : x ? `${x.k.first ? `<b>★ ${esc(t('phFirst'))}</b> · ` : ''}${esc(t('phSrcKill', { b: x.k.boss, d: day(x.k.at) }))} · ${wcl(x.k.url)}` : '';
-    return `<p class="ge-rd"><span>${t('phRaids')}</span> ${R.map(r => `${esc(r.name)}${r.of ? ` <b>${r.done}/${r.of}</b>` : ''}`).join(' · ')}</p>${src ? `<p class="ge-src">${src}</p>` : ''}`; };
+    return `<p class="ge-rd"><span title="${esc(t('phRaidsT'))}">${t('phRaids')}</span> ${R.map(r => `${esc(r.name)}${r.of ? ` <b>${r.done}/${r.of}</b>` : ''}`).join(' · ')}</p>${src ? `<p class="ge-src">${src}</p>` : ''}`; };
   const repick = () => { const p = $('#ge .ge-pk'); if (p && !p.contains(document.activeElement)) { const h = p.hidden; p.outerHTML = pickHtml(); if (h) $('#ge .ge-pk').hidden = true; } };
   const ordered = (L, set) => { if (set === 'top:score') return GuildPhoto.best(L); const sk = skillById(set.slice(4)), v = p => +(sk.get?.(p)) || 0;
     return [...L].filter(p => !p.optout).sort((a, b) => v(b) - v(a)); };
@@ -8058,7 +8055,6 @@ Object.assign(I18N, {
   dvNone: ['Nothing yet', 'Rien pour l’instant'], dvBossNoneT: ['Not enough parses on this boss yet', 'Pas encore assez de parses sur ce boss'], dvBossNoneP: ['No spec has enough parses near any percentile on {b} yet. The ranking of all bosses of the raid is more useful for now.', 'Aucune spé n’a assez de parses sur {b} pour l’instant. Le classement de tous les boss du raid est plus utile en attendant.'], dvBossAll: ['See all bosses', 'Voir tous les boss'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvCvT: ['Percentile', 'Percentile'], dvCvLess: ['One percentile lower', 'Un percentile de moins'], dvCvMore: ['One percentile higher', 'Un percentile de plus'], dvCvPct: ['percentile', 'percentile'], dvCvAll: ['All percentiles', 'Tous les percentiles'], dvCvHint: ['Drag to pick a percentile', 'Glissez pour choisir un percentile'], dvCvRef: ['Ref. {n}', 'Réf. {n}'],
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
-  dvCvAnim: ['Animations', 'Animations'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
   dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré'], dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés'],
@@ -8181,12 +8177,12 @@ const Dps2 = (() => {
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
-  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', animations ' + (dpsAnimOn() ? 'activées' : 'coupées')); const q = cvQ(p), ref = 80, M = J.method ?? {};
+  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches); const q = cvQ(p), ref = 80, M = J.method ?? {};
     return `<section class="dv-card dv-cv${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>
       <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}">${q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
       <button type="button" class="dv-cvb" data-cvstep="1" aria-label="${esc(t('dvCvMore'))}">+</button>
-      <button type="button" class="dv-cva" data-cvall aria-pressed="${q == null}">${t('dvCvAll')}</button><button type="button" class="dv-cva dv-cvan" data-cvanim aria-pressed="${dpsAnimOn()}">${t('dvCvAnim')}</button></div>
+      <button type="button" class="dv-cva" data-cvall aria-pressed="${q == null}">${t('dvCvAll')}</button></div>
       <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="${CVS.length - 1}" step="1" value="${cvIdx(q) ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(cvLab(q))}">
         <span class="dv-cvref" style="left:${(cvIdx(ref) / (CVS.length - 1) * 100).toFixed(2)}%"><i></i><b>${t('dvCvRef', { n: ref })}</b></span><span class="dv-cvk">${CVS.map((x, i) => `<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">${x === 0 ? esc(t('dvCvMinL')) : x === 100 ? esc(t('dvCvMaxL')) : x}</i>`).join('')}</span></div></div></section>`; };
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
@@ -8210,15 +8206,13 @@ const Dps2 = (() => {
   const cvDockAll = () => { cvDock(); requestAnimationFrame(cvDock); setTimeout(cvDock, 300); if (!cvRo && 'ResizeObserver' in window && $('.tabbar')) { cvRo = new ResizeObserver(cvDock); cvRo.observe($('.tabbar')); } };
   ['resize', 'orientationchange', 'load'].forEach(ev => addEventListener(ev, cvDock)); visualViewport?.addEventListener('resize', cvDock);
   const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return; cvOpen = !cvOpen; const P = $('#dps2-panel .dv-cv'); if (P) { P.classList.toggle('open', cvOpen); P.querySelector('.dv-cvq')?.setAttribute('aria-expanded', cvOpen); } };
-  document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold();
-    const bt = e.target.closest?.('#dps2-panel [data-cvanim]'); if (bt) { const on = !dpsAnimOn(); try { localStorage.setItem('dpsAnim', on ? '1' : '0'); } catch { /* navigation privée : réglage non mémorisé */ } bt.setAttribute('aria-pressed', on); dpsDbg('anim: réglage changé, animations ' + (on ? 'activées' : 'coupées')); } });
+  document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold(); });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('#dps2-panel .dv-cvq')) { e.preventDefault(); cvFold(); } });
   let cvRk = null, cvRaf = 0;   // cvRk : rangs affichés (éclat des lignes qui changent de rang)
-  const cvHtml = (p, patch) => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
+  const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
     const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b><small>${cls(d)}</small></span>`;
     const crv = r => p.b ? r.perBoss?.[p.b]?.curve : r.curve, rowO = r => p.b ? r.perBoss?.[p.b] : r, REF = !p.b && p.rl === 'dps' ? J.method?.refCurve?.[p.sc] : null;
     const bad = (r, i) => { const d = sp(r), n = cvN(p, r); return `<li class="dv-r dv-pnd dv-few" data-id="${esc(d.id)}" style="--col:${col(d)}"><span class="dv-rk num" aria-hidden="true">–</span>${img(d, 30)}${nm2(d)}<span class="dv-wt">${cvWhy(q, n, min, (crv(r) ?? []).some(v => v != null))}</span></li>`; };
-    if (patch && q == null) return null;
     let rowsH = '', ins = [], note = '';
     if (q == null) {   // boîtes
       const A = R.map(r => ({ r, d: sp(r), b: CV.box(crv(r), g, rowO(r)) })), ok = A.filter(x => x.b).sort((x, y) => y.b.med - x.b.med), hi = Math.max(200, Math.ceil(Math.max(0, ...ok.map(x => Math.max(x.b.hi ?? x.b.q3, x.b.best ?? 0))) / 200) * 200), X = v => (v / hi * 100).toFixed(2), st = hi / 4;
@@ -8234,7 +8228,6 @@ const Dps2 = (() => {
         S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;   // échelle FIXE : de 0 au maximum de tous les percentiles (plus haut parse lu), identique pour toutes les lignes et à chaque cran : rien ne saute
       ins = Rk.insufficient.map(x => x.r);
       const sv = d0 ? cvTicks(0, scHi) : [], spc = sv.map(s => xp(s / d0 * 100, S)), pr = cvRk; cvRk = new Map(L.map(r => [r.id, r.rank]));   // rangs du rendu précédent : éclat sur les lignes qui ont changé de rang
-      if (patch) return { L, S, pr, insT: ins.map(r => [sp(r).id, cvWhy(q, cvN(p, r), min, (crv(r) ?? []).some(v => v != null))]) };   // mise à jour en place : les données seules
       rowsH = `${d0 ? cvAxis(spc, sv, 'dv-cvaxb') : ''}<ol class="dv-list all dv-cvl" style="--tk:${cvGrid(spc)}">${L.map(r => { const T = tier(r.v);
         return `<li class="dv-r dv-cvbar${pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl0' : ''}" data-id="${esc(r.id)}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span></span>
           ${bar(r.ix ?? r.v, S, r, null, true)}<span class="dv-d dv-d1" title="${esc(t('dvIdxT', { v: r.v }))}"><span class="num">${fmt(r.val)}</span></span>${chip(r.dr)}</li>`; }).join('')}</ol>`;
@@ -8245,45 +8238,14 @@ const Dps2 = (() => {
       <p class="dv-leg"><span>${t('dvIdxL')}</span>${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: J.method?.tiers?.S ?? 110, a: J.method?.tiers?.A ?? 100, b: J.method?.tiers?.B ?? 92, a1: (J.method?.tiers?.S ?? 110) - 1, b1: (J.method?.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
   // le curseur ne redessine que la liste (jamais le curseur : il garde le doigt) ; les lignes glissent vers leur nouvelle place (FLIP)
   const cvSet = v => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(); };
-  // réordonnancement LIVE et instantané (17/12, user : le différé donnait du lag) : les lignes changent de place d'un coup, dans le même rendu que barres, chiffres, rangs et flèches ;
-  // aucune animation de position (lignes de même hauteur : ni chevauchement ni trou) ; seul retour : éclat de 120 ms sur les lignes qui changent de rang (.dv-fl)
-  // mise à jour EN PLACE (17/12, user : il restait du lag) : les 20 <li> restent dans le DOM ; à chaque cran on ne change que valeur, largeur de barre, rang, flèche, palier, et on déplace les <li> (insertBefore) ;
-  // jamais de innerHTML ni d'outerHTML sur la liste. Reconstruction complète seulement si l'ensemble des lignes change (spé qui devient mesurée ou non) ou depuis la vue boîte.
-  const cvTx = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
-  let cvFl = 0, cvTs = [], cvDrag = false;  
-  const cvPatch = p => { const D = cvHtml(p, true), old = $('#dps2-panel .dv-rank'), ol = old?.querySelector('ol.dv-cvl:not(.dv-cvin)'); if (!D || !ol) return false;
-    const lis = new Map([...ol.children].map(li => [li.dataset.id, li])), inl = old.querySelector('ol.dv-cvin'), ie = inl ? [...inl.children] : [];
-    if (lis.size !== D.L.length || D.L.some(r => !lis.has(r.id)) || ie.length !== D.insT.length || D.insT.some(([id], k) => ie[k].dataset.id !== id)) return false;
-    // transitions (17/12, user) : transform seulement (jamais width/left/height) ; FLIP 160 ms des lignes dont le rang change, scaleX 140 ms des barres (origine à gauche), interruptibles :
-    // les positions de départ sont lues AVANT d'annuler les animations en cours (position visuelle), donc pas de saut ; plus de 3 crans en 200 ms ou mouvement réduit : état final posé d'un coup
-    const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
-    const anim = dpsAnimOn() && cvTs.length <= DPS_ANIM.burst, first = new Map(), fw = new Map();
-    if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
-    ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) { DPSD.c++; an.cancel(); } });
-    const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
-    D.L.forEach((r, k) => { const li = lis.get(r.id), cur = ol.children[k]; if (cur !== li) ol.insertBefore(li, cur);
-      cvTx(li.querySelector('.dv-rk'), String(r.rank)); cvTx(li.querySelector('.dv-d1 .num'), fmt(r.val));
-      const T = tier(r.v), tb = li.querySelector('.dv-t'); if (tb && tb.textContent !== T) { tb.textContent = T; tb.className = 'dv-t dv-t' + T; tb.title = t('dvTierT', { t: T }); }
-      const d1 = li.querySelector('.dv-d1'); if (d1) d1.title = t('dvIdxT', { v: r.v });
-      const b = li.querySelector('.dv-bar'), w = xp(r.ix ?? r.v, D.S).toFixed(1); if (b) { b.dataset.w = w; const bi = b.firstElementChild; if (bi) bi.style.width = w + '%'; const m = b.lastElementChild; if (m && m.tagName === 'B') m.style.left = med + '%'; }
-      let ch = li.querySelector('.dv-dl'); if (r.dr == null) ch?.remove(); else if (!ch) li.insertAdjacentHTML('beforeend', chip(r.dr)); else { ch.className = 'dv-dl ' + (r.dr > 0 ? 'up' : r.dr < 0 ? 'dn' : 'eq'); cvTx(ch, r.dr > 0 ? '↑' + r.dr : r.dr < 0 ? '↓' + -r.dr : '='); ch.title = r.dr > 0 ? t('dpUp', { n: r.dr }) : r.dr < 0 ? t('dpDown', { n: -r.dr }) : t('dpSame'); }
-      if (D.pr?.has(r.id) && D.pr.get(r.id) !== r.rank) { li.classList.remove(un); li.classList.add(fl); } else if (li.classList.contains('dv-fl0') || li.classList.contains('dv-fl1')) li.classList.remove('dv-fl0', 'dv-fl1'); });
-    D.insT.forEach(([, s], k) => cvTx(ie[k].querySelector('.dv-wt'), s));
-    const lq = Lq.retarget(anim ? DPS_ANIM.barSec : 0);   // barres : le liquide remplit de la largeur courante vers la nouvelle en 1,4 s (comme a3747e36) ; sans animation : posée d'un coup
-    let na = 0;
-    if (anim) D.L.forEach(r => { const li = lis.get(r.id), id = r.id, dy = first.get(id) - li.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) na++, dpsAn(li, [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: DPS_ANIM.rowMs, easing: DPS_ANIM.rowEase });   // FLIP d'origine : de l'ancienne position (visuelle) vers la nouvelle, 420 ms
-      const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
-      if (!lq && bi && w0 != null && w1 > 1 && Math.abs(w0 - w1) > 1) na++, dpsAn(bi, [{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.barFallbackMs, easing: 'ease-out' }); });   // repli si le liquide n'a aucune barre à piloter
-    dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=origine 420 ms / liquide ' + DPS_ANIM.barSec + ' s, rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (!dpsAnimOn() ? 'animations coupées' : cvTs.length + ' crans en 200 ms') + ')') + ', lignes animées=' + na);
-    return true; };
-  // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
-  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
-    if (wasBar && cvPatch(p)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++; DPSD.g++; DPSD.last = 'patch'; DPSD.ms = performance.now() - t0; return; }
-    DPSD.r++; DPSD.g++; DPSD.last = 'reconstruction';
-    dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (wasBar ? 'aucun' : 'entrée ' + DPS_ANIM.enter + ' ms') + ', rows animées=0, chemin=reconstruction (' + (wasBar ? 'l’ensemble des lignes a changé' : 'depuis la vue boîte') + ')');
-    if (!wasBar) cvRk = null;
-    old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0); performance.measure('dv-cv', { start: t0 }); DPSD.ms = performance.now() - t0; };
+  // 17/12 (user : « ça fonctionne parfaitement » = a3747e36, retrouvé) : à chaque cran la liste est refaite (outerHTML), les barres se remplissent de leur largeur précédente (Lq.play, 1,4 s)
+  // et les lignes glissent vers leur nouvelle place (FLIP translateY, 420 ms) ; un seul rendu par image (voir le gestionnaire d'entrée) ; mouvement réduit système : rien ne bouge
+  let cvDrag = false;   // un doigt/une souris tient le curseur : le code n'y écrit jamais
+  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
+    if (!old.querySelector('.dv-cvbar')) cvRk = null;
+    old.outerHTML = cvHtml(p); Lq.play(); DPSD.r++; DPSD.g++; DPSD.last = 'reconstruction'; let na = 0;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#dps2-panel .dv-rank .dv-r[data-id]').forEach(x => { const t1 = was.get(x.dataset.id), dy = t1 == null ? 0 : t1 - x.getBoundingClientRect().top; if (Math.abs(dy) > 1) na++, dpsAn(x, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: DPS_ANIM.rowMs, easing: DPS_ANIM.rowEase }); });
+    DPSD.ms = performance.now() - t0; performance.measure('dv-cv', { start: t0 }); dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', chemin=reconstruction, lignes animées=' + na); };
   document.addEventListener('pointerdown', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvDrag = true; });
   ['pointerup', 'pointercancel', 'change'].forEach(ev => document.addEventListener(ev, () => { cvDrag = false; }));
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
@@ -8339,15 +8301,11 @@ const Dps2 = (() => {
     const play = (instant, sec = 1.4) => { TR = sec; cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
       const N = [...document.querySelectorAll('#dps2-panel .dv-bar[data-lq]')].map(b => { const i = b.querySelector('i'), svg = i?.querySelector('svg'), to = +b.dataset.w || 0, id = b.dataset.lq;
         return svg ? { b, i, svg, p: svg.children[0], g: svg.children[1], bb: svg.children[2], id, to, from: instant ? to : W0.has(id) ? W0.get(id) : 0, on: false } : null; }).filter(Boolean);
-      if (!dpsAnimOn()) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
       B = N; if (!B.length) return; t0 = performance.now(); last = 0; seen = true; paint(0, t0 / 1e3, 0);
       const el = $('#dps2-panel .dv-rank'); if (el && 'IntersectionObserver' in window) { io = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }); io.observe(el); }
       wake(); };
-    // retarget : mise à jour en place (curseur) : les largeurs lues dans data-w, posées d'un coup, sans remplissage
-    // dur (s) : régime riche, la barre se remplit de sa largeur visuelle courante vers la nouvelle ; sans dur : posée d'un coup (régime rapide)
-    const retarget = dur => { B.forEach(d => { const w = +d.b.dataset.w || 0, c = d.cur ?? d.to; d.from = dur ? c : w; d.to = w; d.cur = d.from; d.i.style.width = d.cur + '%'; });
-      if (dur && B.length) { TR = dur; t0 = performance.now(); last = 0; paint(0, t0 / 1e3, 0); wake(); } return B.length; };
-    return { play, retarget }; })();
+    return { play }; })();
   const chip = dr => dr == null ? '' : dr > 0 ? `<span class="dv-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dv-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dv-dl eq" title="${esc(t('dpSame'))}">=</span>`;
   const seg = (k, cur, opts, lab) => `<div class="dv-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-dv="${k}" data-v="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
   const rgL = p => ({ all: t('dpAll'), eu: 'EU', us: 'US', gap: t('dpGapO') })[p.rg];
@@ -8368,15 +8326,6 @@ const Dps2 = (() => {
         <div class="dv-pb">${m ? two(t('dvBefore'), b0) + two(t('dvAfter'), a0) : two(t('dvEst'), b0, s.estPct)}</div>
         <p class="dv-ps">${m ? t('dvPatchS', { e: pc(s.estPct, 0), m: pc(s.measuredPct), a: b0, b: a0 }) + ci : t(s.status === 'estimé' ? 'dvPatchE2' : 'dvPatchW', { n: Array.isArray(s.n) ? s.n[1] ?? 0 : 0 })}</p></li>`; };
     return `<section class="dv-card dv-patch"><span class="dv-badge">${t(ms.length ? 'dvPatchM' : 'dvPatchE', { d: dm(pt.date) })}</span>${/^https:\/\//.test(pt.source || '') ? ` <a class="dv-src" href="${esc(pt.source)}" target="_blank" rel="noopener noreferrer">${t('dvPatchSrc')}</a>` : ''}<h2>${h}</h2><p class="dv-sub2">${t('dvPatchD')}</p><ul>${ps.map(it).join('')}</ul></section>`; };
-
-  const kfs = (p, L) => { const K = J.keys ?? {}, def = isDef(p) && p.rl === 'dps' && p.sc === 'single', by = o => L.find(x => x.id === sp(o).id);
-    const top = L[0], tv = o => (x => Number.isFinite(x) ? fmt(x) : o.v)(num(o.dv?.[P80() ? 'p80' : 'r100'])), rise = def && K.rise ? by(K.rise) && { r: by(K.rise), v: K.rise.move } : (x => x && { r: x, v: x.dr })(L.filter(r => r.dr > 0).sort((a, b) => b.dr - a.dr)[0]);
-    const gap = def && K.euUs ? by(K.euUs) && { r: by(K.euUs), v: `${K.euUs.lead} ${pc(Math.abs(K.euUs.pct))}` } : (x => x && { r: x, v: `${x.gap >= 0 ? 'EU' : 'US'} ${pc(Math.abs(x.gap))}` })(L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0]);
-    // effet du combat à plusieurs cibles : la spé qui gagne le plus entre « Cible unique » et « Tous les boss » (indice « Tous les boss »)
-    const one = rows({ ...p, md: 'live' }, 'single'), all = rows({ ...p, md: 'live' }, 'all'), cv = def && K.cleave ? (x => x && { r: x, v: K.cleave.idxAll })(one.find(x => x.id === sp(K.cleave).id))
-      : (x => x && { r: x.a, v: x.a.v })(all.map(a => ({ a, d: a.v - (one.find(o => o.id === a.id)?.v ?? a.v) })).sort((x, y) => y.d - x.d)[0]);
-    const kf = (lab, o, cl = '') => `<div class="dv-card dv-kf"><span>${lab}</span>${o?.r ? `<p>${img(o.r, 34)}<b style="color:${col(o.r)}">${name(o.r)}</b><em class="num ${cl}">${o.v}</em></p>` : `<p class="dv-none">${t('dvNone')}</p>`}</div>`;
-    return `<div class="dv-kfs">${kf(t(p.sc === 'single' ? 'dvKfTop1' : 'dvKfTopA'), top && { r: top, v: tv(top) })}${kf(t('dvKfRise'), rise && { ...rise, v: '↑' + rise.v }, 'up')}${kf(t('dvKfGap'), gap)}${kf(t('dvKfAll'), cv)}</div>`; };
 
   const rankHtml = (p, L, S) => { const pend = Object.fromEntries((J.patches ?? []).slice(-1).flatMap(x => x.specs ?? []).filter(s => s.status !== 'mesuré').map(s => [sp(s).id, s.estPct])), cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), M = J.method ?? {};
     const K = RK(), MU = p.rl === 'heal' ? 'HPS' : 'DPS', lessK = k => esc(t('dvLessK', { k: k.toLocaleString(locale()) })), nT = d => Number.isFinite(num(d.n)) ? ' · ' + t(d.nPlus ? 'dvNPlus' : 'dvNK', { n: fmt(d.n) }) : '';
@@ -8431,7 +8380,7 @@ const Dps2 = (() => {
     return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, J.source || 'Warcraft Logs')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
-      ${controls(p)}${bossHas(p) ? `${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}${kfs(p, L)}
+      ${controls(p)}${bossHas(p) ? `${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}
       <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80() ? 'dvDayP' : 'dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>` : bossNone(p)}
       ${foot(p)}</div>`; };
 

@@ -167,7 +167,7 @@ test('barres animées (17/12, user) : liquide de l’ancien classement sur les b
   assert.match(mod, /\$\{bar\(r\.v, S, r, p\.rl === 'dps' && p\.md === 'live' \? pend\[r\.id\] : null, true\)\}/, 'lignes classées : barre animée');
   assert.doesNotMatch(mod.match(/const patchHtml = [\s\S]+?\n  const /)[0], /, true\)/, 'carte du patch : barres fixes');
   assert.match(mod, /data-lq="\$\{esc\(d\.id\)\}" data-w="\$\{w\}"/); assert.match(mod, /<section class="dv-card dv-rank\$\{p8 \? ' dv-p80' : ''\}">\$\{lqDefs\(L\)\}/);
-  assert.match(app, /const dpsAnimOn = \(\) =>/); assert.match(app, /if \(!dpsAnimOn\(\)\) \{ N\.forEach\(d => W0\.set\(d\.id, d\.to\)\); B = \[\]; return; \}/);
+  assert.match(app, /if \(matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) \{ N\.forEach\(d => W0\.set\(d\.id, d\.to\)\); B = \[\]; return; \}/);
   assert.match(mod, /el\.innerHTML = html\(\); chart\(\); Lq\.play\(\);/); assert.match(mod, /document\.hidden/);
   assert.match(css, /\.dv-bar\.lq i\{background:none;box-shadow:none\}/);
   assert.ok(css.indexOf('.dv-bar.lq i') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
