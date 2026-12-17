@@ -8268,12 +8268,12 @@ const Dps2 = (() => {
       let ch = li.querySelector('.dv-dl'); if (r.dr == null) ch?.remove(); else if (!ch) li.insertAdjacentHTML('beforeend', chip(r.dr)); else { ch.className = 'dv-dl ' + (r.dr > 0 ? 'up' : r.dr < 0 ? 'dn' : 'eq'); cvTx(ch, r.dr > 0 ? '↑' + r.dr : r.dr < 0 ? '↓' + -r.dr : '='); ch.title = r.dr > 0 ? t('dpUp', { n: r.dr }) : r.dr < 0 ? t('dpDown', { n: -r.dr }) : t('dpSame'); }
       if (D.pr?.has(r.id) && D.pr.get(r.id) !== r.rank) { li.classList.remove(un); li.classList.add(fl); } else if (li.classList.contains('dv-fl0') || li.classList.contains('dv-fl1')) li.classList.remove('dv-fl0', 'dv-fl1'); });
     D.insT.forEach(([, s], k) => cvTx(ie[k].querySelector('.dv-wt'), s));
-    Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0);   // riche : remplissage liquide de la largeur courante vers la nouvelle ; rapide : posée d'un coup + scaleX
+    Lq.retarget(0);   // le liquide ne pilote plus la largeur au curseur : posée d'un coup, la transition visible est le scaleX ci-dessous (indépendant du liquide, qui habille la barre)
     let si = 0, na = 0;
     if (anim) D.L.forEach(r => { const li = lis.get(r.id), id = r.id, dy = first.get(id) - li.getBoundingClientRect().top;
       if (Math.abs(dy) > 1) na++, dpsAn(li, [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
       const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
-      if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) na++, dpsAn(bi, [{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
+      if (bi && w0 != null && w1 > 1 && Math.abs(w0 - w1) > 1) na++, dpsAn(bi, [{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: R ? DPS_ANIM.richBar : DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche (largeur visuelle de départ lue avant l'annulation), 650 ms en riche, 140 ms en rapide ; indépendant du liquide
     dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (!dpsAnimOn() ? 'animations coupées' : cvTs.length + ' crans en 200 ms') + ')') + ', lignes animées=' + na);
     return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang

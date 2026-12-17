@@ -204,7 +204,7 @@ test('transitions fluides (17/12, user) : FLIP 160 ms et scaleX 140 ms, uniqueme
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   const fn = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes('{ duration: DPS_ANIM.fastRow, easing: \'ease-out\' }') && fn.includes("transform: 'translateY('"));
-  assert.ok(fn.includes('{ duration: DPS_ANIM.fastBar, easing: \'ease-out\' }') && fn.includes("transform: 'scaleX('"));
+  assert.ok(fn.includes('duration: R ? DPS_ANIM.richBar : DPS_ANIM.fastBar') && fn.includes("transform: 'scaleX('"));
   assert.ok(fn.includes('cvTs.length <= DPS_ANIM.burst') && fn.includes('now - x < 200') && fn.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"));
   assert.ok(fn.indexOf('first.set(id, li.getBoundingClientRect().top)') < fn.indexOf('an.cancel()'), 'positions visuelles lues avant d’annuler les animations en cours');
   assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'jamais width/left/height');
@@ -218,8 +218,8 @@ test('deux régimes d’animation (17/12, user : retrouver le liquide et le dép
   assert.ok(app.indexOf('const DPS_ANIM') < 2500, 'constantes en tête de fichier');
   const fn = app.match(/  const cvPatch = [\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes("easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards'"), 'cascade de 12 ms, 8 lignes au plus');
-  assert.ok(fn.includes('duration: DPS_ANIM.richRow') && fn.includes('Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0)'));
-  assert.ok(fn.includes('if (!R && bi && w0 > 1'), 'scaleX seulement en régime rapide : le liquide remplit en riche');
+  assert.ok(fn.includes('duration: DPS_ANIM.richRow') && fn.includes('Lq.retarget(0);'));
+  assert.ok(fn.includes('if (bi && w0 != null && w1 > 1') && fn.includes('duration: R ? DPS_ANIM.richBar : DPS_ANIM.fastBar'), 'scaleX en rapide ET en riche, indépendant du liquide');
   assert.ok(app.includes('rich = now - cvIn > DPS_ANIM.calm'), '150 ms sans entrée : régime riche');
   assert.ok(app.includes("cvSet('', true)") && app.includes('cvNext(q, +b.dataset.cvstep)), true)'), 'clics : régime riche');
   assert.ok(app.includes('Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0)'), 'entrée depuis la vue boîte : 900 ms');
@@ -269,7 +269,7 @@ test('séquence réelle (17/12) : cvPatch exécuté sur une maquette DOM, 2 lign
   assert.equal(r.order, 'BA'); assert.equal(rows.length, 2);
   rows.forEach(x => { assert.notEqual(x.from, x.to); assert.equal(x.to, 'none'); assert.equal(x.duration, 380); assert.equal(x.easing, 'ease-in-out'); });
   assert.deepEqual(rows.map(x => x.from), ['translateY(50px)', 'translateY(-50px)']); assert.deepEqual(rows.map(x => x.delay), [0, 12]);
-  assert.deepEqual(r.log.find(x => 'retarget' in x), { retarget: 0.65 });
+  assert.deepEqual(r.log.find(x => 'retarget' in x), { retarget: 0 }, 'le liquide ne pilote plus la largeur'); const rb = r.log.filter(x => x.name === 'i'); assert.ok(rb.length >= 1 && rb.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 650 && x.easing === 'ease-out'), 'barre en riche : scaleX 650 ms, sans dépendre du liquide');
   const q = run(false, true); assert.equal(q.log.filter(x => x.name?.startsWith('li:')).every(x => x.duration === 160), true); assert.deepEqual(q.log.find(x => 'retarget' in x), { retarget: 0 });
   const bi = q.log.filter(x => x.name === 'i'); assert.ok(bi.length >= 1 && bi.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 140), 'barre : scaleX 140 ms de la largeur visuelle de départ');
   assert.equal(run(true, false).log.filter(x => x.name).length, 0, 'animations coupées : aucun animate()');
