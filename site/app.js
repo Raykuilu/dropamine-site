@@ -2183,7 +2183,7 @@ Object.assign(I18N, {
     'Le grand livre du serveur : qui joue, quoi et comment, d’après {n} personnages {m} de niveau 10 ou plus, lus sur l’armurerie officielle.'],
   cxLedeK: ['The great book of the server: who plays, what and how. {n} {m} characters known, {r} of them read in detail on the official armory.',
     'Le grand livre du serveur : qui joue, quoi et comment. {n} personnages {m} connus, dont {r} lus en détail sur l’armurerie officielle.'],
-  cxUpdated: ['Updated {d}', 'Mis à jour le {d}'], cxPaused: ['Read paused', 'Relevé en pause'],
+  cxUpdated: ['Updated {d}', 'Mis à jour le {d}'], cxUpdAt: ['{d}, {h}', '{d} à {h}'], cxPaused: ['Read paused', 'Relevé en pause'],
   cxToc: ['Contents', 'Sommaire'], cxChN: ['Chapter {n}', 'Chapitre {n}'], cxLoading: ['Opening the book…', 'Ouverture du livre…'],
   cxCh1: ['Population', 'Population'], cxCh2: ['Classes & races', 'Classes & races'], cxCh3: ['Combat', 'Combat'], cxCh4: ['Adventure', 'Aventure'],
   cxCh5: ['Professions', 'Métiers'], cxCh6: ['Records', 'Records'], cxCh7: ['Did you know?', 'Le saviez-vous ?'], cxCh8: ['Game modes', 'Modes de jeu'],
@@ -2900,6 +2900,11 @@ const cxRsL = id => id === 0 ? t('cxRs0') : id === 'all' ? t('cxRsAll') : rsLabe
 const cxRegL = r => r === 'all' ? t('cxRegAll') : String(r).toUpperCase();
 const cxSel = () => CX_OPEN ? { r: CX_R, rs: CX_RS } : { r: state.region, rs: [1, 2, 3, 15].includes(+state.rs) ? +state.rs : 1 };
 const cxPath = (r, rs) => `/hs/codex?r=${r}&rs=${rs}`;
+// 17/12 (CHEF) : date du dernier calcul (stats.at, repli j.at), à l'heure de Paris (calcul quotidien vers 6 h) : « 17/12 à 06:00 » / « Dec 17, 06:00 » ; champ absent ou illisible : rien
+const cxStamp = v => { const d = v ? new Date(v) : null; if (!d || !Number.isFinite(+d)) return '';
+  const P = o => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour12: false, ...o }).formatToParts(d).map(x => [x.type, x.value])), x = P({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }), h = `${x.hour === '24' ? '00' : x.hour}:${x.minute}`;
+  const dd = LANG === 'fr' ? `${x.day}/${x.month}` : new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', month: 'short', day: 'numeric' }).format(d);
+  return t('cxUpdAt', { d: dd, h }); };
 function renderCodex() {
   const box = $('#stats-panel'); if (!box) return;
   const { r, rs } = cxSel(), world = CX_OPEN, path = cxPath(r, rs), j = Hs.peek(path);
@@ -2916,7 +2921,7 @@ function renderCodex() {
   // seulement s'il y a des personnages à demander, et on ne redessine que si me-dash est vraiment arrivé : un compte connecté sans personnage
   // (Blizzard bloqué : charsBlocked, ou aucun personnage) faisait boucler renderStats sans fin (promesses résolues aussitôt, page figée sur le squelette)
   if (Bnet.logged() && !MEDASH && (Bnet.keys?.() || []).length) loadMeDash().then(m => { if (m && state.view === 'stats') renderStats(); });
-  const s = j.stats || {}, B = cxBase(j), m = cxRsL(world ? rs : j.rs), up = j.at ? new Date(j.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+  const s = j.stats || {}, B = cxBase(j), m = cxRsL(world ? rs : j.rs), up = cxStamp(j.stats?.at ?? j.at);
   const byRs = j.compare?.types || {}, kBy = j.known?.byRs || {};
   const chip = (attr, v, on, label, n) => `<button type="button" class="cx-chip${on ? ' on' : ''}" ${attr}="${v}" aria-pressed="${on}">${esc(label)}${n != null ? `<span class="num">${fmt(n)}</span>` : ''}</button>`;
   // admins : la pastille du type inconnu (0), si une réponse rs=0 (demandée en fond) est bien du type 0 et en compte
@@ -2938,7 +2943,7 @@ function renderCodex() {
     <section class="cx-cover" style="--img:url('img/codex/couverture.jpg')"><div class="cx-cv-in">
       <span class="cx-eye">${t('cxEyebrow', { r: esc(cxRegL(r)), m: esc(m) })}</span><h1>${t('stTitle')}</h1>
       <p class="cx-lede">${only ? t('cxLede0', { n: fmt(B.n) }) : world && B.pop ? t('cxLedeW', { n: fmt(B.n), r: fmt(B.read), w: esc(`${cxRegL(r)} · ${cxRsL(rs)}`) }) : B.known ? t('cxLedeK', { n: fmt(B.n), r: fmt(B.read), m: esc(m) }) : t('cxLede', { n: fmt(s.n || 0), m: esc(m) })}</p>
-      <div class="cx-meta snote"><span>${t('cxUpdated', { d: up })}</span>${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
+      <div class="cx-meta snote">${up ? `<span>${t('cxUpdated', { d: up })}</span>` : ''}${Pause.paused() ? `<span class="cx-pill">${t('cxPaused')}</span>` : ''}</div>
       <div class="cx-cnts">${cnt(B.n, t('stChars'))}${cnt(B.lvl60, t('stLvl60'))}${cnt(B.guilds, t('stGuilds'))}${s.n ? cnt(s.pvp?.hk || 0, t('stHk')) : ''}</div>
       <div class="cx-chips" role="group" aria-label="${esc(t('fMode'))}">${chips}${world ? '' : chip0}</div></div></section>
     <div class="cx-lay"><nav class="cx-toc" aria-label="${esc(t('cxToc'))}"><b>${t('cxToc')}</b>${chapters.map(([i]) =>
