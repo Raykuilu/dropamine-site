@@ -8167,6 +8167,7 @@ const Dps2 = (() => {
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
     P.querySelector('.dv-cvq').innerHTML = q == null ? '<b>—</b>' : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`;
     P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); r.value = q ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : ord(q)); };
+  let cvFz = null, cvLast = null, cvTm = 0;   // cvFz : ordre figé pendant le glissement (17/12, user : lignes qui se chevauchent sur mobile)
   const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
     const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b><small>${cls(d)}</small></span>`;
     const crv = r => p.b ? r.perBoss?.[p.b]?.curve : r.curve, rowO = r => p.b ? r.perBoss?.[p.b] : r, REF = !p.b && p.rl === 'dps' ? J.method?.refCurve?.[p.sc] : null;
@@ -8184,6 +8185,8 @@ const Dps2 = (() => {
     } else {   // barres au percentile q
       const Rk = CV.rank(R, g, q, p.b, REF), r50 = new Map(CV.rank(R, g, 50, p.b, REF).rows.map(x => [sp(x.r).id, x.rank])), L = Rk.rows.map(x => ({ ...sp(x.r), v: Math.round(x.idx ?? 100), val: x.val, rank: x.rank, dr: r50.has(sp(x.r).id) ? r50.get(sp(x.r).id) - x.rank : null })), S = scale(L.length ? L : [{ v: 100 }]);
       ins = Rk.insufficient.map(x => x.r);
+      if (cvFz) { const pos = new Map(cvFz.order.map((id, i) => [id, i])); L.sort((x, y) => (pos.get(x.id) ?? 1e9) - (pos.get(y.id) ?? 1e9)); L.forEach(r => { const f = cvFz.meta.get(r.id); if (f) { r.rank = f.rank; r.dr = f.dr; } }); }   // glissement en cours : ordre, rangs et flèches figés ; barres et chiffres suivent
+      else cvLast = { order: L.map(r => r.id), meta: new Map(L.map(r => [r.id, { rank: r.rank, dr: r.dr }])) };
       rowsH = `<ol class="dv-list all dv-cvl">${L.map(r => { const T = tier(r.v);
         return `<li class="dv-r dv-cvbar" data-id="${esc(r.id)}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span></span>
           ${bar(r.v, S, r, null, true)}<span class="dv-d dv-d1" title="${esc(t('dvIdxT', { v: r.v }))}"><span class="num">${fmt(r.val)}</span></span>${chip(r.dr)}</li>`; }).join('')}</ol>`;
@@ -8193,11 +8196,15 @@ const Dps2 = (() => {
     return `<section class="dv-card dv-rank dv-cvon"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvRankL'))}</small></h2><p class="dv-note" role="note">${note}</p>${rowsH}${IN}
       <p class="dv-leg"><span>${t('dvIdxL')}</span>${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: J.method?.tiers?.S ?? 110, a: J.method?.tiers?.A ?? 100, b: J.method?.tiers?.B ?? 92, a1: (J.method?.tiers?.S ?? 110) - 1, b1: (J.method?.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
   // le curseur ne redessine que la liste (jamais le curseur : il garde le doigt) ; les lignes glissent vers leur nouvelle place (FLIP)
-  const cvSet = v => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(); };
-  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
+  const cvSet = (v, live) => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(!live); };
+  const cvList = (anim = true) => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
     old.outerHTML = cvHtml(p); Lq.play();
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#dps2-panel .dv-rank .dv-r[data-id]').forEach(x => { const t0 = was.get(x.dataset.id), dy = t0 == null ? 0 : t0 - x.getBoundingClientRect().top; if (Math.abs(dy) > 1) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' }); }); };
-  document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (r) cvSet(String(Math.round(+r.value))); });
+    if (anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#dps2-panel .dv-rank .dv-r[data-id]').forEach(x => { const t0 = was.get(x.dataset.id), dy = t0 == null ? 0 : t0 - x.getBoundingClientRect().top; if (Math.abs(dy) > 1) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 150, easing: 'ease-out' }); }); };
+  const cvRelease = () => { clearTimeout(cvTm); if (!cvFz) return; cvFz = null; cvList(true); };   // relâchement ou 200 ms sans mouvement : réordonnancement d’un coup, 150 ms
+  document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
+    const v = Math.round(+r.value / 5) * 5; r.value = v;   // pas de 5 : les 21 points mesurés, aucune interpolation visible ; − et + restent à l’unité
+    if (!cvFz && cvLast && cvQ(P()) != null) cvFz = cvLast; cvSet(String(v), true); clearTimeout(cvTm); cvTm = setTimeout(cvRelease, 200); });
+  document.addEventListener('change', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvRelease(); });
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return;
     if (b.dataset.cvall != null) { cvSet(''); return; }
     const q = cvQ(P()); cvSet(String(Math.max(0, Math.min(100, (q ?? 80) + +b.dataset.cvstep)))); });

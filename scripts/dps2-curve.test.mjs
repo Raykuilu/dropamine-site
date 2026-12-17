@@ -90,3 +90,14 @@ test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extr�
   assert.ok(app.includes("b.part ? '' : `<i class=\"wh\""));
   assert.ok(app.includes("dvCvPart: ['ends not measured', 'extrémités non mesurées']"));
 });
+
+test('glissement du curseur (17/12, user sur mobile) : ordre figé pendant le glissement, pas de 5, réordonnancement au relâchement (150 ms, jamais en mouvement réduit)', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('if (cvFz) { const pos = new Map(cvFz.order.map('));   // ordre, rangs et flèches figés
+  assert.ok(app.includes('const v = Math.round(+r.value / 5) * 5; r.value = v;'));
+  assert.ok(app.includes('cvTm = setTimeout(cvRelease, 200)'));
+  assert.ok(app.includes("document.addEventListener('change', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvRelease(); });"));
+  assert.ok(app.includes("if (anim && !matchMedia('(prefers-reduced-motion: reduce)').matches)"));
+  assert.ok(app.includes("{ duration: 150, easing: 'ease-out' }"));
+  assert.ok(app.includes('cvSync(P()); cvList(!live); };'), 'pas d’animation pendant le glissement');
+});
