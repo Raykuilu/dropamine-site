@@ -8152,7 +8152,8 @@ const Dps2 = (() => {
   const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J);
   const cvQ = p => /^\d{1,3}$/.test(p.q) && +p.q <= 100 ? +p.q : null;
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
-  const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? o?.n ?? r.parses ?? r.n); return Number.isFinite(n) ? n : null; };
+  const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
+    return Number.isFinite(n) ? n : null; };
   const cvPanel = p => { const q = cvQ(p), ref = 80, M = J.method ?? {};
     return `<section class="dv-card dv-cv" aria-label="${esc(t('dvCvT'))}"><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>

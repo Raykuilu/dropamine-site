@@ -76,5 +76,7 @@ test('même piste en vue boîte et en vue barre (17/12, user) : 16 px dans les d
   const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.dv-bx\{position:relative;display:block;height:16px;min-width:0\}/);
   assert.match(css, /\.dv-cvl \.dv-bar\{height:16px\}/);
-  assert.match(css, /\.dv-cvin \.dv-r\{grid-template-areas:"rk ic nm nm nm" "\. \. wt wt wt"\}/);   // insuffisant sous le nom à 390 (check-layout)
+  assert.match(css, /\.dv-cvin \.dv-r\.dv-pnd>\.dv-wt\{grid-area:auto;grid-column:3\/-1;grid-row:2;justify-self:start\}/);   // insuffisant sous le nom à 390 (spécificité > .dv-r.dv-pnd>.dv-wt)
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('n = num(o?.parses ?? r.parses);'), 'jamais n (plafond 1 000) comme nombre de parses');
 });
