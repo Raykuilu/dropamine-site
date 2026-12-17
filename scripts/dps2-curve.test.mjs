@@ -293,3 +293,16 @@ test('libellé du cran à largeur fixe (17/12, user : « 95th percentile » rét
   assert.ok(app.includes('<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">') && app.includes('class="dv-cvref" style="left:'), 'graduations et repère Réf. en position absolue sur la piste');
   assert.match(css, /\.dv-cvk i\{[^}]*position:absolute|\.dv-cvk\{[^}]*\}[^]*?\.dv-cvk i\{position:absolute/);
 });
+
+test('boss sans données (17/12, user : « ces liens envoient vers une page DPS vide ») : lien DPS retiré si le boss n’a aucune spé mesurée (données chargées), état vide utile avec « Voir tous les boss »', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  const has = new Function('rows', 'J', 'ins', app.match(/  const bossHas = p => [^\n]*/)[0] + '; return bossHas;');
+  const J = { lists: { single: { dps: [{ perBoss: { 7: { curve: [null, null] } } }, { perBoss: { 8: { curve: [null, 400, 500] } } }, { perBoss: { 9: { insufficient: true, curve: [1, 2] } } }] } } };
+  const f = (rows, b) => has(() => rows, J, o => o.insufficient === true)({ sc: 'single', rl: 'dps', b });
+  assert.equal(f([], undefined), true, 'sans boss : rien à vérifier'); assert.equal(f([], '7'), false, 'courbe vide'); assert.equal(f([], '9'), false, 'insuffisante'); assert.equal(f([], '8'), true, 'un percentile mesuré'); assert.equal(f([{}], '7'), true, 'une ligne classée');
+  assert.ok(app.includes("${bossHas(p) ? `${cvOn(p) ? cvPanel(p) : ''}") && app.includes(': bossNone(p)}'), 'état vide à la place des cartes, du curseur et de la liste');
+  assert.ok(app.includes('data-dv="b" data-v=""') && app.includes("dvBossAll: ['See all bosses', 'Voir tous les boss']") && app.includes('Pas encore assez de parses sur ce boss'));
+  assert.ok(app.includes("return { render: draw, covers };") && app.includes('const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } catch { return true; } };'));
+  assert.ok(app.includes("Bnet.admin?.() && raid && e != null && dpsCovers(raid, e) ?")); assert.match(css, /\.dv-bnone\{display:grid/);
+  assert.equal((app.match(/dpsBoss\(/g) || []).length, 3, 'trois emplacements : course, derniers premiers kills, page guilde de la course');
+});

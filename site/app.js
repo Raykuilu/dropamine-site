@@ -616,7 +616,8 @@ const parisHm = ms => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit
 const parisDay = ms => new Date(ms).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: PARIS });
 const parisAt = ms => `${parisDay(ms)} · ${parisHm(ms)}`;
 // 16/12 (audit, règle 9) : un nom de boss mène au classement DPS de son raid, filtré sur ce boss ; admins seulement tant que la page DPS l'est
-const dpsBoss = (html, raid, e) => Bnet.admin?.() && raid && e != null ? `<a class="bslink" href="?p=dps&amp;z=${encodeURIComponent(raid)}&amp;b=${encodeURIComponent(e)}" data-dpsgo="${esc(raid)}|${esc(e)}">${html}</a>` : html;
+const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } catch { return true; } };   // faux seulement si les données de ce raid sont chargées et que le boss n'a aucune spé mesurée
+const dpsBoss = (html, raid, e) => Bnet.admin?.() && raid && e != null && dpsCovers(raid, e) ? `<a class="bslink" href="?p=dps&amp;z=${encodeURIComponent(raid)}&amp;b=${encodeURIComponent(e)}" data-dpsgo="${esc(raid)}|${esc(e)}">${html}</a>` : html;
 document.addEventListener('click', e => { const a = e.target.closest?.('[data-dpsgo]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   e.preventDefault(); const [z, b] = a.dataset.dpsgo.split('|'); go({ view: 'dps', d2: { z, b } }); });
 const freshHtml = (ms, src = 'Warcraft Logs') => { if (!Number.isFinite(ms) || ms <= 0) return '';
@@ -8054,7 +8055,7 @@ Object.assign(I18N, {
   dvPatchS: ['Estimate {e} → measured {m} · index {a} → {b}', 'Estimé {e} → mesuré {m} · indice {a} → {b}'], dvCi: ['95 % CI {a} to {b}', 'IC 95 % {a} à {b}'],
   dvPatchW: ['Team estimate · waiting for logs ({n} parses after the patch so far)', 'Estimation de l’équipe · en attente des logs ({n} parses après le patch pour l’instant)'],
   dvPatchE2: ['Team estimate · not measured yet', 'Estimation de l’équipe · pas encore mesuré'],
-  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvCvT: ['Percentile', 'Percentile'], dvCvLess: ['One percentile lower', 'Un percentile de moins'], dvCvMore: ['One percentile higher', 'Un percentile de plus'], dvCvPct: ['percentile', 'percentile'], dvCvAll: ['All percentiles', 'Tous les percentiles'], dvCvHint: ['Drag to pick a percentile', 'Glissez pour choisir un percentile'], dvCvRef: ['Ref. {n}', 'Réf. {n}'],
+  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvBossNoneT: ['Not enough parses on this boss yet', 'Pas encore assez de parses sur ce boss'], dvBossNoneP: ['No spec has enough parses near any percentile on {b} yet. The ranking of all bosses of the raid is more useful for now.', 'Aucune spé n’a assez de parses sur {b} pour l’instant. Le classement de tous les boss du raid est plus utile en attendant.'], dvBossAll: ['See all bosses', 'Voir tous les boss'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvCvT: ['Percentile', 'Percentile'], dvCvLess: ['One percentile lower', 'Un percentile de moins'], dvCvMore: ['One percentile higher', 'Un percentile de plus'], dvCvPct: ['percentile', 'percentile'], dvCvAll: ['All percentiles', 'Tous les percentiles'], dvCvHint: ['Drag to pick a percentile', 'Glissez pour choisir un percentile'], dvCvRef: ['Ref. {n}', 'Réf. {n}'],
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
   dvCvAnim: ['Animations', 'Animations'],
@@ -8422,12 +8423,16 @@ const Dps2 = (() => {
   const foot = p => { const M = J.method ?? {}, cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), p8 = P80() && !(p.rg === 'eu' || p.rg === 'us') || P80() && !!p.b, notes = (M.notes ?? []).map((x, i) => typeof x === 'string' && LANG !== 'fr' ? (p8 ? '' : M.notes.length === 3 ? t('dvNote' + i) : nm(x)) : nm(x)).filter(x => x && (p8 || !/centile|percentile/i.test(x)));   // notes du serveur en français seulement : version anglaise ici (à défaut de { en, fr })
     return `<div class="dv-foot"><p>${t(p8 ? 'dvFootP' : 'dvFoot', { o: esc(ord(PQ())), d: WIN(), k: esc(ord(RK()[0])), k2: esc(ord(RK()[1] ?? 500)), k3: esc(ord(RK()[2] ?? 1000)), m: M.minChars ?? 10, b: esc(cv.join(', ') || '—') })}${J._exemple ? ' ' + t('dvFootEx') : ''}</p>${notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`; };
 
+  // 17/12 (user : « ces liens envoient vers une page DPS vide ») : un boss est couvert si au moins une spé y a une ligne classée ou un percentile mesuré ; sinon état vide utile
+  const bossHas = p => !p.b || rows(p).length > 0 || (J.lists[p.sc]?.[p.rl] ?? []).some(r => { const o = r.perBoss?.[p.b]; return !!o && !ins(o) && Array.isArray(o.curve) && o.curve.some(v => v != null); });
+  const bossNone = p => `<section class="dv-card dv-bnone" role="status"><h2>${t('dvBossNoneT')}</h2><p>${t('dvBossNoneP', { b: esc(bossN(p.b) || '') })}</p><button type="button" class="dv-cva" data-dv="b" data-v="">${t('dvBossAll')}</button></section>`;
+  const covers = (z, e) => { if (!J || J._exemple || jz !== z) return null; try { return bossHas({ ...P(), z, b: String(e), sc: 'single', rl: 'dps', rg: 'all' }); } catch { return null; } };   // null : données de ce raid pas chargées (lien gardé)
   const html = () => { const p = P(), L = rows(p), S = scale(L), fr = Date.parse(J.at);
     return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, J.source || 'Warcraft Logs')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
-      ${controls(p)}${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}${kfs(p, L)}
-      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80() ? 'dvDayP' : 'dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
+      ${controls(p)}${bossHas(p) ? `${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}${kfs(p, L)}
+      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80() ? 'dvDayP' : 'dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>` : bossNone(p)}
       ${foot(p)}</div>`; };
 
   // 17/12 (CHEF : le renvoi muet à l'accueil laissait croire à une page qui ne charge pas) : visiteur ou membre → « Page réservée aux admins », et « Se connecter » sans session
@@ -8451,7 +8456,7 @@ const Dps2 = (() => {
   document.addEventListener('change', e => { const s = e.target.closest?.('#dps2-panel [data-dvb]'); if (!s) return; set({ b: /^\d{1,7}$/.test(s.value) ? s.value : '' }); });
   document.addEventListener('toggle', e => { if (e.target.matches?.('#dps2-panel .dv-aff')) aff = e.target.open; }, true);
   addEventListener('resize', () => { if (state.view !== 'dps') return; clearTimeout(rz); rz = setTimeout(chart, 120); });
-  return { render: draw };
+  return { render: draw, covers };
 })();
 const RENDER = { dps: () => Dps2.render(), noel: () => Noel.render(), rguild: () => RGuild.render(), raids: renderRaids, rank: renderRank, char: renderChar, guild: renderGuild, runs: renderRuns, news: renderNews, stats: renderStats, join: () => Bnet.show() };
 const TITLES = { dps: 'dpsTitle', noel: 'xnTitle', rguild: 'rgTitle', raids: 'rdTitle', rank: 'tab.rank', char: 'tab.char', guild: 'tab.guild', runs: 'tab.runs', news: 'tab.news', stats: 'tab.stats', get: 'btn.download', join: 'foot.join', privacy: 'foot.privacy', about: 'foot.about', app: 'pcDlT' };
