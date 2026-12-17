@@ -3665,6 +3665,8 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-bar.lq i{background:none;box-shadow:none}
 /* visiteur ou membre sur ?p=dps (17/12, CHEF) */
 .dv-adm a{display:inline-block;margin-top:6px;font-style:normal;color:var(--gold)}
+/* DPS v2, mesure p80 (17/12) : une colonne de détail de plus (100e, 500e, 1 000e), en plus petit ; « données insuffisantes » comme « en attente » */
+@media (min-width:560px){.dv-p80 .dv-r,.dv-p80 .dv-rh{grid-template-columns:22px 30px minmax(0,1.4fr) minmax(60px,.8fr) 72px 58px 58px 58px 40px}.dv-p80 .dv-ds>.dv-d{font-size:var(--fs-12)}}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4691,4 +4693,5 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-prog{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-wt{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-orph{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
+@media (min-width:560px){.dv-p80 .dv-ds>.dv-d{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
 /* ==== fin charte typo D2 ==== */

@@ -72,7 +72,7 @@ test('style : bloc .dv avant la charte D2, pas de taille de police en px, pas d�
 });
 
 test('photo du jeudi : idxPhoto (95/75/50) sur chaque ligne, ordre de rankPhoto ; notes { en, fr }', () => {
-  assert.match(mod, /const ph = p\.md === 'photo' && !p\.b && !g \? num\(r\.idxPhoto\?\.r100\) : NaN/);
+  assert.match(mod, /ph = p\.md === 'photo' && !p\.b && !g \? ix\(r\.idxPhoto\) : NaN/);
   for (const sc of ['single', 'all']) for (const ro of ['dps', 'heal', 'tank']) {
     const L = J.lists[sc][ro].filter(x => x.rankPhoto != null).sort((a, b) => a.rankPhoto - b.rankPhoto);
     for (const x of L) assert.ok(Number.isFinite(x.idxPhoto.r100), `${sc}/${ro} ${x.spec}`);
@@ -122,20 +122,20 @@ test('spés en attente, deux formats (16/12, CHEF) : idx null cité dans pending
 });
 
 test('mesure au rang fixe (17/12, CHEF, kit B de DEV SERVEUR) : DPS du 100e, 500e et 1 000e meilleur ; rang et palier sur idx.r100 ; « moins de k classés » ; plus aucun centile affiché', () => {
-  assert.match(mod, /iv = p\.b \? num\(pb\?\.idx\) : g \? num\(g\.idx\) : Number\.isFinite\(ph\) \? ph : num\(r\.idx\?\.r100\)/);
+  assert.match(mod, /iv = p\.b \? num\(pb\?\.idx\) : g \? num\(g\.idx\) : Number\.isFinite\(ph\) \? ph : ix\(r\.idx\)/);
   assert.match(mod, /L\.sort\(\(a, b\) => b\.iv - a\.iv/);
-  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? \{ r100: [^}]+ \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
+  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? P80\(\) \? \{ \.\.\.g, p80: [^}]+ \} : \{ r100: [^}]+ \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
   assert.match(mod, /Number\.isFinite\(num\(d\.n\)\) && \+d\.n < k \? lessK\(k\) : '—'/, 'case vide : « moins de k classés » si n < k, sinon « — » (ancien format, région)');
   assert.match(mod, /x\.r\.pending !== true && !have\.has\(x\.id\) && x\.n < k\)/, 'spé sans r100 : en fin de rôle, « moins de 100 classés »');
-  assert.match(mod, /<div class="dv-rh"><span class="dv-h1">\$\{esc\(t\(p\.b \? 'dvC1' : 'dvC1E', \{ m: MU, k: ord\(K\[0\]\) \}\)\)\}<\/span>/);
-  assert.match(mod, /<p class="dv-note" role="note">\$\{t\('dvRankM'\)\}\$\{p\.b \? '' : ' ' \+ t\('dvEqN', \{ m: MU \}\)\}<\/p>/);
+  assert.match(mod, /<div class="dv-rh"><span class="dv-h1">\$\{esc\(p8 \? t\('dvC1P', \{ o: ord\(PQ\(\)\), d: WIN\(\) \}\) : t\(p\.b \? 'dvC1' : 'dvC1E', \{ m: MU, k: ord\(K\[0\]\) \}\)\)\}<\/span>/);
+  assert.match(mod, /t\('dvRankM'\) \+ \(p\.b \? '' : ' ' \+ t\('dvEqN', \{ m: MU \}\)\)\}<\/p>/);
   assert.match(app, /dvC1: \['\{m\} of the \{k\} best', '\{m\} du \{k\} meilleur'\]/);
   assert.match(app, /dvLessK: \['fewer than \{k\} ranked', 'moins de \{k\} classés'\]/);
   assert.match(app, /'Mesure par rang fixe : exacte, même définition pour toutes les spés\. Le 100e d’une spé très jouée est plus sélectif que celui d’une petite spé\.'/);
   assert.doesNotMatch(mod, /t\('dvPc|dvMed|pcL\(|r\.idx\?\.\[p\.pc\]/, 'plus de réglage de centile');
   for (const k of ['dvPcT', 'dvPcB', 'dvMed']) assert.doesNotMatch(app, new RegExp(`\\b${k}: \\[`));
   for (const k of ['dvGapS', 'dvDayS', 'dvFoot', 'dvPatchD', 'dvC1']) { const m = app.match(new RegExp(`\\b${k}: \\[([\\s\\S]*?)\\],`))[1]; assert.doesNotMatch(m, /95|centile|percentile/i, k); }
-  assert.match(mod, /\.filter\(x => x && !\/centile\|percentile\/i\.test\(x\)\)/, 'notes du serveur qui parlent encore de centile : écartées');
+  assert.match(mod, /\.filter\(x => x && \(p8 \|\| !\/centile\|percentile\/i\.test\(x\)\)\)/, 'notes du serveur qui parlent encore de centile : écartées');
   // ancien format ramené à la nouvelle forme au chargement
   const up = new Function('return ' + mod.match(/const up = (r => \{[\s\S]+?o\.idx = o\.idx95; \});/)[1])();
   const o = { idx: { 95: 112, 75: 108, 50: 101 }, idxPhoto: { 95: 110 }, perBoss: { 1: { idx95: 104, p95: 900 } }, region: { EU: { idx95: 113 } } }; up(o);
@@ -153,7 +153,7 @@ test('rang et valeur cohérents (17/12, CHEF ; DEV SERVEUR ccfb3e9b) : val.r100 
     for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].val.r100 >= L[i].val.r100, `${sc}/${ro} : DPS affiché dans l’ordre du rang`);
   }
   assert.match(mod, /ref = num\(J\.method\?\.ref\?\.\[sc\]\?\.\[p\.rl\]\)/);
-  assert.match(mod, /g \? \{ r100: ref > 0 && Number\.isFinite\(iv\) \? Math\.round\(iv \* ref \/ 100\) : g\.r100 \}/, 'région : DPS équivalent de l’indice régional');
+  assert.match(mod, /: \{ r100: ref > 0 && Number\.isFinite\(iv\) \? Math\.round\(iv \* ref \/ 100\) : g\.r100 \}/, 'région : DPS équivalent de l’indice régional');
   assert.match(mod, /gap: gp\(num\(eu\?\.idx\), num\(us\?\.idx\)\) \?\? gp/, 'écart EU / US sur l’indice (même agrégation que le rang)');
 });
 
@@ -166,7 +166,7 @@ test('libellé (17/12, CHEF) : tous les boss = « DPS équivalent du 100e (moyen
 test('barres animées (17/12, user) : liquide de l’ancien classement sur les barres du classement seulement, remplissage puis ondulation, mouvement réduit respecté', () => {
   assert.match(mod, /\$\{bar\(r\.v, S, r, p\.rl === 'dps' && p\.md === 'live' \? pend\[r\.id\] : null, true\)\}/, 'lignes classées : barre animée');
   assert.doesNotMatch(mod.match(/const patchHtml = [\s\S]+?\n  const /)[0], /, true\)/, 'carte du patch : barres fixes');
-  assert.match(mod, /data-lq="\$\{esc\(d\.id\)\}" data-w="\$\{w\}"/); assert.match(mod, /<section class="dv-card dv-rank">\$\{lqDefs\(L\)\}/);
+  assert.match(mod, /data-lq="\$\{esc\(d\.id\)\}" data-w="\$\{w\}"/); assert.match(mod, /<section class="dv-card dv-rank\$\{p8 \? ' dv-p80' : ''\}">\$\{lqDefs\(L\)\}/);
   assert.match(mod, /RM = matchMedia\('\(prefers-reduced-motion: reduce\)'\)/); assert.match(mod, /if \(RM\.matches\) \{ N\.forEach\(d => W0\.set\(d\.id, d\.to\)\); B = \[\]; return; \}/);
   assert.match(mod, /el\.innerHTML = html\(\); chart\(\); Lq\.play\(\);/); assert.match(mod, /document\.hidden/);
   assert.match(css, /\.dv-bar\.lq i\{background:none;box-shadow:none\}/);
@@ -178,4 +178,15 @@ test('accès et reprise (17/12, CHEF) : non-admin → « Page réservée aux adm
   assert.match(mod, /const noAdm = \(\) => `<div class="empty dv-adm" role="status"><b>\$\{t\('dvAdmT'\)\}<\/b>\$\{Bnet\.logged\?\.\(\) \? '' : `<a href="\?p=join" data-view-link="join">\$\{t\('acct\.in'\)\}<\/a>`\}<\/div>`;/);
   assert.doesNotMatch(mod, /return home\(\)/);
   assert.match(mod, /clearTimeout\(rf\); if \(prog\(\) \|\| J\._exemple\) rf = setTimeout/);
+});
+
+test('mesure p80 (17/12, CHEF) : method.measure "p80" → 80e percentile (14 jours) en chiffre principal, r100/r500/r1000 en détail, « données insuffisantes » ; ancien format intact', () => {
+  assert.match(mod, /const P80 = \(\) => J\?\.method\?\.measure === 'p80'/);
+  assert.match(app, /dvC1P: \['\{o\} percentile \(\{d\} days\)', '\{o\} percentile \(\{d\} jours\)'\]/);
+  assert.match(app, /dvInsuf: \['insufficient data', 'données insuffisantes'\]/);
+  assert.match(mod, /o\.insufficient === true/);
+  assert.match(mod, /C1 = p8 \? 'p80' : K\[0\], KS = p8 \? K : K\.slice\(1\)/);
+  assert.match(mod, /P80\(\) \? o\?\.p80 \?\? o\?\.r100 : o\?\.r100/);   // sans p80 : repli sur r100
+  assert.match(mod, /t\(p\.b \? 'dvC1' : 'dvC1E'/);   // ancien libellé gardé
+  assert.ok(css.indexOf('.dv-p80 .dv-r') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
 });
