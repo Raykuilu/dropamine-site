@@ -43,3 +43,19 @@ test('classement d’un boss : perBoss[e].curve', () => {
   const R = [{ k: 'a', curve: line(100, 900), perBoss: { 7: { curve: line(0, 100) } } }, { k: 'b', curve: line(300, 700), perBoss: { 7: { curve: line(0, 300) } } }, { k: 'c', curve: line(1, 2) }];
   const x = CV.rank(R, G, 100, '7'); assert.deepEqual(x.rows.map(y => y.r.k), ['b', 'a']); assert.deepEqual(x.insufficient.map(y => y.r.k), ['c']);
 });
+
+test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, admin, direct et monde seulement ; l’ancien rendu reste sinon', () => {
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.ok(app.includes("const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J);"));
+  assert.ok(app.includes('cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)'));   // sans curve : rankHtml, comme avant
+  assert.ok(app.includes("cvOn(p) ? cvPanel(p) : ''"));
+  assert.ok(app.includes("['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q']"));   // q dans l'URL
+  assert.ok(app.includes('old.outerHTML = cvHtml(p); Lq.play();'), 'le curseur ne redessine que la liste, barres animées gardées');
+  assert.ok(app.includes('x.animate([{ transform:'), 'réordonnancement animé (FLIP)');
+  assert.ok(app.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"), 'mouvement réduit : pas de glissement');
+  for (const k of ['dvCvAll', 'dvCvRef', 'dvCvNo', 'dvCvN', 'dvCvQ3', 'dvCvQ1', 'dvCvMed', 'dvCvBest']) assert.ok(app.includes(k + ': ['), k);
+  assert.match(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px \+ env\(safe-area-inset-bottom,0px\)\)/);   // dock mobile
+  assert.match(css, /#dps\.view\.on\{animation-fill-mode:backwards\}/);   // sans transform final, le « fixed » reste à l'écran
+  assert.match(css, /@container \(min-width:720px\)\{[^}]*\.dv-cvbox\{grid-template-columns:24px 30px 11em/);
+  assert.ok(css.indexOf('.dv-cvon{container-type') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
+});
