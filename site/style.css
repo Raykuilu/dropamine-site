@@ -3678,7 +3678,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-cvs{position:relative;padding:40px 0 22px}.dv-cvs input{width:100%;margin:0;height:28px;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
 .dv-cvs input::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(90deg,var(--gold),#6a4d22 70%,var(--ln))}.dv-cvs input::-moz-range-track{height:6px;border-radius:999px;background:linear-gradient(90deg,var(--gold),#6a4d22 70%,var(--ln))}
 .dv-cvs input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3d6,var(--gold));border:2px solid #1a1208}.dv-cvs input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--gold);border:2px solid #1a1208}
-.dv-cvref{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}.dv-cvref b{font-size:var(--fs-12);background:var(--gold);color:#1a1208;border-radius:999px;padding:1px 9px;white-space:nowrap}.dv-cvref i{width:2px;height:16px;background:var(--gold)}
+.dv-cvseg{margin-left:auto;display:inline-flex;border:1px solid var(--l2);border-radius:999px;overflow:hidden;flex:none}.dv-cvseg button{font:inherit;font-size:var(--fs-14);color:var(--cream);background:none;border:0;padding:8px 14px;min-height:44px;min-width:44px;cursor:pointer;white-space:nowrap}.dv-cvseg button+button{border-left:1px solid var(--l2)}.dv-cvseg button[aria-pressed="true"]{background:var(--gold);color:#1a1208;font-weight:700}
 .dv-cvk{position:absolute;left:0;right:0;bottom:0;height:16px}.dv-cvk i{position:absolute;transform:translateX(-50%);font:var(--fs-12) var(--num);font-style:normal;color:var(--cream)}
 .dv-cvon{container-type:inline-size}
 .dv-cvax{position:relative;height:18px;margin:6px 0 2px;padding-left:74px}.dv-cvtk{position:relative;display:block;height:100%}.dv-cvtk i{position:absolute;transform:translateX(-50%);font:var(--fs-12) var(--num);font-style:normal;color:var(--cream)}
@@ -3697,10 +3697,10 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
   /* curseur mobile (maquette A, 17/12) : pastille repliée « 80e ▲ » avec − / +, posée au-dessus du menu du bas ; un toucher déroule la feuille complète */
   .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);bottom:var(--dv-bt,90px);z-index:29;margin:0;padding:6px 8px;border-radius:999px;background:rgba(20,14,8,.96);border:1px solid var(--l2);box-shadow:0 -6px 24px rgba(0,0,0,.5)}
   .dv-cvg{display:none}.dv-cvh{display:none}.dv-cvt{flex-wrap:nowrap;gap:8px;align-items:center}.dv-cvb{width:44px;height:44px;flex:none}.dv-cvq{min-width:0;min-height:44px;padding:2px 14px;border-color:transparent;cursor:pointer;align-items:center}.dv-cvq b{font-size:var(--fs-20)}.dv-cvq::after{content:"▲";font-size:var(--fs-12);margin-left:4px}.dv-cvq small{display:none}
-  .dv-cva,.dv-cvr{display:none}
+  .dv-cvseg,.dv-cvr{display:none}
   .dv-cv.open{left:8px;right:8px;transform:none;width:auto;max-width:none;max-height:calc(100dvh - var(--dv-bt,90px) - 16px);overflow-y:auto;border-radius:20px;padding:6px 14px 4px;box-shadow:0 -10px 30px rgba(0,0,0,.6)}
   .dv-cv.open .dv-cvg{display:block;width:100%;height:20px;padding:0;margin:0 0 2px;background:none;border:0;cursor:pointer}.dv-cv.open .dv-cvg i{display:block;width:40px;height:4px;border-radius:2px;background:var(--l2);margin:8px auto 0}
-  .dv-cv.open .dv-cvq{border-color:var(--gold)}.dv-cv.open .dv-cvq::after{content:"▼"}.dv-cv.open .dv-cva{display:block;margin-left:auto;font-size:var(--fs-12);padding:8px 10px;min-height:40px;white-space:nowrap}.dv-cv.open .dv-cvr{display:grid;margin-top:0}.dv-cvs{padding:38px 0 18px}
+  .dv-cv.open .dv-cvq{border-color:var(--gold)}.dv-cv.open .dv-cvq::after{content:"▼"}.dv-cv.open .dv-cvseg{display:inline-flex;margin-left:auto}.dv-cv.open .dv-cvseg button{font-size:var(--fs-12);padding:8px 10px;min-height:40px}.dv-cv.open .dv-cvr{display:grid;margin-top:0}.dv-cvs{padding:38px 0 18px}
   .dv:has(.dv-cv){padding-bottom:190px}
   .dv-cvin .dv-r.dv-pnd>.dv-wt{grid-area:auto;grid-column:3/-1;grid-row:2;justify-self:start}   /* insuffisant : le texte sous le nom, pas à côté */
 }
@@ -3710,7 +3710,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 /* curseur de bureau (17/12, user) : barre complète toujours dépliée, fixe en bas de la fenêtre, centrée sur la largeur du contenu (1180 px), fond opaque */
 @media (min-width:601px){
   .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:min(1180px,calc(100% - 32px));box-sizing:border-box;bottom:var(--dv-bt,20px);z-index:29;margin:0;padding:8px 20px 4px;display:flex;align-items:center;gap:12px;background:#140e08;border:1px solid var(--l2);border-radius:16px;box-shadow:0 -8px 28px rgba(0,0,0,.55)}
-  .dv-cvt{display:contents}.dv-cvh{display:none}.dv-cvq{min-width:96px}.dv-cva{order:2;margin-left:0;white-space:nowrap}.dv-cvr{order:1;flex:1 1 auto;min-width:0;margin-top:0}.dv-cvs{padding:30px 0 20px}
+  .dv-cvt{display:contents}.dv-cvh{display:none}.dv-cvq{min-width:96px}.dv-cvseg{order:2;margin-left:0}.dv-cvr{order:1;flex:1 1 auto;min-width:0;margin-top:0}.dv-cvs{padding:30px 0 20px}
   .dv:has(.dv-cv){padding-bottom:140px}
 }
 .dv-cvl .dv-bar>i{transform-origin:0 50%}
@@ -4751,10 +4751,10 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvq small{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
 .dv-cva{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvh{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-.dv-cvref b{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
+.dv-cvseg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-14),var(--lx-lab))}
 #dv-tip{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvin .dv-wt{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media (max-width:600px){.dv-cvq::after{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
-@media (max-width:600px){.dv-cv.open .dv-cva{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
+@media (max-width:600px){.dv-cv.open .dv-cvseg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}}
 #dv-dbg{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */

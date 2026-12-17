@@ -59,7 +59,7 @@ test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, ad
   assert.ok(app.includes('old.outerHTML = cvHtml(p); Lq.play();'), 'le curseur ne redessine que la liste, barres animées gardées');
   assert.ok(!app.includes('x.animate('), 'plus d’animation de position : réordonnancement instantané (17/12)');
   assert.ok(app.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"), 'mouvement réduit : pas de glissement');
-  for (const k of ['dvCvAll', 'dvCvRef', 'dvCvNo', 'dvCvN', 'dvCvQ3', 'dvCvQ1', 'dvCvMed', 'dvCvBest']) assert.ok(app.includes(k + ': ['), k);
+  for (const k of ['dvCvAll', 'dvCvRefT', 'dvCvNo', 'dvCvN', 'dvCvQ3', 'dvCvQ1', 'dvCvMed', 'dvCvBest']) assert.ok(app.includes(k + ': ['), k);
   assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\)/);   // pastille mobile (maquette A)
   assert.match(css, /#dps\.view\.on\{animation-fill-mode:backwards\}/);   // sans transform final, le « fixed » reste à l'écran
   assert.match(css, /@container \(min-width:720px\)\{[^}]*\.dv-cvbox\{grid-template-columns:24px 30px 11em/);
@@ -142,7 +142,7 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
   assert.ok(app.includes("class=\"dv-card dv-cv${cvOpen ? ' open' : ''}\""));
   assert.match(css, /\.dv-cvg\{display:none\}\.dv-cv\{padding:14px 16px/);   // poignée absente sur grand écran
   assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:max-content;[^}]*bottom:var\(--dv-bt,90px\);z-index:29;/);   // sous le menu (z-index 30)
-  assert.match(css, /\.dv-cva,\.dv-cvr\{display:none\}/);
+  assert.match(css, /\.dv-cvseg,\.dv-cvr\{display:none\}/);
   assert.match(css, /\.dv-cv\.open\{left:8px;right:8px;transform:none/);
   assert.doesNotMatch(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px/, 'l’ancien dock (qui recouvrait le menu) est remplacé');
 });
@@ -182,7 +182,8 @@ test('crans du curseur (17/12, user : comme le menu de Warcraft Logs) : Min, 10,
   assert.equal(cvNext(null, 1), 90); assert.equal(cvNext(null, -1), 75);   // depuis « Tous » : voisin de 80
   assert.equal(cvNext(77, 1), 80); assert.equal(cvNext(77, -1), 75);   // hors cran : le voisin dans le sens demandé
   assert.ok(app.includes("min=\"0\" max=\"${CVS.length - 1}\" step=\"1\""), 'piste régulière : index de cran');
-  assert.ok(app.includes("style=\"left:${(cvIdx(ref) / (CVS.length - 1) * 100).toFixed(2)}%\""), 'repère Réf. 80 sur son cran');
+  assert.ok(!app.includes('dv-cvref') && !/\.dv-cvref/.test(readFileSync(new URL('../site/style.css', import.meta.url), 'utf8')), 'la bulle « Réf. 80 » sur la piste est retirée');
+  assert.ok(app.includes('data-cv80 aria-pressed="${q === 80}"') && app.includes("if (b.dataset.cv80 != null) { cvSet('80'); return; }") && app.includes('Référence : 80e percentile, comme Warcraft Logs'), 'bouton segmenté [Tous | 80]');
   assert.ok(app.includes("q === g[0] && g.length > 1 && Number.isFinite(num(c[1])) ? num(c[1]) : null;"), 'Min : P0, à défaut P5');
 });
 
@@ -208,7 +209,7 @@ test('libellé du cran à largeur fixe (17/12, user : « 95th percentile » rét
   const w = ['95th percentile', 'Max', 'Min', 'All'].map(s => track(1180, 12, s.length * 14));
   assert.equal(new Set(w).size, 1, 'même largeur de piste pour tous les libellés');
   const x = i => +(i / 13 * 100).toFixed(2); assert.deepEqual([0, 1, 12, 13].map(x), [0, 7.69, 92.31, 100]);
-  assert.ok(app.includes('<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">') && app.includes('class="dv-cvref" style="left:'), 'graduations et repère Réf. en position absolue sur la piste');
+  assert.ok(app.includes('<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">') , 'graduations en position absolue sur la piste');
   assert.match(css, /\.dv-cvk i\{[^}]*position:absolute|\.dv-cvk\{[^}]*\}[^]*?\.dv-cvk i\{position:absolute/);
 });
 
