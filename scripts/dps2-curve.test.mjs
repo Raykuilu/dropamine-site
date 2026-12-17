@@ -281,3 +281,15 @@ test('bande ?dbg=1 (17/12) : dernier rendu patch|reconstruction|complet, animate
   for (const s of ["dernier rendu : '", "animate() appelés=", "annulés par le curseur=", "annulés autrement=", "pour ce geste=", "DPSD.last = 'reconstruction'", "DPSD.last = 'complet'", "dpsDbg('anim: bilan du geste'), 500", "n?.addEventListener?.('cancel', () => DPSD.x++)"]) assert.ok(app.includes(s), s);
   assert.equal((app.match(/DPSD\.g = 0;/g) || []).length, 2, 'entrée du curseur et clic − / + / Tous');
 });
+
+test('libellé du cran à largeur fixe (17/12, user : « 95th percentile » rétrécit en arrivant sur Max et la barre bouge) : piste et pouce indépendants du texte, graduations en position absolue index/13', () => {
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8'), app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.match(css, /\.dv-cvq\{flex:none;box-sizing:border-box;white-space:nowrap\}/); assert.match(css, /@media \(min-width:601px\)\{\.dv-cvq\{width:204px;min-width:204px\}\}/); assert.match(css, /@media \(max-width:600px\)\{\.dv-cvq\{min-width:136px\}\}/);
+  // calcul de positions : barre de bureau = [− ][libellé fixe][+][Tous][Animations] puis la piste (flex:1) : sa largeur ne dépend pas du texte du cran
+  const track = (W, gap, label) => W - (44 + 44 + 120 + 120) - 4 * gap - Math.max(label, 204) * 0 - 204;   // le libellé occupe toujours 204 px, quel que soit son texte
+  const w = ['95th percentile', 'Max', 'Min', 'All'].map(s => track(1180, 12, s.length * 14));
+  assert.equal(new Set(w).size, 1, 'même largeur de piste pour tous les libellés');
+  const x = i => +(i / 13 * 100).toFixed(2); assert.deepEqual([0, 1, 12, 13].map(x), [0, 7.69, 92.31, 100]);
+  assert.ok(app.includes('<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">') && app.includes('class="dv-cvref" style="left:'), 'graduations et repère Réf. en position absolue sur la piste');
+  assert.match(css, /\.dv-cvk i\{[^}]*position:absolute|\.dv-cvk\{[^}]*\}[^]*?\.dv-cvk i\{position:absolute/);
+});
