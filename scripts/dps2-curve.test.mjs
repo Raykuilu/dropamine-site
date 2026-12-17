@@ -247,3 +247,31 @@ test('interrupteur « Animations » (17/12) : localStorage dpsAnim (1 = forcé m
   assert.ok(app.includes("e.id = 'dv-dbg'") && app.includes('reglage=') === false && app.includes("' · réglage='"));
   assert.ok(css.includes('#dv-dbg{position:fixed'));
 });
+
+test('séquence réelle (17/12) : cvPatch exécuté sur une maquette DOM, 2 lignes qui échangent leur rang : animate() reçoit des keyframes de départ ≠ arrivée, positions lues avant le déplacement, régime riche = 380 ms en cascade, réglage coupé = rien', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  const src = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0], helpers = app.match(/const dpsAnimSet = [^\n]*\nconst dpsAnimOn = [^\n]*/)[0];
+  const run = (rich, setting, burst = 0) => {
+    const log = [], mkEl = name => ({ name, dataset: {}, style: {}, kids: {}, textContent: '', title: '', className: '', _c: new Set(), tagName: 'X',
+      classList: { add() {}, remove() {}, contains: () => false }, querySelector(s) { return this.kids[s] ?? null; }, remove() {}, insertAdjacentHTML() {},
+      animate(kf, o) { log.push({ name, from: kf[0].transform, to: kf[1].transform, ...o }); return {}; } });
+    const mk = id => { const li = mkEl('li:' + id), bar = mkEl('bar'), bi = mkEl('i'), m = mkEl('b'); m.tagName = 'B'; bar.firstElementChild = bi; bar.lastElementChild = m; li.dataset.id = id;
+      li.kids = { '.dv-rk': mkEl('rk'), '.dv-d1 .num': mkEl('n'), '.dv-t': mkEl('t'), '.dv-d1': mkEl('d1'), '.dv-bar': bar, '.dv-bar>i': bi, '.dv-dl': mkEl('dl') }; return li; };
+    const lis = ['A', 'B'].map(mk), ol = { children: [...lis], getAnimations: () => [], insertBefore(li, cur) { this.children.splice(this.children.indexOf(li), 1); this.children.splice(Math.max(0, this.children.indexOf(cur)), 0, li); } };
+    const top = li => ol.children.indexOf(li) * 50; lis.forEach(li => { li.getBoundingClientRect = () => ({ top: top(li), width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].getBoundingClientRect = () => ({ width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].offsetWidth = 40; });
+    const D = { L: [{ id: 'B', rank: 1, val: 9, v: 100, ix: 100, dr: 1 }, { id: 'A', rank: 2, val: 8, v: 50, ix: 50, dr: -1 }], S: { lo: 0, hi: 100 }, pr: new Map(), insT: [] };
+    const env = { $: () => ({ querySelector: s => s.startsWith('ol.dv-cvl') ? ol : null }), cvHtml: () => D, cvTx() {}, xp: v => v, fmt: String, tier: () => 'A', t: k => k, chip: () => '', Lq: { retarget: d => log.push({ retarget: d }) },
+      DPS_ANIM: { fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, stagger: 12, staggerMax: 8, burst: 6 }, DPS_DBG: false, dpsDbg() {}, dpsAnimOn: () => setting, matchMedia: () => ({ matches: false }), performance: { now: () => 1e6 }, console };
+    const f = new Function(...Object.keys(env), `let cvTs = [], cvFl = 0; for (let i = 0; i < ${burst}; i++) cvTs.push(performance.now()); ${src.replace('const cvPatch', 'var cvPatch')}; return cvPatch;`);
+    assert.equal(f(...Object.values(env))({}, rich), true); return { log, order: ol.children.map(l => l.dataset.id).join('') };
+  };
+  const r = run(true, true), rows = r.log.filter(x => x.name?.startsWith('li:'));
+  assert.equal(r.order, 'BA'); assert.equal(rows.length, 2);
+  rows.forEach(x => { assert.notEqual(x.from, x.to); assert.equal(x.to, 'none'); assert.equal(x.duration, 380); assert.equal(x.easing, 'ease-in-out'); });
+  assert.deepEqual(rows.map(x => x.from), ['translateY(50px)', 'translateY(-50px)']); assert.deepEqual(rows.map(x => x.delay), [0, 12]);
+  assert.deepEqual(r.log.find(x => 'retarget' in x), { retarget: 0.65 });
+  const q = run(false, true); assert.equal(q.log.filter(x => x.name?.startsWith('li:')).every(x => x.duration === 160), true); assert.deepEqual(q.log.find(x => 'retarget' in x), { retarget: 0 });
+  const bi = q.log.filter(x => x.name === 'i'); assert.ok(bi.length >= 1 && bi.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 140), 'barre : scaleX 140 ms de la largeur visuelle de départ');
+  assert.equal(run(true, false).log.filter(x => x.name).length, 0, 'animations coupées : aucun animate()');
+  assert.equal(run(true, true, 7).log.filter(x => x.name).length, 0, 'rafale au-delà du seuil : état final d’un coup');
+});
