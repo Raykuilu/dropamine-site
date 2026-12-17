@@ -1,5 +1,8 @@
 // Dropamine — site : vitrine + Hiscores, en anglais et en français. Aucune dépendance.
 'use strict';
+// Durées des animations du classement DPS au curseur (ms) : à ajuster ici. Deux régimes (17/12, user) :
+//  rapide = glissement continu ; riche = dès que le mouvement se calme (CALM sans entrée), clics − / + / « Tous », changement de vue.
+const DPS_ANIM = { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8 };
 const SHOT = location.search.includes('shot');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || SHOT;
 if (SHOT) document.documentElement.classList.add('static');
@@ -8228,20 +8231,20 @@ const Dps2 = (() => {
     return `<section class="dv-card dv-rank dv-cvon"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvRankL'))}</small></h2><p class="dv-note" role="note">${note}</p>${rowsH}${IN}
       <p class="dv-leg"><span>${t('dvIdxL')}</span>${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: J.method?.tiers?.S ?? 110, a: J.method?.tiers?.A ?? 100, b: J.method?.tiers?.B ?? 92, a1: (J.method?.tiers?.S ?? 110) - 1, b1: (J.method?.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
   // le curseur ne redessine que la liste (jamais le curseur : il garde le doigt) ; les lignes glissent vers leur nouvelle place (FLIP)
-  const cvSet = (v, live) => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(); };
+  const cvSet = (v, rich) => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(rich); };
   // réordonnancement LIVE et instantané (17/12, user : le différé donnait du lag) : les lignes changent de place d'un coup, dans le même rendu que barres, chiffres, rangs et flèches ;
   // aucune animation de position (lignes de même hauteur : ni chevauchement ni trou) ; seul retour : éclat de 120 ms sur les lignes qui changent de rang (.dv-fl)
   // mise à jour EN PLACE (17/12, user : il restait du lag) : les 20 <li> restent dans le DOM ; à chaque cran on ne change que valeur, largeur de barre, rang, flèche, palier, et on déplace les <li> (insertBefore) ;
   // jamais de innerHTML ni d'outerHTML sur la liste. Reconstruction complète seulement si l'ensemble des lignes change (spé qui devient mesurée ou non) ou depuis la vue boîte.
   const cvTx = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
-  let cvFl = 0, cvTs = [];
-  const cvPatch = p => { const D = cvHtml(p, true), old = $('#dps2-panel .dv-rank'), ol = old?.querySelector('ol.dv-cvl:not(.dv-cvin)'); if (!D || !ol) return false;
+  let cvFl = 0, cvTs = [], cvIn = -1e9;   // cvIn : date de la dernière entrée du curseur
+  const cvPatch = (p, rich) => { const D = cvHtml(p, true), old = $('#dps2-panel .dv-rank'), ol = old?.querySelector('ol.dv-cvl:not(.dv-cvin)'); if (!D || !ol) return false;
     const lis = new Map([...ol.children].map(li => [li.dataset.id, li])), inl = old.querySelector('ol.dv-cvin'), ie = inl ? [...inl.children] : [];
     if (lis.size !== D.L.length || D.L.some(r => !lis.has(r.id)) || ie.length !== D.insT.length || D.insT.some(([id], k) => ie[k].dataset.id !== id)) return false;
     // transitions (17/12, user) : transform seulement (jamais width/left/height) ; FLIP 160 ms des lignes dont le rang change, scaleX 140 ms des barres (origine à gauche), interruptibles :
     // les positions de départ sont lues AVANT d'annuler les animations en cours (position visuelle), donc pas de saut ; plus de 3 crans en 200 ms ou mouvement réduit : état final posé d'un coup
     const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
-    const anim = !matchMedia('(prefers-reduced-motion: reduce)').matches && cvTs.length <= 3, first = new Map(), fw = new Map();
+    const anim = !matchMedia('(prefers-reduced-motion: reduce)').matches && cvTs.length <= 3, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
     if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
     ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) an.cancel(); });
     const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
@@ -8253,23 +8256,25 @@ const Dps2 = (() => {
       let ch = li.querySelector('.dv-dl'); if (r.dr == null) ch?.remove(); else if (!ch) li.insertAdjacentHTML('beforeend', chip(r.dr)); else { ch.className = 'dv-dl ' + (r.dr > 0 ? 'up' : r.dr < 0 ? 'dn' : 'eq'); cvTx(ch, r.dr > 0 ? '↑' + r.dr : r.dr < 0 ? '↓' + -r.dr : '='); ch.title = r.dr > 0 ? t('dpUp', { n: r.dr }) : r.dr < 0 ? t('dpDown', { n: -r.dr }) : t('dpSame'); }
       if (D.pr?.has(r.id) && D.pr.get(r.id) !== r.rank) { li.classList.remove(un); li.classList.add(fl); } else if (li.classList.contains('dv-fl0') || li.classList.contains('dv-fl1')) li.classList.remove('dv-fl0', 'dv-fl1'); });
     D.insT.forEach(([, s], k) => cvTx(ie[k].querySelector('.dv-wt'), s));
-    Lq.retarget();
-    if (anim) lis.forEach((li, id) => { const dy = first.get(id) - li.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
+    Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0);   // riche : remplissage liquide de la largeur courante vers la nouvelle ; rapide : posée d'un coup + scaleX
+    let si = 0;
+    if (anim) D.L.forEach(r => { const li = lis.get(r.id), id = r.id, dy = first.get(id) - li.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
       const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
-      if (bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: 140, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
+      if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
     return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
-  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
-    if (wasBar && cvPatch(p)) { performance.measure('dv-cv', { start: t0 }); return; }
+  const cvList = rich => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
+    if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); return; }
     if (!wasBar) cvRk = null;
-    old.outerHTML = cvHtml(p); Lq.play(wasBar); performance.measure('dv-cv', { start: t0 }); };
+    old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DPS_ANIM.enter / 1e3); performance.measure('dv-cv', { start: t0 }); };
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
     const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;   // le curseur accroche au cran ; − et + vont au cran voisin
-    cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v))); });   // un seul rendu par image
+    const now = performance.now(), rich = now - cvIn > DPS_ANIM.calm; cvIn = now;   // 150 ms sans entrée : régime riche ; sinon rapide (un nouveau cran interrompt tout et passe au rapide)
+    cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich)); });   // un seul rendu par image
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return;
-    if (b.dataset.cvall != null) { cvSet(''); return; }
-    const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep))); });
+    if (b.dataset.cvall != null) { cvSet('', true); return; }
+    const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep)), true); });
   const pendQ = p => (J.pending ?? []).filter(q => !p.b || String(q.e) === String(p.b));
   const pendRows = (p, sc = p.sc) => { const Q = pendQ(p), ids = new Set(Q.map(q => sp(q).id)), have = new Set([...rows(p, sc).map(y => y.id), ...(J.lists[sc]?.[p.rl] ?? []).filter(r => ins(p.b ? r.perBoss?.[p.b] : r)).map(r => sp(r).id)]), out = new Map();   // insuffisante : jamais « en attente »
     for (const r of J.lists[sc]?.[p.rl] ?? []) { const x = { ...sp(r), r }; if ((r.pending === true || ids.has(x.id)) && !have.has(x.id) && x.c) out.set(x.id, x); }
@@ -8294,7 +8299,7 @@ const Dps2 = (() => {
   // le classement est à l'écran ; onglet caché ou classement hors de l'écran : arrêt. prefers-reduced-motion : barres fixes, sans liquide
   const lqDefs = L => `<svg class="dv-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>${[...new Set(L.map(r => r.c))].map(c => { const k = CLASS_COL[c] || '#f3e6c8';
     return `<linearGradient id="dvg-${c}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k}" stop-opacity=".98"/><stop offset=".45" stop-color="${k}" stop-opacity=".82"/><stop offset="1" stop-color="${k}" stop-opacity=".5"/></linearGradient>`; }).join('')}</defs></svg>`;
-  const Lq = (() => { const TR = 1.4, W0 = new Map(), RM = matchMedia('(prefers-reduced-motion: reduce)'); let B = [], raf = 0, t0 = 0, last = 0, seen = true, io = null;
+  const Lq = (() => { let TR = 1.4; const W0 = new Map(), RM = matchMedia('(prefers-reduced-motion: reduce)'); let B = [], raf = 0, t0 = 0, last = 0, seen = true, io = null;
     const ez = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
     const liquid = (w, h, tt, ph, amp) => { if (w < 2) return ''; const A = Math.min(amp, h * .25, w / 2), P = [], st = Math.max(4, w / 40);
       for (let x = 0; x <= w - A; x += st) P.push([x, .6 + .6 * Math.sin(x / 26 + tt * 2.3 + ph)]);
@@ -8314,7 +8319,7 @@ const Dps2 = (() => {
       if (p < 1 || seen) raf = requestAnimationFrame(frame); };
     const wake = () => { if (!raf && B.length && state.view === 'dps' && !document.hidden) raf = requestAnimationFrame(frame); };
     document.addEventListener('visibilitychange', wake);
-    const play = instant => { cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
+    const play = (instant, sec = 1.4) => { TR = sec; cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
       const N = [...document.querySelectorAll('#dps2-panel .dv-bar[data-lq]')].map(b => { const i = b.querySelector('i'), svg = i?.querySelector('svg'), to = +b.dataset.w || 0, id = b.dataset.lq;
         return svg ? { b, i, svg, p: svg.children[0], g: svg.children[1], bb: svg.children[2], id, to, from: instant ? to : W0.has(id) ? W0.get(id) : 0, on: false } : null; }).filter(Boolean);
       if (RM.matches) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
@@ -8322,7 +8327,9 @@ const Dps2 = (() => {
       const el = $('#dps2-panel .dv-rank'); if (el && 'IntersectionObserver' in window) { io = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }); io.observe(el); }
       wake(); };
     // retarget : mise à jour en place (curseur) : les largeurs lues dans data-w, posées d'un coup, sans remplissage
-    const retarget = () => B.forEach(d => { const w = +d.b.dataset.w || 0; d.from = d.to = d.cur = w; d.i.style.width = w + '%'; });
+    // dur (s) : régime riche, la barre se remplit de sa largeur visuelle courante vers la nouvelle ; sans dur : posée d'un coup (régime rapide)
+    const retarget = dur => { B.forEach(d => { const w = +d.b.dataset.w || 0, c = d.cur ?? d.to; d.from = dur ? c : w; d.to = w; d.cur = d.from; d.i.style.width = d.cur + '%'; });
+      if (dur && B.length) { TR = dur; t0 = performance.now(); last = 0; paint(0, t0 / 1e3, 0); wake(); } };
     return { play, retarget }; })();
   const chip = dr => dr == null ? '' : dr > 0 ? `<span class="dv-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dv-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dv-dl eq" title="${esc(t('dpSame'))}">=</span>`;
   const seg = (k, cur, opts, lab) => `<div class="dv-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-dv="${k}" data-v="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;

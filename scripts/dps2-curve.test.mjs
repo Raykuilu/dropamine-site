@@ -56,7 +56,7 @@ test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, ad
   assert.ok(app.includes('cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)'));   // sans curve : rankHtml, comme avant
   assert.ok(app.includes("cvOn(p) ? cvPanel(p) : ''"));
   assert.ok(app.includes("['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q']"));   // q dans l'URL
-  assert.ok(app.includes('old.outerHTML = cvHtml(p); Lq.play(wasBar);'), 'le curseur ne redessine que la liste, barres animées gardées');
+  assert.ok(app.includes('old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true);'), 'le curseur ne redessine que la liste, barres animées gardées');
   assert.ok(!app.includes('x.animate('), 'plus d’animation de position : réordonnancement instantané (17/12)');
   assert.ok(app.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"), 'mouvement réduit : pas de glissement');
   for (const k of ['dvCvAll', 'dvCvRef', 'dvCvNo', 'dvCvN', 'dvCvQ3', 'dvCvQ1', 'dvCvMed', 'dvCvBest']) assert.ok(app.includes(k + ': ['), k);
@@ -94,10 +94,10 @@ test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extr�
 test('glissement du curseur (17/12, user) : réordonnancement LIVE et instantané, un rendu par image, pas de 5, éclat de 120 ms, échelle fixe, aucune animation de position', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(app.includes('const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;'), 'le curseur accroche au cran');
-  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'), 'un seul rendu par image');
+  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich));'), 'un seul rendu par image');
   assert.ok(!app.includes('cvFz') && !app.includes('cvRelease') && !app.includes('x.animate('), 'ni ordre figé, ni différé, ni animation de position');
   assert.ok(app.includes("pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl0' : ''"));
-  assert.ok(app.includes('const play = instant => {') && app.includes('from: instant ? to : W0.has(id)'), 'barres posées sans remplissage animé pendant le glissement');
+  assert.ok(app.includes('const play = (instant, sec = 1.4) => {') && app.includes('from: instant ? to : W0.has(id)'), 'barres posées sans remplissage animé pendant le glissement');
   assert.ok(app.includes('S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;'), 'échelle fixe');
   assert.ok(app.includes("performance.measure('dv-cv', { start: t0 })"));
   assert.match(css, /\.dv-cvbar\.dv-fl0::before\{animation:dvfl0 \.12s ease-out both\}\.dv-cvbar\.dv-fl1::before\{animation:dvfl1 \.12s ease-out both\}/);
@@ -149,16 +149,16 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
 
 test('mise à jour EN PLACE du classement au curseur (17/12, user : il restait du lag) : <li> gardés, valeur/largeur/rang/flèche/palier modifiés, insertBefore, jamais innerHTML sur la liste ; un seul rendu par image', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
+  const fn = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes('ol.insertBefore(li, cur)'));
   assert.ok(!/innerHTML|outerHTML/.test(fn), 'ni innerHTML ni outerHTML dans la mise à jour en place');
   assert.ok(fn.includes('return false;') && fn.includes('lis.size !== D.L.length'), 'repli sur la reconstruction si l’ensemble des lignes change');
-  assert.ok(app.includes('if (wasBar && cvPatch(p)) { performance.measure(\'dv-cv\', { start: t0 }); return; }'));
-  assert.ok(app.includes('const retarget = () => B.forEach(d =>') && app.includes('return { play, retarget }'));
+  assert.ok(app.includes('if (wasBar && cvPatch(p, rich)) { performance.measure(\'dv-cv\', { start: t0 }); return; }'));
+  assert.ok(app.includes('const retarget = dur => { B.forEach(d =>') && app.includes('return { play, retarget }'));
   assert.ok(app.includes('<li class="dv-r dv-pnd dv-few" data-id='));
   assert.ok(app.includes("if (patch) return { L, S, pr, insT:"));
   assert.doesNotMatch(css, /\.dv-cvl[^{]*\{[^}]*transition/, 'pas de transition sur la liste');
-  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'));
+  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich));'));
 });
 
 test('curseur de bureau (17/12, user) : barre complète toujours dépliée, fixe en bas de la fenêtre, centrée sur 1180 px, fond opaque ; #dps sans transform final à toute largeur', () => {
@@ -202,11 +202,28 @@ test('crans du curseur (17/12, user : comme le menu de Warcraft Logs) : Min, 10,
 
 test('transitions fluides (17/12, user) : FLIP 160 ms et scaleX 140 ms, uniquement transform ; interruptible ; plus de 3 crans en 200 ms ou mouvement réduit : état final d\'un coup', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
-  assert.ok(fn.includes("{ duration: 160, easing: 'ease-out' }") && fn.includes("transform: 'translateY('"));
-  assert.ok(fn.includes("{ duration: 140, easing: 'ease-out' }") && fn.includes("transform: 'scaleX('"));
+  const fn = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0];
+  assert.ok(fn.includes('{ duration: DPS_ANIM.fastRow, easing: \'ease-out\' }') && fn.includes("transform: 'translateY('"));
+  assert.ok(fn.includes('{ duration: DPS_ANIM.fastBar, easing: \'ease-out\' }') && fn.includes("transform: 'scaleX('"));
   assert.ok(fn.includes('cvTs.length <= 3') && fn.includes('now - x < 200') && fn.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"));
   assert.ok(fn.indexOf('first.set(id, li.getBoundingClientRect().top)') < fn.indexOf('an.cancel()'), 'positions visuelles lues avant d’annuler les animations en cours');
   assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'jamais width/left/height');
   assert.match(css, /\.dv-cvl \.dv-bar>i\{transform-origin:0 50%\}/);
+});
+
+test('deux régimes d’animation (17/12, user : retrouver le liquide et le déplacement animé, sans lag) : rapide en glissement continu, riche après 150 ms de calme et pour − / + / « Tous » ; durées en tête de fichier ; transform seulement ; interruptible', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  const A = new Function(app.match(/const DPS_ANIM = \{[^}]*\};/)[0] + '; return DPS_ANIM;')();
+  assert.deepEqual(A, { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8 });
+  assert.ok(app.indexOf('const DPS_ANIM') < 400, 'constantes en tête de fichier');
+  const fn = app.match(/  const cvPatch = [\s\S]*?\n    return true; \};/)[0];
+  assert.ok(fn.includes("easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards'"), 'cascade de 12 ms, 8 lignes au plus');
+  assert.ok(fn.includes('duration: DPS_ANIM.richRow') && fn.includes('Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0)'));
+  assert.ok(fn.includes('if (!R && bi && w0 > 1'), 'scaleX seulement en régime rapide : le liquide remplit en riche');
+  assert.ok(app.includes('rich = now - cvIn > DPS_ANIM.calm'), '150 ms sans entrée : régime riche');
+  assert.ok(app.includes("cvSet('', true)") && app.includes('cvNext(q, +b.dataset.cvstep)), true)'), 'clics : régime riche');
+  assert.ok(app.includes('Lq.play(false, matchMedia(\'(prefers-reduced-motion: reduce)\').matches ? 0 : DPS_ANIM.enter / 1e3)'), 'entrée depuis la vue boîte : 900 ms');
+  assert.ok(app.includes('const retarget = dur => {') && app.includes('d.from = dur ? c : w;'), 'remplissage depuis la largeur courante, pas depuis 0');
+  assert.ok(app.includes('const play = (instant, sec = 1.4) => { TR = sec;'));
+  assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'transform seulement');
 });
