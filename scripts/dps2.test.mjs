@@ -124,7 +124,7 @@ test('spés en attente, deux formats (16/12, CHEF) : idx null cité dans pending
 test('mesure au rang fixe (17/12, CHEF, kit B de DEV SERVEUR) : DPS du 100e, 500e et 1 000e meilleur ; rang et palier sur idx.r100 ; « moins de k classés » ; plus aucun centile affiché', () => {
   assert.match(mod, /iv = p\.b \? num\(pb\?\.idx\) : g \? num\(g\.idx\) : Number\.isFinite\(ph\) \? ph : ix\(r\.idx\)/);
   assert.match(mod, /L\.sort\(\(a, b\) => b\.iv - a\.iv/);
-  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? P80\(\) \? \{ \.\.\.g, p80: [^}]+ \} : \{ r100: [^}]+ \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
+  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? \{ r100: [^}]+ \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
   assert.match(mod, /Number\.isFinite\(num\(d\.n\)\) && \+d\.n < k \? lessK\(k\) : '—'/, 'case vide : « moins de k classés » si n < k, sinon « — » (ancien format, région)');
   assert.match(mod, /x\.r\.pending !== true && !have\.has\(x\.id\) && x\.n < k\)/, 'spé sans r100 : en fin de rôle, « moins de 100 classés »');
   assert.match(mod, /<div class="dv-rh"><span class="dv-h1">\$\{esc\(p8 \? t\('dvC1P', \{ o: ord\(PQ\(\)\), d: WIN\(\) \}\) : t\(p\.b \? 'dvC1' : 'dvC1E', \{ m: MU, k: ord\(K\[0\]\) \}\)\)\}<\/span>/);
@@ -153,7 +153,7 @@ test('rang et valeur cohérents (17/12, CHEF ; DEV SERVEUR ccfb3e9b) : val.r100 
     for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].val.r100 >= L[i].val.r100, `${sc}/${ro} : DPS affiché dans l’ordre du rang`);
   }
   assert.match(mod, /ref = num\(J\.method\?\.ref\?\.\[sc\]\?\.\[p\.rl\]\)/);
-  assert.match(mod, /: \{ r100: ref > 0 && Number\.isFinite\(iv\) \? Math\.round\(iv \* ref \/ 100\) : g\.r100 \}/, 'région : DPS équivalent de l’indice régional');
+  assert.match(mod, /g \? \{ r100: ref > 0 && Number\.isFinite\(iv\) \? Math\.round\(iv \* ref \/ 100\) : g\.r100 \}/, 'région : DPS équivalent de l’indice régional');
   assert.match(mod, /gap: gp\(num\(eu\?\.idx\), num\(us\?\.idx\)\) \?\? gp/, 'écart EU / US sur l’indice (même agrégation que le rang)');
 });
 
@@ -181,7 +181,7 @@ test('accès et reprise (17/12, CHEF) : non-admin → « Page réservée aux adm
 });
 
 test('mesure p80 (17/12, CHEF) : method.measure "p80" → 80e percentile (14 jours) en chiffre principal, r100/r500/r1000 en détail, « données insuffisantes » ; ancien format intact', () => {
-  assert.match(mod, /const P80 = \(\) => J\?\.method\?\.measure === 'p80'/);
+  assert.match(mod, /const P80 = \(rl = RL\) => \(J\?\.method\?\.measureBy\?\.\[rl\] \?\? J\?\.method\?\.measure\) === .p80./);
   assert.match(app, /dvC1P: \['\{o\} percentile \(\{d\} days\)', '\{o\} percentile \(\{d\} jours\)'\]/);
   assert.match(app, /dvInsuf: \['insufficient data', 'données insuffisantes'\]/);
   assert.match(mod, /o\.insufficient === true/);
@@ -210,4 +210,11 @@ test('page DPS pleine largeur (17/12, user) : classement sur 100 % du contenu, p
   assert.doesNotMatch(css, /\.dv-main\{display:grid/);
   assert.ok(mod.includes("const dc = box.closest('.dv-day'); if (dc) dc.hidden = true;"));
   assert.ok(mod.includes("box.closest('.dv-day')?.removeAttribute('hidden');"));
+});
+
+test('p80 (17/12, DEV SERVEUR) : mesure par rôle (measureBy), région sans p80 → 100e, boss estimé « ≈ », historique au p80', () => {
+  assert.ok(mod.includes("(J?.method?.measureBy?.[rl] ?? J?.method?.measure) === 'p80'"));
+  assert.ok(mod.includes('reg: !!g }'));
+  assert.ok(mod.includes("!i && p8 && p.b && d.est ? '≈ ' : ''"));
+  assert.ok(mod.includes("t(P80() ? 'dvDayP' : 'dvDayS')"));
 });

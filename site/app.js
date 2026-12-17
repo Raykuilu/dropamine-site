@@ -8054,7 +8054,7 @@ Object.assign(I18N, {
   dvCleave: ['All bosses: {b} counts, a fight with several targets.', 'Tous les boss : {b} compte, un combat à plusieurs cibles.'],
   dvMore: ['See all {n} specs', 'Voir les {n} spés'], dvLess: ['Top 8 only', 'Le top 8 seulement'],
   dvGapT: ['EU vs US', 'EU face à US'], dvGapS: ['100th best, by region', '100e meilleur, par région'], dvUsA: ['US ahead', 'US devant'], dvEuA: ['EU ahead', 'EU devant'],
-  dvDayT: ['Day by day', 'Jour par jour'], dvDayS: ['100th best index, world, top 6', 'indice du 100e, monde, 6 premières'], dvPatchL: ['patch {d}', 'patch {d}'],
+  dvDayT: ['Day by day', 'Jour par jour'], dvDayS: ['100th best index, world, top 6', 'indice du 100e, monde, 6 premières'], dvDayP: ['80th percentile index, world, top 6', 'indice au 80e percentile, monde, 6 premières'], dvPatchL: ['patch {d}', 'patch {d}'],
   dvFoot: ['DPS: the best score per character, sorted, boss by boss. Index: the DPS of the {k} best on a boss divided by the median of the role’s specs on that boss, × 100, then the weighted average of the bosses; rank and tier come from it. Main figure: that index in DPS (index × the role’s average median ÷ 100), so it follows the rank; {k2} and {k3}: plain average of the bosses where they exist. With one boss: the real DPS on that boss. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.',
     'DPS : meilleur score par personnage, trié, boss par boss. Indice : le DPS du {k} meilleur sur un boss divisé par la médiane des spés du rôle sur ce boss, × 100, puis moyenne pondérée des boss ; rang et palier en découlent. Chiffre principal : cet indice ramené en DPS (indice × médiane moyenne du rôle ÷ 100), il suit donc le rang ; {k2} et {k3} : moyenne simple des boss où ils existent. Un boss choisi : le DPS réel sur ce boss. Échantillon faible sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'],
   dvNote0: ['Thursday snapshot: the Warcraft Logs rankings frozen every Thursday at 13:00 UTC (best score of the phase per character, not a 7-day window).', 'Photo du jeudi : état des classements Warcraft Logs figé chaque jeudi à 13:00 UTC.'],
@@ -8097,7 +8097,8 @@ const Dps2 = (() => {
   const okJ = j => j && typeof j.lists === 'object' && j.lists ? (j.lists.single ??= {}, j.lists.all ??= {}, Object.values(j.lists).forEach(o => Object.values(o ?? {}).forEach(R => Array.isArray(R) && R.forEach(up))), j) : Promise.reject(new Error('vide'));
   // 17/12 (CHEF, DEV SERVEUR) : method.measure "p80" → chiffre principal = DPS au 80e centile de tous les parses classés sur method.window jours (14),
   // r100/r500/r1000 en détail ; spé marquée insuffisante (insufficient: true) : « données insuffisantes », hors classement. Ancien format : rang fixe, comme avant
-  const P80 = () => J?.method?.measure === 'p80', PQ = () => +J?.method?.pct || 80, WIN = () => +J?.method?.window || +J?.method?.days || 14;
+  let RL = 'dps';   // rôle affiché (rows le pose) : method.measureBy { dps: "p80", heal: "rank", tank: "rank" } l'emporte sur method.measure
+  const P80 = (rl = RL) => (J?.method?.measureBy?.[rl] ?? J?.method?.measure) === 'p80', PQ = () => +J?.method?.pct || 80, WIN = () => +J?.method?.window || +J?.method?.days || 14;
   const ins = o => !!o && typeof o === 'object' && (o.insufficient === true || o.status === 'insufficient' || o.status === 'insuffisant');
   const RK = () => { const R = (J?.method?.ranks ?? []).map(Number).filter(n => n > 0); return R.length ? R.slice(0, 3) : [100, 500, 1000]; };
   // repli sur l'exemple (badge Maquette) : 503 (aucune case lue), 404 (route pas encore posée) ou erreur réseau ; jamais à la place de vraies données
@@ -8114,11 +8115,11 @@ const Dps2 = (() => {
   const num = v => v == null || v === '' ? NaN : +v;
   // 17/12 (CHEF : rang et valeur cohérents) : val.r100 = idx.r100 × ref / 100 côté serveur (ccfb3e9b), ref = moyenne des médianes du rôle sur les boss
   // (method.ref[liste][rôle]) ; région : même calcul sur l'indice régional (sinon region.r100 brut, dont l'ordre peut contredire le rang) ; boss : DPS réel du boss
-  const rows = (p, sc = p.sc) => { const R = J.lists[sc]?.[p.rl] ?? [], rg = p.b ? 'all' : p.rg, ref = num(J.method?.ref?.[sc]?.[p.rl]);
+  const rows = (p, sc = p.sc) => { RL = p.rl; const R = J.lists[sc]?.[p.rl] ?? [], rg = p.b ? 'all' : p.rg, ref = num(J.method?.ref?.[sc]?.[p.rl]);
     const L = R.map(r => { const s = sp(r), pb = p.b ? r.perBoss?.[p.b] : null, eu = r.region?.EU, us = r.region?.US, g = rg === 'eu' ? eu : rg === 'us' ? us : null;
       const ix = o => num(P80() ? o?.p80 ?? o?.r100 : o?.r100), ph = p.md === 'photo' && !p.b && !g ? ix(r.idxPhoto) : NaN, iv = p.b ? num(pb?.idx) : g ? num(g.idx) : Number.isFinite(ph) ? ph : ix(r.idx);
-      const dv = p.b ? pb ?? {} : g ? P80() ? { ...g, p80: ref > 0 && Number.isFinite(iv) ? Math.round(iv * ref / 100) : g.p80 } : { r100: ref > 0 && Number.isFinite(iv) ? Math.round(iv * ref / 100) : g.r100 } : { ...r.val, n: r.n, nPlus: r.nPlus }, gp = (a, b) => a > 0 && b > 0 ? 100 * (a / b - 1) : null;
-      return { ...s, r, iv, v: Math.round(iv), dv, low: pb ? !!pb.low : !!r.low, gap: gp(num(eu?.idx), num(us?.idx)) ?? gp(num(eu?.r100), num(us?.r100)), rankPhoto: r.rankPhoto, ins: p.b ? ins(pb) : ins(g) || ins(r) }; }).filter(x => Number.isFinite(x.v) && !x.ins);
+      const dv = p.b ? pb ?? {} : g ? { r100: ref > 0 && Number.isFinite(iv) ? Math.round(iv * ref / 100) : g.r100 } : { ...r.val, n: r.n, nPlus: r.nPlus }, gp = (a, b) => a > 0 && b > 0 ? 100 * (a / b - 1) : null;
+      return { ...s, r, iv, v: Math.round(iv), dv, low: pb ? !!pb.low : !!r.low, gap: gp(num(eu?.idx), num(us?.idx)) ?? gp(num(eu?.r100), num(us?.r100)), rankPhoto: r.rankPhoto, ins: p.b ? ins(pb) : ins(r), reg: !!g }; }).filter(x => Number.isFinite(x.v) && !x.ins);
     if (p.md === 'photo') L.sort((a, b) => (a.rankPhoto ?? 99) - (b.rankPhoto ?? 99)); else L.sort((a, b) => b.iv - a.iv || (a.r.rank ?? 99) - (b.r.rank ?? 99));
     L.forEach((x, i) => { x.rank = i + 1; x.dr = p.md === 'live' ? (isDef(p) ? x.r.move ?? null : x.rankPhoto != null ? x.rankPhoto - x.rank : null) : null; });
     return L; };
@@ -8214,8 +8215,8 @@ const Dps2 = (() => {
     for (const q of Q) { const x = { ...sp(q), r: q }; if (rlOf(q) === p.rl && x.c && !have.has(x.id) && !out.has(x.id)) out.set(x.id, x); }   // spé absente de la liste, rôle connu
     return [...out.values()]; };
   // spé lue mais avec moins de k classés (k = 100, 1er rang) : sans indice, en fin de rôle, « moins de 100 classés » (n exact)
-  const insRows = (p, sc = p.sc) => { const rg = p.b ? 'all' : p.rg, have = new Set([...rows(p, sc), ...pendRows(p, sc)].map(y => y.id));
-    return (J.lists[sc]?.[p.rl] ?? []).map(r => ({ ...sp(r), r })).filter(x => x.c && x.r.pending !== true && !have.has(x.id) && (p.b ? ins(x.r.perBoss?.[p.b]) : ins(x.r) || (rg === 'eu' || rg === 'us') && ins(x.r.region?.[rg.toUpperCase()]))); };
+  const insRows = (p, sc = p.sc) => { const have = new Set([...rows(p, sc), ...pendRows(p, sc)].map(y => y.id));
+    return (J.lists[sc]?.[p.rl] ?? []).map(r => ({ ...sp(r), r })).filter(x => x.c && x.r.pending !== true && !have.has(x.id) && (p.b ? ins(x.r.perBoss?.[p.b]) : ins(x.r))); };
   const fewRows = (p, sc = p.sc) => { const k = RK()[0], have = new Set([...rows(p, sc), ...pendRows(p, sc), ...insRows(p, sc)].map(y => y.id));
     return (J.lists[sc]?.[p.rl] ?? []).map(r => ({ ...sp(r), r, n: num((p.b ? r.perBoss?.[p.b] : r)?.n) })).filter(x => x.c && x.r.pending !== true && !have.has(x.id) && x.n < k); };
   // entrée de pending sans rôle et absente de toutes les listes : petit bloc à part, sans rôle
@@ -8292,10 +8293,10 @@ const Dps2 = (() => {
 
   const rankHtml = (p, L, S) => { const pend = Object.fromEntries((J.patches ?? []).slice(-1).flatMap(x => x.specs ?? []).filter(s => s.status !== 'mesuré').map(s => [sp(s).id, s.estPct])), cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), M = J.method ?? {};
     const K = RK(), MU = p.rl === 'heal' ? 'HPS' : 'DPS', lessK = k => esc(t('dvLessK', { k: k.toLocaleString(locale()) })), nT = d => Number.isFinite(num(d.n)) ? ' · ' + t(d.nPlus ? 'dvNPlus' : 'dvNK', { n: fmt(d.n) }) : '';
-    const cell = (r, k, i) => { const d = r.dv ?? {}, v = num(d[k === 'p80' ? 'p80' : 'r' + k]), c = i ? 'dv-d' : 'dv-d dv-d1', lb = i ? `<i>${esc(ord(k))}</i> ` : '';
-      return Number.isFinite(v) ? `<span class="${c}"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}<span class="num">${fmt(v)}</span></span>`
+    const p8 = P80() && !(p.rg === 'eu' || p.rg === 'us') || P80() && !!p.b, cell = (r, k, i) => { const d = r.dv ?? {}, v = num(d[k === 'p80' ? 'p80' : 'r' + k]), c = i ? 'dv-d' : 'dv-d dv-d1', lb = i ? `<i>${esc(ord(k))}</i> ` : '';
+      return Number.isFinite(v) ? `<span class="${c}"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}<span class="num">${!i && p8 && p.b && d.est ? '≈ ' : ''}${fmt(v)}</span></span>`
         : `<span class="${c} dv-dk"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}${k !== 'p80' && Number.isFinite(num(d.n)) && +d.n < k ? lessK(k) : '—'}</span>`; },
-      p8 = P80(), C1 = p8 ? 'p80' : K[0], KS = p8 ? K : K.slice(1);   // p80 : les trois rangs passent en détail
+      C1 = p8 ? 'p80' : K[0], KS = p8 ? K : K.slice(1);   // p80 : les trois rangs passent en détail
     const dup = new Set(L.map(r => r.k).filter((k, i, a) => a.indexOf(k) !== i)), row = (r, i) => { const T = tier(r.v), dt = KS.map(k => ({ k, v: num(r.dv?.['r' + k]) })).filter(x => Number.isFinite(x.v)).map(x => `${ord(x.k)} ${fmt(x.v)}`).join(' · ');   // détail (100e, 500e, 1 000e) : au survol, ou ligne dépliée au toucher
       return `<li class="dv-r${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"${dt ? ` tabindex="0" aria-expanded="false" data-dvr title="${esc(dt)}"` : ''}><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span>${r.low ? `<small class="dv-low" title="${esc(t('dvLowT', { n: M.minChars ?? 10 }))}"><span>${t('dvLow')}</span></small>` : ''}</span>
         ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null, true)}${cell(r, C1, 0)}${chip(r.dr)}${dt ? `<span class="dv-det">${KS.map((k, j) => cell(r, k, j + 1)).join('')}</span>` : ''}</li>`; },
@@ -8332,7 +8333,7 @@ const Dps2 = (() => {
     if (pr0 == null) { const need = Math.ceil(Math.max(0, ...[...box.querySelectorAll('.dv-lb')].map(x => x.getBBox?.().width ?? 0))) + 14; if (need > 14 && Math.abs(need - pr) > 3) chart(Math.min(W * .45, need)); } };   // libellés à droite : largeur mesurée
 
   // note de méthode : la définition de l'indice, puis les 3 phrases de limites du serveur (method.notes), telles quelles
-  const foot = p => { const M = J.method ?? {}, cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), p8 = P80(), notes = (M.notes ?? []).map((x, i) => typeof x === 'string' && LANG !== 'fr' ? (p8 ? '' : M.notes.length === 3 ? t('dvNote' + i) : nm(x)) : nm(x)).filter(x => x && (p8 || !/centile|percentile/i.test(x)));   // notes du serveur en français seulement : version anglaise ici (à défaut de { en, fr })
+  const foot = p => { const M = J.method ?? {}, cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), p8 = P80() && !(p.rg === 'eu' || p.rg === 'us') || P80() && !!p.b, notes = (M.notes ?? []).map((x, i) => typeof x === 'string' && LANG !== 'fr' ? (p8 ? '' : M.notes.length === 3 ? t('dvNote' + i) : nm(x)) : nm(x)).filter(x => x && (p8 || !/centile|percentile/i.test(x)));   // notes du serveur en français seulement : version anglaise ici (à défaut de { en, fr })
     return `<div class="dv-foot"><p>${t(p8 ? 'dvFootP' : 'dvFoot', { o: esc(ord(PQ())), d: WIN(), k: esc(ord(RK()[0])), k2: esc(ord(RK()[1] ?? 500)), k3: esc(ord(RK()[2] ?? 1000)), m: M.minChars ?? 10, b: esc(cv.join(', ') || '—') })}${J._exemple ? ' ' + t('dvFootEx') : ''}</p>${notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`; };
 
   const html = () => { const p = P(), L = rows(p), S = scale(L), fr = Date.parse(J.at);
@@ -8340,7 +8341,7 @@ const Dps2 = (() => {
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, J.source || 'Warcraft Logs')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
       ${controls(p)}${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}${kfs(p, L)}
-      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
+      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80() ? 'dvDayP' : 'dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
       ${foot(p)}</div>`; };
 
   // 17/12 (CHEF : le renvoi muet à l'accueil laissait croire à une page qui ne charge pas) : visiteur ou membre → « Page réservée aux admins », et « Se connecter » sans session
