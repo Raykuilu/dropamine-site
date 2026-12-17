@@ -3683,17 +3683,17 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-cvref{position:absolute;top:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}.dv-cvref b{font-size:var(--fs-12);background:var(--gold);color:#1a1208;border-radius:999px;padding:1px 9px;white-space:nowrap}.dv-cvref i{width:2px;height:16px;background:var(--gold)}
 .dv-cvk{position:absolute;left:0;right:0;bottom:0;height:16px}.dv-cvk i{position:absolute;transform:translateX(-50%);font:var(--fs-12) var(--num);font-style:normal;color:var(--cream)}
 .dv-cvon{container-type:inline-size}
-.dv-cvax{position:relative;height:18px;margin:6px 0 2px;padding-left:74px}.dv-cvtk{position:relative;display:block;height:100%}.dv-cvtk i{position:absolute;transform:translateX(-50%);font:var(--fs-12) var(--num);font-style:normal;color:var(--cream)}.dv-cvc{display:none}
-.dv-cvbox{grid-template-areas:"rk ic nm" ". . bx" ". . det"}.dv-cvbox>.dv-bx{grid-area:bx}.dv-cvbox>.dv-det{grid-area:det}
+.dv-cvax{position:relative;height:18px;margin:6px 0 2px;padding-left:74px}.dv-cvtk{position:relative;display:block;height:100%}.dv-cvtk i{position:absolute;transform:translateX(-50%);font:var(--fs-12) var(--num);font-style:normal;color:var(--cream)}
+.dv-cvbox{grid-template-areas:"rk ic nm" ". . bx";cursor:default}.dv-cvbox>.dv-bx{grid-area:bx}
 .dv-bx{position:relative;display:block;height:16px;min-width:0}.dv-bx i{position:absolute;display:block}.dv-cvl .dv-bar{height:16px}   /* même piste (16 px) en vue boîte et en vue barre : rien ne saute au passage */
 .dv-bx .wh{top:2px;bottom:2px;border-left:2px solid var(--col);border-right:2px solid var(--col)}.dv-bx .wh::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:var(--col)}
 .dv-bx .bx{top:0;bottom:0;border:1px solid var(--col);border-radius:5px;background:color-mix(in srgb,var(--col) 45%,transparent)}
 .dv-bx .md{top:-1px;bottom:-1px;width:3px;margin-left:-1.5px;border-radius:2px;background:#fff3d6}.dv-bx .bt{top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--cream)}
-.dv-five .dv-d{white-space:nowrap}.dv-five .dv-d>i{display:inline;font-style:normal;color:var(--muted)}.dv-five .dv-d1{font-size:var(--fs-16)}
+#dv-tip{position:fixed;z-index:90;max-width:min(92vw,560px);padding:8px 12px;border-radius:10px;background:#140e08;border:1px solid var(--gold);color:var(--cream);font-size:var(--fs-14);line-height:1.45;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}#dv-tip[hidden]{display:none}
 .dv-cvin .dv-wt{grid-column:4/-1;justify-self:start;white-space:normal;font-size:var(--fs-14)}
 @container (min-width:720px){
-  .dv-cvbox{grid-template-columns:24px 30px 11em minmax(160px,1fr) repeat(5,58px);grid-template-areas:none;column-gap:10px}.dv-cvbox>*{grid-area:auto!important}.dv-five{display:contents}.dv-five .dv-d{text-align:right}.dv-five .dv-d>i{display:none}
-  .dv-cvax{display:grid;grid-template-columns:24px 30px 11em minmax(160px,1fr) repeat(5,58px);column-gap:10px;padding-left:0}.dv-cvtk{grid-column:4}.dv-cvc{display:block;text-align:right;font-size:var(--fs-12);color:var(--cream)}
+  .dv-cvbox{grid-template-columns:24px 30px 11em minmax(160px,1fr);grid-template-areas:none;column-gap:10px}.dv-cvbox>*{grid-area:auto!important}
+  .dv-cvax{display:grid;grid-template-columns:24px 30px 11em minmax(160px,1fr);column-gap:10px;padding-left:0}.dv-cvtk{grid-column:4}
 }
 @media (max-width:600px){
   /* curseur mobile (maquette A, 17/12) : pastille repliée « 80e ▲ » avec − / +, posée au-dessus du menu du bas ; un toucher déroule la feuille complète */
@@ -4754,7 +4754,7 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cva{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvh{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvref b{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
-.dv-five .dv-d1{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
+#dv-tip{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvin .dv-wt{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media (max-width:600px){.dv-cvq::after{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
 @media (max-width:600px){.dv-cv.open .dv-cva{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}

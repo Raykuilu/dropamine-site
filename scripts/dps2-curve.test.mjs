@@ -86,7 +86,7 @@ test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extr�
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes('if (o.q1 == null || o.med == null || o.q3 == null) return null;'));
   assert.ok(app.includes('o.part = true;'));
-  assert.ok(app.includes("const fx = v => v == null ? '—' : fmt(v)"));
+  assert.ok(app.includes("const fv = v => v == null ? '— ' + t('dvTNo') : fmt(v)"));
   assert.ok(app.includes("b.part ? '' : `<i class=\"wh\""));
   assert.ok(app.includes("dvCvPart: ['ends not measured', 'extrémités non mesurées']"));
 });
@@ -241,4 +241,21 @@ test('rendu de a3747e36 (17/12, user : « ça fonctionnait parfaitement ») : li
   const h = app.slice(app.indexOf("document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]')"), app.indexOf("document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep]"));
   assert.ok(h.length > 100 && !/\br\.value\s*=[^=]/.test(h), 'le gestionnaire d’entrée n’écrit jamais r.value');
   assert.ok(!app.includes('const kfs =') && !app.includes('${kfs(p, L)}'), 'les 4 cartes du haut sont retirées');
+});
+
+test('vue boîte : plus de colonnes Min/Q1/Médiane/Q3/Max, chiffres en info-bulle (17/12, user : « en mousehover sur la barre »)', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.ok(!/dv-five|dv-cvc|repeat\(5,58px\)/.test(app + css), 'colonnes et en-têtes supprimés');
+  assert.match(css, /\.dv-cvbox\{grid-template-columns:24px 30px 11em minmax\(160px,1fr\);/); assert.match(css, /\.dv-cvax\{display:grid;grid-template-columns:24px 30px 11em minmax\(160px,1fr\);/);
+  assert.ok(app.includes('aria-label="${esc(tip)}" title="${esc(tip)}"'), 'même texte en aria-label et title');
+  // texte de l'info-bulle : exécuté
+  const f = new Function('t', 'fmt', 'name', 'cls', app.match(/const fv = v => [^\n]*?(?=;   \/\/ même texte)/)[0] + '; return tipOf;');
+  const tr = { dvTMin: 'Min (5e)', dvTMax: 'Max (95e)', dvTBest: 'Meilleur parse', dvTNo: 'non mesuré', dvCvMed: 'Médiane', dvTN: '{n} parses' };
+  const tip = f((k, o) => (tr[k] ?? k).replace('{n}', o?.n), v => String(v), () => 'Subtlety', () => 'Rogue');
+  assert.equal(tip({}, { lo: 213, q1: 563, med: 736, q3: 825, hi: 1003, best: 1100 }, 46), 'Subtlety · Rogue — Min (5e) 213 · Q1 563 · Médiane 736 · Q3 825 · Max (95e) 1003 · Meilleur parse 1100 · 46 parses');
+  assert.equal(tip({}, { lo: null, q1: 5, med: 6, q3: 7, hi: null, best: null }, null), 'Subtlety · Rogue — Min (5e) — non mesuré · Q1 5 · Médiane 6 · Q3 7 · Max (95e) — non mesuré · Meilleur parse — non mesuré');
+  // souris près du pointeur, toucher sous la ligne (re-toucher ferme), clavier au focus, rien ne décale les lignes (position fixe)
+  for (const s of ["document.addEventListener('pointermove'", "e.pointerType !== 'mouse'", "matchMedia('(hover: none)').matches", "if (tipLi === li) { tipHide(); return; }", "document.addEventListener('focusin'", "li?.matches(':focus-visible')", "tipHide(); const t0 = performance.now()"]) assert.ok(app.includes(s), s);
+  assert.match(css, /#dv-tip\{position:fixed;/);
+  assert.ok(app.includes('Survolez une ligne pour les chiffres.') && app.includes('Hover a row for the figures.'));
 });
