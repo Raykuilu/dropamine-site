@@ -101,3 +101,15 @@ test('glissement du curseur (17/12, user sur mobile) : ordre figé pendant le gl
   assert.ok(app.includes("{ duration: 150, easing: 'ease-out' }"));
   assert.ok(app.includes('cvSync(P()); cvList(!live); };'), 'pas d’animation pendant le glissement');
 });
+
+test('graduation des scores (17/12, user) : une seule, au-dessus de la ligne 1, repères réguliers, grille très légère, échelle figée pendant le glissement, « percentile non mesuré »', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.ok(app.includes('[10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6)'));
+  assert.ok(app.includes("cvAxis(spc, sv, 'dv-cvaxb')"));
+  assert.ok(app.includes('S = cvFz?.sc && d0 ?'), 'échelle figée (en scores) pendant le glissement');
+  assert.ok(app.includes('bar(r.ix ?? r.v, S, r, null, true)'));
+  assert.ok(app.includes("dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré']"));
+  assert.match(css, /\.dv-cvl\{--gl:rgba\(243,230,200,\.07\)\}/);
+  assert.match(css, /\.dv-cvaxb\{display:grid;grid-template-columns:24px 30px minmax\(120px,11em\) minmax\(80px,1fr\) 66px 38px/);
+  assert.ok(css.indexOf('.dv-cvaxb{display:grid') < css.indexOf('/* ==== Charte typo D2'));
+});

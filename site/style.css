@@ -3699,6 +3699,9 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
   .dv:has(.dv-cv){padding-bottom:150px}
   .dv-cvin .dv-r.dv-pnd>.dv-wt{grid-area:auto;grid-column:3/-1;grid-row:2;justify-self:start}   /* insuffisant : le texte sous le nom, pas à côté */
 }
+.dv-cvl{--gl:rgba(243,230,200,.07)}.dv-cvl .dv-bar,.dv-cvl .dv-bx{background-image:var(--tk,none)}
+.dv-cvaxb{display:grid;grid-template-columns:24px 30px minmax(120px,11em) minmax(80px,1fr) 66px 38px;column-gap:10px;padding-left:0}.dv-cvaxb .dv-cvtk{grid-column:4}
+@media (max-width:559px){.dv-cvaxb{display:block;padding-left:72px}.dv-cvaxb.many .dv-cvtk i:nth-child(even),.dv-cvax.many .dv-cvtk i:nth-child(even){display:none}}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
