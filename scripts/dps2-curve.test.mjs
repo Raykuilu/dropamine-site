@@ -93,7 +93,7 @@ test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extr�
 
 test('glissement du curseur (17/12, user) : réordonnancement LIVE et instantané, un rendu par image, pas de 5, éclat de 120 ms, échelle fixe, aucune animation de position', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  assert.ok(app.includes('const v = Math.round(+r.value / 5) * 5; r.value = v;'));
+  assert.ok(app.includes('const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;'), 'le curseur accroche au cran');
   assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'), 'un seul rendu par image');
   assert.ok(!app.includes('cvFz') && !app.includes('cvRelease') && !app.includes('x.animate('), 'ni ordre figé, ni différé, ni animation de position');
   assert.ok(app.includes("pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl0' : ''"));
@@ -125,10 +125,10 @@ test('motif des lignes insuffisantes (17/12, user : « 67 parses · il en faut a
   assert.ok(app.includes("cvWhy(q, n, min, (crv(r) ?? []).some(v => v != null))"));
   // logique : on rejoue cvWhy avec de faux t/ord
   const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvOpen/)[0].replace(/\n  let cvOpen$/, '').replace('const cvWhy', 'cvWhy');
-  const t = (k, o = {}) => ({ dvCvNo: 'NO', dvCvN: `${o.n} parses · min ${o.m}`, dvCvUnm: `${o.q} nm`, dvCvUnmB: 'boîte nm', dvCvFew: `${o.n} peu` })[k], fmt = x => x, ord = x => x + 'e';
-  let cvWhy; new Function('t', 'fmt', 'ord', 'out', m + '; out.f = cvWhy;')(t, fmt, ord, (globalThis.__o = {}));
+  const t = (k, o = {}) => ({ dvCvNo: 'NO', dvCvN: `${o.n} parses · min ${o.m}`, dvCvUnm: `${o.q} nm`, dvCvUnmM: `${o.q} nmM`, dvCvUnmB: 'boîte nm', dvCvFew: `${o.n} peu` })[k], fmt = x => x, ord = x => x + 'e';
+  let cvWhy; new Function('t', 'fmt', 'ord', 'cvLab', 'out', m + '; out.f = cvWhy;')(t, fmt, ord, ord, (globalThis.__o = {}));
   cvWhy = globalThis.__o.f;
-  assert.equal(cvWhy(100, 67, 10, true), '100e nm · 67 peu');
+  assert.equal(cvWhy(80, 67, 10, true), '80e nm · 67 peu'); assert.equal(cvWhy(100, 67, 10, true), '100e nmM · 67 peu');
   assert.equal(cvWhy(null, 67, 10, true), 'boîte nm · 67 peu');
   assert.equal(cvWhy(100, 4, 10, true), 'NO · 4 parses · min 10');
   assert.equal(cvWhy(100, null, 10, false), 'NO');
@@ -149,7 +149,7 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
 
 test('mise à jour EN PLACE du classement au curseur (17/12, user : il restait du lag) : <li> gardés, valeur/largeur/rang/flèche/palier modifiés, insertBefore, jamais innerHTML sur la liste ; un seul rendu par image', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?Lq\.retarget\(\); return true; \};/)[0];
+  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes('ol.insertBefore(li, cur)'));
   assert.ok(!/innerHTML|outerHTML/.test(fn), 'ni innerHTML ni outerHTML dans la mise à jour en place');
   assert.ok(fn.includes('return false;') && fn.includes('lis.size !== D.L.length'), 'repli sur la reconstruction si l’ensemble des lignes change');
@@ -184,4 +184,29 @@ test('pastille mobile au-dessus du menu du bas (17/12, user : « ça cache toujo
   assert.match(css, /\.dv-cv\.open\{[^}]*max-height:calc\(100dvh - var\(--dv-bt,90px\) - 16px\);overflow-y:auto/);
   assert.doesNotMatch(css, /\.dv-cv\{[^}]*safe-area-inset-bottom/, 'pas de calc sur la seule zone de sécurité');
   assert.match(css, /\.tabbar\{display:grid;[^}]*bottom:calc\(8px \+ env\(safe-area-inset-bottom\)\);z-index:30;/);   // valeurs du menu relevées
+});
+test('crans du curseur (17/12, user : comme le menu de Warcraft Logs) : Min, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, Max ; accroche au cran, − et + au cran voisin, ?q= numérique (Min = 0, Max = 100), repère Réf. 80 sur le cran 80', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  const f = new Function('ord', 't', app.match(/  const CVS = [\s\S]*?const cvNext = [^\n]*\n/)[0] + '; return { CVS, cvIdx, cvLab, cvNext };');
+  const { CVS, cvIdx, cvLab, cvNext } = f(x => x + 'e', k => k === 'dvCvMinL' ? 'Min' : 'Max');
+  assert.deepEqual(CVS, [0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, 100]);
+  assert.equal(cvIdx(80), 10); assert.equal(cvIdx(null), null); assert.equal(cvIdx(77), 9);   // valeur d'un ancien lien : cran le plus proche
+  assert.equal(cvLab(0), 'Min'); assert.equal(cvLab(100), 'Max'); assert.equal(cvLab(95), '95e');
+  assert.equal(cvNext(80, 1), 90); assert.equal(cvNext(80, -1), 75); assert.equal(cvNext(95, 1), 100); assert.equal(cvNext(100, 1), 100); assert.equal(cvNext(0, -1), 0);
+  assert.equal(cvNext(null, 1), 90); assert.equal(cvNext(null, -1), 75);   // depuis « Tous » : voisin de 80
+  assert.equal(cvNext(77, 1), 80); assert.equal(cvNext(77, -1), 75);   // hors cran : le voisin dans le sens demandé
+  assert.ok(app.includes("min=\"0\" max=\"${CVS.length - 1}\" step=\"1\""), 'piste régulière : index de cran');
+  assert.ok(app.includes("style=\"left:${(cvIdx(ref) / (CVS.length - 1) * 100).toFixed(2)}%\""), 'repère Réf. 80 sur son cran');
+  assert.ok(app.includes("q === g[0] && g.length > 1 && Number.isFinite(num(c[1])) ? num(c[1]) : null;"), 'Min : P0, à défaut P5');
+});
+
+test('transitions fluides (17/12, user) : FLIP 160 ms et scaleX 140 ms, uniquement transform ; interruptible ; plus de 3 crans en 200 ms ou mouvement réduit : état final d\'un coup', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
+  assert.ok(fn.includes("{ duration: 160, easing: 'ease-out' }") && fn.includes("transform: 'translateY('"));
+  assert.ok(fn.includes("{ duration: 140, easing: 'ease-out' }") && fn.includes("transform: 'scaleX('"));
+  assert.ok(fn.includes('cvTs.length <= 3') && fn.includes('now - x < 200') && fn.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"));
+  assert.ok(fn.indexOf('first.set(id, li.getBoundingClientRect().top)') < fn.indexOf('an.cancel()'), 'positions visuelles lues avant d’annuler les animations en cours');
+  assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'jamais width/left/height');
+  assert.match(css, /\.dv-cvl \.dv-bar>i\{transform-origin:0 50%\}/);
 });

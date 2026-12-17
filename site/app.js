@@ -8045,6 +8045,7 @@ Object.assign(I18N, {
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
+  dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
   dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré'], dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés'],
   dvCvFew: ['{n} parses, too few near that level', '{n} parses, trop peu près de ce niveau'],
   dvCvNo: ['Not enough data', 'Données insuffisantes'], dvCvN: ['{n} parses · at least {m} needed', '{n} parses · il en faut au moins {m}'],
@@ -8136,7 +8137,7 @@ const Dps2 = (() => {
     ok: (c, g) => Array.isArray(c) && !!g && c.length === g.length,
     // valeur au percentile q (0 à 100) : point de la grille, ou interpolation linéaire entre les deux voisins ; null si l'un des deux n'est pas mesuré
     at: (c, g, q) => { if (!CV.ok(c, g) || !Number.isFinite(+q)) return null; q = Math.max(g[0], Math.min(g.at(-1), +q));
-      const i = g.findIndex(x => x >= q), hi = num(c[i]); if (g[i] === q) return Number.isFinite(hi) ? hi : null;
+      const i = g.findIndex(x => x >= q), hi = num(c[i]); if (g[i] === q) return Number.isFinite(hi) ? hi : q === g[0] && g.length > 1 && Number.isFinite(num(c[1])) ? num(c[1]) : null;   // Min : P0, à défaut P5
       const lo = num(c[i - 1]); if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null; return lo + (hi - lo) * (q - g[i - 1]) / (g[i] - g[i - 1]); },
     // boîte à moustaches : moustaches P5 et P95, quartiles P25 et P75, médiane P50, « meilleur parse lu » (row.box.best ou P100, point à part) ; null si P5 à P95 ne sont pas tous mesurés
     box: (c, g, row) => { const v = q => CV.at(c, g, q), o = { lo: v(5), q1: v(25), med: v(50), q3: v(75), hi: v(95) };
@@ -8157,6 +8158,11 @@ const Dps2 = (() => {
   // Région et photo du jeudi : la courbe est mondiale et en direct, l'ancien rendu reste.
   const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J);
   const cvQ = p => /^\d{1,3}$/.test(p.q) && +p.q <= 100 ? +p.q : null;
+  // crans irréguliers comme le menu de Warcraft Logs (17/12, user) : Min, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, Max ; espacés régulièrement sur la piste (index de cran), ?q= garde la valeur numérique (Min = 0, Max = 100)
+  const CVS = [0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, 100];
+  const cvIdx = q => { if (q == null) return null; let b = 0; CVS.forEach((s, i) => { if (Math.abs(s - q) < Math.abs(CVS[b] - q)) b = i; }); return b; };
+  const cvLab = q => q === 0 ? t('dvCvMinL') : q === 100 ? t('dvCvMaxL') : ord(q);
+  const cvNext = (q, d) => { const c = q ?? 80, i = CVS.indexOf(c); return i >= 0 ? CVS[Math.max(0, Math.min(CVS.length - 1, i + d))] : d > 0 ? (CVS.find(s => s > c) ?? 100) : ([...CVS].reverse().find(s => s < c) ?? 0); };
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
@@ -8166,11 +8172,11 @@ const Dps2 = (() => {
       <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}">${q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
       <button type="button" class="dv-cvb" data-cvstep="1" aria-label="${esc(t('dvCvMore'))}">+</button>
       <button type="button" class="dv-cva" data-cvall aria-pressed="${q == null}">${t('dvCvAll')}</button></div>
-      <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="100" step="1" value="${q ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(ord(q))}">
-        <span class="dv-cvref" style="left:${ref}%"><i></i><b>${t('dvCvRef', { n: ref })}</b></span><span class="dv-cvk">${[0, 25, 50, 75, 100].map(x => `<i style="left:${x}%">${x}</i>`).join('')}</span></div></div></section>`; };
+      <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="${CVS.length - 1}" step="1" value="${cvIdx(q) ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(cvLab(q))}">
+        <span class="dv-cvref" style="left:${(cvIdx(ref) / (CVS.length - 1) * 100).toFixed(2)}%"><i></i><b>${t('dvCvRef', { n: ref })}</b></span><span class="dv-cvk">${CVS.map((x, i) => `<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">${x === 0 ? esc(t('dvCvMinL')) : x === 100 ? esc(t('dvCvMaxL')) : x}</i>`).join('')}</span></div></div></section>`; };
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
-    P.querySelector('.dv-cvq').innerHTML = q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`;
-    P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); r.value = q ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : ord(q)); };
+    P.querySelector('.dv-cvq').innerHTML = q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(cvLab(q))}</b>${q === 0 || q === 100 ? '' : `<small>${t('dvCvPct')}</small>`}`;
+    P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); r.value = cvIdx(q) ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : cvLab(q)); };
   // graduation des scores (17/12, user) : repères réguliers (pas 10, 20, 25, 50, 100, 200, 250, 500, 1000 ; 6 au plus), traits de grille très légers derrière les lignes
   const cvTicks = (lo, hi) => { const st = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6) ?? 1000, o = []; for (let s = Math.ceil(lo / st) * st; s <= hi; s += st) o.push(s); return o; };
   const cvGrid = pc => pc.length ? 'linear-gradient(90deg,' + pc.map(x => `transparent calc(${x}% - .5px),var(--gl) calc(${x}% - .5px),var(--gl) calc(${x}% + .5px),transparent calc(${x}% + .5px)`).join(',') + ')' : 'none';
@@ -8178,7 +8184,7 @@ const Dps2 = (() => {
   // motif d'une ligne insuffisante (17/12, user : « 67 parses · il en faut au moins 10 » était contradictoire) : « il en faut au moins m » seulement si le total est vraiment trop bas ;
   // sinon le percentile (ou, en boîte, les percentiles de la boîte) n'est pas mesuré faute de parses près de ce niveau
   const cvWhy = (q, n, m, curve) => n != null && n < m ? `${t('dvCvNo')} · ${t('dvCvN', { n: fmt(n), m })}`
-    : curve || (n != null && n >= m) ? (q != null ? t('dvCvUnm', { q: ord(q) }) : t('dvCvUnmB')) + (n != null ? ' · ' + t('dvCvFew', { n: fmt(n) }) : '') : t('dvCvNo') + (n != null ? ` · ${t('dvCvN', { n: fmt(n), m })}` : '');
+    : curve || (n != null && n >= m) ? (q != null ? (q === 0 || q === 100 ? t('dvCvUnmM', { q: cvLab(q) }) : t('dvCvUnm', { q: ord(q) })) : t('dvCvUnmB')) + (n != null ? ' · ' + t('dvCvFew', { n: fmt(n) }) : '') : t('dvCvNo') + (n != null ? ` · ${t('dvCvN', { n: fmt(n), m })}` : '');
   let cvOpen = false;   // mobile : pastille repliée « 80e ▲ » (17/12, maquette A) ; un toucher déroule la feuille complète
   // position de la pastille (17/12, user : « ça cache toujours le menu du bas ») : mesurée sur le vrai haut du menu (.tabbar) à chaque rendu, redimensionnement, rotation et variation du viewport visuel,
   // jamais à l'estime : bottom = (hauteur de la fenêtre − haut du menu) + 8 px ; sans menu (bureau) : 20 px
@@ -8228,10 +8234,16 @@ const Dps2 = (() => {
   // mise à jour EN PLACE (17/12, user : il restait du lag) : les 20 <li> restent dans le DOM ; à chaque cran on ne change que valeur, largeur de barre, rang, flèche, palier, et on déplace les <li> (insertBefore) ;
   // jamais de innerHTML ni d'outerHTML sur la liste. Reconstruction complète seulement si l'ensemble des lignes change (spé qui devient mesurée ou non) ou depuis la vue boîte.
   const cvTx = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
-  let cvFl = 0;
+  let cvFl = 0, cvTs = [];
   const cvPatch = p => { const D = cvHtml(p, true), old = $('#dps2-panel .dv-rank'), ol = old?.querySelector('ol.dv-cvl:not(.dv-cvin)'); if (!D || !ol) return false;
     const lis = new Map([...ol.children].map(li => [li.dataset.id, li])), inl = old.querySelector('ol.dv-cvin'), ie = inl ? [...inl.children] : [];
     if (lis.size !== D.L.length || D.L.some(r => !lis.has(r.id)) || ie.length !== D.insT.length || D.insT.some(([id], k) => ie[k].dataset.id !== id)) return false;
+    // transitions (17/12, user) : transform seulement (jamais width/left/height) ; FLIP 160 ms des lignes dont le rang change, scaleX 140 ms des barres (origine à gauche), interruptibles :
+    // les positions de départ sont lues AVANT d'annuler les animations en cours (position visuelle), donc pas de saut ; plus de 3 crans en 200 ms ou mouvement réduit : état final posé d'un coup
+    const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
+    const anim = !matchMedia('(prefers-reduced-motion: reduce)').matches && cvTs.length <= 3, first = new Map(), fw = new Map();
+    if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
+    ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) an.cancel(); });
     const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
     D.L.forEach((r, k) => { const li = lis.get(r.id), cur = ol.children[k]; if (cur !== li) ol.insertBefore(li, cur);
       cvTx(li.querySelector('.dv-rk'), String(r.rank)); cvTx(li.querySelector('.dv-d1 .num'), fmt(r.val));
@@ -8241,18 +8253,23 @@ const Dps2 = (() => {
       let ch = li.querySelector('.dv-dl'); if (r.dr == null) ch?.remove(); else if (!ch) li.insertAdjacentHTML('beforeend', chip(r.dr)); else { ch.className = 'dv-dl ' + (r.dr > 0 ? 'up' : r.dr < 0 ? 'dn' : 'eq'); cvTx(ch, r.dr > 0 ? '↑' + r.dr : r.dr < 0 ? '↓' + -r.dr : '='); ch.title = r.dr > 0 ? t('dpUp', { n: r.dr }) : r.dr < 0 ? t('dpDown', { n: -r.dr }) : t('dpSame'); }
       if (D.pr?.has(r.id) && D.pr.get(r.id) !== r.rank) { li.classList.remove(un); li.classList.add(fl); } else if (li.classList.contains('dv-fl0') || li.classList.contains('dv-fl1')) li.classList.remove('dv-fl0', 'dv-fl1'); });
     D.insT.forEach(([, s], k) => cvTx(ie[k].querySelector('.dv-wt'), s));
-    Lq.retarget(); return true; };
+    Lq.retarget();
+    if (anim) lis.forEach((li, id) => { const dy = first.get(id) - li.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
+      const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
+      if (bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: 140, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
+    return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
   const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
     if (wasBar && cvPatch(p)) { performance.measure('dv-cv', { start: t0 }); return; }
     if (!wasBar) cvRk = null;
     old.outerHTML = cvHtml(p); Lq.play(wasBar); performance.measure('dv-cv', { start: t0 }); };
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
-    const v = Math.round(+r.value / 5) * 5; r.value = v;   // pas de 5 : les 21 points mesurés, aucune interpolation visible ; − et + restent à l’unité
+    const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;   // le curseur accroche au cran ; − et + vont au cran voisin
     cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v))); });   // un seul rendu par image
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return;
     if (b.dataset.cvall != null) { cvSet(''); return; }
-    const q = cvQ(P()); cvSet(String(Math.max(0, Math.min(100, (q ?? 80) + +b.dataset.cvstep)))); });
+    const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep))); });
   const pendQ = p => (J.pending ?? []).filter(q => !p.b || String(q.e) === String(p.b));
   const pendRows = (p, sc = p.sc) => { const Q = pendQ(p), ids = new Set(Q.map(q => sp(q).id)), have = new Set([...rows(p, sc).map(y => y.id), ...(J.lists[sc]?.[p.rl] ?? []).filter(r => ins(p.b ? r.perBoss?.[p.b] : r)).map(r => sp(r).id)]), out = new Map();   // insuffisante : jamais « en attente »
     for (const r of J.lists[sc]?.[p.rl] ?? []) { const x = { ...sp(r), r }; if ((r.pending === true || ids.has(x.id)) && !have.has(x.id) && x.c) out.set(x.id, x); }
