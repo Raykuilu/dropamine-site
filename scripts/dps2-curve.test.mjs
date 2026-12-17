@@ -93,8 +93,8 @@ test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extr�
 
 test('glissement du curseur (17/12, user) : réordonnancement LIVE et instantané, un rendu par image, pas de 5, éclat de 120 ms, échelle fixe, aucune animation de position', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  assert.ok(app.includes('const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;'), 'le curseur accroche au cran');
-  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich));'), 'un seul rendu par image');
+  assert.ok(app.includes('const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k];'), 'le curseur accroche au cran');
+  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'), 'un seul rendu par image');
   assert.ok(!app.includes('cvFz') && !app.includes('cvRelease') && !app.includes('x.animate('), 'ni ordre figé, ni différé, ni animation de position');
   assert.ok(app.includes("pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl0' : ''"));
   assert.ok(app.includes('const play = (instant, sec = 1.4) => {') && app.includes('from: instant ? to : W0.has(id)'), 'barres posées sans remplissage animé pendant le glissement');
@@ -149,16 +149,16 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
 
 test('mise à jour EN PLACE du classement au curseur (17/12, user : il restait du lag) : <li> gardés, valeur/largeur/rang/flèche/palier modifiés, insertBefore, jamais innerHTML sur la liste ; un seul rendu par image', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  const fn = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0];
+  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
   assert.ok(fn.includes('ol.insertBefore(li, cur)'));
   assert.ok(!/innerHTML|outerHTML/.test(fn), 'ni innerHTML ni outerHTML dans la mise à jour en place');
   assert.ok(fn.includes('return false;') && fn.includes('lis.size !== D.L.length'), 'repli sur la reconstruction si l’ensemble des lignes change');
-  assert.ok(app.includes("if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++;"));
+  assert.ok(app.includes("if (wasBar && cvPatch(p)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++;"));
   assert.ok(app.includes('const retarget = dur => { B.forEach(d =>') && app.includes('return { play, retarget }'));
   assert.ok(app.includes('<li class="dv-r dv-pnd dv-few" data-id='));
   assert.ok(app.includes("if (patch) return { L, S, pr, insT:"));
   assert.doesNotMatch(css, /\.dv-cvl[^{]*\{[^}]*transition/, 'pas de transition sur la liste');
-  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich));'));
+  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'));
 });
 
 test('curseur de bureau (17/12, user) : barre complète toujours dépliée, fixe en bas de la fenêtre, centrée sur 1180 px, fond opaque ; #dps sans transform final à toute largeur', () => {
@@ -200,39 +200,40 @@ test('crans du curseur (17/12, user : comme le menu de Warcraft Logs) : Min, 10,
   assert.ok(app.includes("q === g[0] && g.length > 1 && Number.isFinite(num(c[1])) ? num(c[1]) : null;"), 'Min : P0, à défaut P5');
 });
 
-test('transitions fluides (17/12, user) : FLIP 160 ms et scaleX 140 ms, uniquement transform ; interruptible ; plus de 3 crans en 200 ms ou mouvement réduit : état final d\'un coup', () => {
+test('animation d’origine restaurée (17/12, user : « ça marchait », a3747e36) : lignes FLIP 420 ms cubic-bezier(.2,.7,.2,1), barres par le liquide 1,4 s depuis la largeur courante, interruptible, rafale = état final, plus de régimes', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  const fn = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0];
-  assert.ok(fn.includes('{ duration: DPS_ANIM.fastRow, easing: \'ease-out\' }') && fn.includes("transform: 'translateY('"));
-  assert.ok(fn.includes('duration: R ? DPS_ANIM.richBar : DPS_ANIM.fastBar') && fn.includes("transform: 'scaleX('"));
-  assert.ok(fn.includes('cvTs.length <= DPS_ANIM.burst') && fn.includes('now - x < 200') && fn.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"));
-  assert.ok(fn.indexOf('first.set(id, li.getBoundingClientRect().top)') < fn.indexOf('an.cancel()'), 'positions visuelles lues avant d’annuler les animations en cours');
+  assert.ok(app.includes("const DPS_ANIM = { rowMs: 420, rowEase: 'cubic-bezier(.2,.7,.2,1)', barSec: 1.4, barFallbackMs: 650, enter: 1400, burst: 6 };"));
+  assert.ok(app.indexOf('const DPS_ANIM') < 2500, 'constantes en tête de fichier');
+  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
+  assert.ok(fn.includes("{ duration: DPS_ANIM.rowMs, easing: DPS_ANIM.rowEase }") && fn.includes("transform: 'translateY('"));
+  assert.ok(fn.includes('Lq.retarget(anim ? DPS_ANIM.barSec : 0)'));
+  assert.ok(fn.includes('cvTs.length <= DPS_ANIM.burst') && fn.includes('now - x < 200') && fn.includes('dpsAnimOn()'));
+  assert.ok(fn.indexOf('first.set(id, li.getBoundingClientRect().top)') < fn.indexOf('an.cancel()'), 'positions visuelles lues avant d’annuler : interruptible sans saut');
   assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'jamais width/left/height');
+  assert.ok(!app.includes('richRow') && !app.includes('fastRow') && !app.includes('DPS_ANIM.calm') && !app.includes('cvIn'), 'plus de régimes');
+  assert.ok(app.includes('wake(); } return B.length; };'), 'retarget renvoie le nombre de barres pilotées');
   assert.match(css, /\.dv-cvl \.dv-bar>i\{transform-origin:0 50%\}/);
 });
 
-test('deux régimes d’animation (17/12, user : retrouver le liquide et le déplacement animé, sans lag) : rapide en glissement continu, riche après 150 ms de calme et pour − / + / « Tous » ; durées en tête de fichier ; transform seulement ; interruptible', () => {
+test('le pouce du curseur n’est JAMAIS repositionné par le code pendant le geste (17/12, vidéo c3490e58 : « bouge tout seul, saute de Min à 10e »)', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
-  const A = new Function(app.match(/const DPS_ANIM = \{[^}]*\};/)[0] + '; return DPS_ANIM;')();
-  assert.deepEqual(A, { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 });
-  assert.ok(app.indexOf('const DPS_ANIM') < 2500, 'constantes en tête de fichier');
-  const fn = app.match(/  const cvPatch = [\s\S]*?\n    return true; \};/)[0];
-  assert.ok(fn.includes("easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards'"), 'cascade de 12 ms, 8 lignes au plus');
-  assert.ok(fn.includes('duration: DPS_ANIM.richRow') && fn.includes('Lq.retarget(0);'));
-  assert.ok(fn.includes('if (bi && w0 != null && w1 > 1') && fn.includes('duration: R ? DPS_ANIM.richBar : DPS_ANIM.fastBar'), 'scaleX en rapide ET en riche, indépendant du liquide');
-  assert.ok(app.includes('rich = now - cvIn > DPS_ANIM.calm'), '150 ms sans entrée : régime riche');
-  assert.ok(app.includes("cvSet('', true)") && app.includes('cvNext(q, +b.dataset.cvstep)), true)'), 'clics : régime riche');
-  assert.ok(app.includes('Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0)'), 'entrée depuis la vue boîte : 900 ms');
-  assert.ok(app.includes('const retarget = dur => {') && app.includes('d.from = dur ? c : w;'), 'remplissage depuis la largeur courante, pas depuis 0');
-  assert.ok(app.includes('const play = (instant, sec = 1.4) => { TR = sec;'));
-  assert.ok(!/animate\([^)]*(width|left|height)/.test(fn), 'transform seulement');
+  const h = app.match(/document\.addEventListener\('input', e => \{ const r = e\.target\.closest\?\.\('#dps2-panel \[data-cvr\]'\);[\s\S]*?\}\); \}\);/)?.[0] ?? app.slice(app.indexOf("document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]')"), app.indexOf("document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep]"));
+  assert.ok(h.length > 100 && !/\br\.value\s*=[^=]/.test(h), 'le gestionnaire d’entrée n’écrit jamais r.value');
+  const sync = app.match(/const cvSync = p => \{[^\n]*\n[^\n]*\n[^\n]*/)[0];
+  assert.ok(sync.includes('if (!cvDrag && document.activeElement !== r) r.value = cvIdx(q) ?? 0;'), 'cvSync n’écrit la valeur ni pendant le glissement ni quand le curseur a le focus');
+  assert.ok(app.includes("document.addEventListener('pointerdown', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvDrag = true; });") && app.includes("['pointerup', 'pointercancel', 'change']"));
+  assert.ok(app.includes('if (document.hidden || cvDrag) { rf = setTimeout(again,'), 'le rafraîchissement des données ne recrée pas le curseur pendant un glissement');
+  // séquence rejouée : 0 → 10 → 20 … : cvSync pendant le geste ne réécrit jamais la valeur
+  const writes = []; const r = { set value(v) { writes.push(v); }, get value() { return 0; }, setAttribute() {} };
+  const run = (drag, focus) => { writes.length = 0; new Function('r', 'cvDrag', 'document', 'cvIdx', 'q', 'if (!cvDrag && document.activeElement !== r) r.value = cvIdx(q) ?? 0;')(r, drag, { activeElement: focus ? r : null }, () => 3, 30); return writes.length; };
+  assert.equal(run(true, true), 0); assert.equal(run(false, true), 0); assert.equal(run(false, false), 1, 'clic − / + : le pouce suit');
 });
 
 test('diagnostic ?dbg=1 (17/12) : console « anim: reduced=…, regime=…, rows animées=N », lu une fois avant la réécriture de l’adresse', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);"));
   assert.ok(app.indexOf('const DPS_DBG') < app.indexOf('const DPS_ANIM'));
-  assert.ok(app.includes("dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na"));
+  assert.ok(app.includes("dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=origine 420 ms / liquide ' + DPS_ANIM.barSec + ' s, rows animées=' + na"));
   assert.ok(app.includes("chemin=reconstruction ("));
 });
 
@@ -248,32 +249,31 @@ test('interrupteur « Animations » (17/12) : localStorage dpsAnim (1 = forcé m
   assert.ok(css.includes('#dv-dbg{position:fixed'));
 });
 
-test('séquence réelle (17/12) : cvPatch exécuté sur une maquette DOM, 2 lignes qui échangent leur rang : animate() reçoit des keyframes de départ ≠ arrivée, positions lues avant le déplacement, régime riche = 380 ms en cascade, réglage coupé = rien', () => {
+test('séquence réelle (17/12) : cvPatch exécuté sur une maquette DOM, 2 lignes qui échangent leur rang : animate() reçoit des keyframes de départ ≠ arrivée (420 ms), le liquide reprend la largeur (1,4 s), réglage coupé ou rafale = rien', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
-  const src = app.match(/  const cvPatch = \(p, rich\) => \{[\s\S]*?\n    return true; \};/)[0], helpers = app.match(/const dpsAnimSet = [^\n]*\nconst dpsAnimOn = [^\n]*/)[0];
-  const run = (rich, setting, burst = 0) => {
-    const log = [], mkEl = name => ({ name, dataset: {}, style: {}, kids: {}, textContent: '', title: '', className: '', _c: new Set(), tagName: 'X',
+  const src = app.match(/  const cvPatch = p => \{[\s\S]*?\n    return true; \};/)[0];
+  const run = (setting, burst = 0, lqBars = 2) => {
+    const log = [], mkEl = name => ({ name, dataset: {}, style: {}, kids: {}, textContent: '', title: '', className: '', tagName: 'X',
       classList: { add() {}, remove() {}, contains: () => false }, querySelector(s) { return this.kids[s] ?? null; }, remove() {}, insertAdjacentHTML() {},
       animate(kf, o) { log.push({ name, from: kf[0].transform, to: kf[1].transform, ...o }); return {}; } });
     const mk = id => { const li = mkEl('li:' + id), bar = mkEl('bar'), bi = mkEl('i'), m = mkEl('b'); m.tagName = 'B'; bar.firstElementChild = bi; bar.lastElementChild = m; li.dataset.id = id;
       li.kids = { '.dv-rk': mkEl('rk'), '.dv-d1 .num': mkEl('n'), '.dv-t': mkEl('t'), '.dv-d1': mkEl('d1'), '.dv-bar': bar, '.dv-bar>i': bi, '.dv-dl': mkEl('dl') }; return li; };
     const lis = ['A', 'B'].map(mk), ol = { children: [...lis], getAnimations: () => [], insertBefore(li, cur) { this.children.splice(this.children.indexOf(li), 1); this.children.splice(Math.max(0, this.children.indexOf(cur)), 0, li); } };
-    const top = li => ol.children.indexOf(li) * 50; lis.forEach(li => { li.getBoundingClientRect = () => ({ top: top(li), width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].getBoundingClientRect = () => ({ width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].offsetWidth = 40; });
+    const top = li => ol.children.indexOf(li) * 50; lis.forEach(li => { li.getBoundingClientRect = () => ({ top: top(li), width: 40 }); li.kids['.dv-bar>i'].getBoundingClientRect = () => ({ width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].offsetWidth = 40; });
     const D = { L: [{ id: 'B', rank: 1, val: 9, v: 100, ix: 100, dr: 1 }, { id: 'A', rank: 2, val: 8, v: 50, ix: 50, dr: -1 }], S: { lo: 0, hi: 100 }, pr: new Map(), insT: [] };
-    const env = { $: () => ({ querySelector: s => s.startsWith('ol.dv-cvl') ? ol : null }), cvHtml: () => D, cvTx() {}, xp: v => v, fmt: String, tier: () => 'A', t: k => k, chip: () => '', Lq: { retarget: d => log.push({ retarget: d }) },
-      DPS_ANIM: { fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, stagger: 12, staggerMax: 8, burst: 6 }, DPS_DBG: false, dpsDbg() {}, dpsAnimOn: () => setting, dpsAn: (el, kf, o) => el.animate(kf, o), DPSD: { c: 0, x: 0, a: 0 }, matchMedia: () => ({ matches: false }), performance: { now: () => 1e6 }, console };
+    const env = { $: () => ({ querySelector: s => s.startsWith('ol.dv-cvl') ? ol : null }), cvHtml: () => D, cvTx() {}, xp: v => v, fmt: String, tier: () => 'A', t: k => k, chip: () => '', Lq: { retarget: d => { log.push({ retarget: d }); return lqBars; } },
+      DPS_ANIM: { rowMs: 420, rowEase: 'cubic-bezier(.2,.7,.2,1)', barSec: 1.4, barFallbackMs: 650, burst: 6 }, DPS_DBG: false, dpsDbg() {}, dpsAnimOn: () => setting, dpsAn: (el, kf, o) => el.animate(kf, o), DPSD: { c: 0, x: 0, a: 0 }, matchMedia: () => ({ matches: false }), performance: { now: () => 1e6 }, console };
     const f = new Function(...Object.keys(env), `let cvTs = [], cvFl = 0; for (let i = 0; i < ${burst}; i++) cvTs.push(performance.now()); ${src.replace('const cvPatch', 'var cvPatch')}; return cvPatch;`);
-    assert.equal(f(...Object.values(env))({}, rich), true); return { log, order: ol.children.map(l => l.dataset.id).join('') };
+    assert.equal(f(...Object.values(env))({}), true); return { log, order: ol.children.map(l => l.dataset.id).join('') };
   };
-  const r = run(true, true), rows = r.log.filter(x => x.name?.startsWith('li:'));
+  const r = run(true), rows = r.log.filter(x => x.name?.startsWith('li:'));
   assert.equal(r.order, 'BA'); assert.equal(rows.length, 2);
-  rows.forEach(x => { assert.notEqual(x.from, x.to); assert.equal(x.to, 'none'); assert.equal(x.duration, 380); assert.equal(x.easing, 'ease-in-out'); });
-  assert.deepEqual(rows.map(x => x.from), ['translateY(50px)', 'translateY(-50px)']); assert.deepEqual(rows.map(x => x.delay), [0, 12]);
-  assert.deepEqual(r.log.find(x => 'retarget' in x), { retarget: 0 }, 'le liquide ne pilote plus la largeur'); const rb = r.log.filter(x => x.name === 'i'); assert.ok(rb.length >= 1 && rb.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 650 && x.easing === 'ease-out'), 'barre en riche : scaleX 650 ms, sans dépendre du liquide');
-  const q = run(false, true); assert.equal(q.log.filter(x => x.name?.startsWith('li:')).every(x => x.duration === 160), true); assert.deepEqual(q.log.find(x => 'retarget' in x), { retarget: 0 });
-  const bi = q.log.filter(x => x.name === 'i'); assert.ok(bi.length >= 1 && bi.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 140), 'barre : scaleX 140 ms de la largeur visuelle de départ');
-  assert.equal(run(true, false).log.filter(x => x.name).length, 0, 'animations coupées : aucun animate()');
-  assert.equal(run(true, true, 7).log.filter(x => x.name).length, 0, 'rafale au-delà du seuil : état final d’un coup');
+  rows.forEach(x => { assert.notEqual(x.from, x.to); assert.equal(x.to, 'none'); assert.equal(x.duration, 420); assert.equal(x.easing, 'cubic-bezier(.2,.7,.2,1)'); });
+  assert.deepEqual(rows.map(x => x.from), ['translateY(50px)', 'translateY(-50px)']);
+  assert.deepEqual(r.log.find(x => 'retarget' in x), { retarget: 1.4 }); assert.equal(r.log.filter(x => x.name === 'i').length, 0, 'le liquide pilote la largeur : pas de scaleX en plus');
+  const fb = run(true, 0, 0), bi = fb.log.filter(x => x.name === 'i'); assert.ok(bi.length >= 1 && bi.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 650), 'repli scaleX si le liquide n’a aucune barre');
+  assert.equal(run(false).log.filter(x => x.name).length, 0, 'animations coupées : aucun animate()'); assert.deepEqual(run(false).log.find(x => 'retarget' in x), { retarget: 0 });
+  assert.equal(run(true, 7).log.filter(x => x.name).length, 0, 'rafale au-delà du seuil : état final d’un coup');
 });
 
 test('bande ?dbg=1 (17/12) : dernier rendu patch|reconstruction|complet, animate() appelés, annulés par le curseur / autrement, rendus par geste, bilan 500 ms après le geste', () => {

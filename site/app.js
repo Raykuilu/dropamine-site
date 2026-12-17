@@ -12,7 +12,7 @@ const dpsAn = (el, kf, o) => { const n = el.animate(kf, o); DPSD.a++; n?.addEven
 const dpsDbg = msg => { if (!DPS_DBG) return; if (msg === 'anim: bilan du geste') msg = DPSD.m ?? msg; else DPSD.m = msg; console.log(msg); let e = document.getElementById('dv-dbg'); if (!e) { e = document.createElement('div'); e.id = 'dv-dbg'; e.setAttribute('role', 'status'); document.body.append(e); }
   const js = [...document.scripts].map(s => s.src).find(s => /app\.js/.test(s))?.replace(/^.*\//, '') ?? '?', r = dpsAnimSet();
   e.textContent = msg + ' · dernier rendu : ' + DPSD.last + ' ' + DPSD.ms.toFixed(1) + ' ms, animate() appelés=' + DPSD.a + ', annulés par le curseur=' + DPSD.c + ', annulés autrement=' + DPSD.x + ' · rendus : en place=' + DPSD.p + ', reconstruction=' + DPSD.r + ', complets=' + DPSD.d + ', pour ce geste=' + DPSD.g + ' · réglage=' + (r === '1' ? 'forcé oui' : r === '0' ? 'forcé non' : 'système') + ' · js=' + js + ' · sw=' + (navigator.serviceWorker?.controller ? 'oui' : 'non'); };
-const DPS_ANIM = { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 };
+const DPS_ANIM = { rowMs: 420, rowEase: 'cubic-bezier(.2,.7,.2,1)', barSec: 1.4, barFallbackMs: 650, enter: 1400, burst: 6 };   // reprise de a3747e36 (version vue par le user) : lignes 420 ms, liquide 1,4 s ; burst : crans en 200 ms au-delà desquels l'état final est posé d'un coup
 const SHOT = location.search.includes('shot');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || SHOT;
 if (SHOT) document.documentElement.classList.add('static');
@@ -8190,7 +8190,7 @@ const Dps2 = (() => {
         <span class="dv-cvref" style="left:${(cvIdx(ref) / (CVS.length - 1) * 100).toFixed(2)}%"><i></i><b>${t('dvCvRef', { n: ref })}</b></span><span class="dv-cvk">${CVS.map((x, i) => `<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">${x === 0 ? esc(t('dvCvMinL')) : x === 100 ? esc(t('dvCvMaxL')) : x}</i>`).join('')}</span></div></div></section>`; };
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
     P.querySelector('.dv-cvq').innerHTML = q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(cvLab(q))}</b>${q === 0 || q === 100 ? '' : `<small>${t('dvCvPct')}</small>`}`;
-    P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); r.value = cvIdx(q) ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : cvLab(q)); };
+    P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); if (!cvDrag && document.activeElement !== r) r.value = cvIdx(q) ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : cvLab(q)); };
   // graduation des scores (17/12, user) : repères réguliers (pas 10, 20, 25, 50, 100, 200, 250, 500, 1000 ; 6 au plus), traits de grille très légers derrière les lignes
   const cvTicks = (lo, hi) => { const st = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6) ?? 1000, o = []; for (let s = Math.ceil(lo / st) * st; s <= hi; s += st) o.push(s); return o; };
   const cvGrid = pc => pc.length ? 'linear-gradient(90deg,' + pc.map(x => `transparent calc(${x}% - .5px),var(--gl) calc(${x}% - .5px),var(--gl) calc(${x}% + .5px),transparent calc(${x}% + .5px)`).join(',') + ')' : 'none';
@@ -8243,20 +8243,20 @@ const Dps2 = (() => {
     return `<section class="dv-card dv-rank dv-cvon"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvRankL'))}</small></h2><p class="dv-note" role="note">${note}</p>${rowsH}${IN}
       <p class="dv-leg"><span>${t('dvIdxL')}</span>${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: J.method?.tiers?.S ?? 110, a: J.method?.tiers?.A ?? 100, b: J.method?.tiers?.B ?? 92, a1: (J.method?.tiers?.S ?? 110) - 1, b1: (J.method?.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
   // le curseur ne redessine que la liste (jamais le curseur : il garde le doigt) ; les lignes glissent vers leur nouvelle place (FLIP)
-  const cvSet = (v, rich) => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(rich); };
+  const cvSet = v => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(); };
   // réordonnancement LIVE et instantané (17/12, user : le différé donnait du lag) : les lignes changent de place d'un coup, dans le même rendu que barres, chiffres, rangs et flèches ;
   // aucune animation de position (lignes de même hauteur : ni chevauchement ni trou) ; seul retour : éclat de 120 ms sur les lignes qui changent de rang (.dv-fl)
   // mise à jour EN PLACE (17/12, user : il restait du lag) : les 20 <li> restent dans le DOM ; à chaque cran on ne change que valeur, largeur de barre, rang, flèche, palier, et on déplace les <li> (insertBefore) ;
   // jamais de innerHTML ni d'outerHTML sur la liste. Reconstruction complète seulement si l'ensemble des lignes change (spé qui devient mesurée ou non) ou depuis la vue boîte.
   const cvTx = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
-  let cvFl = 0, cvTs = [], cvIn = -1e9;   // cvIn : date de la dernière entrée du curseur
-  const cvPatch = (p, rich) => { const D = cvHtml(p, true), old = $('#dps2-panel .dv-rank'), ol = old?.querySelector('ol.dv-cvl:not(.dv-cvin)'); if (!D || !ol) return false;
+  let cvFl = 0, cvTs = [], cvDrag = false;  
+  const cvPatch = p => { const D = cvHtml(p, true), old = $('#dps2-panel .dv-rank'), ol = old?.querySelector('ol.dv-cvl:not(.dv-cvin)'); if (!D || !ol) return false;
     const lis = new Map([...ol.children].map(li => [li.dataset.id, li])), inl = old.querySelector('ol.dv-cvin'), ie = inl ? [...inl.children] : [];
     if (lis.size !== D.L.length || D.L.some(r => !lis.has(r.id)) || ie.length !== D.insT.length || D.insT.some(([id], k) => ie[k].dataset.id !== id)) return false;
     // transitions (17/12, user) : transform seulement (jamais width/left/height) ; FLIP 160 ms des lignes dont le rang change, scaleX 140 ms des barres (origine à gauche), interruptibles :
     // les positions de départ sont lues AVANT d'annuler les animations en cours (position visuelle), donc pas de saut ; plus de 3 crans en 200 ms ou mouvement réduit : état final posé d'un coup
     const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
-    const anim = dpsAnimOn() && cvTs.length <= DPS_ANIM.burst, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
+    const anim = dpsAnimOn() && cvTs.length <= DPS_ANIM.burst, first = new Map(), fw = new Map();
     if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
     ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) { DPSD.c++; an.cancel(); } });
     const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
@@ -8268,28 +8268,29 @@ const Dps2 = (() => {
       let ch = li.querySelector('.dv-dl'); if (r.dr == null) ch?.remove(); else if (!ch) li.insertAdjacentHTML('beforeend', chip(r.dr)); else { ch.className = 'dv-dl ' + (r.dr > 0 ? 'up' : r.dr < 0 ? 'dn' : 'eq'); cvTx(ch, r.dr > 0 ? '↑' + r.dr : r.dr < 0 ? '↓' + -r.dr : '='); ch.title = r.dr > 0 ? t('dpUp', { n: r.dr }) : r.dr < 0 ? t('dpDown', { n: -r.dr }) : t('dpSame'); }
       if (D.pr?.has(r.id) && D.pr.get(r.id) !== r.rank) { li.classList.remove(un); li.classList.add(fl); } else if (li.classList.contains('dv-fl0') || li.classList.contains('dv-fl1')) li.classList.remove('dv-fl0', 'dv-fl1'); });
     D.insT.forEach(([, s], k) => cvTx(ie[k].querySelector('.dv-wt'), s));
-    Lq.retarget(0);   // le liquide ne pilote plus la largeur au curseur : posée d'un coup, la transition visible est le scaleX ci-dessous (indépendant du liquide, qui habille la barre)
-    let si = 0, na = 0;
+    const lq = Lq.retarget(anim ? DPS_ANIM.barSec : 0);   // barres : le liquide remplit de la largeur courante vers la nouvelle en 1,4 s (comme a3747e36) ; sans animation : posée d'un coup
+    let na = 0;
     if (anim) D.L.forEach(r => { const li = lis.get(r.id), id = r.id, dy = first.get(id) - li.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) na++, dpsAn(li, [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
+      if (Math.abs(dy) > 1) na++, dpsAn(li, [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: DPS_ANIM.rowMs, easing: DPS_ANIM.rowEase });   // FLIP d'origine : de l'ancienne position (visuelle) vers la nouvelle, 420 ms
       const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
-      if (bi && w0 != null && w1 > 1 && Math.abs(w0 - w1) > 1) na++, dpsAn(bi, [{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: R ? DPS_ANIM.richBar : DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche (largeur visuelle de départ lue avant l'annulation), 650 ms en riche, 140 ms en rapide ; indépendant du liquide
-    dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (!dpsAnimOn() ? 'animations coupées' : cvTs.length + ' crans en 200 ms') + ')') + ', lignes animées=' + na);
+      if (!lq && bi && w0 != null && w1 > 1 && Math.abs(w0 - w1) > 1) na++, dpsAn(bi, [{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.barFallbackMs, easing: 'ease-out' }); });   // repli si le liquide n'a aucune barre à piloter
+    dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=origine 420 ms / liquide ' + DPS_ANIM.barSec + ' s, rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (!dpsAnimOn() ? 'animations coupées' : cvTs.length + ' crans en 200 ms') + ')') + ', lignes animées=' + na);
     return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
-  const cvList = rich => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
-    if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++; DPSD.g++; DPSD.last = 'patch'; DPSD.ms = performance.now() - t0; return; }
+  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
+    if (wasBar && cvPatch(p)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++; DPSD.g++; DPSD.last = 'patch'; DPSD.ms = performance.now() - t0; return; }
     DPSD.r++; DPSD.g++; DPSD.last = 'reconstruction';
     dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (wasBar ? 'aucun' : 'entrée ' + DPS_ANIM.enter + ' ms') + ', rows animées=0, chemin=reconstruction (' + (wasBar ? 'l’ensemble des lignes a changé' : 'depuis la vue boîte') + ')');
     if (!wasBar) cvRk = null;
     old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0); performance.measure('dv-cv', { start: t0 }); DPSD.ms = performance.now() - t0; };
+  document.addEventListener('pointerdown', e => { if (e.target.closest?.('#dps2-panel [data-cvr]')) cvDrag = true; });
+  ['pointerup', 'pointercancel', 'change'].forEach(ev => document.addEventListener(ev, () => { cvDrag = false; }));
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
-    const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;   // le curseur accroche au cran ; − et + vont au cran voisin
-    const now = performance.now(), rich = now - cvIn > DPS_ANIM.calm; cvIn = now;   // 150 ms sans entrée : régime riche ; sinon rapide (un nouveau cran interrompt tout et passe au rapide)
-    cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich)); });   // un seul rendu par image
+    const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k];   // aucune réécriture de r.value : le pas est 1 (entier), le pouce reste là où le doigt l'a mis ; − et + vont au cran voisin
+    cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v))); });   // un seul rendu par image
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
-    if (b.dataset.cvall != null) { cvSet('', true); return; }
-    const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep)), true); });
+    if (b.dataset.cvall != null) { cvSet(''); return; }
+    const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep))); });
   const pendQ = p => (J.pending ?? []).filter(q => !p.b || String(q.e) === String(p.b));
   const pendRows = (p, sc = p.sc) => { const Q = pendQ(p), ids = new Set(Q.map(q => sp(q).id)), have = new Set([...rows(p, sc).map(y => y.id), ...(J.lists[sc]?.[p.rl] ?? []).filter(r => ins(p.b ? r.perBoss?.[p.b] : r)).map(r => sp(r).id)]), out = new Map();   // insuffisante : jamais « en attente »
     for (const r of J.lists[sc]?.[p.rl] ?? []) { const x = { ...sp(r), r }; if ((r.pending === true || ids.has(x.id)) && !have.has(x.id) && x.c) out.set(x.id, x); }
@@ -8344,7 +8345,7 @@ const Dps2 = (() => {
     // retarget : mise à jour en place (curseur) : les largeurs lues dans data-w, posées d'un coup, sans remplissage
     // dur (s) : régime riche, la barre se remplit de sa largeur visuelle courante vers la nouvelle ; sans dur : posée d'un coup (régime rapide)
     const retarget = dur => { B.forEach(d => { const w = +d.b.dataset.w || 0, c = d.cur ?? d.to; d.from = dur ? c : w; d.to = w; d.cur = d.from; d.i.style.width = d.cur + '%'; });
-      if (dur && B.length) { TR = dur; t0 = performance.now(); last = 0; paint(0, t0 / 1e3, 0); wake(); } };
+      if (dur && B.length) { TR = dur; t0 = performance.now(); last = 0; paint(0, t0 / 1e3, 0); wake(); } return B.length; };
     return { play, retarget }; })();
   const chip = dr => dr == null ? '' : dr > 0 ? `<span class="dv-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dv-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dv-dl eq" title="${esc(t('dpSame'))}">=</span>`;
   const seg = (k, cur, opts, lab) => `<div class="dv-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-dv="${k}" data-v="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
@@ -8440,7 +8441,7 @@ const Dps2 = (() => {
     if (!Bnet.admin?.()) { if (!admHint()) { el.innerHTML = noAdm(); return; } el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (j && state.view === 'dps') draw(); }); return; }
     DPSD.d++; DPSD.g++; DPSD.last = 'complet'; el.innerHTML = html(); chart(); Lq.play(); dpsDbg('anim: rendu complet');
-    clearTimeout(rf); if (prog() || J._exemple) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden) { rf = setTimeout(again, 60e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
+    clearTimeout(rf); if (prog() || J._exemple) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
   const open = li => { const on = li.classList.toggle('open'); li.setAttribute('aria-expanded', on); };
   document.addEventListener('click', e => { const li = e.target.closest?.('#dps2-panel .dv-r[data-dvr]'); if (li) open(li); });
   document.addEventListener('keydown', e => { const li = e.target.matches?.('#dps2-panel .dv-r[data-dvr]') ? e.target : null; if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(li); } });
