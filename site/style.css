@@ -3697,10 +3697,10 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 }
 @media (max-width:600px){
   /* curseur mobile (maquette A, 17/12) : pastille repliée « 80e ▲ » avec − / +, posée au-dessus du menu du bas ; un toucher déroule la feuille complète */
-  .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);bottom:calc(var(--dv-tb,66px) + 16px + env(safe-area-inset-bottom,0px));z-index:40;margin:0;padding:6px 8px;border-radius:999px;background:rgba(20,14,8,.96);border:1px solid var(--l2);box-shadow:0 -6px 24px rgba(0,0,0,.5)}
+  .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);bottom:var(--dv-bt,90px);z-index:29;margin:0;padding:6px 8px;border-radius:999px;background:rgba(20,14,8,.96);border:1px solid var(--l2);box-shadow:0 -6px 24px rgba(0,0,0,.5)}
   .dv-cvg{display:none}.dv-cvh{display:none}.dv-cvt{flex-wrap:nowrap;gap:8px;align-items:center}.dv-cvb{width:44px;height:44px;flex:none}.dv-cvq{min-width:0;min-height:44px;padding:2px 14px;border-color:transparent;cursor:pointer;align-items:center}.dv-cvq b{font-size:var(--fs-20)}.dv-cvq::after{content:"▲";font-size:var(--fs-12);margin-left:4px}.dv-cvq small{display:none}
   .dv-cva,.dv-cvr{display:none}
-  .dv-cv.open{left:8px;right:8px;transform:none;width:auto;max-width:none;border-radius:20px;padding:6px 14px 4px;box-shadow:0 -10px 30px rgba(0,0,0,.6)}
+  .dv-cv.open{left:8px;right:8px;transform:none;width:auto;max-width:none;max-height:calc(100dvh - var(--dv-bt,90px) - 16px);overflow-y:auto;border-radius:20px;padding:6px 14px 4px;box-shadow:0 -10px 30px rgba(0,0,0,.6)}
   .dv-cv.open .dv-cvg{display:block;width:100%;height:20px;padding:0;margin:0 0 2px;background:none;border:0;cursor:pointer}.dv-cv.open .dv-cvg i{display:block;width:40px;height:4px;border-radius:2px;background:var(--l2);margin:8px auto 0}
   .dv-cv.open .dv-cvq{border-color:var(--gold)}.dv-cv.open .dv-cvq::after{content:"▼"}.dv-cv.open .dv-cva{display:block;margin-left:auto;font-size:var(--fs-12);padding:8px 10px;min-height:40px;white-space:nowrap}.dv-cv.open .dv-cvr{display:grid;margin-top:0}.dv-cvs{padding:38px 0 18px}
   .dv:has(.dv-cv){padding-bottom:190px}
@@ -3711,7 +3711,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 @media (max-width:559px){.dv-cvaxb{display:block;padding-left:72px}.dv-cvaxb.many .dv-cvtk i:nth-child(even),.dv-cvax.many .dv-cvtk i:nth-child(even){display:none}}
 /* curseur de bureau (17/12, user) : barre complète toujours dépliée, fixe en bas de la fenêtre, centrée sur la largeur du contenu (1180 px), fond opaque */
 @media (min-width:601px){
-  .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:min(1180px,calc(100% - 32px));box-sizing:border-box;bottom:calc(var(--dv-tb,0px) + 20px + env(safe-area-inset-bottom,0px));z-index:40;margin:0;padding:8px 20px 4px;display:flex;align-items:center;gap:12px;background:#140e08;border:1px solid var(--l2);border-radius:16px;box-shadow:0 -8px 28px rgba(0,0,0,.55)}
+  .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:min(1180px,calc(100% - 32px));box-sizing:border-box;bottom:var(--dv-bt,20px);z-index:29;margin:0;padding:8px 20px 4px;display:flex;align-items:center;gap:12px;background:#140e08;border:1px solid var(--l2);border-radius:16px;box-shadow:0 -8px 28px rgba(0,0,0,.55)}
   .dv-cvt{display:contents}.dv-cvh{display:none}.dv-cvq{min-width:96px}.dv-cva{order:2;margin-left:0;white-space:nowrap}.dv-cvr{order:1;flex:1 1 auto;min-width:0;margin-top:0}.dv-cvs{padding:30px 0 20px}
   .dv:has(.dv-cv){padding-bottom:140px}
 }

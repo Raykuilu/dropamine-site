@@ -138,10 +138,10 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(app.includes('class="dv-cvg"') && app.includes("dvCvFold: ['Collapse the percentile control'"));
   assert.ok(app.includes("const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return;"), 'bascule mobile seulement');
-  assert.ok(app.includes("document.documentElement.style.setProperty('--dv-tb', (b?.offsetHeight || 0) + 'px')"), 'hauteur réelle du menu du bas');
+  assert.ok(app.includes("document.documentElement.style.setProperty('--dv-bt', cvBottomPx(innerHeight, r?.top, shown) + 'px')"), 'bas mesuré sur le vrai haut du menu');
   assert.ok(app.includes("class=\"dv-card dv-cv${cvOpen ? ' open' : ''}\""));
   assert.match(css, /\.dv-cvg\{display:none\}\.dv-cv\{padding:14px 16px/);   // poignée absente sur grand écran
-  assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:max-content;[^}]*bottom:calc\(var\(--dv-tb,66px\) \+ 16px \+ env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:max-content;[^}]*bottom:var\(--dv-bt,90px\);z-index:29;/);   // sous le menu (z-index 30)
   assert.match(css, /\.dv-cva,\.dv-cvr\{display:none\}/);
   assert.match(css, /\.dv-cv\.open\{left:8px;right:8px;transform:none/);
   assert.doesNotMatch(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px/, 'l’ancien dock (qui recouvrait le menu) est remplacé');
@@ -167,4 +167,21 @@ test('curseur de bureau (17/12, user) : barre complète toujours dépliée, fixe
   assert.match(css, /\.dv-cvt\{display:contents\}/);
   assert.match(css, /^#dps\.view\.on\{animation-fill-mode:backwards\}/m);
   assert.ok(css.indexOf('@media (min-width:601px){\n  .dv-cv{position:fixed') < css.indexOf('/* ==== Charte typo D2'));
+});
+
+
+test('pastille mobile au-dessus du menu du bas (17/12, user : « ça cache toujours le menu ») : bottom = (innerHeight − haut du menu) + 8 px, mesuré à chaque rendu/redimensionnement/rotation/viewport visuel ; sous le menu en z-index ; feuille bornée', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  const cvBottomPx = new Function(app.match(/  const cvBottomPx = [\s\S]*?;\n/)[0] + '; return cvBottomPx;')();
+  assert.equal(cvBottomPx(844, 770, true), 82);    // menu de 74 px de haut sous le haut à 770 : 844 − 770 + 8
+  assert.equal(cvBottomPx(700, 640, true), 68);
+  assert.equal(cvBottomPx(800, 800, true), 8);     // menu juste au bord : jamais moins de 8 px
+  assert.equal(cvBottomPx(800, 900, true), 8);     // menu sorti de l’écran : jamais négatif
+  assert.equal(cvBottomPx(900, undefined, false), 20);   // bureau : pas de menu du bas
+  assert.equal(cvBottomPx(900, NaN, true), 20);
+  assert.ok(app.includes("['resize', 'orientationchange', 'load'].forEach(ev => addEventListener(ev, cvDock)); visualViewport?.addEventListener('resize', cvDock);"));
+  assert.ok(app.includes('new ResizeObserver(cvDock)') && app.includes('const cvPanel = p => { cvDockAll();'));
+  assert.match(css, /\.dv-cv\.open\{[^}]*max-height:calc\(100dvh - var\(--dv-bt,90px\) - 16px\);overflow-y:auto/);
+  assert.doesNotMatch(css, /\.dv-cv\{[^}]*safe-area-inset-bottom/, 'pas de calc sur la seule zone de sécurité');
+  assert.match(css, /\.tabbar\{display:grid;[^}]*bottom:calc\(8px \+ env\(safe-area-inset-bottom\)\);z-index:30;/);   // valeurs du menu relevées
 });

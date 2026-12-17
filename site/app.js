@@ -8160,7 +8160,7 @@ const Dps2 = (() => {
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
-  const cvPanel = p => { cvDock(); const q = cvQ(p), ref = 80, M = J.method ?? {};
+  const cvPanel = p => { cvDockAll(); const q = cvQ(p), ref = 80, M = J.method ?? {};
     return `<section class="dv-card dv-cv${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>
       <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}">${q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
@@ -8180,8 +8180,14 @@ const Dps2 = (() => {
   const cvWhy = (q, n, m, curve) => n != null && n < m ? `${t('dvCvNo')} · ${t('dvCvN', { n: fmt(n), m })}`
     : curve || (n != null && n >= m) ? (q != null ? t('dvCvUnm', { q: ord(q) }) : t('dvCvUnmB')) + (n != null ? ' · ' + t('dvCvFew', { n: fmt(n) }) : '') : t('dvCvNo') + (n != null ? ` · ${t('dvCvN', { n: fmt(n), m })}` : '');
   let cvOpen = false;   // mobile : pastille repliée « 80e ▲ » (17/12, maquette A) ; un toucher déroule la feuille complète
-  const cvDock = () => { const b = $('.tabbar'); document.documentElement.style.setProperty('--dv-tb', (b?.offsetHeight || 0) + 'px'); };   // hauteur réelle du menu du bas : la pastille se pose au-dessus
-  addEventListener('resize', cvDock);
+  // position de la pastille (17/12, user : « ça cache toujours le menu du bas ») : mesurée sur le vrai haut du menu (.tabbar) à chaque rendu, redimensionnement, rotation et variation du viewport visuel,
+  // jamais à l'estime : bottom = (hauteur de la fenêtre − haut du menu) + 8 px ; sans menu (bureau) : 20 px
+  const cvBottomPx = (ih, top, shown) => shown && Number.isFinite(top) && Number.isFinite(ih) ? Math.max(8, Math.round(ih - top) + 8) : 20;
+  const cvDock = () => { const b = $('.tabbar'), r = b?.getBoundingClientRect(), shown = !!r && r.height > 0 && getComputedStyle(b).display !== 'none';
+    document.documentElement.style.setProperty('--dv-bt', cvBottomPx(innerHeight, r?.top, shown) + 'px'); };
+  let cvRo = null;
+  const cvDockAll = () => { cvDock(); requestAnimationFrame(cvDock); setTimeout(cvDock, 300); if (!cvRo && 'ResizeObserver' in window && $('.tabbar')) { cvRo = new ResizeObserver(cvDock); cvRo.observe($('.tabbar')); } };
+  ['resize', 'orientationchange', 'load'].forEach(ev => addEventListener(ev, cvDock)); visualViewport?.addEventListener('resize', cvDock);
   const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return; cvOpen = !cvOpen; const P = $('#dps2-panel .dv-cv'); if (P) { P.classList.toggle('open', cvOpen); P.querySelector('.dv-cvq')?.setAttribute('aria-expanded', cvOpen); } };
   document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold(); });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('#dps2-panel .dv-cvq')) { e.preventDefault(); cvFold(); } });
