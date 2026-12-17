@@ -28,8 +28,9 @@ test('boîte : moustaches P5 et P95, quartiles P25 et P75, médiane, minimum et 
   assert.deepEqual(CV.box(line(100, 900), G), { lo: 140, q1: 300, med: 500, q3: 700, hi: 860, best: 900 });
   const h = line(100, 900); h[20] = null; assert.deepEqual(CV.box(h, G), { lo: 140, q1: 300, med: 500, q3: 700, hi: 860, best: null });   // P100 non mesuré : pas de point « meilleur parse lu »
   assert.equal(CV.box(h, G, { box: { best: 950 } }).best, 950);   // E14 : row.box.best
-  const e = line(100, 900); e[19] = null; assert.equal(CV.box(e, G), null);   // P95 manquant : pas de boîte
-  const f = line(100, 900); f[1] = null; assert.equal(CV.box(f, G), null);   // P5 manquant
+  const e = line(100, 900); e[19] = null; e[1] = null; assert.deepEqual(CV.box(e, G), { lo: null, q1: 300, med: 500, q3: 700, hi: null, part: true, best: 900 });   // extrémités non mesurées : boîte sans fils (17/12, CHEF)
+  const f = line(100, 900); f[10] = null; assert.equal(CV.box(f, G), null);   // médiane manquante : pas de boîte
+  const f2 = line(100, 900); f2[5] = null; assert.equal(CV.box(f2, G), null);   // P25 manquant
   const z = line(100, 900); z[0] = null; assert.notEqual(CV.box(z, G), null);   // P0 n'est pas requis
 });
 
@@ -79,4 +80,13 @@ test('même piste en vue boîte et en vue barre (17/12, user) : 16 px dans les d
   assert.match(css, /\.dv-cvin \.dv-r\.dv-pnd>\.dv-wt\{grid-area:auto;grid-column:3\/-1;grid-row:2;justify-self:start\}/);   // insuffisant sous le nom à 390 (spécificité > .dv-r.dv-pnd>.dv-wt)
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
   assert.ok(app.includes('n = num(o?.parses ?? r.parses);'), 'jamais n (plafond 1 000) comme nombre de parses');
+});
+
+test('boîte sans fils (17/12, CHEF) : P25, P50 et P75 mesurés suffisent, extrémités null → Min et Max « — », mention « extrémités non mesurées »', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('if (o.q1 == null || o.med == null || o.q3 == null) return null;'));
+  assert.ok(app.includes('o.part = true;'));
+  assert.ok(app.includes("const fx = v => v == null ? '—' : fmt(v)"));
+  assert.ok(app.includes("b.part ? '' : `<i class=\"wh\""));
+  assert.ok(app.includes("dvCvPart: ['ends not measured', 'extrémités non mesurées']"));
 });
