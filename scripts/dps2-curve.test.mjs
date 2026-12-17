@@ -153,7 +153,7 @@ test('mise à jour EN PLACE du classement au curseur (17/12, user : il restait d
   assert.ok(fn.includes('ol.insertBefore(li, cur)'));
   assert.ok(!/innerHTML|outerHTML/.test(fn), 'ni innerHTML ni outerHTML dans la mise à jour en place');
   assert.ok(fn.includes('return false;') && fn.includes('lis.size !== D.L.length'), 'repli sur la reconstruction si l’ensemble des lignes change');
-  assert.ok(app.includes('if (wasBar && cvPatch(p, rich)) { performance.measure(\'dv-cv\', { start: t0 }); return; }'));
+  assert.ok(app.includes("if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++;"));
   assert.ok(app.includes('const retarget = dur => { B.forEach(d =>') && app.includes('return { play, retarget }'));
   assert.ok(app.includes('<li class="dv-r dv-pnd dv-few" data-id='));
   assert.ok(app.includes("if (patch) return { L, S, pr, insT:"));
@@ -261,7 +261,7 @@ test('séquence réelle (17/12) : cvPatch exécuté sur une maquette DOM, 2 lign
     const top = li => ol.children.indexOf(li) * 50; lis.forEach(li => { li.getBoundingClientRect = () => ({ top: top(li), width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].getBoundingClientRect = () => ({ width: li.name === 'li:A' ? 40 : 80 }); li.kids['.dv-bar>i'].offsetWidth = 40; });
     const D = { L: [{ id: 'B', rank: 1, val: 9, v: 100, ix: 100, dr: 1 }, { id: 'A', rank: 2, val: 8, v: 50, ix: 50, dr: -1 }], S: { lo: 0, hi: 100 }, pr: new Map(), insT: [] };
     const env = { $: () => ({ querySelector: s => s.startsWith('ol.dv-cvl') ? ol : null }), cvHtml: () => D, cvTx() {}, xp: v => v, fmt: String, tier: () => 'A', t: k => k, chip: () => '', Lq: { retarget: d => log.push({ retarget: d }) },
-      DPS_ANIM: { fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, stagger: 12, staggerMax: 8, burst: 6 }, DPS_DBG: false, dpsDbg() {}, dpsAnimOn: () => setting, matchMedia: () => ({ matches: false }), performance: { now: () => 1e6 }, console };
+      DPS_ANIM: { fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, stagger: 12, staggerMax: 8, burst: 6 }, DPS_DBG: false, dpsDbg() {}, dpsAnimOn: () => setting, dpsAn: (el, kf, o) => el.animate(kf, o), DPSD: { c: 0, x: 0, a: 0 }, matchMedia: () => ({ matches: false }), performance: { now: () => 1e6 }, console };
     const f = new Function(...Object.keys(env), `let cvTs = [], cvFl = 0; for (let i = 0; i < ${burst}; i++) cvTs.push(performance.now()); ${src.replace('const cvPatch', 'var cvPatch')}; return cvPatch;`);
     assert.equal(f(...Object.values(env))({}, rich), true); return { log, order: ol.children.map(l => l.dataset.id).join('') };
   };
@@ -274,4 +274,10 @@ test('séquence réelle (17/12) : cvPatch exécuté sur une maquette DOM, 2 lign
   const bi = q.log.filter(x => x.name === 'i'); assert.ok(bi.length >= 1 && bi.every(x => /^scaleX/.test(x.from) && x.to === 'none' && x.duration === 140), 'barre : scaleX 140 ms de la largeur visuelle de départ');
   assert.equal(run(true, false).log.filter(x => x.name).length, 0, 'animations coupées : aucun animate()');
   assert.equal(run(true, true, 7).log.filter(x => x.name).length, 0, 'rafale au-delà du seuil : état final d’un coup');
+});
+
+test('bande ?dbg=1 (17/12) : dernier rendu patch|reconstruction|complet, animate() appelés, annulés par le curseur / autrement, rendus par geste, bilan 500 ms après le geste', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  for (const s of ["dernier rendu : '", "animate() appelés=", "annulés par le curseur=", "annulés autrement=", "pour ce geste=", "DPSD.last = 'reconstruction'", "DPSD.last = 'complet'", "dpsDbg('anim: bilan du geste'), 500", "n?.addEventListener?.('cancel', () => DPSD.x++)"]) assert.ok(app.includes(s), s);
+  assert.equal((app.match(/DPSD\.g = 0;/g) || []).length, 2, 'entrée du curseur et clic − / + / Tous');
 });

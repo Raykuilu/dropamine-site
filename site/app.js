@@ -7,9 +7,11 @@ const DPS_DBG = /[?&]dbg=1(&|$)/.test(location.search);   // ?dbg=1 : diagnostic
 const dpsAnimSet = () => { try { return localStorage.getItem('dpsAnim'); } catch { return null; } };
 const dpsAnimOn = () => { const s = dpsAnimSet(); return s === '1' ? true : s === '0' ? false : !matchMedia('(prefers-reduced-motion: reduce)').matches; };
 // diagnostic ?dbg=1 AFFICHÉ À L'ÉCRAN (le user ne peut pas utiliser la console) : petite bande en bas
-const dpsDbg = msg => { if (!DPS_DBG) return; console.log(msg); let e = document.getElementById('dv-dbg'); if (!e) { e = document.createElement('div'); e.id = 'dv-dbg'; e.setAttribute('role', 'status'); document.body.append(e); }
+const DPSD = { p: 0, r: 0, d: 0, g: 0, a: 0, x: 0, c: 0, ms: 0, last: '-' };   // rendus : en place / reconstruction / complets ; g : rendus depuis le dernier geste ; a : animate() lancés ; x : annulés par autre chose que le curseur ; c : annulés par le curseur
+const dpsAn = (el, kf, o) => { const n = el.animate(kf, o); DPSD.a++; n?.addEventListener?.('cancel', () => DPSD.x++); return n; };
+const dpsDbg = msg => { if (!DPS_DBG) return; if (msg === 'anim: bilan du geste') msg = DPSD.m ?? msg; else DPSD.m = msg; console.log(msg); let e = document.getElementById('dv-dbg'); if (!e) { e = document.createElement('div'); e.id = 'dv-dbg'; e.setAttribute('role', 'status'); document.body.append(e); }
   const js = [...document.scripts].map(s => s.src).find(s => /app\.js/.test(s))?.replace(/^.*\//, '') ?? '?', r = dpsAnimSet();
-  e.textContent = msg + ' · réglage=' + (r === '1' ? 'forcé oui' : r === '0' ? 'forcé non' : 'système') + ' · js=' + js + ' · sw=' + (navigator.serviceWorker?.controller ? 'oui' : 'non'); };
+  e.textContent = msg + ' · dernier rendu : ' + DPSD.last + ' ' + DPSD.ms.toFixed(1) + ' ms, animate() appelés=' + DPSD.a + ', annulés par le curseur=' + DPSD.c + ', annulés autrement=' + DPSD.x + ' · rendus : en place=' + DPSD.p + ', reconstruction=' + DPSD.r + ', complets=' + DPSD.d + ', pour ce geste=' + DPSD.g + ' · réglage=' + (r === '1' ? 'forcé oui' : r === '0' ? 'forcé non' : 'système') + ' · js=' + js + ' · sw=' + (navigator.serviceWorker?.controller ? 'oui' : 'non'); };
 const DPS_ANIM = { calm: 150, fastRow: 160, fastBar: 140, richRow: 380, richBar: 650, enter: 900, stagger: 12, staggerMax: 8, burst: 6 };
 const SHOT = location.search.includes('shot');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || SHOT;
@@ -8256,7 +8258,7 @@ const Dps2 = (() => {
     const now = performance.now(); cvTs = cvTs.filter(x => now - x < 200); cvTs.push(now);
     const anim = dpsAnimOn() && cvTs.length <= DPS_ANIM.burst, R = anim && rich, first = new Map(), fw = new Map();   // R : régime riche
     if (anim) lis.forEach((li, id) => { first.set(id, li.getBoundingClientRect().top); const bi = li.querySelector('.dv-bar>i'); if (bi) fw.set(id, bi.getBoundingClientRect().width); });
-    ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) an.cancel(); });
+    ol.getAnimations({ subtree: true }).forEach(an => { if (!an.effect?.pseudoElement) { DPSD.c++; an.cancel(); } });
     const fl = 'dv-fl' + (cvFl ^= 1), un = 'dv-fl' + (cvFl ^ 1), med = xp(100, D.S).toFixed(1);
     D.L.forEach((r, k) => { const li = lis.get(r.id), cur = ol.children[k]; if (cur !== li) ol.insertBefore(li, cur);
       cvTx(li.querySelector('.dv-rk'), String(r.rank)); cvTx(li.querySelector('.dv-d1 .num'), fmt(r.val));
@@ -8269,22 +8271,23 @@ const Dps2 = (() => {
     Lq.retarget(R ? DPS_ANIM.richBar / 1e3 : 0);   // riche : remplissage liquide de la largeur courante vers la nouvelle ; rapide : posée d'un coup + scaleX
     let si = 0, na = 0;
     if (anim) D.L.forEach(r => { const li = lis.get(r.id), id = r.id, dy = first.get(id) - li.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) na++, li.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
+      if (Math.abs(dy) > 1) na++, dpsAn(li, [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], R ? { duration: DPS_ANIM.richRow, easing: 'ease-in-out', delay: DPS_ANIM.stagger * Math.min(si++, DPS_ANIM.staggerMax), fill: 'backwards' } : { duration: DPS_ANIM.fastRow, easing: 'ease-out' });   // FLIP : de l'ancienne position vers la nouvelle
       const bi = li.querySelector('.dv-bar>i'), w0 = fw.get(id), w1 = bi?.offsetWidth;
-      if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) na++, bi.animate([{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
+      if (!R && bi && w0 > 1 && w1 > 1 && Math.abs(w0 - w1) > 1) na++, dpsAn(bi, [{ transform: 'scaleX(' + (w0 / w1) + ')' }, { transform: 'none' }], { duration: DPS_ANIM.fastBar, easing: 'ease-out' }); });   // barre : scaleX depuis la gauche, sans relancer le liquide
     dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (R ? 'riche' : 'rapide') + ', rows animées=' + na + ', chemin=en place' + (anim ? '' : ' (animation sautée : ' + (!dpsAnimOn() ? 'animations coupées' : cvTs.length + ' crans en 200 ms') + ')') + ', lignes animées=' + na);
     return true; };
   // réordonnancement LIVE et instantané : aucune animation de position ; seul retour : éclat de 120 ms sur les lignes qui changent de rang
   const cvList = rich => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; const t0 = performance.now(), wasBar = !!old.querySelector('.dv-cvbar');
-    if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); return; }
+    if (wasBar && cvPatch(p, rich)) { performance.measure('dv-cv', { start: t0 }); DPSD.p++; DPSD.g++; DPSD.last = 'patch'; DPSD.ms = performance.now() - t0; return; }
+    DPSD.r++; DPSD.g++; DPSD.last = 'reconstruction';
     dpsDbg('anim: reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches + ', regime=' + (wasBar ? 'aucun' : 'entrée ' + DPS_ANIM.enter + ' ms') + ', rows animées=0, chemin=reconstruction (' + (wasBar ? 'l’ensemble des lignes a changé' : 'depuis la vue boîte') + ')');
     if (!wasBar) cvRk = null;
-    old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0); performance.measure('dv-cv', { start: t0 }); };
-  document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return;
+    old.outerHTML = cvHtml(p); if (wasBar) Lq.play(true); else Lq.play(false, dpsAnimOn() ? DPS_ANIM.enter / 1e3 : 0); performance.measure('dv-cv', { start: t0 }); DPSD.ms = performance.now() - t0; };
+  document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
     const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k]; r.value = k;   // le curseur accroche au cran ; − et + vont au cran voisin
     const now = performance.now(), rich = now - cvIn > DPS_ANIM.calm; cvIn = now;   // 150 ms sans entrée : régime riche ; sinon rapide (un nouveau cran interrompt tout et passe au rapide)
     cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v), rich)); });   // un seul rendu par image
-  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return;
+  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall]'); if (!b) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
     if (b.dataset.cvall != null) { cvSet('', true); return; }
     const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep)), true); });
   const pendQ = p => (J.pending ?? []).filter(q => !p.b || String(q.e) === String(p.b));
@@ -8436,7 +8439,7 @@ const Dps2 = (() => {
     if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) { if (!admHint()) { el.innerHTML = noAdm(); return; } el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (j && state.view === 'dps') draw(); }); return; }
-    el.innerHTML = html(); chart(); Lq.play();
+    DPSD.d++; DPSD.g++; DPSD.last = 'complet'; el.innerHTML = html(); chart(); Lq.play(); dpsDbg('anim: rendu complet');
     clearTimeout(rf); if (prog() || J._exemple) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden) { rf = setTimeout(again, 60e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
   const open = li => { const on = li.classList.toggle('open'); li.setAttribute('aria-expanded', on); };
   document.addEventListener('click', e => { const li = e.target.closest?.('#dps2-panel .dv-r[data-dvr]'); if (li) open(li); });
