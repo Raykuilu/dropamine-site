@@ -3656,6 +3656,15 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 /* pages wrapped (en-tête de site-chrome, .tools[data-alt]) : pas de version courte du texte d’aide (pas d’app.js) ; la recherche garde sa place (16/12) */
 .hero.has-tools .tools[data-alt] .search{flex:none;width:260px;min-width:260px}
 .dv-orph{margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--ln);font-size:var(--fs-14);color:var(--muted);line-height:1.6}.dv-orph span{color:var(--cream)}.dv-orph small{color:var(--muted)}
+/* Classement DPS, barres animées (17/12, user) : liquide de l'ancien classement dans la barre ; .lq posé à la première image (sans JS ou mouvement réduit : le dégradé fixe) */
+.dv-defs{position:absolute;width:0;height:0;overflow:hidden}
+.dv-bar i{overflow:hidden}
+.dv-bar i svg{position:absolute;inset:0;display:block;width:100%;height:100%}
+.dv-bar i svg .dv-gl{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1}
+.dv-bar i svg g{fill:rgba(255,255,255,.35)}
+.dv-bar.lq i{background:none;box-shadow:none}
+/* visiteur ou membre sur ?p=dps (17/12, CHEF) */
+.dv-adm a{display:inline-block;margin-top:6px;font-style:normal;color:var(--gold)}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;

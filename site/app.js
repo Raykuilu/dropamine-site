@@ -8036,7 +8036,7 @@ Object.assign(I18N, {
   dvPatchS: ['Estimate {e} → measured {m} · index {a} → {b}', 'Estimé {e} → mesuré {m} · indice {a} → {b}'], dvCi: ['95 % CI {a} to {b}', 'IC 95 % {a} à {b}'],
   dvPatchW: ['Team estimate · waiting for logs ({n} parses after the patch so far)', 'Estimation de l’équipe · en attente des logs ({n} parses après le patch pour l’instant)'],
   dvPatchE2: ['Team estimate · not measured yet', 'Estimation de l’équipe · pas encore mesuré'],
-  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendO: ['Pending, role not known yet:', 'En attente, rôle pas encore connu :'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
+  dvNone: ['Nothing yet', 'Rien pour l’instant'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendO: ['Pending, role not known yet:', 'En attente, rôle pas encore connu :'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
   dvKfRise: ['Biggest rise', 'Plus forte hausse'], dvKfGap: ['Biggest EU / US gap', 'Plus gros écart EU / US'], dvKfAll: ['With several targets', 'Avec plusieurs cibles'],
   dvTierT: ['Tier {t}', 'Palier {t}'], dvTierS: ['{s} and up', '{s} et plus'], dvTierA: ['{a} to {a1}', '{a} à {a1}'], dvTierB: ['{b} to {b1}', '{b} à {b1}'], dvTierC: ['under {b}', 'sous {b}'],
   dvLow: ['small sample', 'échantillon faible'], dvLowT: ['Fewer than {n} characters', 'Moins de {n} personnages'],
@@ -8126,8 +8126,41 @@ const Dps2 = (() => {
   const scale = L => { const vs = L.map(r => r.v); return { lo: Math.min(70, Math.floor(Math.min(...vs, 100) - 6)), hi: Math.max(130, Math.ceil(Math.max(...vs, 100) + 6)) }; };
   const xp = (v, S) => Math.max(0, Math.min(100, (v - S.lo) / (S.hi - S.lo) * 100));
   // fiole : remplissage à la couleur de la classe, trait clair à 100 ; hachures = effet estimé d'un patch (de v à v × (1 + est))
-  const bar = (v, S, d, est) => { const a = xp(v, S), e = est ? xp(v * (1 + est / 100), S) : null;
-    return `<span class="dv-bar" style="--col:${col(d)}"><i style="width:${(e != null ? Math.min(a, e) : a).toFixed(1)}%"></i>${e != null ? `<u style="left:${Math.min(a, e).toFixed(1)}%;width:${Math.abs(e - a).toFixed(1)}%"></u>` : ''}<b style="left:${xp(100, S).toFixed(1)}%"></b></span>`; };
+  const bar = (v, S, d, est, lq) => { const a = xp(v, S), e = est ? xp(v * (1 + est / 100), S) : null, w = (e != null ? Math.min(a, e) : a).toFixed(1);   // lq : barre animée (classement)
+    return `<span class="dv-bar" style="--col:${col(d)}"${lq ? ` data-lq="${esc(d.id)}" data-w="${w}"` : ''}><i style="width:${w}%">${lq ? `<svg aria-hidden="true" focusable="false"><path fill="url(#dvg-${d.c})"/><path class="dv-gl"/><g></g></svg>` : ''}</i>${e != null ? `<u style="left:${Math.min(a, e).toFixed(1)}%;width:${Math.abs(e - a).toFixed(1)}%"></u>` : ''}<b style="left:${xp(100, S).toFixed(1)}%"></b></span>`; };
+  // barres animées (17/12, user : « j'aurais bien aimé gardé la partie animé des barres ») : le liquide de l'ancien classement (avant 19f62873),
+  // qui se remplit en 1,4 s depuis 0 à l'affichage, ou depuis la largeur affichée au changement de réglage, puis ondule (bulles, reflet) tant que
+  // le classement est à l'écran ; onglet caché ou classement hors de l'écran : arrêt. prefers-reduced-motion : barres fixes, sans liquide
+  const lqDefs = L => `<svg class="dv-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>${[...new Set(L.map(r => r.c))].map(c => { const k = CLASS_COL[c] || '#f3e6c8';
+    return `<linearGradient id="dvg-${c}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${k}" stop-opacity=".98"/><stop offset=".45" stop-color="${k}" stop-opacity=".82"/><stop offset="1" stop-color="${k}" stop-opacity=".5"/></linearGradient>`; }).join('')}</defs></svg>`;
+  const Lq = (() => { const TR = 1.4, W0 = new Map(), RM = matchMedia('(prefers-reduced-motion: reduce)'); let B = [], raf = 0, t0 = 0, last = 0, seen = true, io = null;
+    const ez = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
+    const liquid = (w, h, tt, ph, amp) => { if (w < 2) return ''; const A = Math.min(amp, h * .25, w / 2), P = [], st = Math.max(4, w / 40);
+      for (let x = 0; x <= w - A; x += st) P.push([x, .6 + .6 * Math.sin(x / 26 + tt * 2.3 + ph)]);
+      for (let y = 0; y <= h; y += Math.max(1, h / 10)) P.push([w - A + A * Math.sin(y / h * Math.PI * 1.6 + tt * 4.2 + ph) * .9, y]);
+      return `M0,${h} ${P.map(q => `L${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')} L0,${h}Z`; };
+    const bubbles = (w, h, tt, ph, n) => { let o = ''; for (let i = 0; i < n; i++) { const v = 12 + ((i * 53) % 17), x = ((i * 97 + ph * 40) % Math.max(w, 1) + w - (tt * v) % w) % w, y = h * (.25 + .5 * ((i * 31) % 7) / 7) + Math.sin(tt * 3 + i) * .8;
+      if (x > 4 && x < w - 8) o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(.6 + (i % 3) * .35).toFixed(2)}"/>`; } return o; };
+    const paint = (p, tt, sec) => B.forEach((d, k) => { d.cur = d.from + (d.to - d.from) * ez(p); d.i.style.width = d.cur.toFixed(2) + '%';
+      const w = d.i.clientWidth, h = d.i.clientHeight; if (!w || !h) return;   // ligne repliée (« Voir tout ») : peinte à son ouverture
+      const sl = Math.abs(d.to - d.from) / 25 * Math.exp(-sec * 1.3) + .25;
+      d.svg.setAttribute('viewBox', `0 0 ${w} ${h}`); d.p.setAttribute('d', liquid(w, h, tt, k * 1.7, 1 + Math.min(sl, 3) * 1.5));
+      d.g.setAttribute('d', `M4,${(h * .3).toFixed(1)} L${Math.max(4, w - 6).toFixed(1)},${(h * .3).toFixed(1)}`); d.g.setAttribute('stroke-opacity', (.35 + .15 * Math.sin(tt * 2 + k)).toFixed(2));
+      d.bb.innerHTML = bubbles(w, h, tt, k, Math.round(w / 70)); if (!d.on) { d.on = true; d.b.classList.add('lq'); } });
+    const frame = now => { raf = 0; if (state.view !== 'dps' || document.hidden || !B[0]?.b.isConnected) return;
+      const sec = (now - t0) / 1e3, p = Math.min(1, sec / TR);
+      if (p < 1 || now - last > 40) { last = now; paint(p, now / 1e3, sec); }   // repos : 25 images/s
+      if (p < 1 || seen) raf = requestAnimationFrame(frame); };
+    const wake = () => { if (!raf && B.length && state.view === 'dps' && !document.hidden) raf = requestAnimationFrame(frame); };
+    document.addEventListener('visibilitychange', wake);
+    const play = () => { cancelAnimationFrame(raf); raf = 0; io?.disconnect(); io = null; B.forEach(d => W0.set(d.id, d.cur ?? d.to));
+      const N = [...document.querySelectorAll('#dps2-panel .dv-bar[data-lq]')].map(b => { const i = b.querySelector('i'), svg = i?.querySelector('svg'), to = +b.dataset.w || 0, id = b.dataset.lq;
+        return svg ? { b, i, svg, p: svg.children[0], g: svg.children[1], bb: svg.children[2], id, to, from: W0.has(id) ? W0.get(id) : 0, on: false } : null; }).filter(Boolean);
+      if (RM.matches) { N.forEach(d => W0.set(d.id, d.to)); B = []; return; }   // mouvement réduit : la largeur posée par le HTML, sans liquide
+      B = N; if (!B.length) return; t0 = performance.now(); last = 0; seen = true; paint(0, t0 / 1e3, 0);
+      const el = $('#dps2-panel .dv-rank'); if (el && 'IntersectionObserver' in window) { io = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); if (seen) wake(); }); io.observe(el); }
+      wake(); };
+    return { play }; })();
   const chip = dr => dr == null ? '' : dr > 0 ? `<span class="dv-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dv-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dv-dl eq" title="${esc(t('dpSame'))}">=</span>`;
   const seg = (k, cur, opts, lab) => `<div class="dv-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-dv="${k}" data-v="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
   const rgL = p => ({ all: t('dpAll'), eu: 'EU', us: 'US', gap: t('dpGapO') })[p.rg];
@@ -8165,11 +8198,11 @@ const Dps2 = (() => {
         : `<span class="${c} dv-dk"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}${Number.isFinite(num(d.n)) && +d.n < k ? lessK(k) : '—'}</span>`; };
     const dup = new Set(L.map(r => r.k).filter((k, i, a) => a.indexOf(k) !== i)), row = (r, i) => { const T = tier(r.v);
       return `<li class="dv-r${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span>${r.low ? `<small class="dv-low" title="${esc(t('dvLowT', { n: M.minChars ?? 10 }))}">${t('dvLow')}</small>` : ''}</span>
-        ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null)}${cell(r, K[0], 0)}<span class="dv-ds">${K.slice(1).map((k, j) => cell(r, k, j + 1)).join('')}</span>${chip(r.dr)}</li>`; },
+        ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null, true)}${cell(r, K[0], 0)}<span class="dv-ds">${K.slice(1).map((k, j) => cell(r, k, j + 1)).join('')}</span>${chip(r.dr)}</li>`; },
       wrow = (r, i) => `<li class="dv-r dv-pnd${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num" aria-hidden="true">–</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}</span><span class="dv-wt">${t('dvPendR')}</span></li>`,
       frow = (r, i) => wrow(r, i).replace('dv-pnd', 'dv-pnd dv-few').replace(`>${t('dvPendR')}<`, `>${lessK(K[0])}<`),
       W = pendRows(p), F = fewRows(p), N = L.length + W.length + F.length;
-    return `<section class="dv-card dv-rank"><h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || p.rg === 'eu' || p.rg === 'us' || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}<p class="dv-note" role="note">${t('dvRankM')}${p.b ? '' : ' ' + t('dvEqN', { m: MU })}</p>
+    return `<section class="dv-card dv-rank">${lqDefs(L)}<h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || p.rg === 'eu' || p.rg === 'us' || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}<p class="dv-note" role="note">${t('dvRankM')}${p.b ? '' : ' ' + t('dvEqN', { m: MU })}</p>
       <div class="dv-rh"><span class="dv-h1">${esc(t(p.b ? 'dvC1' : 'dvC1E', { m: MU, k: ord(K[0]) }))}</span>${K.slice(1).map(k => `<span>${esc(ord(k))}</span>`).join('')}</div>
       <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}${W.map((r, i) => wrow(r, L.length + i)).join('')}${F.map((r, i) => frow(r, L.length + W.length + i)).join('')}</ol>${N > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: N })}</button>` : ''}
       ${(O => O.length ? `<p class="dv-orph" role="note"><span>${t('dvPendO')}</span> ${O.map(r => `<b style="color:${col(r)}">${name(r)}</b> <small>${cls(r)}</small>`).join(' · ')}</p>` : '')(orphans(p))}
@@ -8208,17 +8241,18 @@ const Dps2 = (() => {
       <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
       ${foot(p)}</div>`; };
 
-  const home = () => setTimeout(() => { if (state.view !== 'dps') return; state.view = 'home'; render(false); }, 0);   // sans entrée d'historique
+  // 17/12 (CHEF : le renvoi muet à l'accueil laissait croire à une page qui ne charge pas) : visiteur ou membre → « Page réservée aux admins », et « Se connecter » sans session
+  const noAdm = () => `<div class="empty dv-adm" role="status"><b>${t('dvAdmT')}</b>${Bnet.logged?.() ? '' : `<a href="?p=join" data-view-link="join">${t('acct.in')}</a>`}</div>`;
   // 16/12 (user : « clic sur raid amené à l'accueil ») : admin connu de ce navigateur (dropAdm, posé par la dernière lecture réussie de /me)
   // dont le compte n'a pas pu être relu (serveur lent, compte gardé hors ligne, sans le drapeau admin) : l'attente et sa relance, pas l'accueil
   const admHint = () => { try { return localStorage.getItem('dropAdm') === '1'; } catch { return false; } };
   // ni /hs/dps2 ni l'exemple : l'attente reste affichée et AutoRetry relance (jamais de page blanche)
   const draw = () => { const el = $('#dps2-panel'); if (!el) return;
     if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
-    if (!Bnet.admin?.()) { if (!admHint()) return home(); el.innerHTML = waitBox('dps'); return; }
+    if (!Bnet.admin?.()) { if (!admHint()) { el.innerHTML = noAdm(); return; } el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (j && state.view === 'dps') draw(); }); return; }
-    el.innerHTML = html(); chart();
-    clearTimeout(rf); if (prog()) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden) { rf = setTimeout(again, 60e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
+    el.innerHTML = html(); chart(); Lq.play();
+    clearTimeout(rf); if (prog() || J._exemple) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden) { rf = setTimeout(again, 60e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
   document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-dv],#dps2-panel [data-dvmore]'); if (!b || b.disabled) return;
     if (b.dataset.dvmore != null) { more = !more; const ol = $('#dps2-panel .dv-list'); ol?.classList.toggle('all', more); b.setAttribute('aria-expanded', more); b.textContent = t(more ? 'dvLess' : 'dvMore', { n: ol?.children.length ?? 0 }); return; }
     const k = b.dataset.dv, v = b.dataset.v; if (P()[k] === v) return; set({ [k]: v }); });

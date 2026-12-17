@@ -12,7 +12,7 @@ test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 
   assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><\/section>/);
   assert.doesNotMatch(html, /id="dps2"|id="dps-panel"/); assert.doesNotMatch(app, /\bconst Dps = |\bDps\.render|#dps-panel|state\.dp[a-z]/);
   assert.doesNotMatch(css, /(^|[}\s,])\.dp-[a-z]/m, 'plus de règles .dp-');
-  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) return home\(\);/, 'visiteurs et membres : accueil, comme avant ; jamais de données d’exemple');
+  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \}/, 'visiteurs et membres : « Page réservée aux admins » (17/12) ; jamais de données d’exemple');
   assert.match(mod, /load\(z\)\.then\(j => \{ if \(j && state\.view === 'dps'\) draw\(\); \}\); return; \}/, 'ni route ni exemple : l’attente (AutoRetry) reste, jamais de page blanche');
 });
 
@@ -89,7 +89,7 @@ test('clic sur un raid (16/12, user : « Clic sur raid amené à l’accueil »)
   // dropAdm : posé par la dernière lecture réussie de /me (« 1 » admin, « 0 » sinon, y compris 401) ; un échec de /me ne le touche pas
   assert.match(app, /localStorage\.setItem\('dropAdm', me\?\.admin \? '1' : '0'\)/);
   assert.match(mod, /const admHint = \(\) => \{ try \{ return localStorage\.getItem\('dropAdm'\) === '1'; \} catch \{ return false; \} \};/);
-  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) return home\(\); el\.innerHTML = waitBox\('dps'\); return; \}/, 'admin connu, compte hors ligne : l’attente et sa relance (AutoRetry), pas l’accueil');
+  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \} el\.innerHTML = waitBox\('dps'\); return; \}/, 'admin connu, compte hors ligne : l’attente et sa relance (AutoRetry), pas le message « réservée aux admins »');
   // lien d'un boss d'un autre raid (Raids → ?p=dps&z=barrow&b=3487) alors que les données n'ont que Hyjal : classement complet, pas « Rien pour l’instant » partout
   assert.match(mod, /\(k !== 'b' \|\| !J \|\| \(J\.bosses \?\? \[\]\)\.some\(x => String\(x\.e\) === d\[k\]\)\)/);
   assert.ok(!J.bosses.some(b => String(b.e) === '3487') && J.bosses.length > 0, 'l’exemple ne connaît pas ce boss de Barrow');
@@ -105,7 +105,7 @@ test('calcul en cours (16/12, CHEF) : bandeau « X / N cases lues » avec les vr
   assert.doesNotMatch(mod, /i95 = \+r\.idx/);
   assert.match(mod, /wrow = \(r, i\) => `<li class="dv-r dv-pnd/); assert.match(mod, /<span class="dv-wt">\$\{t\('dvPendR'\)\}<\/span><\/li>`/);
   assert.match(mod, /\+b\.pending > 0 \? ` · \$\{esc\(t\('dvPendB'/);
-  assert.match(mod, /if \(prog\(\)\) rf = setTimeout\(function again\(\)/, 'relu toutes les 60 s tant que le calcul n’est pas fini');
+  assert.match(mod, /if \(prog\(\) \|\| J\._exemple\) rf = setTimeout\(function again\(\)/, 'relu toutes les 60 s tant que le calcul n’est pas fini');
   for (const k of ['dvProg', 'dvPendR', 'dvPendB']) assert.match(app, new RegExp(`${k}: \\['[^']+', '[^']+'\\]`));
   assert.match(css, /\.dv-prog\{[^}]*font-size:var\(--fs-14\)/); assert.match(css, /\.dv-wt\{grid-column:4\/-1/);
   assert.ok(css.indexOf('.dv-wt{') < css.indexOf('/* ==== Charte typo D2'));
@@ -161,4 +161,21 @@ test('libellé (17/12, CHEF) : tous les boss = « DPS équivalent du 100e (moyen
   assert.match(app, /dvC1E: \['\{k\}-best equivalent \{m\} \(boss average\)', '\{m\} équivalent du \{k\} \(moyenne des boss\)'\]/);
   assert.match(app, /'Tous les boss : valeur équivalente tirée de l’indice moyen, cohérente avec le rang ; choisissez un boss pour le \{m\} mesuré\.'\]/);
   assert.match(mod, /MU = p\.rl === 'heal' \? 'HPS' : 'DPS'/);
+});
+
+test('barres animées (17/12, user) : liquide de l’ancien classement sur les barres du classement seulement, remplissage puis ondulation, mouvement réduit respecté', () => {
+  assert.match(mod, /\$\{bar\(r\.v, S, r, p\.rl === 'dps' && p\.md === 'live' \? pend\[r\.id\] : null, true\)\}/, 'lignes classées : barre animée');
+  assert.doesNotMatch(mod.match(/const patchHtml = [\s\S]+?\n  const /)[0], /, true\)/, 'carte du patch : barres fixes');
+  assert.match(mod, /data-lq="\$\{esc\(d\.id\)\}" data-w="\$\{w\}"/); assert.match(mod, /<section class="dv-card dv-rank">\$\{lqDefs\(L\)\}/);
+  assert.match(mod, /RM = matchMedia\('\(prefers-reduced-motion: reduce\)'\)/); assert.match(mod, /if \(RM\.matches\) \{ N\.forEach\(d => W0\.set\(d\.id, d\.to\)\); B = \[\]; return; \}/);
+  assert.match(mod, /el\.innerHTML = html\(\); chart\(\); Lq\.play\(\);/); assert.match(mod, /document\.hidden/);
+  assert.match(css, /\.dv-bar\.lq i\{background:none;box-shadow:none\}/);
+  assert.ok(css.indexOf('.dv-bar.lq i') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
+});
+
+test('accès et reprise (17/12, CHEF) : non-admin → « Page réservée aux admins » (+ « Se connecter » sans session) ; exemple après une panne : relu chaque minute', () => {
+  assert.match(app, /dvAdmT: \['Admins only', 'Page réservée aux admins'\]/);
+  assert.match(mod, /const noAdm = \(\) => `<div class="empty dv-adm" role="status"><b>\$\{t\('dvAdmT'\)\}<\/b>\$\{Bnet\.logged\?\.\(\) \? '' : `<a href="\?p=join" data-view-link="join">\$\{t\('acct\.in'\)\}<\/a>`\}<\/div>`;/);
+  assert.doesNotMatch(mod, /return home\(\)/);
+  assert.match(mod, /clearTimeout\(rf\); if \(prog\(\) \|\| J\._exemple\) rf = setTimeout/);
 });

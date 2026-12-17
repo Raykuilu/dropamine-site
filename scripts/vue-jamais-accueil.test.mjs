@@ -32,6 +32,6 @@ test('Raids : un échec des données laisse la page Raids avec l’attente et sa
   const R = app.slice(app.indexOf('async function render() {\n    const box = $(\'#raids-panel\')'), app.indexOf('async function diag('));
   assert.match(R, /box\.innerHTML = waitBox\('raids'\);/);
   assert.doesNotMatch(R, /view: 'home'|state\.view = 'home'/);
-  // seules les pages réservées (dps, noel) renvoient à l'accueil, et pas à cause d'un échec de données
-  assert.deepEqual([...app.matchAll(/state\.view = 'home'/g)].length, 2);
+  // seule la page réservée noel renvoie à l'accueil, et pas à cause d'un échec de données (dps : « Page réservée aux admins » depuis le 17/12)
+  assert.deepEqual([...app.matchAll(/state\.view = 'home'/g)].length, 1);
 });
