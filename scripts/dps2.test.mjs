@@ -124,11 +124,11 @@ test('spés en attente, deux formats (16/12, CHEF) : idx null cité dans pending
 test('mesure au rang fixe (17/12, CHEF, kit B de DEV SERVEUR) : DPS du 100e, 500e et 1 000e meilleur ; rang et palier sur idx.r100 ; « moins de k classés » ; plus aucun centile affiché', () => {
   assert.match(mod, /iv = p\.b \? num\(pb\?\.idx\) : g \? num\(g\.idx\) : Number\.isFinite\(ph\) \? ph : num\(r\.idx\?\.r100\)/);
   assert.match(mod, /L\.sort\(\(a, b\) => b\.iv - a\.iv/);
-  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? \{ r100: g\.r100 \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
+  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? \{ r100: [^}]+ \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
   assert.match(mod, /Number\.isFinite\(num\(d\.n\)\) && \+d\.n < k \? lessK\(k\) : '—'/, 'case vide : « moins de k classés » si n < k, sinon « — » (ancien format, région)');
   assert.match(mod, /x\.r\.pending !== true && !have\.has\(x\.id\) && x\.n < k\)/, 'spé sans r100 : en fin de rôle, « moins de 100 classés »');
-  assert.match(mod, /<div class="dv-rh"><span class="dv-h1">\$\{esc\(t\('dvC1', \{ m: p\.rl === 'heal' \? 'HPS' : 'DPS', k: ord\(K\[0\]\) \}\)\)\}<\/span>/);
-  assert.match(mod, /<p class="dv-note" role="note">\$\{t\('dvRankM'\)\}<\/p>/);
+  assert.match(mod, /<div class="dv-rh"><span class="dv-h1">\$\{esc\(t\(p\.b \? 'dvC1' : 'dvC1E', \{ m: MU, k: ord\(K\[0\]\) \}\)\)\}<\/span>/);
+  assert.match(mod, /<p class="dv-note" role="note">\$\{t\('dvRankM'\)\}\$\{p\.b \? '' : ' ' \+ t\('dvEqN', \{ m: MU \}\)\}<\/p>/);
   assert.match(app, /dvC1: \['\{m\} of the \{k\} best', '\{m\} du \{k\} meilleur'\]/);
   assert.match(app, /dvLessK: \['fewer than \{k\} ranked', 'moins de \{k\} classés'\]/);
   assert.match(app, /'Mesure par rang fixe : exacte, même définition pour toutes les spés\. Le 100e d’une spé très jouée est plus sélectif que celui d’une petite spé\.'/);
@@ -144,4 +144,21 @@ test('mesure au rang fixe (17/12, CHEF, kit B de DEV SERVEUR) : DPS du 100e, 500
   assert.deepEqual(J.method.ranks, [100, 500, 1000]); assert.equal(J.method.measure, 'rank'); assert.ok(!('pcts' in J.method));
   assert.ok(J.lists.single.heal.some(x => x.rank == null && x.n < 100) && J.lists.single.tank.some(x => x.n < 500 && x.val.r500 == null), 'l’exemple montre les deux cas');
   assert.match(css, /\.dv-d\.dv-dk\{font-size:var\(--fs-12\)/); assert.ok(css.indexOf('.dv-rh{') < css.indexOf('/* ==== Charte typo D2'));
+});
+
+test('rang et valeur cohérents (17/12, CHEF ; DEV SERVEUR ccfb3e9b) : val.r100 = idx.r100 × method.ref / 100, même ordre que le rang ; région : même calcul sur l’indice régional', () => {
+  for (const sc of ['single', 'all']) for (const ro of ['dps', 'heal', 'tank']) {
+    const ref = J.method.ref[sc][ro], L = J.lists[sc][ro].filter(x => x.rank != null).sort((a, b) => a.rank - b.rank); assert.ok(ref > 0, `${sc}/${ro} ref`);
+    for (const x of L) assert.equal(x.val.r100, Math.round(x.idx.r100 * ref / 100));
+    for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].val.r100 >= L[i].val.r100, `${sc}/${ro} : DPS affiché dans l’ordre du rang`);
+  }
+  assert.match(mod, /ref = num\(J\.method\?\.ref\?\.\[sc\]\?\.\[p\.rl\]\)/);
+  assert.match(mod, /g \? \{ r100: ref > 0 && Number\.isFinite\(iv\) \? Math\.round\(iv \* ref \/ 100\) : g\.r100 \}/, 'région : DPS équivalent de l’indice régional');
+  assert.match(mod, /gap: gp\(num\(eu\?\.idx\), num\(us\?\.idx\)\) \?\? gp/, 'écart EU / US sur l’indice (même agrégation que le rang)');
+});
+
+test('libellé (17/12, CHEF) : tous les boss = « DPS équivalent du 100e (moyenne des boss) » + note ; un boss choisi = « DPS du 100e meilleur » (mesuré) ; HPS pour les soigneurs', () => {
+  assert.match(app, /dvC1E: \['\{k\}-best equivalent \{m\} \(boss average\)', '\{m\} équivalent du \{k\} \(moyenne des boss\)'\]/);
+  assert.match(app, /'Tous les boss : valeur équivalente tirée de l’indice moyen, cohérente avec le rang ; choisissez un boss pour le \{m\} mesuré\.'\]/);
+  assert.match(mod, /MU = p\.rl === 'heal' \? 'HPS' : 'DPS'/);
 });
