@@ -7,6 +7,7 @@ const G = Array.from({ length: 21 }, (_, i) => i * 5), line = (a, b) => G.map(p 
 
 test('grille et présence du champ : sans curve, rien ne change', () => {
   assert.deepEqual(CV.grid({ pcts: G }), G);
+  assert.deepEqual(CV.grid({ method: { pcts: G } }), G);   // E14 : method.pcts
   for (const j of [{}, { pcts: [] }, { pcts: [5, 5] }, { pcts: 'x' }, null]) assert.equal(CV.grid(j), null);
   assert.equal(CV.has({ lists: { single: { dps: [{ class: 'Mage' }] } } }), false);
   assert.equal(CV.has({ pcts: G, lists: { single: { dps: [{ curve: [1, 2] }] } } }), false);   // mauvaise longueur
@@ -24,8 +25,12 @@ test('valeur à un percentile : point de la grille, interpolation entre deux poi
 });
 
 test('boîte : moustaches P5 et P95, quartiles P25 et P75, médiane, minimum et meilleur parse lu ; null si un point manque', () => {
-  assert.deepEqual(CV.box(line(100, 900), G), { min: 100, lo: 140, q1: 300, med: 500, q3: 700, hi: 860, best: 900 });
-  const h = line(100, 900); h[20] = null; assert.equal(CV.box(h, G), null);
+  assert.deepEqual(CV.box(line(100, 900), G), { lo: 140, q1: 300, med: 500, q3: 700, hi: 860, best: 900 });
+  const h = line(100, 900); h[20] = null; assert.deepEqual(CV.box(h, G), { lo: 140, q1: 300, med: 500, q3: 700, hi: 860, best: null });   // P100 non mesuré : pas de point « meilleur parse lu »
+  assert.equal(CV.box(h, G, { box: { best: 950 } }).best, 950);   // E14 : row.box.best
+  const e = line(100, 900); e[19] = null; assert.equal(CV.box(e, G), null);   // P95 manquant : pas de boîte
+  const f = line(100, 900); f[1] = null; assert.equal(CV.box(f, G), null);   // P5 manquant
+  const z = line(100, 900); z[0] = null; assert.notEqual(CV.box(z, G), null);   // P0 n'est pas requis
 });
 
 test('classement au percentile : indice = valeur ÷ médiane des spés mesurées, tri décroissant, réordonné selon le percentile, insuffisant à part', () => {
@@ -58,4 +63,11 @@ test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, ad
   assert.match(css, /#dps\.view\.on\{animation-fill-mode:backwards\}/);   // sans transform final, le « fixed » reste à l'écran
   assert.match(css, /@container \(min-width:720px\)\{[^}]*\.dv-cvbox\{grid-template-columns:24px 30px 11em/);
   assert.ok(css.indexOf('.dv-cvon{container-type') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
+});
+
+test('E14 : indice = courbe de la spé ÷ refCurve au même percentile (sinon médiane des spés mesurées)', () => {
+  const R = [{ k: 'a', curve: line(100, 900) }, { k: 'b', curve: line(300, 700) }];
+  const ref = line(400, 800);   // à P50 : 600
+  const a = CV.rank(R, G, 50, undefined, ref); assert.equal(a.med, 600); assert.equal(Math.round(a.rows[0].idx), 83); assert.equal(CV.rank(R, G, 50).med, 500);
+  assert.equal(CV.rank(R, G, 80, undefined, ref).med, 720);   // 80 : interpolé sur la grille
 });

@@ -8042,9 +8042,9 @@ Object.assign(I18N, {
   dvPatchW: ['Team estimate · waiting for logs ({n} parses after the patch so far)', 'Estimation de l’équipe · en attente des logs ({n} parses après le patch pour l’instant)'],
   dvPatchE2: ['Team estimate · not measured yet', 'Estimation de l’équipe · pas encore mesuré'],
   dvNone: ['Nothing yet', 'Rien pour l’instant'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvCvT: ['Percentile', 'Percentile'], dvCvLess: ['One percentile lower', 'Un percentile de moins'], dvCvMore: ['One percentile higher', 'Un percentile de plus'], dvCvPct: ['percentile', 'percentile'], dvCvAll: ['All percentiles', 'Tous les percentiles'], dvCvHint: ['Drag to pick a percentile', 'Glissez pour choisir un percentile'], dvCvRef: ['Ref. {n}', 'Réf. {n}'],
-  dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read', 'meilleur parse lu'],
+  dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvCvNo: ['Not enough data', 'Données insuffisantes'], dvCvN: ['{n} parses · at least {m} needed', '{n} parses · il en faut au moins {m}'],
-  dvCvNoteBox: ['Box: lower to upper quartile · light line: median · whiskers: minimum (5th) and maximum (95th percentile) · dot: best parse read.', 'Boîte : du quartile bas au quartile haut · trait clair : médiane · fils : minimum (5e) et maximum (95e percentile) · point : meilleur parse lu.'],
+  dvCvNoteBox: ['Box: lower to upper quartile · light line: median · whiskers: minimum (5th) and maximum (95th percentile) · dot: best parse read over {d} days.', 'Boîte : du quartile bas au quartile haut · trait clair : médiane · fils : minimum (5e) et maximum (95e percentile) · point : meilleur parse lu sur {d} jours.'],
   dvCvNoteBar: ['Each bar: the spec’s {m} at the chosen percentile. The ranking reorders; the arrow is the rank gained or lost against the median.', 'Chaque barre : le {m} de la spé au percentile choisi. Le classement se réordonne ; la flèche est le rang gagné ou perdu par rapport à la médiane.'], dvC1P: ['{o} percentile ({d} days)', '{o} percentile ({d} jours)'], dvInsuf: ['insufficient data', 'données insuffisantes'], dvRankMP: ['Measure: {o} percentile of all ranked Warcraft Logs parses over {d} days. The {k}, {k2} and {k3} best come as detail.', 'Mesure : {o} percentile de tous les parses classés Warcraft Logs sur {d} jours. Le {k}, le {k2} et le {k3} meilleur viennent en détail.'], dvFootP: ['DPS: every ranked Warcraft Logs parse of the last {d} days, boss by boss. Main figure: the {o} percentile (80 % of the parses are below it). Index: 100 = the role median, boss by boss; rank and tier come from it. {k}, {k2} and {k3} best: detail. Too few parses: “insufficient data”. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.', 'DPS : tous les parses classés Warcraft Logs des {d} derniers jours, boss par boss. Chiffre principal : le {o} percentile (80 % des parses en dessous). Indice : 100 = médiane du rôle, boss par boss ; le rang et le palier en découlent. {k}, {k2} et {k3} meilleur : en détail. Trop peu de parses : « données insuffisantes ». Petit échantillon sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendO: ['Pending, role not known yet:', 'En attente, rôle pas encore connu :'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
   dvKfRise: ['Biggest rise', 'Plus forte hausse'], dvKfGap: ['Biggest EU / US gap', 'Plus gros écart EU / US'], dvKfAll: ['With several targets', 'Avec plusieurs cibles'],
   dvTierT: ['Tier {t}', 'Palier {t}'], dvTierS: ['{s} and up', '{s} et plus'], dvTierA: ['{a} to {a1}', '{a} à {a1}'], dvTierB: ['{b} to {b1}', '{b} à {b1}'], dvTierC: ['under {b}', 'sous {b}'],
@@ -8127,18 +8127,19 @@ const Dps2 = (() => {
   // 17/12 (CHEF) : courbe des percentiles, logique seule (pas encore dessinée : en attente des maquettes), admins seulement, derrière la présence du champ.
   // /hs/dps2 : pcts = [0, 5 … 100], par spé curve[21], par boss perBoss[e].curve[21] ; null = point non mesuré. Sans curve, rien ne change.
   const CV = {
-    grid: j => { const g = j?.pcts; return Array.isArray(g) && g.length > 1 && g.every((x, i) => Number.isFinite(+x) && (!i || +x > +g[i - 1])) ? g.map(Number) : null; },
+    grid: j => { const g = j?.method?.pcts ?? j?.pcts; return Array.isArray(g) && g.length > 1 && g.every((x, i) => Number.isFinite(+x) && (!i || +x > +g[i - 1])) ? g.map(Number) : null; },
     ok: (c, g) => Array.isArray(c) && !!g && c.length === g.length,
     // valeur au percentile q (0 à 100) : point de la grille, ou interpolation linéaire entre les deux voisins ; null si l'un des deux n'est pas mesuré
     at: (c, g, q) => { if (!CV.ok(c, g) || !Number.isFinite(+q)) return null; q = Math.max(g[0], Math.min(g.at(-1), +q));
       const i = g.findIndex(x => x >= q), hi = num(c[i]); if (g[i] === q) return Number.isFinite(hi) ? hi : null;
       const lo = num(c[i - 1]); if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null; return lo + (hi - lo) * (q - g[i - 1]) / (g[i] - g[i - 1]); },
-    // boîte à moustaches : moustaches P5 et P95, quartiles P25 et P75, médiane P50, minimum P0, « meilleur parse lu » P100 (point à part) ; null si un point manque
-    box: (c, g) => { const v = q => CV.at(c, g, q), o = { min: v(0), lo: v(5), q1: v(25), med: v(50), q3: v(75), hi: v(95), best: v(100) };
-      return Object.values(o).every(x => x != null) ? o : null; },
+    // boîte à moustaches : moustaches P5 et P95, quartiles P25 et P75, médiane P50, « meilleur parse lu » (row.box.best ou P100, point à part) ; null si P5 à P95 ne sont pas tous mesurés
+    box: (c, g, row) => { const v = q => CV.at(c, g, q), o = { lo: v(5), q1: v(25), med: v(50), q3: v(75), hi: v(95) };
+      if (!Object.values(o).every(x => x != null)) return null;   // la boîte seulement si P5 à P95 sont mesurés
+      const b = num(row?.box?.best ?? row?.best); return { ...o, best: Number.isFinite(b) ? b : v(100) }; },
     // classement au percentile q : indice = valeur ÷ médiane des spés mesurées × 100 ; tri décroissant (égalité : ordre d'origine) ; sans point : « insuffisant »
-    rank: (R, g, q, b) => { const L = R.map((r, i) => ({ r, i, val: CV.at(b ? r.perBoss?.[b]?.curve : r.curve, g, q) })), M = L.filter(x => x.val != null).map(x => x.val).sort((x, y) => x - y);
-      const med = !M.length ? null : M.length % 2 ? M[M.length >> 1] : (M[M.length / 2 - 1] + M[M.length / 2]) / 2;
+    rank: (R, g, q, b, ref) => { const L = R.map((r, i) => ({ r, i, val: CV.at(b ? r.perBoss?.[b]?.curve : r.curve, g, q) })), M = L.filter(x => x.val != null).map(x => x.val).sort((x, y) => x - y);
+      const mm = !M.length ? null : M.length % 2 ? M[M.length >> 1] : (M[M.length / 2 - 1] + M[M.length / 2]) / 2, rq = ref ? CV.at(ref, g, q) : null, med = rq > 0 ? rq : mm;   // E14 : refCurve (médiane des spés à chaque point), sinon médiane des spés mesurées
       const ok = L.filter(x => x.val != null).map(x => ({ ...x, med, idx: med > 0 ? x.val / med * 100 : null })).sort((x, y) => y.val - x.val || x.i - y.i);
       ok.forEach((x, k) => { x.rank = k + 1; }); return { rows: ok, insufficient: L.filter(x => x.val == null), med }; },
     // la courbe est-elle servie ? (au moins une spé avec une courbe de la bonne longueur)
@@ -8165,20 +8166,20 @@ const Dps2 = (() => {
     P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); r.value = q ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : ord(q)); };
   const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
     const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b><small>${cls(d)}</small></span>`;
-    const crv = r => p.b ? r.perBoss?.[p.b]?.curve : r.curve;
+    const crv = r => p.b ? r.perBoss?.[p.b]?.curve : r.curve, rowO = r => p.b ? r.perBoss?.[p.b] : r, REF = !p.b && p.rl === 'dps' ? J.method?.refCurve?.[p.sc] : null;
     const bad = (r, i) => { const d = sp(r), n = cvN(p, r); return `<li class="dv-r dv-pnd dv-few" style="--col:${col(d)}"><span class="dv-rk num" aria-hidden="true">–</span>${img(d, 30)}${nm2(d)}<span class="dv-wt">${t('dvCvNo')}${n != null ? ` · ${t('dvCvN', { n: fmt(n), m: min })}` : ''}</span></li>`; };
     let rowsH = '', ins = [], note = '';
     if (q == null) {   // boîtes
-      const A = R.map(r => ({ r, d: sp(r), b: CV.box(crv(r), g) })), ok = A.filter(x => x.b).sort((x, y) => y.b.med - x.b.med), hi = Math.max(200, Math.ceil(Math.max(...ok.map(x => x.b.best)) / 200) * 200), X = v => (v / hi * 100).toFixed(2), st = hi / 4;
+      const A = R.map(r => ({ r, d: sp(r), b: CV.box(crv(r), g, rowO(r)) })), ok = A.filter(x => x.b).sort((x, y) => y.b.med - x.b.med), hi = Math.max(200, Math.ceil(Math.max(0, ...ok.map(x => Math.max(x.b.hi, x.b.best ?? 0))) / 200) * 200), X = v => (v / hi * 100).toFixed(2), st = hi / 4;
       ins = A.filter(x => !x.b).map(x => x.r);
       const lab = [['hi', 'dvCvMax'], ['q3', 'dvCvQ3'], ['med', 'dvCvMed'], ['q1', 'dvCvQ1'], ['lo', 'dvCvMin']], five = [['lo', 'dvCvMin2'], ['q1', 'Q1'], ['med', 'dvCvMed'], ['q3', 'Q3'], ['hi', 'dvCvMax2']];
-      rowsH = `<div class="dv-cvax" aria-hidden="true"><span class="dv-cvtk">${[0, 1, 2, 3, 4].map(k => `<i style="left:${X(k * st)}%">${fmt(k * st)}</i>`).join('')}</span>${five.map(([, l]) => `<span class="dv-cvc">${esc(t(l))}</span>`).join('')}</div><ol class="dv-list all dv-cvl">${ok.map((x, i) => { const b = x.b, tip = `${lab.map(([k, l]) => `${t(l)} ${fmt(b[k])}`).join(' · ')} · ${t('dvCvBest')} ${fmt(b.best)}`;
+      rowsH = `<div class="dv-cvax" aria-hidden="true"><span class="dv-cvtk">${[0, 1, 2, 3, 4].map(k => `<i style="left:${X(k * st)}%">${fmt(k * st)}</i>`).join('')}</span>${five.map(([, l]) => `<span class="dv-cvc">${esc(t(l))}</span>`).join('')}</div><ol class="dv-list all dv-cvl">${ok.map((x, i) => { const b = x.b, tip = `${lab.map(([k, l]) => `${t(l)} ${fmt(b[k])}`).join(' · ')}${b.best != null ? ` · ${t('dvCvBest', { d: WIN() })} ${fmt(b.best)}` : ''}`;
         return `<li class="dv-r dv-cvbox" data-id="${esc(x.d.id)}" style="--col:${col(x.d)}" tabindex="0" aria-expanded="false" data-dvr><span class="dv-rk num">${i + 1}</span>${img(x.d, 30)}${nm2(x.d)}
-          <span class="dv-bx" title="${esc(tip)}"><i class="wh" style="left:${X(b.lo)}%;width:${(X(b.hi) - X(b.lo)).toFixed(2)}%"></i><i class="bx" style="left:${X(b.q1)}%;width:${(X(b.q3) - X(b.q1)).toFixed(2)}%"></i><i class="md" style="left:${X(b.med)}%"></i><i class="bt" style="left:${X(b.best)}%"></i></span>
+          <span class="dv-bx" title="${esc(tip)}"><i class="wh" style="left:${X(b.lo)}%;width:${(X(b.hi) - X(b.lo)).toFixed(2)}%"></i><i class="bx" style="left:${X(b.q1)}%;width:${(X(b.q3) - X(b.q1)).toFixed(2)}%"></i><i class="md" style="left:${X(b.med)}%"></i>${b.best != null ? `<i class="bt" style="left:${X(b.best)}%"></i>` : ''}</span>
           <span class="dv-det dv-five">${five.map(([k, l]) => `<span class="dv-d${k === 'med' ? ' dv-d1' : ''}"><i>${esc(t(l))}</i> <span class="num">${fmt(b[k])}</span></span>`).join('')}</span></li>`; }).join('')}</ol>`;
-      note = t('dvCvNoteBox');
+      note = t('dvCvNoteBox', { d: WIN() });
     } else {   // barres au percentile q
-      const Rk = CV.rank(R, g, q, p.b), r50 = new Map(CV.rank(R, g, 50, p.b).rows.map(x => [sp(x.r).id, x.rank])), L = Rk.rows.map(x => ({ ...sp(x.r), v: Math.round(x.idx ?? 100), val: x.val, rank: x.rank, dr: r50.has(sp(x.r).id) ? r50.get(sp(x.r).id) - x.rank : null })), S = scale(L.length ? L : [{ v: 100 }]);
+      const Rk = CV.rank(R, g, q, p.b, REF), r50 = new Map(CV.rank(R, g, 50, p.b, REF).rows.map(x => [sp(x.r).id, x.rank])), L = Rk.rows.map(x => ({ ...sp(x.r), v: Math.round(x.idx ?? 100), val: x.val, rank: x.rank, dr: r50.has(sp(x.r).id) ? r50.get(sp(x.r).id) - x.rank : null })), S = scale(L.length ? L : [{ v: 100 }]);
       ins = Rk.insufficient.map(x => x.r);
       rowsH = `<ol class="dv-list all dv-cvl">${L.map(r => { const T = tier(r.v);
         return `<li class="dv-r dv-cvbar" data-id="${esc(r.id)}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span></span>
@@ -8305,7 +8306,8 @@ const Dps2 = (() => {
   // jour par jour (hist : indice 95e monde des 6 premières, DPS) ; trait pointillé au patch ; dessiné à la largeur de la carte, libellés mesurés
   const chart = pr0 => { const box = $('#dv-ch'); if (!box || !J) return; const H0 = J.hist ?? {}, days = H0.days ?? [], n = days.length;
     const L = Object.entries(H0.series ?? {}).map(([k, s]) => { const [c, sp2] = k.split('/'); return { ...sp({ class: c, spec: sp2 }), d7: (s ?? []).map(Number) }; }).filter(x => x.c && x.d7.length === n && x.d7.every(Number.isFinite));
-    if (n < 2 || !L.length) { box.innerHTML = `<p class="dv-none">${t('dpHist0')}</p>`; return; }
+    if (n < 2 || !L.length) { box.innerHTML = `<p class="dv-none">${t('dpHist0')}</p>`; const dc = box.closest('.dv-day'); if (dc) dc.hidden = true; return; }   // pas d'historique : la carte reste cachée (pas de grande carte vide)
+    box.closest('.dv-day')?.removeAttribute('hidden');
     const W = box.clientWidth || 500, mob = W < 520, H = mob ? 270 : 300, pl = 36, pr = pr0 ?? Math.min(W * .38, 16 + Math.max(...L.map(r => L2(DPS_SPEC[r.k])?.length ?? 8)) * 8), pt = 24, pb = 34, all = L.flatMap(r => r.d7);
     let lo = Math.floor(Math.min(...all) / 5) * 5, hi = Math.ceil(Math.max(...all) / 5) * 5; if (hi === lo) hi = lo + 5;
     const pd = (J.patches ?? []).slice(-1)[0], X = i => pl + i * (W - pl - pr) / (n - 1), Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb), pi = days.indexOf(pd?.date), hs = pd?.specs?.find(s => s.status === 'mesuré'), hot = hs ? sp(hs).id : '';
@@ -8328,7 +8330,7 @@ const Dps2 = (() => {
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, J.source || 'Warcraft Logs')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
       ${controls(p)}${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}${kfs(p, L)}
-      <div class="dv-main${cvOn(p) ? ' dv-cvm' : ''}"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
+      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t('dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>
       ${foot(p)}</div>`; };
 
   // 17/12 (CHEF : le renvoi muet à l'accueil laissait croire à une page qui ne charge pas) : visiteur ou membre → « Page réservée aux admins », et « Se connecter » sans session

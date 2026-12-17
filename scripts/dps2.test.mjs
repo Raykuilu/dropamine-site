@@ -203,3 +203,11 @@ test('ligne du classement (17/12, user : barres trop petites) : rang, icône, no
   assert.match(css, /\.dv-low span\{display:none\}\.dv-low::before\{content:"!"/);
   assert.ok(css.indexOf('.dv-det{grid-area:det') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
 });
+
+test('page DPS pleine largeur (17/12, user) : classement sur 100 % du contenu, plus de colonne de droite ; « Jour par jour » et « EU face à US » dessous, « Jour par jour » cachée sans historique', () => {
+  assert.match(css, /\.dv-main\{display:flex;flex-direction:column;gap:16px\}/);
+  assert.match(css, /\.dv-c2\{flex-direction:row;flex-wrap:wrap;align-items:stretch\}\.dv-c2>\.dv-card\{flex:1 1 380px;min-width:0\}\.dv-day\[hidden\]\{display:none\}/);
+  assert.doesNotMatch(css, /\.dv-main\{display:grid/);
+  assert.ok(mod.includes("const dc = box.closest('.dv-day'); if (dc) dc.hidden = true;"));
+  assert.ok(mod.includes("box.closest('.dv-day')?.removeAttribute('hidden');"));
+});
