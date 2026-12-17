@@ -113,3 +113,20 @@ test('graduation des scores (17/12, user) : une seule, au-dessus de la ligne 1, 
   assert.match(css, /\.dv-cvaxb\{display:grid;grid-template-columns:24px 30px minmax\(120px,11em\) minmax\(80px,1fr\) 66px 38px/);
   assert.ok(css.indexOf('.dv-cvaxb{display:grid') < css.indexOf('/* ==== Charte typo D2'));
 });
+
+test('motif des lignes insuffisantes (17/12, user : « 67 parses · il en faut au moins 10 » contradictoire) : « au moins 10 » seulement si le total est trop bas, sinon « percentile non mesuré · N parses, trop peu près de ce niveau » (barres et boîtes, FR et EN)', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("const cvWhy = (q, n, m, curve) => n != null && n < m ?"));
+  assert.ok(app.includes("dvCvFew: ['{n} parses, too few near that level', '{n} parses, trop peu près de ce niveau']"));
+  assert.ok(app.includes("dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés']"));
+  assert.ok(app.includes("cvWhy(q, n, min, (crv(r) ?? []).some(v => v != null))"));
+  // logique : on rejoue cvWhy avec de faux t/ord
+  const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvFz/)[0].replace(/\n  let cvFz$/, '').replace('const cvWhy', 'cvWhy');
+  const t = (k, o = {}) => ({ dvCvNo: 'NO', dvCvN: `${o.n} parses · min ${o.m}`, dvCvUnm: `${o.q} nm`, dvCvUnmB: 'boîte nm', dvCvFew: `${o.n} peu` })[k], fmt = x => x, ord = x => x + 'e';
+  let cvWhy; new Function('t', 'fmt', 'ord', 'out', m + '; out.f = cvWhy;')(t, fmt, ord, (globalThis.__o = {}));
+  cvWhy = globalThis.__o.f;
+  assert.equal(cvWhy(100, 67, 10, true), '100e nm · 67 peu');
+  assert.equal(cvWhy(null, 67, 10, true), 'boîte nm · 67 peu');
+  assert.equal(cvWhy(100, 4, 10, true), 'NO · 4 parses · min 10');
+  assert.equal(cvWhy(100, null, 10, false), 'NO');
+});
