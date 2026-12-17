@@ -96,13 +96,13 @@ test('glissement du curseur (17/12, user) : réordonnancement LIVE et instantan�
   assert.ok(app.includes('const v = Math.round(+r.value / 5) * 5; r.value = v;'));
   assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'), 'un seul rendu par image');
   assert.ok(!app.includes('cvFz') && !app.includes('cvRelease') && !app.includes('x.animate('), 'ni ordre figé, ni différé, ni animation de position');
-  assert.ok(app.includes("pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl' : ''"));
+  assert.ok(app.includes("pr?.has(r.id) && pr.get(r.id) !== r.rank ? ' dv-fl0' : ''"));
   assert.ok(app.includes('const play = instant => {') && app.includes('from: instant ? to : W0.has(id)'), 'barres posées sans remplissage animé pendant le glissement');
   assert.ok(app.includes('S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;'), 'échelle fixe');
   assert.ok(app.includes("performance.measure('dv-cv', { start: t0 })"));
-  assert.match(css, /\.dv-cvbar\.dv-fl::before\{[^}]*animation:dvfl \.12s ease-out both\}/);
-  assert.match(css, /prefers-reduced-motion:reduce\)\{\.dv-cvbar\.dv-fl::before\{animation:none;opacity:0\}\}/);
-  assert.ok(css.indexOf('.dv-cvbar.dv-fl::before') < css.indexOf('/* ---------- Classement DPS (v2'), 'animation hors du bloc .dv');
+  assert.match(css, /\.dv-cvbar\.dv-fl0::before\{animation:dvfl0 \.12s ease-out both\}\.dv-cvbar\.dv-fl1::before\{animation:dvfl1 \.12s ease-out both\}/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.dv-cvbar\.dv-fl0::before,\.dv-cvbar\.dv-fl1::before\{animation:none;opacity:0\}\}/);
+  assert.ok(css.indexOf('.dv-cvbar.dv-fl0::before') < css.indexOf('/* ---------- Classement DPS (v2'), 'animation hors du bloc .dv');
 });
 
 test('graduation des scores (17/12, user) : une seule, au-dessus de la ligne 1, repères réguliers, grille très légère, échelle figée pendant le glissement, « percentile non mesuré »', () => {
@@ -138,11 +138,33 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
   assert.ok(app.includes('class="dv-cvg"') && app.includes("dvCvFold: ['Collapse the percentile control'"));
   assert.ok(app.includes("const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return;"), 'bascule mobile seulement');
-  assert.ok(app.includes("document.documentElement.style.setProperty('--dv-tb', b.offsetHeight + 'px')"), 'hauteur réelle du menu du bas');
+  assert.ok(app.includes("document.documentElement.style.setProperty('--dv-tb', (b?.offsetHeight || 0) + 'px')"), 'hauteur réelle du menu du bas');
   assert.ok(app.includes("class=\"dv-card dv-cv${cvOpen ? ' open' : ''}\""));
   assert.match(css, /\.dv-cvg\{display:none\}\.dv-cv\{padding:14px 16px/);   // poignée absente sur grand écran
   assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:max-content;[^}]*bottom:calc\(var\(--dv-tb,66px\) \+ 16px \+ env\(safe-area-inset-bottom,0px\)\)/);
   assert.match(css, /\.dv-cva,\.dv-cvr\{display:none\}/);
   assert.match(css, /\.dv-cv\.open\{left:8px;right:8px;transform:none/);
   assert.doesNotMatch(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px/, 'l’ancien dock (qui recouvrait le menu) est remplacé');
+});
+
+test('mise à jour EN PLACE du classement au curseur (17/12, user : il restait du lag) : <li> gardés, valeur/largeur/rang/flèche/palier modifiés, insertBefore, jamais innerHTML sur la liste ; un seul rendu par image', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  const fn = app.match(/  const cvPatch = p => \{[\s\S]*?Lq\.retarget\(\); return true; \};/)[0];
+  assert.ok(fn.includes('ol.insertBefore(li, cur)'));
+  assert.ok(!/innerHTML|outerHTML/.test(fn), 'ni innerHTML ni outerHTML dans la mise à jour en place');
+  assert.ok(fn.includes('return false;') && fn.includes('lis.size !== D.L.length'), 'repli sur la reconstruction si l’ensemble des lignes change');
+  assert.ok(app.includes('if (wasBar && cvPatch(p)) { performance.measure(\'dv-cv\', { start: t0 }); return; }'));
+  assert.ok(app.includes('const retarget = () => B.forEach(d =>') && app.includes('return { play, retarget }'));
+  assert.ok(app.includes('<li class="dv-r dv-pnd dv-few" data-id='));
+  assert.ok(app.includes("if (patch) return { L, S, pr, insT:"));
+  assert.doesNotMatch(css, /\.dv-cvl[^{]*\{[^}]*transition/, 'pas de transition sur la liste');
+  assert.ok(app.includes('cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v)));'));
+});
+
+test('curseur de bureau (17/12, user) : barre complète toujours dépliée, fixe en bas de la fenêtre, centrée sur 1180 px, fond opaque ; #dps sans transform final à toute largeur', () => {
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(min-width:601px\)\{\s*\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:min\(1180px,calc\(100% - 32px\)\);[^}]*background:#140e08/);
+  assert.match(css, /\.dv-cvt\{display:contents\}/);
+  assert.match(css, /^#dps\.view\.on\{animation-fill-mode:backwards\}/m);
+  assert.ok(css.indexOf('@media (min-width:601px){\n  .dv-cv{position:fixed') < css.indexOf('/* ==== Charte typo D2'));
 });
