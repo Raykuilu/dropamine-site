@@ -120,7 +120,7 @@
       },
       {
         "id": "firstaid",
-        "rank": 257
+        "rank": 266
       },
       {
         "id": "riding",
@@ -128,15 +128,15 @@
       }
     ],
     "version": "3.22.3",
-    "at": "2026-12-16",
-    "played": 1684036,
+    "at": "2026-12-17",
+    "played": 1755678,
     "lc": "frFR",
     "equipped": [
       "unarmed"
     ],
     "collection": {
       "x": 18,
-      "y": 1786,
+      "y": 1803,
       "dungeons": [
         {
           "name": "Gnomeregan",
@@ -230,9 +230,9 @@
       "bestHour": 79,
       "bestDay": 116,
       "longestCombo": 41,
-      "sessions": 202,
+      "sessions": 204,
       "goalsHit": 5,
-      "playtime": 411718
+      "playtime": 416847
     },
     "hunt": [
       {
