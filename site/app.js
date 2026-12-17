@@ -8023,12 +8023,14 @@ function renderRaids() { Raids.render(); }
 Object.assign(I18N, {
   dvSub: ['What moved this week, then the ranking. Index: 100 = the average spec, boss by boss.', 'Ce qui bouge cette semaine, puis le classement. Indice : 100 = spé moyenne, boss par boss.'],
   dvEx: ['Mock-up', 'Maquette'], dvExS: ['example data', 'données d’exemple'], dvLive: ['Live', 'Live'], dvPhoto: ['Thursday snapshot', 'Photo du jeudi'],
-  dvPhotoS: ['Thursday snapshot · {d} · 13:00 UTC', 'Photo du jeudi · {d} · 13:00 UTC'], dvPhotoN2: ['Order and indices of the Thursday snapshot.', 'Ordre et indices de la photo du jeudi.'], dvPhotoN: ['Order of the Thursday snapshot; the indices shown are today’s.', 'Ordre de la photo du jeudi ; les indices affichés sont ceux du jour.'],
+  dvPhotoS: ['Thursday snapshot · {d} · 13:00 UTC', 'Photo du jeudi · {d} · 13:00 UTC'], dvPhotoN2: ['Order and indices of the Thursday snapshot; the DPS shown are today’s.', 'Ordre et indices de la photo du jeudi ; les DPS affichés sont ceux du jour.'], dvPhotoN: ['Order of the Thursday snapshot; the figures shown are today’s.', 'Ordre de la photo du jeudi ; les chiffres affichés sont ceux du jour.'],
   dvOne: ['Single target', 'Cible unique'], dvAll: ['All bosses', 'Tous les boss'], dvScope: ['Bosses', 'Boss'], dvMode: ['Data', 'Données'], dvAff: ['Refine', 'Affiner'],
-  dvPcT: ['Percentile', 'Centile'], dvPc: ['{p}', '{p}'], dvMed: ['Median', 'Médiane'], dvPcB: ['For one boss: 95th only', 'Pour un boss : 95e seulement'], dvBoss: ['Boss', 'Boss'], dvCleaveS: ['several targets', 'plusieurs cibles'],
+  dvC1: ['{m} of the {k} best', '{m} du {k} meilleur'], dvLessK: ['fewer than {k} ranked', 'moins de {k} classés'], dvNK: ['{n} ranked', '{n} classés'], dvNPlus: ['{n}+ ranked', '{n}+ classés'], dvIdxT: ['Index {v}', 'Indice {v}'],
+  dvIdxL: ['Index, 100 = role median:', 'Indice, 100 = médiane du rôle :'], dvRgB: ['For one boss: world only', 'Pour un boss : monde seulement'], dvBoss: ['Boss', 'Boss'],
+  dvRankM: ['Fixed-rank measure: exact, same definition for every spec. The 100th of a widely played spec is more selective than that of a small spec.', 'Mesure par rang fixe : exacte, même définition pour toutes les spés. Le 100e d’une spé très jouée est plus sélectif que celui d’une petite spé.'], dvCleaveS: ['several targets', 'plusieurs cibles'],
   dvPatchM: ['Patch of {d} · measured', 'Patch du {d} · mesuré'], dvPatchE: ['Patch of {d} · estimated', 'Patch du {d} · estimé'], dvPatchSrc: ['patch notes', 'notes du patch'],
   dvPatchH: ['{s} moves from {a} to {b} place', '{s} passe de la {a} à la {b} place'], dvPatchH0: ['What the patch of {d} changed', 'Ce que change le patch du {d}'],
-  dvPatchD: ['Team estimate, then the effect measured on dated parses: 7 days before and after, same bosses, same percentile.', 'Estimation de l’équipe, puis effet mesuré sur des parses datées : 7 jours avant et après, même boss, même centile.'],
+  dvPatchD: ['Team estimate, then the effect measured on dated parses: 7 days before and after, same bosses, same rank.', 'Estimation de l’équipe, puis effet mesuré sur des parses datées : 7 jours avant et après, même boss, même rang.'],
   dvBefore: ['Before', 'Avant'], dvAfter: ['After', 'Après'], dvEst: ['Estimate', 'Estimé'],
   dvPatchS: ['Estimate {e} → measured {m} · index {a} → {b}', 'Estimé {e} → mesuré {m} · indice {a} → {b}'], dvCi: ['95 % CI {a} to {b}', 'IC 95 % {a} à {b}'],
   dvPatchW: ['Team estimate · waiting for logs ({n} parses after the patch so far)', 'Estimation de l’équipe · en attente des logs ({n} parses après le patch pour l’instant)'],
@@ -8040,10 +8042,10 @@ Object.assign(I18N, {
   dvRank: ['Ranking', 'Classement'], dvRankL: ['live · arrows since the Thursday snapshot', 'live · flèches depuis la photo du jeudi'], dvRankP: ['Thursday snapshot', 'photo du jeudi'],
   dvCleave: ['All bosses: {b} counts, a fight with several targets.', 'Tous les boss : {b} compte, un combat à plusieurs cibles.'],
   dvMore: ['See all {n} specs', 'Voir les {n} spés'], dvLess: ['Top 8 only', 'Le top 8 seulement'],
-  dvGapT: ['EU vs US', 'EU face à US'], dvGapS: ['95th, by region', '95e, par région'], dvUsA: ['US ahead', 'US devant'], dvEuA: ['EU ahead', 'EU devant'],
-  dvDayT: ['Day by day', 'Jour par jour'], dvDayS: ['95th index, world, top 6', 'indice 95e monde, 6 premières'], dvPatchL: ['patch {d}', 'patch {d}'],
-  dvFoot: ['Index: for each boss, the spec’s value ({p} of the best score per character) divided by the median of the role’s specs on that boss, × 100; then the average of the bosses, weight capped at {w} characters. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.',
-    'Indice : pour chaque boss, la valeur de la spé ({p} des meilleurs scores par personnage) divisée par la médiane des spés du rôle sur ce boss, × 100 ; puis moyenne des boss, poids plafonné à {w} personnages. Échantillon faible sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'],
+  dvGapT: ['EU vs US', 'EU face à US'], dvGapS: ['100th best, by region', '100e meilleur, par région'], dvUsA: ['US ahead', 'US devant'], dvEuA: ['EU ahead', 'EU devant'],
+  dvDayT: ['Day by day', 'Jour par jour'], dvDayS: ['100th best index, world, top 6', 'indice du 100e, monde, 6 premières'], dvPatchL: ['patch {d}', 'patch {d}'],
+  dvFoot: ['DPS: the best score per character, sorted; the figure is the DPS of the {k} best on each boss, then the average of the bosses where it exists. Index: that DPS divided by the median of the role’s specs on the boss, × 100, then the weighted average of the bosses; rank and tier come from it. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.',
+    'DPS : meilleur score par personnage, trié ; le chiffre est le DPS du {k} meilleur sur chaque boss, puis la moyenne des boss où il existe. Indice : ce DPS divisé par la médiane des spés du rôle sur le boss, × 100, puis moyenne pondérée des boss ; rang et palier en découlent. Échantillon faible sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'],
   dvNote0: ['Thursday snapshot: the Warcraft Logs rankings frozen every Thursday at 13:00 UTC (best score of the phase per character, not a 7-day window).', 'Photo du jeudi : état des classements Warcraft Logs figé chaque jeudi à 13:00 UTC.'],
   dvNote1: ['Patch effect: measured on a sample of the dated parses we read, 7 days before against 7 days after, patch day excluded.', 'Effet des patchs : mesuré sur un échantillon des parses datées.'],
   dvNote2: ['The 95th percentile is worldwide (EU + US), like Warcraft Logs; the region is only a filter.', 'Le 95e centile est au niveau monde ; la région reste un filtre.'],
@@ -8051,17 +8053,21 @@ Object.assign(I18N, {
 });
 // ---------- Classement DPS v2, « tableau de bord » (maquette C choisie par le user, 16/12) : remplace l'ancien sur ?p=dps (user : « Remplace, créé pas une autre »), admins seulement ----------
 // Patch en tête (fiole avant / après, estimé en hachures), 4 chiffres clés, classement (top 8 puis « Voir les N spés ») avec lettre de palier
-// S/A/B/C, jour par jour, EU face à US. Indice : 100 = spé moyenne du rôle, boss par boss. Données : GET /hs/dps2?raid= (format validé par le CHEF,
+// S/A/B/C, jour par jour, EU face à US. Indice : 100 = spé moyenne du rôle, boss par boss.
+// 17/12 (CHEF, DEV SERVEUR, kit B) : mesure au rang fixe, DPS bruts du 100e, 500e et 1 000e meilleur (val.r100…, n, nPlus), indice idx.r100
+// (base du rang et du palier) ; plus de centile affiché. L'ancien format (idx 95/75/50, idx95) est ramené à cette forme au chargement.
+// Données : GET /hs/dps2?raid= (format validé par le CHEF,
 // 16/12 : lists.single|all.dps|heal|tank, idx par centile, region, keys, hist, patches, euUs, method.notes) ; tant que la route ne répond pas,
 // dps2-exemple.json (exemple de DEV SERVEUR, champ _exemple). Tous les réglages se font ici, sans nouvel appel.
 const Dps2 = (() => {
-  const ROLES = ['dps', 'heal', 'tank'], DEF = { rl: 'dps', sc: 'single', md: 'live', pc: '95', rg: 'all', z: '', b: '' };
+  const ROLES = ['dps', 'heal', 'tank'], DEF = { rl: 'dps', sc: 'single', md: 'live', pc: '95', rg: 'all', z: '', b: '' };   // pc : ancien réglage de centile, lu mais sans effet (17/12)
   const OK = { rl: ROLES, sc: ['single', 'all'], md: ['live', 'photo'], pc: ['95', '75', '50'], rg: ['all', 'eu', 'us', 'gap'] };
   const lc = s => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');
   const dm = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '';
   const pc = (v, d = 1) => v == null || !Number.isFinite(+v) ? '' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: d })} %`;
   const nm = n => typeof n === 'string' ? n : L2([n?.en, n?.fr]) || '';   // nom de boss ou note : texte, ou { en, fr }
-  const ord = n => LANG === 'fr' ? (n === 1 ? '1re' : `${n}e`) : `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+  const ord = n => LANG === 'fr' ? (n === 1 ? '1re' : `${n.toLocaleString('fr')}e`) : `${n.toLocaleString('en')}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+  const fmt = v => Math.round(v).toLocaleString(locale());
   // spé du serveur (« Mage », « Fire », « BeastMastery ») → { c, k, id } du site
   const sp = o => { const c = DPS_CLS[lc(o?.class)] ?? 0, k = lc(o?.spec); return { c, k, id: `${c}-${k}` }; };
   const icOf = (c, k) => DPS_IC[`${c}/${k}`] ? icon(DPS_IC[`${c}/${k}`]) : CLASS_ICON[c] ? icon('classicon_' + CLASS_ICON[c]) : '';
@@ -8073,7 +8079,12 @@ const Dps2 = (() => {
   let J = null, JP = null, more = false, aff = false, rz = 0, jz = '', rf = 0;
   // 16/12 (CHEF) : la route répond 200 dès la première case lue, avec progress { read, total, done }, pending [{ e, class, spec }]
   // et bosses[].pending ; 503 tant qu'aucune case n'est lue. Données partielles acceptées (listes absentes : vides)
-  const okJ = j => j && typeof j.lists === 'object' && j.lists ? (j.lists.single ??= {}, j.lists.all ??= {}, j) : Promise.reject(new Error('vide'));
+  // ancien format (avant le kit B) : idx { 95 } → idx { r100 }, perBoss[].idx95 → idx, region[].idx95 → idx ; pas de DPS au rang (cases « — »)
+  const up = r => { const i = r?.idx; if (!i || typeof i !== 'object' || 'r100' in i || !('95' in i)) return; r.idx = { r100: i['95'] };
+    if (r.idxPhoto && '95' in r.idxPhoto) r.idxPhoto = { r100: r.idxPhoto['95'] };
+    for (const o of [...Object.values(r.perBoss ?? {}), ...Object.values(r.region ?? {})]) if (o && typeof o === 'object' && !('idx' in o)) o.idx = o.idx95; };
+  const okJ = j => j && typeof j.lists === 'object' && j.lists ? (j.lists.single ??= {}, j.lists.all ??= {}, Object.values(j.lists).forEach(o => Object.values(o ?? {}).forEach(R => Array.isArray(R) && R.forEach(up))), j) : Promise.reject(new Error('vide'));
+  const RK = () => { const R = (J?.method?.ranks ?? []).map(Number).filter(n => n > 0); return R.length ? R.slice(0, 3) : [100, 500, 1000]; };
   // repli sur l'exemple (badge Maquette) : 503 (aucune case lue), 404 (route pas encore posée) ou erreur réseau ; jamais à la place de vraies données
   const exOk = e => e === 503 || e === 404 || e instanceof TypeError;
   const load = z => { if (jz !== z) { JP = null; J = null; jz = z; }
@@ -8082,15 +8093,16 @@ const Dps2 = (() => {
       .then(j => { if (j._exemple && J && !J._exemple && jz === z) return J; J = j; return j; }).catch(() => { JP = null; return null; }); };   // relecture en panne : les vraies données restent
   const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') && (k !== 'b' || !J || (J.bosses ?? []).some(x => String(x.e) === d[k])) ? d[k] : ''; return o; };
   const set = o => { const p = { ...P(), ...o }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
-  const isDef = p => p.pc === '95' && p.rg === 'all' && !p.b && p.md === 'live';
-  // lignes d'un rôle et d'une liste pour les réglages : centile (idx), région (rapport EU ou US / monde, au 95e), boss (perBoss.idx95, 95e)
-  // valeur absente (null : spé encore en calcul) : pas de chiffre, jamais 0
+  const isDef = p => p.rg === 'all' && !p.b && p.md === 'live';
+  // lignes d'un rôle et d'une liste pour les réglages : monde (idx.r100, val), région (region.EU|US : idx et r100 seulement), boss (perBoss : idx, r100…, n)
+  // valeur absente (null : spé encore en calcul, ou moins de k classés) : pas de chiffre, jamais 0. Un boss choisi : monde seulement
   const num = v => v == null || v === '' ? NaN : +v;
-  const rows = (p, sc = p.sc) => { const R = J.lists[sc]?.[p.rl] ?? [];
-    const L = R.map(r => { const s = sp(r), i95 = num(r.idx?.['95']), pb = p.b ? r.perBoss?.[p.b] : null, eu = +r.region?.EU?.idx95, us = +r.region?.US?.idx95;
-      const base = p.b ? (pb ? num(pb.idx95) : NaN) : num((p.md === 'photo' && r.idxPhoto ? r.idxPhoto : r.idx)?.[p.pc] ?? i95), f = p.rg === 'eu' && eu && i95 ? eu / i95 : p.rg === 'us' && us && i95 ? us / i95 : 1;
-      return { ...s, r, v: Math.round(base * f), chars: pb ? pb.chars : r.chars, low: pb ? !!pb.low : !!r.low, gap: eu && us ? 100 * (eu / us - 1) : null, rankPhoto: r.rankPhoto }; }).filter(x => Number.isFinite(x.v));
-    if (p.md === 'photo') L.sort((a, b) => (a.rankPhoto ?? 99) - (b.rankPhoto ?? 99)); else L.sort((a, b) => b.v - a.v || (a.r.rank ?? 99) - (b.r.rank ?? 99));
+  const rows = (p, sc = p.sc) => { const R = J.lists[sc]?.[p.rl] ?? [], rg = p.b ? 'all' : p.rg;
+    const L = R.map(r => { const s = sp(r), pb = p.b ? r.perBoss?.[p.b] : null, eu = r.region?.EU, us = r.region?.US, g = rg === 'eu' ? eu : rg === 'us' ? us : null;
+      const ph = p.md === 'photo' && !p.b && !g ? num(r.idxPhoto?.r100) : NaN, iv = p.b ? num(pb?.idx) : g ? num(g.idx) : Number.isFinite(ph) ? ph : num(r.idx?.r100);
+      const dv = p.b ? pb ?? {} : g ? { r100: g.r100 } : { ...r.val, n: r.n, nPlus: r.nPlus }, gp = (a, b) => a > 0 && b > 0 ? 100 * (a / b - 1) : null;
+      return { ...s, r, iv, v: Math.round(iv), dv, low: pb ? !!pb.low : !!r.low, gap: gp(num(eu?.r100), num(us?.r100)) ?? gp(num(eu?.idx), num(us?.idx)), rankPhoto: r.rankPhoto }; }).filter(x => Number.isFinite(x.v));
+    if (p.md === 'photo') L.sort((a, b) => (a.rankPhoto ?? 99) - (b.rankPhoto ?? 99)); else L.sort((a, b) => b.iv - a.iv || (a.r.rank ?? 99) - (b.r.rank ?? 99));
     L.forEach((x, i) => { x.rank = i + 1; x.dr = p.md === 'live' ? (isDef(p) ? x.r.move ?? null : x.rankPhoto != null ? x.rankPhoto - x.rank : null) : null; });
     return L; };
   // spés en attente, deux formats (16/12, CHEF) : (1) ligne de la liste sans indice (idx null) citée dans pending ;
@@ -8101,6 +8113,9 @@ const Dps2 = (() => {
     for (const r of J.lists[sc]?.[p.rl] ?? []) { const x = { ...sp(r), r }; if ((r.pending === true || ids.has(x.id)) && !have.has(x.id) && x.c) out.set(x.id, x); }
     for (const q of Q) { const x = { ...sp(q), r: q }; if (rlOf(q) === p.rl && x.c && !have.has(x.id) && !out.has(x.id)) out.set(x.id, x); }   // spé absente de la liste, rôle connu
     return [...out.values()]; };
+  // spé lue mais avec moins de k classés (k = 100, 1er rang) : sans indice, en fin de rôle, « moins de 100 classés » (n exact)
+  const fewRows = (p, sc = p.sc) => { const k = RK()[0], have = new Set([...rows(p, sc), ...pendRows(p, sc)].map(y => y.id));
+    return (J.lists[sc]?.[p.rl] ?? []).map(r => ({ ...sp(r), r, n: num((p.b ? r.perBoss?.[p.b] : r)?.n) })).filter(x => x.c && x.r.pending !== true && !have.has(x.id) && x.n < k); };
   // entrée de pending sans rôle et absente de toutes les listes : petit bloc à part, sans rôle
   const orphans = p => { const known = new Set(Object.values(J.lists).flatMap(o => Object.values(o ?? {}).flat()).map(r => sp(r).id)), out = new Map();
     for (const q of pendQ(p)) { const x = sp(q); if (!rlOf(q) && x.c && !known.has(x.id)) out.set(x.id, x); } return [...out.values()]; };
@@ -8112,15 +8127,13 @@ const Dps2 = (() => {
     return `<span class="dv-bar" style="--col:${col(d)}"><i style="width:${(e != null ? Math.min(a, e) : a).toFixed(1)}%"></i>${e != null ? `<u style="left:${Math.min(a, e).toFixed(1)}%;width:${Math.abs(e - a).toFixed(1)}%"></u>` : ''}<b style="left:${xp(100, S).toFixed(1)}%"></b></span>`; };
   const chip = dr => dr == null ? '' : dr > 0 ? `<span class="dv-dl up" title="${esc(t('dpUp', { n: dr }))}">↑${dr}</span>` : dr < 0 ? `<span class="dv-dl dn" title="${esc(t('dpDown', { n: -dr }))}">↓${-dr}</span>` : `<span class="dv-dl eq" title="${esc(t('dpSame'))}">=</span>`;
   const seg = (k, cur, opts, lab) => `<div class="dv-seg" role="group" aria-label="${esc(lab)}">${opts.map(([v, l, dis]) => `<button type="button" data-dv="${k}" data-v="${v}" aria-pressed="${v === cur}"${v === cur ? ' class="on"' : ''}${dis ? ` disabled title="${esc(dis)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
-  const pcL = p => p.b ? t('dvPc', { p: ord(95) }) : p.pc === '50' ? t('dvMed') : t('dvPc', { p: ord(+p.pc) });
   const rgL = p => ({ all: t('dpAll'), eu: 'EU', us: 'US', gap: t('dpGapO') })[p.rg];
   const bossN = e => nm(J.bosses?.find(b => String(b.e) === String(e))?.name);
 
-  const controls = p => { const B = J.bosses ?? [], pcs = (J.method?.pcts ?? [95, 75, 50]).map(String);
+  const controls = p => { const B = J.bosses ?? [];
     return `<div class="dv-ctl">${seg('rl', p.rl, [['dps', 'DPS'], ['heal', t('dpHeal')], ['tank', t('dpTank')]], t('dpRole'))}${seg('sc', p.sc, [['single', t('dvOne')], ['all', t('dvAll')]], t('dvScope'))}${seg('md', p.md, [['photo', t('dvPhoto')], ['live', t('dvLive')]], t('dvMode'))}
-      <details class="dv-aff"${aff ? ' open' : ''}><summary>${t('dvAff')}<small> · ${esc(pcL(p))} · ${esc(rgL(p))}${p.b ? ' · ' + esc(bossN(p.b)) : ''}</small></summary><div class="dv-affb">
-        <label><i>${t('dvPcT')}</i>${seg('pc', p.b ? '95' : p.pc, pcs.map(v => [v, v === '50' ? t('dvMed') : ord(+v), p.b && v !== '95' ? t('dvPcB') : '']), t('dvPcT'))}</label>
-        <label><i>${t('dpReg')}</i>${seg('rg', p.rg, [['all', t('dpAll')], ['eu', 'EU'], ['us', 'US'], ['gap', t('dpGapO')]], t('dpReg'))}</label>
+      <details class="dv-aff"${aff ? ' open' : ''}><summary>${t('dvAff')}<small> · ${esc(rgL(p.b ? { rg: 'all' } : p))}${p.b ? ' · ' + esc(bossN(p.b)) : ''}</small></summary><div class="dv-affb">
+        <label><i>${t('dpReg')}</i>${seg('rg', p.b && p.rg !== 'gap' ? 'all' : p.rg, [['all', t('dpAll')], ['eu', 'EU', p.b ? t('dvRgB') : ''], ['us', 'US', p.b ? t('dvRgB') : ''], ['gap', t('dpGapO')]], t('dpReg'))}</label>
         <label class="dv-sel"><i>${t('dvBoss')}</i><select data-dvb><option value="">${esc(t('dpAllB', { n: B.length }))}</option>${B.map(b => `<option value="${b.e}"${String(p.b) === String(b.e) ? ' selected' : ''}>${esc(nm(b.name))}${b.cleave ? ` · ${esc(t('dvCleaveS'))}` : ''}${b.low ? ` · ${esc(t('dvLow'))}` : ''}${+b.pending > 0 ? ` · ${esc(t('dvPendB', { n: +b.pending }))}` : ''}</option>`).join('')}</select></label></div></details></div>`; };
 
   const patchHtml = (p, L, S) => { const pt = (J.patches ?? []).slice(-1)[0], by = new Set(L.map(r => r.id)), ps = (pt?.specs ?? []).map(s => ({ ...s, ...sp(s) })).filter(s => by.has(s.id)); if (!ps.length) return '';
@@ -8134,24 +8147,30 @@ const Dps2 = (() => {
     return `<section class="dv-card dv-patch"><span class="dv-badge">${t(ms.length ? 'dvPatchM' : 'dvPatchE', { d: dm(pt.date) })}</span>${/^https:\/\//.test(pt.source || '') ? ` <a class="dv-src" href="${esc(pt.source)}" target="_blank" rel="noopener noreferrer">${t('dvPatchSrc')}</a>` : ''}<h2>${h}</h2><p class="dv-sub2">${t('dvPatchD')}</p><ul>${ps.map(it).join('')}</ul></section>`; };
 
   const kfs = (p, L) => { const K = J.keys ?? {}, def = isDef(p) && p.rl === 'dps' && p.sc === 'single', by = o => L.find(x => x.id === sp(o).id);
-    const top = L[0], rise = def && K.rise ? by(K.rise) && { r: by(K.rise), v: K.rise.move } : (x => x && { r: x, v: x.dr })(L.filter(r => r.dr > 0).sort((a, b) => b.dr - a.dr)[0]);
+    const top = L[0], tv = o => Number.isFinite(num(o.dv?.r100)) ? fmt(o.dv.r100) : o.v, rise = def && K.rise ? by(K.rise) && { r: by(K.rise), v: K.rise.move } : (x => x && { r: x, v: x.dr })(L.filter(r => r.dr > 0).sort((a, b) => b.dr - a.dr)[0]);
     const gap = def && K.euUs ? by(K.euUs) && { r: by(K.euUs), v: `${K.euUs.lead} ${pc(Math.abs(K.euUs.pct))}` } : (x => x && { r: x, v: `${x.gap >= 0 ? 'EU' : 'US'} ${pc(Math.abs(x.gap))}` })(L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0]);
     // effet du combat à plusieurs cibles : la spé qui gagne le plus entre « Cible unique » et « Tous les boss » (indice « Tous les boss »)
     const one = rows({ ...p, md: 'live' }, 'single'), all = rows({ ...p, md: 'live' }, 'all'), cv = def && K.cleave ? (x => x && { r: x, v: K.cleave.idxAll })(one.find(x => x.id === sp(K.cleave).id))
       : (x => x && { r: x.a, v: x.a.v })(all.map(a => ({ a, d: a.v - (one.find(o => o.id === a.id)?.v ?? a.v) })).sort((x, y) => y.d - x.d)[0]);
     const kf = (lab, o, cl = '') => `<div class="dv-card dv-kf"><span>${lab}</span>${o?.r ? `<p>${img(o.r, 34)}<b style="color:${col(o.r)}">${name(o.r)}</b><em class="num ${cl}">${o.v}</em></p>` : `<p class="dv-none">${t('dvNone')}</p>`}</div>`;
-    return `<div class="dv-kfs">${kf(t(p.sc === 'single' ? 'dvKfTop1' : 'dvKfTopA'), top && { r: top, v: top.v })}${kf(t('dvKfRise'), rise && { ...rise, v: '↑' + rise.v }, 'up')}${kf(t('dvKfGap'), gap)}${kf(t('dvKfAll'), cv)}</div>`; };
+    return `<div class="dv-kfs">${kf(t(p.sc === 'single' ? 'dvKfTop1' : 'dvKfTopA'), top && { r: top, v: tv(top) })}${kf(t('dvKfRise'), rise && { ...rise, v: '↑' + rise.v }, 'up')}${kf(t('dvKfGap'), gap)}${kf(t('dvKfAll'), cv)}</div>`; };
 
   const rankHtml = (p, L, S) => { const pend = Object.fromEntries((J.patches ?? []).slice(-1).flatMap(x => x.specs ?? []).filter(s => s.status !== 'mesuré').map(s => [sp(s).id, s.estPct])), cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), M = J.method ?? {};
+    const K = RK(), lessK = k => esc(t('dvLessK', { k: k.toLocaleString(locale()) })), nT = d => Number.isFinite(num(d.n)) ? ' · ' + t(d.nPlus ? 'dvNPlus' : 'dvNK', { n: fmt(d.n) }) : '';
+    const cell = (r, k, i) => { const d = r.dv ?? {}, v = num(d['r' + k]), c = i ? 'dv-d' : 'dv-d dv-d1', lb = i ? `<i>${esc(ord(k))}</i> ` : '';
+      return Number.isFinite(v) ? `<span class="${c}"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}<span class="num">${fmt(v)}</span></span>`
+        : `<span class="${c} dv-dk"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}${Number.isFinite(num(d.n)) && +d.n < k ? lessK(k) : '—'}</span>`; };
     const dup = new Set(L.map(r => r.k).filter((k, i, a) => a.indexOf(k) !== i)), row = (r, i) => { const T = tier(r.v);
       return `<li class="dv-r${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}" title="${esc(LANG === 'fr' ? `${cls(r)} ${name(r)}` : `${name(r)} ${cls(r)}`)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}<span class="dv-t dv-t${T}" title="${esc(t('dvTierT', { t: T }))}">${T}</span>${r.low ? `<small class="dv-low" title="${esc(t('dvLowT', { n: M.minChars ?? 10 }))}">${t('dvLow')}</small>` : ''}</span>
-        ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null)}<span class="dv-iv num">${r.v}</span>${chip(r.dr)}</li>`; },
+        ${bar(r.v, S, r, p.rl === 'dps' && p.md === 'live' ? pend[r.id] : null)}${cell(r, K[0], 0)}<span class="dv-ds">${K.slice(1).map((k, j) => cell(r, k, j + 1)).join('')}</span>${chip(r.dr)}</li>`; },
       wrow = (r, i) => `<li class="dv-r dv-pnd${i >= 8 ? ' dv-x' : ''}" style="--col:${col(r)}"><span class="dv-rk num" aria-hidden="true">–</span>${img(r, 30)}<span class="dv-rn"><b style="color:${col(r)}">${name(r)}</b>${dup.has(r.k) ? `<small>${cls(r)}</small>` : ''}</span><span class="dv-wt">${t('dvPendR')}</span></li>`,
-      W = pendRows(p), N = L.length + W.length;
-    return `<section class="dv-card dv-rank"><h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}
-      <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}${W.map((r, i) => wrow(r, L.length + i)).join('')}</ol>${N > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: N })}</button>` : ''}
+      frow = (r, i) => wrow(r, i).replace('dv-pnd', 'dv-pnd dv-few').replace(`>${t('dvPendR')}<`, `>${lessK(K[0])}<`),
+      W = pendRows(p), F = fewRows(p), N = L.length + W.length + F.length;
+    return `<section class="dv-card dv-rank"><h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || p.rg === 'eu' || p.rg === 'us' || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}<p class="dv-note" role="note">${t('dvRankM')}</p>
+      <div class="dv-rh"><span class="dv-h1">${esc(t('dvC1', { m: p.rl === 'heal' ? 'HPS' : 'DPS', k: ord(K[0]) }))}</span>${K.slice(1).map(k => `<span>${esc(ord(k))}</span>`).join('')}</div>
+      <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}${W.map((r, i) => wrow(r, L.length + i)).join('')}${F.map((r, i) => frow(r, L.length + W.length + i)).join('')}</ol>${N > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: N })}</button>` : ''}
       ${(O => O.length ? `<p class="dv-orph" role="note"><span>${t('dvPendO')}</span> ${O.map(r => `<b style="color:${col(r)}">${name(r)}</b> <small>${cls(r)}</small>`).join(' · ')}</p>` : '')(orphans(p))}
-      <p class="dv-leg">${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: M.tiers?.S ?? 110, a: M.tiers?.A ?? 100, b: M.tiers?.B ?? 92, a1: (M.tiers?.S ?? 110) - 1, b1: (M.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`; };
+      <p class="dv-leg"><span>${t('dvIdxL')}</span>${['S', 'A', 'B', 'C'].map(x => `<span class="dv-lg"><span class="dv-t dv-t${x}">${x}</span> ${t('dvTier' + x, { s: M.tiers?.S ?? 110, a: M.tiers?.A ?? 100, b: M.tiers?.B ?? 92, a1: (M.tiers?.S ?? 110) - 1, b1: (M.tiers?.A ?? 100) - 1 })}</span>`).join('')}</p></section>`; };
 
   const gapHtml = (p, L) => { const G = L.filter(r => r.gap != null).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap)), S = p.rg === 'gap' ? G : G.slice(0, 5), mx = Math.max(1, ...S.map(r => Math.abs(r.gap)));
     if (!S.length) return '';
@@ -8175,8 +8194,8 @@ const Dps2 = (() => {
     if (pr0 == null) { const need = Math.ceil(Math.max(0, ...[...box.querySelectorAll('.dv-lb')].map(x => x.getBBox?.().width ?? 0))) + 14; if (need > 14 && Math.abs(need - pr) > 3) chart(Math.min(W * .45, need)); } };   // libellés à droite : largeur mesurée
 
   // note de méthode : la définition de l'indice, puis les 3 phrases de limites du serveur (method.notes), telles quelles
-  const foot = p => { const M = J.method ?? {}, cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), notes = (M.notes ?? []).map((x, i) => typeof x === 'string' && LANG !== 'fr' && (M.notes.length === 3) ? t('dvNote' + i) : nm(x)).filter(Boolean);   // notes du serveur en français seulement : version anglaise ici (à défaut de { en, fr })
-    return `<div class="dv-foot"><p>${t('dvFoot', { p: esc(pcL(p)), w: M.weightCap ?? 30, m: M.minChars ?? 10, b: esc(cv.join(', ') || '—') })}${J._exemple ? ' ' + t('dvFootEx') : ''}</p>${notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`; };
+  const foot = p => { const M = J.method ?? {}, cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), notes = (M.notes ?? []).map((x, i) => typeof x === 'string' && LANG !== 'fr' && (M.notes.length === 3) ? t('dvNote' + i) : nm(x)).filter(x => x && !/centile|percentile/i.test(x));   // notes du serveur en français seulement : version anglaise ici (à défaut de { en, fr })
+    return `<div class="dv-foot"><p>${t('dvFoot', { k: esc(ord(RK()[0])), m: M.minChars ?? 10, b: esc(cv.join(', ') || '—') })}${J._exemple ? ' ' + t('dvFootEx') : ''}</p>${notes.length ? `<ul>${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`; };
 
   const html = () => { const p = P(), L = rows(p), S = scale(L), fr = Date.parse(J.at);
     return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}

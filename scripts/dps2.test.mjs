@@ -35,7 +35,7 @@ test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route
 test('palier (16/12, CHEF) : seuils de method.tiers, S à partir de 110, A de 100 à 109, B de 92 à 99, C sous 92 ; lettre sur chaque ligne', () => {
   const tier = new Function('J', 'return ' + mod.match(/const tier = (\(v, T = [^;]+);/)[1])(J);
   assert.deepEqual([130, 110, 109, 100, 99, 92, 91, 60].map(v => tier(v)), ['S', 'S', 'A', 'A', 'B', 'B', 'C', 'C']);
-  for (const r of J.lists.single.dps) assert.equal(tier(r.idx['95']), r.tier, `${r.class}/${r.spec}`);
+  for (const r of J.lists.single.dps) assert.equal(tier(r.idx.r100), r.tier, `${r.class}/${r.spec}`);
   assert.match(mod, /<span class="dv-t dv-t\$\{T\}" title=/);
   for (const x of ['S', 'A', 'B', 'C']) assert.match(css, new RegExp(`\\.dv-t${x}\\{background:`));
 });
@@ -46,7 +46,10 @@ test('exemple de DEV SERVEUR : forme validée, et le site en reconnaît chaque c
   const SPEC = app.slice(app.indexOf('const DPS_SPEC = {'), app.indexOf('const DPS_CLS'));
   for (const sc of ['single', 'all']) for (const r of ['dps', 'heal', 'tank']) for (const x of J.lists[sc][r]) {
     assert.ok(DPS_CLS[lc(x.class)], x.class); assert.match(SPEC, new RegExp(`\\b${lc(x.spec)}: \\[`), x.spec);
-    assert.ok(['95', '75', '50'].every(p => Number.isFinite(x.idx[p])) && Number.isFinite(x.region.EU.idx95) && Number.isFinite(x.region.US.idx95));
+    if (x.rank == null) { assert.equal(x.idx.r100, null); assert.ok(x.n < 100, 'sans rang : moins de 100 classés'); continue; }
+    assert.ok(Number.isFinite(x.idx.r100) && Number.isFinite(x.val.r100) && Number.isFinite(x.region.EU.idx) && Number.isFinite(x.region.US.r100), `${x.class}/${x.spec}`);
+    for (const k of [500, 1000]) assert.equal(x.val['r' + k] == null, x.n < k, `${x.class}/${x.spec} r${k}`);
+    assert.ok(!('95' in x.idx) && !('chars' in x));
   }
   assert.equal(J.method.notes.length, 3); assert.ok(J.bosses.some(b => b.cleave));
   assert.ok(J.patches.at(-1).specs.some(s => s.status === 'mesuré') && J.patches.at(-1).specs.some(s => s.status !== 'mesuré'));
@@ -69,11 +72,11 @@ test('style : bloc .dv avant la charte D2, pas de taille de police en px, pas d�
 });
 
 test('photo du jeudi : idxPhoto (95/75/50) sur chaque ligne, ordre de rankPhoto ; notes { en, fr }', () => {
-  assert.match(mod, /\(p\.md === 'photo' && r\.idxPhoto \? r\.idxPhoto : r\.idx\)\?\.\[p\.pc\]/);
+  assert.match(mod, /const ph = p\.md === 'photo' && !p\.b && !g \? num\(r\.idxPhoto\?\.r100\) : NaN/);
   for (const sc of ['single', 'all']) for (const ro of ['dps', 'heal', 'tank']) {
-    const L = J.lists[sc][ro].slice().sort((a, b) => a.rankPhoto - b.rankPhoto);
-    for (const x of L) assert.ok(['95', '75', '50'].every(p => Number.isFinite(x.idxPhoto[p])), `${sc}/${ro} ${x.spec}`);
-    for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].idxPhoto['95'] >= L[i].idxPhoto['95'], `${sc}/${ro} ordre photo`);
+    const L = J.lists[sc][ro].filter(x => x.rankPhoto != null).sort((a, b) => a.rankPhoto - b.rankPhoto);
+    for (const x of L) assert.ok(Number.isFinite(x.idxPhoto.r100), `${sc}/${ro} ${x.spec}`);
+    for (let i = 1; i < L.length; i++) assert.ok(L[i - 1].idxPhoto.r100 >= L[i].idxPhoto.r100, `${sc}/${ro} ordre photo`);
   }
   for (const n of J.method.notes) assert.ok(n.en && n.fr);
 });
@@ -116,4 +119,29 @@ test('spés en attente, deux formats (16/12, CHEF) : idx null cité dans pending
   assert.match(mod, /<p class="dv-orph" role="note"><span>\$\{t\('dvPendO'\)\}<\/span>/);
   assert.match(app, /dvPendO: \['[^']+', '[^']+'\]/);
   assert.match(css, /\.dv-orph\{[^}]*font-size:var\(--fs-14\)/); assert.ok(css.indexOf('.dv-orph{') < css.indexOf('/* ==== Charte typo D2'));
+});
+
+test('mesure au rang fixe (17/12, CHEF, kit B de DEV SERVEUR) : DPS du 100e, 500e et 1 000e meilleur ; rang et palier sur idx.r100 ; « moins de k classés » ; plus aucun centile affiché', () => {
+  assert.match(mod, /iv = p\.b \? num\(pb\?\.idx\) : g \? num\(g\.idx\) : Number\.isFinite\(ph\) \? ph : num\(r\.idx\?\.r100\)/);
+  assert.match(mod, /L\.sort\(\(a, b\) => b\.iv - a\.iv/);
+  assert.match(mod, /const dv = p\.b \? pb \?\? \{\} : g \? \{ r100: g\.r100 \} : \{ \.\.\.r\.val, n: r\.n, nPlus: r\.nPlus \}/);
+  assert.match(mod, /Number\.isFinite\(num\(d\.n\)\) && \+d\.n < k \? lessK\(k\) : '—'/, 'case vide : « moins de k classés » si n < k, sinon « — » (ancien format, région)');
+  assert.match(mod, /x\.r\.pending !== true && !have\.has\(x\.id\) && x\.n < k\)/, 'spé sans r100 : en fin de rôle, « moins de 100 classés »');
+  assert.match(mod, /<div class="dv-rh"><span class="dv-h1">\$\{esc\(t\('dvC1', \{ m: p\.rl === 'heal' \? 'HPS' : 'DPS', k: ord\(K\[0\]\) \}\)\)\}<\/span>/);
+  assert.match(mod, /<p class="dv-note" role="note">\$\{t\('dvRankM'\)\}<\/p>/);
+  assert.match(app, /dvC1: \['\{m\} of the \{k\} best', '\{m\} du \{k\} meilleur'\]/);
+  assert.match(app, /dvLessK: \['fewer than \{k\} ranked', 'moins de \{k\} classés'\]/);
+  assert.match(app, /'Mesure par rang fixe : exacte, même définition pour toutes les spés\. Le 100e d’une spé très jouée est plus sélectif que celui d’une petite spé\.'/);
+  assert.doesNotMatch(mod, /t\('dvPc|dvMed|pcL\(|r\.idx\?\.\[p\.pc\]/, 'plus de réglage de centile');
+  for (const k of ['dvPcT', 'dvPcB', 'dvMed']) assert.doesNotMatch(app, new RegExp(`\\b${k}: \\[`));
+  for (const k of ['dvGapS', 'dvDayS', 'dvFoot', 'dvPatchD', 'dvC1']) { const m = app.match(new RegExp(`\\b${k}: \\[([\\s\\S]*?)\\],`))[1]; assert.doesNotMatch(m, /95|centile|percentile/i, k); }
+  assert.match(mod, /\.filter\(x => x && !\/centile\|percentile\/i\.test\(x\)\)/, 'notes du serveur qui parlent encore de centile : écartées');
+  // ancien format ramené à la nouvelle forme au chargement
+  const up = new Function('return ' + mod.match(/const up = (r => \{[\s\S]+?o\.idx = o\.idx95; \});/)[1])();
+  const o = { idx: { 95: 112, 75: 108, 50: 101 }, idxPhoto: { 95: 110 }, perBoss: { 1: { idx95: 104, p95: 900 } }, region: { EU: { idx95: 113 } } }; up(o);
+  assert.deepEqual([o.idx, o.idxPhoto, o.perBoss[1].idx, o.region.EU.idx], [{ r100: 112 }, { r100: 110 }, 104, 113]);
+  const nw = { idx: { r100: 99 }, val: { r100: 1800 } }; up(nw); assert.deepEqual(nw, { idx: { r100: 99 }, val: { r100: 1800 } });
+  assert.deepEqual(J.method.ranks, [100, 500, 1000]); assert.equal(J.method.measure, 'rank'); assert.ok(!('pcts' in J.method));
+  assert.ok(J.lists.single.heal.some(x => x.rank == null && x.n < 100) && J.lists.single.tank.some(x => x.n < 500 && x.val.r500 == null), 'l’exemple montre les deux cas');
+  assert.match(css, /\.dv-d\.dv-dk\{font-size:var\(--fs-12\)/); assert.ok(css.indexOf('.dv-rh{') < css.indexOf('/* ==== Charte typo D2'));
 });
