@@ -190,3 +190,16 @@ test('mesure p80 (17/12, CHEF) : method.measure "p80" → 80e percentile (14 jou
   assert.match(mod, /t\(p\.b \? 'dvC1' : 'dvC1E'/);   // ancien libellé gardé
   assert.ok(css.indexOf('.dv-p80 .dv-r') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
 });
+
+test('ligne du classement (17/12, user : barres trop petites) : rang, icône, nom, barre, valeur ; 100e/500e/1 000e hors colonnes (survol ou ligne dépliée) ; pastille d’échantillon réduit sur la ligne', () => {
+  assert.ok(!mod.includes('<span class="dv-ds">'), 'plus de colonnes de détail permanentes');
+  assert.ok(mod.includes('data-dvr title="${esc(dt)}"'));
+  assert.ok(mod.includes('<span class="dv-det">${KS.map('));
+  assert.ok(mod.includes('<span>${t(\'dvLow\')}</span></small>'));
+  assert.match(mod, /<div class="dv-rh"><span class="dv-h1">[^\n]*<\/span><\/div>/);
+  assert.match(css, /\.dv-r\{display:grid;grid-template-columns:24px 30px minmax\(120px,11em\) minmax\(80px,1fr\) 66px 38px;/);
+  assert.match(css, /\.dv-r\.open>\.dv-det\{display:flex\}/);
+  assert.match(css, /\.dv-rh>\.dv-h1\{display:block;text-align:right;white-space:nowrap/);
+  assert.match(css, /\.dv-low span\{display:none\}\.dv-low::before\{content:"!"/);
+  assert.ok(css.indexOf('.dv-det{grid-area:det') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
+});
