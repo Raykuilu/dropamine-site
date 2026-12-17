@@ -71,3 +71,10 @@ test('E14 : indice = courbe de la spé ÷ refCurve au même percentile (sinon m�
   const a = CV.rank(R, G, 50, undefined, ref); assert.equal(a.med, 600); assert.equal(Math.round(a.rows[0].idx), 83); assert.equal(CV.rank(R, G, 50).med, 500);
   assert.equal(CV.rank(R, G, 80, undefined, ref).med, 720);   // 80 : interpolé sur la grille
 });
+
+test('même piste en vue boîte et en vue barre (17/12, user) : 16 px dans les deux, rien ne saute au passage', () => {
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.dv-bx\{position:relative;display:block;height:16px;min-width:0\}/);
+  assert.match(css, /\.dv-cvl \.dv-bar\{height:16px\}/);
+  assert.match(css, /\.dv-cvin \.dv-r\{grid-template-areas:"rk ic nm nm nm" "\. \. wt wt wt"\}/);   // insuffisant sous le nom à 390 (check-layout)
+});

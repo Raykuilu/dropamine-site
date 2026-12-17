@@ -3683,10 +3683,10 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-cvon{container-type:inline-size}
 .dv-cvax{position:relative;height:18px;margin:6px 0 2px;padding-left:74px}.dv-cvtk{position:relative;display:block;height:100%}.dv-cvtk i{position:absolute;transform:translateX(-50%);font:var(--fs-12) var(--num);font-style:normal;color:var(--cream)}.dv-cvc{display:none}
 .dv-cvbox{grid-template-areas:"rk ic nm" ". . bx" ". . det"}.dv-cvbox>.dv-bx{grid-area:bx}.dv-cvbox>.dv-det{grid-area:det}
-.dv-bx{position:relative;display:block;height:24px;min-width:0}.dv-bx i{position:absolute;display:block}
-.dv-bx .wh{top:6px;bottom:6px;border-left:2px solid var(--col);border-right:2px solid var(--col)}.dv-bx .wh::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:var(--col)}
-.dv-bx .bx{top:3px;bottom:3px;border:1px solid var(--col);border-radius:5px;background:color-mix(in srgb,var(--col) 45%,transparent)}
-.dv-bx .md{top:1px;bottom:1px;width:3px;margin-left:-1.5px;border-radius:2px;background:#fff3d6}.dv-bx .bt{top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--cream)}
+.dv-bx{position:relative;display:block;height:16px;min-width:0}.dv-bx i{position:absolute;display:block}.dv-cvl .dv-bar{height:16px}   /* même piste (16 px) en vue boîte et en vue barre : rien ne saute au passage */
+.dv-bx .wh{top:2px;bottom:2px;border-left:2px solid var(--col);border-right:2px solid var(--col)}.dv-bx .wh::after{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:var(--col)}
+.dv-bx .bx{top:0;bottom:0;border:1px solid var(--col);border-radius:5px;background:color-mix(in srgb,var(--col) 45%,transparent)}
+.dv-bx .md{top:-1px;bottom:-1px;width:3px;margin-left:-1.5px;border-radius:2px;background:#fff3d6}.dv-bx .bt{top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--cream)}
 .dv-five .dv-d{white-space:nowrap}.dv-five .dv-d>i{display:inline;font-style:normal;color:var(--muted)}.dv-five .dv-d1{font-size:var(--fs-16)}
 .dv-cvin .dv-wt{grid-column:4/-1;justify-self:start;white-space:normal;font-size:var(--fs-14)}
 @container (min-width:720px){
@@ -3697,6 +3697,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
   .dv-cv{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:40;margin:0;padding:10px 14px 4px;background:rgba(20,14,8,.96);border:1px solid var(--l2);box-shadow:0 -6px 24px rgba(0,0,0,.5)}
   .dv-cvh{display:none}.dv-cvt{flex-wrap:nowrap;gap:8px}.dv-cvb{width:38px;height:38px;flex:none}.dv-cvq{min-width:0;min-height:40px;padding:2px 10px}.dv-cvq b{font-size:var(--fs-20)}.dv-cva{margin-left:auto;font-size:var(--fs-12);padding:8px 10px;min-height:40px;white-space:nowrap}.dv-cvq small{display:none}.dv-cvr{margin-top:0}.dv-cvs{padding:38px 0 18px}
   .dv:has(.dv-cv){padding-bottom:150px}
+  .dv-cvin .dv-r{grid-template-areas:"rk ic nm nm nm" ". . wt wt wt"}.dv-cvin .dv-wt{grid-area:wt;justify-self:start}   /* insuffisant : le texte sous le nom, pas à côté */
 }
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
