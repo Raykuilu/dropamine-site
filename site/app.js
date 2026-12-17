@@ -8120,6 +8120,26 @@ const Dps2 = (() => {
   // spés en attente, deux formats (16/12, CHEF) : (1) ligne de la liste sans indice (idx null) citée dans pending ;
   // (2) lot serveur c88d2178 : ligne en fin de rôle avec pending: true (idx { 95: null }, rank et tier null), et role sur chaque entrée de pending
   const rlOf = q => ({ dps: 'dps', damage: 'dps', heal: 'heal', healer: 'heal', tank: 'tank' })[String(q?.role ?? '').toLowerCase()] ?? '';
+  // 17/12 (CHEF) : courbe des percentiles, logique seule (pas encore dessinée : en attente des maquettes), admins seulement, derrière la présence du champ.
+  // /hs/dps2 : pcts = [0, 5 … 100], par spé curve[21], par boss perBoss[e].curve[21] ; null = point non mesuré. Sans curve, rien ne change.
+  const CV = {
+    grid: j => { const g = j?.pcts; return Array.isArray(g) && g.length > 1 && g.every((x, i) => Number.isFinite(+x) && (!i || +x > +g[i - 1])) ? g.map(Number) : null; },
+    ok: (c, g) => Array.isArray(c) && !!g && c.length === g.length,
+    // valeur au percentile q (0 à 100) : point de la grille, ou interpolation linéaire entre les deux voisins ; null si l'un des deux n'est pas mesuré
+    at: (c, g, q) => { if (!CV.ok(c, g) || !Number.isFinite(+q)) return null; q = Math.max(g[0], Math.min(g.at(-1), +q));
+      const i = g.findIndex(x => x >= q), hi = num(c[i]); if (g[i] === q) return Number.isFinite(hi) ? hi : null;
+      const lo = num(c[i - 1]); if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null; return lo + (hi - lo) * (q - g[i - 1]) / (g[i] - g[i - 1]); },
+    // boîte à moustaches : moustaches P5 et P95, quartiles P25 et P75, médiane P50, minimum P0, « meilleur parse lu » P100 (point à part) ; null si un point manque
+    box: (c, g) => { const v = q => CV.at(c, g, q), o = { min: v(0), lo: v(5), q1: v(25), med: v(50), q3: v(75), hi: v(95), best: v(100) };
+      return Object.values(o).every(x => x != null) ? o : null; },
+    // classement au percentile q : indice = valeur ÷ médiane des spés mesurées × 100 ; tri décroissant (égalité : ordre d'origine) ; sans point : « insuffisant »
+    rank: (R, g, q, b) => { const L = R.map((r, i) => ({ r, i, val: CV.at(b ? r.perBoss?.[b]?.curve : r.curve, g, q) })), M = L.filter(x => x.val != null).map(x => x.val).sort((x, y) => x - y);
+      const med = !M.length ? null : M.length % 2 ? M[M.length >> 1] : (M[M.length / 2 - 1] + M[M.length / 2]) / 2;
+      const ok = L.filter(x => x.val != null).map(x => ({ ...x, med, idx: med > 0 ? x.val / med * 100 : null })).sort((x, y) => y.val - x.val || x.i - y.i);
+      ok.forEach((x, k) => { x.rank = k + 1; }); return { rows: ok, insufficient: L.filter(x => x.val == null), med }; },
+    // la courbe est-elle servie ? (au moins une spé avec une courbe de la bonne longueur)
+    has: j => { const g = CV.grid(j); return !!g && Object.values(j?.lists ?? {}).some(o => Object.values(o ?? {}).some(R => Array.isArray(R) && R.some(r => CV.ok(r.curve, g)))); },
+  };
   const pendQ = p => (J.pending ?? []).filter(q => !p.b || String(q.e) === String(p.b));
   const pendRows = (p, sc = p.sc) => { const Q = pendQ(p), ids = new Set(Q.map(q => sp(q).id)), have = new Set([...rows(p, sc).map(y => y.id), ...(J.lists[sc]?.[p.rl] ?? []).filter(r => ins(p.b ? r.perBoss?.[p.b] : r)).map(r => sp(r).id)]), out = new Map();   // insuffisante : jamais « en attente »
     for (const r of J.lists[sc]?.[p.rl] ?? []) { const x = { ...sp(r), r }; if ((r.pending === true || ids.has(x.id)) && !have.has(x.id) && x.c) out.set(x.id, x); }

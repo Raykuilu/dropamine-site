@@ -1,0 +1,45 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+// logique de la courbe des percentiles (17/12, CHEF), extraite de site/app.js : lecture, interpolation, boîte, classement
+const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+const src = app.match(/  const CV = \{[\s\S]*?\n  \};\n/)[0];
+const CV = new Function('num', `${src}; return CV;`)(v => v == null || v === '' ? NaN : +v);
+const G = Array.from({ length: 21 }, (_, i) => i * 5), line = (a, b) => G.map(p => a + (b - a) * p / 100);   // courbe linéaire de a (P0) à b (P100)
+
+test('grille et présence du champ : sans curve, rien ne change', () => {
+  assert.deepEqual(CV.grid({ pcts: G }), G);
+  for (const j of [{}, { pcts: [] }, { pcts: [5, 5] }, { pcts: 'x' }, null]) assert.equal(CV.grid(j), null);
+  assert.equal(CV.has({ lists: { single: { dps: [{ class: 'Mage' }] } } }), false);
+  assert.equal(CV.has({ pcts: G, lists: { single: { dps: [{ curve: [1, 2] }] } } }), false);   // mauvaise longueur
+  assert.equal(CV.has({ pcts: G, lists: { single: { dps: [{ curve: line(100, 900) }] } } }), true);
+});
+
+test('valeur à un percentile : point de la grille, interpolation entre deux points, bornes, point non mesuré', () => {
+  const c = line(100, 900);
+  assert.equal(CV.at(c, G, 80), 740); assert.equal(CV.at(c, G, 0), 100); assert.equal(CV.at(c, G, 100), 900);
+  assert.equal(CV.at(c, G, 82), 756);   // 82 entre 80 (740) et 85 (780)
+  assert.equal(CV.at(c, G, -5), 100); assert.equal(CV.at(c, G, 140), 900);   // bornes
+  const h = c.slice(); h[16] = null;   // P80 non mesuré
+  assert.equal(CV.at(h, G, 80), null); assert.equal(CV.at(h, G, 82), null); assert.equal(CV.at(h, G, 78), null); assert.equal(CV.at(h, G, 60), 580);
+  assert.equal(CV.at(c, G, NaN), null); assert.equal(CV.at(undefined, G, 50), null);
+});
+
+test('boîte : moustaches P5 et P95, quartiles P25 et P75, médiane, minimum et meilleur parse lu ; null si un point manque', () => {
+  assert.deepEqual(CV.box(line(100, 900), G), { min: 100, lo: 140, q1: 300, med: 500, q3: 700, hi: 860, best: 900 });
+  const h = line(100, 900); h[20] = null; assert.equal(CV.box(h, G), null);
+});
+
+test('classement au percentile : indice = valeur ÷ médiane des spés mesurées, tri décroissant, réordonné selon le percentile, insuffisant à part', () => {
+  const R = [{ k: 'a', curve: line(100, 900) }, { k: 'b', curve: line(300, 700) }, { k: 'c', curve: line(200, 1000) }, { k: 'd', curve: line(0, 800).map((v, i) => i === 16 ? null : v) }];
+  const a = CV.rank(R, G, 50);   // valeurs 500, 500, 600, 400 : égalité a/b → ordre d'origine
+  assert.deepEqual(a.rows.map(x => x.r.k), ['c', 'a', 'b', 'd']); assert.equal(a.med, 500); assert.equal(a.rows[0].idx, 120); assert.equal(a.rows[1].idx, 100);
+  const b = CV.rank(R, G, 80);   // d non mesuré à P80 : insuffisant ; 740, 620, 840 → médiane 740
+  assert.deepEqual(b.rows.map(x => x.r.k), ['c', 'a', 'b']); assert.deepEqual(b.insufficient.map(x => x.r.k), ['d']); assert.equal(b.med, 740);
+  assert.deepEqual(b.rows.map(x => x.rank), [1, 2, 3]);
+  assert.deepEqual(CV.rank(R, G, 0).rows.map(x => x.r.k), ['b', 'c', 'a', 'd']);   // au P0 l'ordre change
+  const e = CV.rank([{ curve: null }], G, 50); assert.equal(e.rows.length, 0); assert.equal(e.insufficient.length, 1); assert.equal(e.med, null);
+});
+
+test('classement d’un boss : perBoss[e].curve', () => {
+  const R = [{ k: 'a', curve: line(100, 900), perBoss: { 7: { curve: line(0, 100) } } }, { k: 'b', curve: line(300, 700), perBoss: { 7: { curve: line(0, 300) } } }, { k: 'c', curve: line(1, 2) }];
+  const x = CV.rank(R, G, 100, '7'); assert.deepEqual(x.rows.map(y => y.r.k), ['b', 'a']); assert.deepEqual(x.insufficient.map(y => y.r.k), ['c']);
+});
