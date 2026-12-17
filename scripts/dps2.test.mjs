@@ -32,12 +32,11 @@ test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route
   assert.ok(!existsSync(new URL('../site/dps-exemple.json', import.meta.url)), 'ancien exemple retiré');
 });
 
-test('palier (16/12, CHEF) : seuils de method.tiers, S à partir de 110, A de 100 à 109, B de 92 à 99, C sous 92 ; lettre sur chaque ligne', () => {
-  const tier = new Function('J', 'return ' + mod.match(/const tier = (\(v, T = [^;]+);/)[1])(J);
-  assert.deepEqual([130, 110, 109, 100, 99, 92, 91, 60].map(v => tier(v)), ['S', 'S', 'A', 'A', 'B', 'B', 'C', 'C']);
-  for (const r of J.lists.single.dps) assert.equal(tier(r.idx.r100), r.tier, `${r.class}/${r.spec}`);
-  assert.match(mod, /<span class="dv-t dv-t\$\{T\}" title=/);
-  for (const x of ['S', 'A', 'B', 'C']) assert.match(css, new RegExp(`\\.dv-t${x}\\{background:`));
+test('paliers S/A/B/C retirés de l’affichage (17/12, user : « enlève la classification S A B C ») : ni pastille, ni légende, ni info-bulle ; le tri et la valeur restent', () => {
+  assert.ok(!/dv-t\$\{|class="dv-t |dvTier|const tier = |\btier\(/.test(mod), 'plus de pastille de palier dans le classement');
+  assert.ok(!/\.dv-t\{|\.dv-t[SABC]\{/.test(css), 'plus de CSS des paliers');
+  assert.ok(mod.includes(`<p class="dv-leg"><span>\${t('dvIdxL').replace(/\\s*:$/, '')}</span></p>`), 'légende réduite à la définition de l’indice');
+  assert.ok(mod.includes('<span class="dv-rk num">${r.rank}</span>') && mod.includes("title=\"${esc(t('dvIdxT', { v: r.v }))}\""), 'rang et indice gardés');
 });
 
 test('exemple de DEV SERVEUR : forme validée, et le site en reconnaît chaque classe et chaque spé', () => {
@@ -61,7 +60,7 @@ test('pied de page : définition de l’indice, puis les 3 phrases de method.not
 });
 
 test('clés FR/EN : toutes les clés dv* utilisées existent, en anglais et en français', () => {
-  const used = [...new Set([...mod.matchAll(/t\('(dv[A-Za-z0-9]+)'[,)]/g)].map(m => m[1]).concat(['dvTierS', 'dvTierA', 'dvTierB', 'dvTierC']))];
+  const used = [...new Set([...mod.matchAll(/t\('(dv[A-Za-z0-9]+)'[,)]/g)].map(m => m[1]))];
   for (const k of used) assert.match(app, new RegExp(`\\b${k}: \\['[^']+',\\s+'[^']+'\\]`), k);
 });
 
