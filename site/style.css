@@ -3672,7 +3672,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-adm a{display:inline-block;margin-top:6px;font-style:normal;color:var(--gold)}
 /* DPS v2, mesure p80 (17/12) : une colonne de détail de plus (100e, 500e, 1 000e), en plus petit ; « données insuffisantes » comme « en attente » */
 /* DPS v2, curseur de percentile (17/12, maquette C) : curseur + boutons, boîtes à moustaches et 5 chiffres, barres au percentile ; mobile : curseur fixe en bas */
-.dv-cv{padding:14px 16px;margin:0 0 14px}.dv-cvt{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dv-cvg{display:none}.dv-cv{padding:14px 16px;margin:0 0 14px}.dv-cvt{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .dv-cvb{width:44px;height:44px;border-radius:50%;border:1px solid var(--l2);background:none;color:var(--gold);font:600 var(--fs-20) var(--num);cursor:pointer;display:grid;place-items:center;padding:0}
 .dv-cvq{min-width:120px;min-height:48px;display:flex;align-items:baseline;justify-content:center;gap:6px;border:1px solid var(--gold);border-radius:12px;padding:6px 14px;color:var(--gold)}.dv-cvq b{font:700 var(--fs-28) var(--serif)}.dv-cvq small{font-size:var(--fs-12);color:var(--cream)}
 .dv-cva{margin-left:auto;font:inherit;font-size:var(--fs-14);color:var(--cream);background:none;border:1px solid var(--l2);border-radius:999px;padding:8px 16px;min-height:44px;cursor:pointer}.dv-cva[aria-pressed="true"]{color:var(--gold);border-color:var(--gold)}
@@ -3696,9 +3696,14 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
   .dv-cvax{display:grid;grid-template-columns:24px 30px 11em minmax(160px,1fr) repeat(5,58px);column-gap:10px;padding-left:0}.dv-cvtk{grid-column:4}.dv-cvc{display:block;text-align:right;font-size:var(--fs-12);color:var(--cream)}
 }
 @media (max-width:600px){
-  .dv-cv{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:40;margin:0;padding:10px 14px 4px;background:rgba(20,14,8,.96);border:1px solid var(--l2);box-shadow:0 -6px 24px rgba(0,0,0,.5)}
-  .dv-cvh{display:none}.dv-cvt{flex-wrap:nowrap;gap:8px}.dv-cvb{width:38px;height:38px;flex:none}.dv-cvq{min-width:0;min-height:40px;padding:2px 10px}.dv-cvq b{font-size:var(--fs-20)}.dv-cva{margin-left:auto;font-size:var(--fs-12);padding:8px 10px;min-height:40px;white-space:nowrap}.dv-cvq small{display:none}.dv-cvr{margin-top:0}.dv-cvs{padding:38px 0 18px}
-  .dv:has(.dv-cv){padding-bottom:150px}
+  /* curseur mobile (maquette A, 17/12) : pastille repliée « 80e ▲ » avec − / +, posée au-dessus du menu du bas ; un toucher déroule la feuille complète */
+  .dv-cv{position:fixed;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);bottom:calc(var(--dv-tb,66px) + 16px + env(safe-area-inset-bottom,0px));z-index:40;margin:0;padding:6px 8px;border-radius:999px;background:rgba(20,14,8,.96);border:1px solid var(--l2);box-shadow:0 -6px 24px rgba(0,0,0,.5)}
+  .dv-cvg{display:none}.dv-cvh{display:none}.dv-cvt{flex-wrap:nowrap;gap:8px;align-items:center}.dv-cvb{width:44px;height:44px;flex:none}.dv-cvq{min-width:0;min-height:44px;padding:2px 14px;border-color:transparent;cursor:pointer;align-items:center}.dv-cvq b{font-size:var(--fs-20)}.dv-cvq::after{content:"▲";font-size:var(--fs-12);margin-left:4px}.dv-cvq small{display:none}
+  .dv-cva,.dv-cvr{display:none}
+  .dv-cv.open{left:8px;right:8px;transform:none;width:auto;max-width:none;border-radius:20px;padding:6px 14px 4px;box-shadow:0 -10px 30px rgba(0,0,0,.6)}
+  .dv-cv.open .dv-cvg{display:block;width:100%;height:20px;padding:0;margin:0 0 2px;background:none;border:0;cursor:pointer}.dv-cv.open .dv-cvg i{display:block;width:40px;height:4px;border-radius:2px;background:var(--l2);margin:8px auto 0}
+  .dv-cv.open .dv-cvq{border-color:var(--gold)}.dv-cv.open .dv-cvq::after{content:"▼"}.dv-cv.open .dv-cva{display:block;margin-left:auto;font-size:var(--fs-12);padding:8px 10px;min-height:40px;white-space:nowrap}.dv-cv.open .dv-cvr{display:grid;margin-top:0}.dv-cvs{padding:38px 0 18px}
+  .dv:has(.dv-cv){padding-bottom:190px}
   .dv-cvin .dv-r.dv-pnd>.dv-wt{grid-area:auto;grid-column:3/-1;grid-row:2;justify-self:start}   /* insuffisant : le texte sous le nom, pas à côté */
 }
 .dv-cvl{--gl:rgba(243,230,200,.07)}.dv-cvl .dv-bar,.dv-cvl .dv-bx{background-image:var(--tk,none)}
@@ -4737,5 +4742,6 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 .dv-cvref b{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
 .dv-five .dv-d1{font-size:max(var(--fs-16),var(--lx-min));font-weight:500}
 .dv-cvin .dv-wt{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
-@media (max-width:600px){.dv-cva{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
+@media (max-width:600px){.dv-cvq::after{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
+@media (max-width:600px){.dv-cv.open .dv-cva{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
 /* ==== fin charte typo D2 ==== */

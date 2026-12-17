@@ -8044,6 +8044,7 @@ Object.assign(I18N, {
   dvNone: ['Nothing yet', 'Rien pour l’instant'], dvAdmT: ['Admins only', 'Page réservée aux admins'], dvCvT: ['Percentile', 'Percentile'], dvCvLess: ['One percentile lower', 'Un percentile de moins'], dvCvMore: ['One percentile higher', 'Un percentile de plus'], dvCvPct: ['percentile', 'percentile'], dvCvAll: ['All percentiles', 'Tous les percentiles'], dvCvHint: ['Drag to pick a percentile', 'Glissez pour choisir un percentile'], dvCvRef: ['Ref. {n}', 'Réf. {n}'],
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
+  dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré'], dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés'],
   dvCvFew: ['{n} parses, too few near that level', '{n} parses, trop peu près de ce niveau'],
   dvCvNo: ['Not enough data', 'Données insuffisantes'], dvCvN: ['{n} parses · at least {m} needed', '{n} parses · il en faut au moins {m}'],
@@ -8159,16 +8160,16 @@ const Dps2 = (() => {
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
-  const cvPanel = p => { const q = cvQ(p), ref = 80, M = J.method ?? {};
-    return `<section class="dv-card dv-cv" aria-label="${esc(t('dvCvT'))}"><div class="dv-cvt">
+  const cvPanel = p => { cvDock(); const q = cvQ(p), ref = 80, M = J.method ?? {};
+    return `<section class="dv-card dv-cv${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>
-      <div class="dv-cvq" role="status" aria-live="polite">${q == null ? '<b>—</b>' : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
+      <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}">${q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
       <button type="button" class="dv-cvb" data-cvstep="1" aria-label="${esc(t('dvCvMore'))}">+</button>
       <button type="button" class="dv-cva" data-cvall aria-pressed="${q == null}">${t('dvCvAll')}</button></div>
       <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="100" step="1" value="${q ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(ord(q))}">
         <span class="dv-cvref" style="left:${ref}%"><i></i><b>${t('dvCvRef', { n: ref })}</b></span><span class="dv-cvk">${[0, 25, 50, 75, 100].map(x => `<i style="left:${x}%">${x}</i>`).join('')}</span></div></div></section>`; };
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
-    P.querySelector('.dv-cvq').innerHTML = q == null ? '<b>—</b>' : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`;
+    P.querySelector('.dv-cvq').innerHTML = q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`;
     P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); const r = P.querySelector('[data-cvr]'); r.value = q ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : ord(q)); };
   // graduation des scores (17/12, user) : repères réguliers (pas 10, 20, 25, 50, 100, 200, 250, 500, 1000 ; 6 au plus), traits de grille très légers derrière les lignes
   const cvTicks = (lo, hi) => { const st = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6) ?? 1000, o = []; for (let s = Math.ceil(lo / st) * st; s <= hi; s += st) o.push(s); return o; };
@@ -8178,6 +8179,12 @@ const Dps2 = (() => {
   // sinon le percentile (ou, en boîte, les percentiles de la boîte) n'est pas mesuré faute de parses près de ce niveau
   const cvWhy = (q, n, m, curve) => n != null && n < m ? `${t('dvCvNo')} · ${t('dvCvN', { n: fmt(n), m })}`
     : curve || (n != null && n >= m) ? (q != null ? t('dvCvUnm', { q: ord(q) }) : t('dvCvUnmB')) + (n != null ? ' · ' + t('dvCvFew', { n: fmt(n) }) : '') : t('dvCvNo') + (n != null ? ` · ${t('dvCvN', { n: fmt(n), m })}` : '');
+  let cvOpen = false;   // mobile : pastille repliée « 80e ▲ » (17/12, maquette A) ; un toucher déroule la feuille complète
+  const cvDock = () => { const b = $('.tabbar'); if (b?.offsetHeight) document.documentElement.style.setProperty('--dv-tb', b.offsetHeight + 'px'); };   // hauteur réelle du menu du bas : la pastille se pose au-dessus
+  addEventListener('resize', cvDock);
+  const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return; cvOpen = !cvOpen; const P = $('#dps2-panel .dv-cv'); if (P) { P.classList.toggle('open', cvOpen); P.querySelector('.dv-cvq')?.setAttribute('aria-expanded', cvOpen); } };
+  document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold(); });
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('#dps2-panel .dv-cvq')) { e.preventDefault(); cvFold(); } });
   let cvRk = null, cvRaf = 0;   // cvRk : rangs affichés (éclat des lignes qui changent de rang)
   const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
     const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b><small>${cls(d)}</small></span>`;

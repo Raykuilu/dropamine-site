@@ -60,7 +60,7 @@ test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, ad
   assert.ok(!app.includes('x.animate('), 'plus d’animation de position : réordonnancement instantané (17/12)');
   assert.ok(app.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"), 'mouvement réduit : pas de glissement');
   for (const k of ['dvCvAll', 'dvCvRef', 'dvCvNo', 'dvCvN', 'dvCvQ3', 'dvCvQ1', 'dvCvMed', 'dvCvBest']) assert.ok(app.includes(k + ': ['), k);
-  assert.match(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px \+ env\(safe-area-inset-bottom,0px\)\)/);   // dock mobile
+  assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\)/);   // pastille mobile (maquette A)
   assert.match(css, /#dps\.view\.on\{animation-fill-mode:backwards\}/);   // sans transform final, le « fixed » reste à l'écran
   assert.match(css, /@container \(min-width:720px\)\{[^}]*\.dv-cvbox\{grid-template-columns:24px 30px 11em/);
   assert.ok(css.indexOf('.dv-cvon{container-type') < css.indexOf('/* ==== Charte typo D2'), 'avant le bloc D2');
@@ -124,7 +124,7 @@ test('motif des lignes insuffisantes (17/12, user : « 67 parses · il en faut a
   assert.ok(app.includes("dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés']"));
   assert.ok(app.includes("cvWhy(q, n, min, (crv(r) ?? []).some(v => v != null))"));
   // logique : on rejoue cvWhy avec de faux t/ord
-  const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvRk/)[0].replace(/\n  let cvRk$/, '').replace('const cvWhy', 'cvWhy');
+  const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvOpen/)[0].replace(/\n  let cvOpen$/, '').replace('const cvWhy', 'cvWhy');
   const t = (k, o = {}) => ({ dvCvNo: 'NO', dvCvN: `${o.n} parses · min ${o.m}`, dvCvUnm: `${o.q} nm`, dvCvUnmB: 'boîte nm', dvCvFew: `${o.n} peu` })[k], fmt = x => x, ord = x => x + 'e';
   let cvWhy; new Function('t', 'fmt', 'ord', 'out', m + '; out.f = cvWhy;')(t, fmt, ord, (globalThis.__o = {}));
   cvWhy = globalThis.__o.f;
@@ -132,4 +132,17 @@ test('motif des lignes insuffisantes (17/12, user : « 67 parses · il en faut a
   assert.equal(cvWhy(null, 67, 10, true), 'boîte nm · 67 peu');
   assert.equal(cvWhy(100, 4, 10, true), 'NO · 4 parses · min 10');
   assert.equal(cvWhy(100, null, 10, false), 'NO');
+});
+
+test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée « 80e ▲ » avec − / + au-dessus du menu du bas, un toucher déroule la feuille, ≤ 600 px seulement', () => {
+  const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.ok(app.includes('class="dv-cvg"') && app.includes("dvCvFold: ['Collapse the percentile control'"));
+  assert.ok(app.includes("const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return;"), 'bascule mobile seulement');
+  assert.ok(app.includes("document.documentElement.style.setProperty('--dv-tb', b.offsetHeight + 'px')"), 'hauteur réelle du menu du bas');
+  assert.ok(app.includes("class=\"dv-card dv-cv${cvOpen ? ' open' : ''}\""));
+  assert.match(css, /\.dv-cvg\{display:none\}\.dv-cv\{padding:14px 16px/);   // poignée absente sur grand écran
+  assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:max-content;[^}]*bottom:calc\(var\(--dv-tb,66px\) \+ 16px \+ env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(css, /\.dv-cva,\.dv-cvr\{display:none\}/);
+  assert.match(css, /\.dv-cv\.open\{left:8px;right:8px;transform:none/);
+  assert.doesNotMatch(css, /\.dv-cv\{position:fixed;left:8px;right:8px;bottom:calc\(8px/, 'l’ancien dock (qui recouvrait le menu) est remplacé');
 });
