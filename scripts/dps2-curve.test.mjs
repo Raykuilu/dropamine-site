@@ -183,7 +183,7 @@ test('crans du curseur (17/12, user : comme le menu de Warcraft Logs) : Min, 10,
   assert.equal(cvNext(77, 1), 80); assert.equal(cvNext(77, -1), 75);   // hors cran : le voisin dans le sens demandé
   assert.ok(app.includes("min=\"0\" max=\"${CVS.length - 1}\" step=\"1\""), 'piste régulière : index de cran');
   assert.ok(!app.includes('dv-cvref') && !/\.dv-cvref/.test(readFileSync(new URL('../site/style.css', import.meta.url), 'utf8')), 'la bulle « Réf. 80 » sur la piste est retirée');
-  assert.ok(app.includes('data-cv80 aria-pressed="${q === 80}"') && app.includes("if (b.dataset.cv80 != null) { cvSet('80'); return; }") && app.includes('Référence : 80e percentile, comme Warcraft Logs'), 'bouton segmenté [Tous | 80]');
+  assert.ok(app.includes('data-cv80 aria-pressed="${q === 80}"') && app.includes("if (b.dataset.cv80 != null) { cvSet('80'); return; }") && app.includes("'Référence : 80e percentile'"), 'bouton segmenté [Tous | 80]');
   assert.ok(app.includes("q === g[0] && g.length > 1 && Number.isFinite(num(c[1])) ? num(c[1]) : null;"), 'Min : P0, à défaut P5');
 });
 

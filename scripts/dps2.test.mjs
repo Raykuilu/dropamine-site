@@ -215,5 +215,5 @@ test('p80 (17/12, DEV SERVEUR) : mesure par rôle (measureBy), région sans p80 
   assert.ok(mod.includes("(J?.method?.measureBy?.[rl] ?? J?.method?.measure) === 'p80'"));
   assert.ok(mod.includes('reg: !!g }'));
   assert.ok(mod.includes("!i && p8 && p.b && d.est ? '≈ ' : ''"));
-  assert.ok(mod.includes("t(P80() ? 'dvDayP' : 'dvDayS')"));
+  assert.ok(mod.includes("t(P80() ? 'dvDayP' : 'dvDayS', { n: Object.keys(J.hist?.series ?? {}).length })"));
 });

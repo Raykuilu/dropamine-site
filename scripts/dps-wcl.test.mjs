@@ -60,3 +60,21 @@ test('E19 : vue par boss = p95 du boss, classé par indice ; états vides', () =
   assert.ok(run(null, 0, { b: '' }).includes('dvWclLoad'));
   assert.ok(run({ ...EX, rows: EX.rows.filter(r => r.insufficient) }, 200, { b: '' }).includes('dv-pnd'), 'que des spés insuffisantes : pas de page blanche');
 });
+
+// 18/12 (CHEF) : carte « Jour par jour » — légende contenue, titre = nombre de courbes ; carte « EU face à US » retirée de l’affichage
+test('Jour par jour : la hauteur suit le nombre de légendes, titre avec le vrai nombre, plus de « 6 premières »', () => {
+  assert.ok(app.includes('H = Math.max(mob ? 270 : 300, 24 + 34 + L.length * (mob ? 18 : 21) + 6)'));
+  assert.ok(!/top 6|6 premières/.test(app.replace(/\/\/[^\n]*/g, '')));
+  assert.ok(app.includes("{n} specs") && app.includes("{n} spés"));
+  // 20 courbes à 390 (18 px) et 1440/3440 (21 px) : le bas de la dernière légende reste dans la carte (au-dessus des dates)
+  for (const [W, step] of [[390, 18], [1440, 21], [3440, 21]]) { const H = Math.max(W < 520 ? 270 : 300, 24 + 34 + 20 * step + 6); assert.ok(24 + 20 * step <= H - 34, `W=${W}`); }
+});
+test('carte « EU face à US » retirée de l’affichage (code et données gardés), Jour par jour prend la largeur', () => {
+  assert.ok(app.includes('const gapHtml =') && app.includes("p.rg === 'gap' ? gapHtml(p, L) : ''"), 'code gardé, vue dédiée rg=gap');
+  assert.ok(!app.includes("${p.rg === 'gap' ? '' : gapHtml(p, L)}"));
+  assert.ok(app.includes("<div class=\"dv-c2\">${p.rl === 'dps' ? `<section class=\"dv-card dv-day\">"));
+  assert.match(css, /\.dv-c2>\.dv-card\{flex:1 1 380px;min-width:0\}/, 'seule carte du bloc : toute la largeur');
+});
+test('aucune mention « comme Warcraft Logs » sur la page DPS', () => {
+  assert.ok(!/comme Warcraft Logs|like Warcraft Logs/.test(app.replace(/\/\/[^\n]*/g, '')));
+});
