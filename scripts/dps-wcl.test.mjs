@@ -20,17 +20,19 @@ const run = (W, WS, p) => {
   return f(W, WS, p, o => ({ c: ({ Rogue: 4, Mage: 8, Warlock: 9 })[o.class] ?? 0, k: o.spec.toLowerCase(), id: `${o.class}-${o.spec}`, class: o.class, spec: o.spec }), () => '#fff', d => d.spec, d => d.class, () => '<img>', s => String(s), (k, v) => k + (v ? JSON.stringify(v) : ''), 'fr', () => 'fr', v => Math.round(v), (v, S) => v, () => '<span class="bar">', () => '<ax>', () => 'none', () => '<defs>');
 };
 
-test('E19 : source « Notre méthode | Méthode WCL » dans le panneau du curseur, ?src=wcl', () => {
+test('E19 : plus de sélecteur ni de mot « WCL » visible ; ?src=wcl reste accessible par l’adresse seule', () => {
   assert.ok(app.includes("src: ['', 'wcl']") && app.includes("q: '', src: '' }") && app.includes("'q', 'src'].map"));
-  assert.ok(app.includes('dvSrcOur: [\'Our method\', \'Notre méthode\']') && app.includes('dvSrcWcl: [\'WCL method\', \'Méthode WCL\']'));
-  assert.ok(app.includes('data-cvsrc="" aria-pressed="${!wcl}"') && app.includes('data-cvsrc="wcl" aria-pressed="${wcl}"'));
-  assert.ok(app.includes("if (b.dataset.cvsrc != null) { if (P().src !== b.dataset.cvsrc) set({ src: b.dataset.cvsrc }); return; }"));
+  assert.ok(!app.includes('data-cvsrc') && !app.includes('srcSeg') && !/dvSrc/.test(app), 'aucun bouton de source');
+  assert.ok(!/Méthode WCL|WCL method|Notre méthode|Our method/.test(app), 'aucun libellé WCL');
+  const w = app.slice(app.indexOf('dvWclLab:'), app.indexOf('dvCvAllS: [')).replace(/dvWcl\w+/g, '');
+  assert.ok(!/WCL|Warcraft/i.test(w), 'textes du mode WCL sans le mot');
+  assert.ok(!/dv-cvsrc/.test(css));
   assert.ok(app.includes("const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && cvOn(p);"), 'DPS seulement, vue en direct, tous les raids');
 });
 test('E19 : en mode WCL, libellé « p95 · dégâts aux boss · 14 j » à la place du cran, curseur et − / + masqués', () => {
   assert.ok(app.includes("<b>p${W?.pct ?? 95}</b><small>${esc(t('dvWclLab', { d: W?.days ?? 14 }))}</small>"));
   assert.ok(app.includes("dvWclLab: ['· boss damage · {d} d', '· dégâts aux boss · {d} j']"));
-  assert.match(css, /\.dv-cv\.wcl \.dv-cvb,\.dv-cv\.wcl \.dv-cvr,\.dv-cv\.wcl \.dv-cvseg:not\(\.dv-cvsrc\)\{display:none\}/);
+  assert.match(css, /\.dv-cv\.wcl \.dv-cvb,\.dv-cv\.wcl \.dv-cvr,\.dv-cv\.wcl \.dv-cvseg\{display:none\}/);
   assert.ok(css.indexOf('.dv-cv.wcl .dv-cvb') < css.indexOf('/* ==== Charte typo D2'));
   assert.ok(app.includes("if (!P || P.classList.contains('wcl')) return;") && app.includes('if (!old || !cvOn(p) || wclOn(p)) return;'), 'cvSync et cvList ne touchent pas le mode WCL');
 });

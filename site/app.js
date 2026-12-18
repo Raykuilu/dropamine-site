@@ -8056,9 +8056,8 @@ Object.assign(I18N, {
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvTMin: ['Min (5th)', 'Min (5e)'], dvTMax: ['Max (95th)', 'Max (95e)'], dvTBest: ['Best parse', 'Meilleur parse'], dvTNo: ['not measured', 'non mesuré'], dvTN: ['{n} parses', '{n} parses'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
-  dvSrcT: ['Ranking source', 'Source du classement'], dvSrcOur: ['Our method', 'Notre méthode'], dvSrcWcl: ['WCL method', 'Méthode WCL'], dvSrcWclT: ['Warcraft Logs method: 95th percentile, boss damage, 14 days', 'Méthode Warcraft Logs : 95e percentile, dégâts aux boss, 14 jours'],
   dvWclLab: ['· boss damage · {d} d', '· dégâts aux boss · {d} j'], dvWclMeth: ['p95 · boss damage · {d} days', 'p95 · dégâts aux boss · {d} jours'],
-  dvWclNote: ['Warcraft Logs method: 95th percentile of boss damage, best spec = 100 on each boss, average over the bosses, nothing predicted. {n} of {m} bosses counted.', 'Méthode Warcraft Logs : 95e percentile des dégâts aux boss, meilleure spé = 100 sur chaque boss, moyenne des boss, rien de prédit. {n} boss comptés sur {m}.'],
+  dvWclNote: ['95th percentile of boss damage, best spec = 100 on each boss, average over the bosses, nothing predicted. {n} of {m} bosses counted.', '95e percentile des dégâts aux boss, meilleure spé = 100 sur chaque boss, moyenne des boss, rien de prédit. {n} boss comptés sur {m}.'],
   dvWclWait: ['Calculation in progress, first data in a few hours', 'Calcul en cours, premières données dans quelques heures'], dvWclOff: ['Ranking unavailable for now', 'Classement indisponible pour l’instant'], dvWclLoad: ['Loading…', 'Chargement…'], dvWclIns: ['Not enough data', 'Données insuffisantes'],
   dvWclScT: ['Score {v} (best spec = 100)', 'Score {v} (meilleure spé = 100)'], dvWclP95T: ['95th percentile: {v} DPS on this boss', '95e percentile : {v} DPS sur ce boss'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
@@ -8187,12 +8186,12 @@ const Dps2 = (() => {
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
-  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches); const q = cvQ(p), M = J.method ?? {}, wcl = wclOn(p), srcSeg = p.rl === 'dps' ? `<span class="dv-cvseg dv-cvsrc" role="group" aria-label="${esc(t('dvSrcT'))}"><button type="button" data-cvsrc="" aria-pressed="${!wcl}">${t('dvSrcOur')}</button><button type="button" data-cvsrc="wcl" aria-pressed="${wcl}" title="${esc(t('dvSrcWclT'))}" aria-label="${esc(t('dvSrcWclT'))}">${t('dvSrcWcl')}</button></span>` : '';
+  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches); const q = cvQ(p), M = J.method ?? {}, wcl = wclOn(p);
     return `<section class="dv-card dv-cv${wcl ? ' wcl' : ''}${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>
       <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}"${wcl ? ` aria-label="${esc(t('dvWclMeth', { d: W?.days ?? 14 }))}"` : ''}>${wcl ? `<b>p${W?.pct ?? 95}</b><small>${esc(t('dvWclLab', { d: W?.days ?? 14 }))}</small>` : q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
       <button type="button" class="dv-cvb" data-cvstep="1" aria-label="${esc(t('dvCvMore'))}">+</button>
-      <span class="dv-cvseg" role="group" aria-label="${esc(t('dvCvAll'))}"><button type="button" data-cvall aria-pressed="${q == null}">${t('dvCvAllS')}</button><button type="button" data-cv80 aria-pressed="${q === 80}" title="${esc(t('dvCvRefT'))}" aria-label="${esc(t('dvCvRefT'))}">80</button></span>${srcSeg}</div>
+      <span class="dv-cvseg" role="group" aria-label="${esc(t('dvCvAll'))}"><button type="button" data-cvall aria-pressed="${q == null}">${t('dvCvAllS')}</button><button type="button" data-cv80 aria-pressed="${q === 80}" title="${esc(t('dvCvRefT'))}" aria-label="${esc(t('dvCvRefT'))}">80</button></span></div>
       <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="${CVS.length - 1}" step="1" value="${cvIdx(q) ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(cvLab(q))}">
         <span class="dv-cvk">${CVS.map((x, i) => `<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">${x === 0 ? esc(t('dvCvMinL')) : x === 100 ? esc(t('dvCvMaxL')) : x}</i>`).join('')}</span></div></div></section>`; };
   const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P || P.classList.contains('wcl')) return;
@@ -8289,8 +8288,7 @@ const Dps2 = (() => {
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
     const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k];   // aucune réécriture de r.value : le pas est 1 (entier), le pouce reste là où le doigt l'a mis ; − et + vont au cran voisin
     cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v))); });   // un seul rendu par image
-  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall],#dps2-panel [data-cv80],#dps2-panel [data-cvsrc]'); if (!b) return;
-    if (b.dataset.cvsrc != null) { if (P().src !== b.dataset.cvsrc) set({ src: b.dataset.cvsrc }); return; } DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
+  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall],#dps2-panel [data-cv80]'); if (!b) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
     if (b.dataset.cvall != null) { cvSet(''); return; }
     if (b.dataset.cv80 != null) { cvSet('80'); return; }
     const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep))); });
