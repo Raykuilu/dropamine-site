@@ -63,11 +63,13 @@ test('E19 : vue par boss = p95 du boss, classé par indice ; états vides', () =
 
 // 18/12 (CHEF) : carte « Jour par jour » — légende contenue, titre = nombre de courbes ; carte « EU face à US » retirée de l’affichage
 test('Jour par jour : la hauteur suit le nombre de légendes, titre avec le vrai nombre, plus de « 6 premières »', () => {
-  assert.ok(app.includes('H = Math.max(mob ? 270 : 300, 24 + 34 + L.length * (mob ? 18 : 21) + 6)'));
+  assert.ok(app.includes('gap = mob ? 20 : 24, H = Math.max(mob ? 400 : 520, 68 + L.length * gap)'));
   assert.ok(!/top 6|6 premières/.test(app.replace(/\/\/[^\n]*/g, '')));
   assert.ok(app.includes("{n} specs") && app.includes("{n} spés"));
-  // 20 courbes à 390 (18 px) et 1440/3440 (21 px) : le bas de la dernière légende reste dans la carte (au-dessus des dates)
-  for (const [W, step] of [[390, 18], [1440, 21], [3440, 21]]) { const H = Math.max(W < 520 ? 270 : 300, 24 + 34 + 20 * step + 6); assert.ok(24 + 20 * step <= H - 34, `W=${W}`); }
+  // 20 courbes : légendes espacées, dans [haut du tracé, bas] à 390 / 1440 / 3440 (même algorithme que chart())
+  for (const [W, gap] of [[390, 20], [1440, 24], [3440, 24]]) { const mob = W < 520, H = Math.max(mob ? 400 : 520, 68 + 20 * gap), pt = 24, pb = 34, yt = pt + 4, yb = H - pb - 6; assert.ok(H >= (mob ? 400 : 520), 'au moins ~2 fois l’ancienne zone de tracé'); 
+    for (const base of [yt - 30, 100, 1e4]) { const lab = Array.from({ length: 20 }, () => ({ y: base })); for (let i = 0; i < 20; i++) lab[i].y = Math.max(lab[i].y, i ? lab[i - 1].y + gap : yt); if (lab[19].y > yb) { lab[19].y = yb; for (let i = 18; i >= 0; i--) lab[i].y = Math.min(lab[i].y, lab[i + 1].y - gap); }
+      assert.ok(lab[0].y >= yt && lab[19].y <= yb, `W=${W} base=${base}`); for (let i = 1; i < 20; i++) assert.ok(lab[i].y - lab[i - 1].y >= gap - 1e-9); } }
 });
 test('carte « EU face à US » retirée de l’affichage (code et données gardés), Jour par jour prend la largeur', () => {
   assert.ok(app.includes('const gapHtml =') && app.includes("p.rg === 'gap' ? gapHtml(p, L) : ''"), 'code gardé, vue dédiée rg=gap');
@@ -77,4 +79,10 @@ test('carte « EU face à US » retirée de l’affichage (code et données gard
 });
 test('aucune mention « comme Warcraft Logs » sur la page DPS', () => {
   assert.ok(!/comme Warcraft Logs|like Warcraft Logs/.test(app.replace(/\/\/[^\n]*/g, '')));
+});
+
+test('Jour par jour : axe vertical zoomé sur la plage réelle des courbes (marge 5 %), graduations lisibles', () => {
+  assert.ok(app.includes('mg = Math.max((mx - mn) * .05, .5); let lo = mn - mg, hi = mx + mg;'));
+  assert.ok(app.includes('[.5, 1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= 7)'), '7 graduations au plus');
+  assert.ok(app.includes('const yt = pt + 4') || app.includes('yt = pt + 4, yb = H - pb - 6'), 'libellés dans la carte (clamp)');
 });
