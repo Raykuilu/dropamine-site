@@ -1,0 +1,60 @@
+// 18/12 (CHEF, E19) : classement « méthode WCL » sur la page DPS admin (/hs/dps-wcl), à côté du nôtre
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+const fn = s => { const i = app.indexOf(s); assert.ok(i > 0, s); return app.slice(i, app.indexOf('\n  // le curseur ne redessine que la liste', i)); };
+
+const EX = { raid: 'hyjal', at: '2026-12-18T09:12:00.000Z', metric: 'bossdps', pct: 95, days: 14,
+  bosses: [{ e: 618, name: 'Rage Winterchill', parses: 412, included: true }, { e: 622, name: 'Archimonde', parses: 31, included: false }],
+  rows: [
+    { key: 'Rogue/Subtlety', class: 'Rogue', spec: 'Subtlety', avg: 97.4, score: 100, rank: 1, bosses: 9, insufficient: false, perBoss: { 618: { p95: 2140.5, idx: 100, parses: 38, hi: 9, top: 3, insufficient: false } } },
+    { key: 'Mage/Frost', class: 'Mage', spec: 'Frost', avg: null, score: null, rank: null, bosses: 2, insufficient: true, perBoss: { 618: { p95: null, idx: null, parses: 6, hi: 2, top: 0, insufficient: true } } },
+    { key: 'Warlock/Destruction', class: 'Warlock', spec: 'Destruction', avg: 91, score: 93.2, rank: 2, bosses: 8, insufficient: false, perBoss: { 618: { p95: 1900, idx: 88.8, parses: 20, hi: 5, top: 1, insufficient: false } } }] };
+
+// exécute wclHtml avec des doublures minimales
+const run = (W, WS, p) => {
+  const body = fn('const wclCard = k =>');
+  const f = new Function('W', 'WS', 'p', 'sp', 'col', 'name', 'cls', 'img', 'esc', 't', 'LANG', 'locale', 'fmt', 'xp', 'bar', 'cvAxis', 'cvGrid', 'lqDefs', 'let cvRk;\n' + body + '\nreturn wclHtml(p);');
+  return f(W, WS, p, o => ({ c: ({ Rogue: 4, Mage: 8, Warlock: 9 })[o.class] ?? 0, k: o.spec.toLowerCase(), id: `${o.class}-${o.spec}`, class: o.class, spec: o.spec }), () => '#fff', d => d.spec, d => d.class, () => '<img>', s => String(s), (k, v) => k + (v ? JSON.stringify(v) : ''), 'fr', () => 'fr', v => Math.round(v), (v, S) => v, () => '<span class="bar">', () => '<ax>', () => 'none', () => '<defs>');
+};
+
+test('E19 : source « Notre méthode | Méthode WCL » dans le panneau du curseur, ?src=wcl', () => {
+  assert.ok(app.includes("src: ['', 'wcl']") && app.includes("q: '', src: '' }") && app.includes("'q', 'src'].map"));
+  assert.ok(app.includes('dvSrcOur: [\'Our method\', \'Notre méthode\']') && app.includes('dvSrcWcl: [\'WCL method\', \'Méthode WCL\']'));
+  assert.ok(app.includes('data-cvsrc="" aria-pressed="${!wcl}"') && app.includes('data-cvsrc="wcl" aria-pressed="${wcl}"'));
+  assert.ok(app.includes("if (b.dataset.cvsrc != null) { if (P().src !== b.dataset.cvsrc) set({ src: b.dataset.cvsrc }); return; }"));
+  assert.ok(app.includes("const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && cvOn(p);"), 'DPS seulement, vue en direct, tous les raids');
+});
+test('E19 : en mode WCL, libellé « p95 · dégâts aux boss · 14 j » à la place du cran, curseur et − / + masqués', () => {
+  assert.ok(app.includes("<b>p${W?.pct ?? 95}</b><small>${esc(t('dvWclLab', { d: W?.days ?? 14 }))}</small>"));
+  assert.ok(app.includes("dvWclLab: ['· boss damage · {d} d', '· dégâts aux boss · {d} j']"));
+  assert.match(css, /\.dv-cv\.wcl \.dv-cvb,\.dv-cv\.wcl \.dv-cvr,\.dv-cv\.wcl \.dv-cvseg:not\(\.dv-cvsrc\)\{display:none\}/);
+  assert.ok(css.indexOf('.dv-cv.wcl .dv-cvb') < css.indexOf('/* ==== Charte typo D2'));
+  assert.ok(app.includes("if (!P || P.classList.contains('wcl')) return;") && app.includes('if (!old || !cvOn(p) || wclOn(p)) return;'), 'cvSync et cvList ne touchent pas le mode WCL');
+});
+test('E19 : 503 « pas encore de données » = attente, pas une panne ; relance toutes les 60 s', () => {
+  const l = fn('const loadW = z =>');
+  assert.ok(l.includes('/hs/dps-wcl?raid=') && l.includes("r.status === 503 && /pas encore/.test(j?.error ?? '') ? 'wait' : 'off'") && l.includes('if (WS !== 200)'), 'la dernière vue reste si la relecture échoue');
+  assert.ok(app.includes("(wclOn(P()) && WS !== 200)) rf = setTimeout(function again()") && app.includes('JP = null; WP = null; load(z)'));
+  assert.ok(app.includes("Calcul en cours, premières données dans quelques heures") && app.includes('Calculation in progress, first data in a few hours'));
+  assert.ok(app.includes('bossHas(p) || wclOn(p)'), 'jamais de page blanche');
+});
+test('E19 : rendu des lignes de l’exemple de la doc (rang, score, insuffisant en bas, aucun nom de joueur)', () => {
+  const h = run(EX, 200, { b: '' });
+  assert.ok(h.indexOf('Subtlety') < h.indexOf('Destruction') && h.indexOf('Destruction') < h.indexOf('Frost'), 'classées d’abord, insuffisantes à la fin');
+  assert.match(h, /dv-cvbar" data-id="Rogue-Subtlety"[\s\S]*?100,0/);
+  assert.ok(h.includes('93,2'), 'score à une décimale') ;
+  assert.ok(h.includes('dv-pnd dv-few') && h.includes('dvWclIns'), 'données insuffisantes, grisée');
+  assert.ok(h.includes('dvWclNote{"n":1,"m":2}'), 'boss comptés : 1 sur 2');
+  assert.ok(!/"?(player|char|name)":/.test(JSON.stringify(Object.keys(EX.rows[0]))), 'la route ne donne aucun nom de joueur');
+});
+test('E19 : vue par boss = p95 du boss, classé par indice ; états vides', () => {
+  const h = run(EX, 200, { b: '618' });
+  assert.ok(h.includes('2141') && h.includes('1900'), 'p95 en DPS boss');
+  assert.ok(run(null, 'wait', { b: '' }).includes('dvWclWait'));
+  assert.ok(run(null, 'off', { b: '' }).includes('dvWclOff'));
+  assert.ok(run(null, 0, { b: '' }).includes('dvWclLoad'));
+  assert.ok(run({ ...EX, rows: EX.rows.filter(r => r.insufficient) }, 200, { b: '' }).includes('dv-pnd'), 'que des spés insuffisantes : pas de page blanche');
+});

@@ -3721,6 +3721,10 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 @media (min-width:601px){.dv-cvq{width:204px;min-width:204px}}
 @media (max-width:600px){.dv-cvq{min-width:136px}}
 .dv-bnone{display:grid;gap:10px;justify-items:start;padding:18px 20px}.dv-bnone h2{margin:0}.dv-bnone p{margin:0;color:var(--cream)}
+/* source du classement (18/12, E19) : en mode WCL ni − / +, ni curseur, ni [ Tous | 80 ] ; le contrôle de source reste */
+.dv-cvsrc{margin-left:8px}.dv-cv.wcl .dv-cvb,.dv-cv.wcl .dv-cvr,.dv-cv.wcl .dv-cvseg:not(.dv-cvsrc){display:none}.dv-cv.wcl .dv-cvq{cursor:default}
+@media (max-width:600px){.dv-cv.open .dv-cvt{flex-wrap:wrap}.dv-cv.open .dv-cvsrc{margin-left:0}}
+@media (min-width:601px){.dv-cv.wcl .dv-cvsrc{margin-left:auto;order:2}}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;

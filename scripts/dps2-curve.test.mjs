@@ -55,7 +55,7 @@ test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, ad
   assert.ok(app.includes("const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J);"));
   assert.ok(app.includes('cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)'));   // sans curve : rankHtml, comme avant
   assert.ok(app.includes("cvOn(p) ? cvPanel(p) : ''"));
-  assert.ok(app.includes("['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q']"));   // q dans l'URL
+  assert.ok(app.includes("['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q', 'src']"));   // q dans l'URL
   assert.ok(app.includes('old.outerHTML = cvHtml(p); Lq.play();'), 'le curseur ne redessine que la liste, barres animées gardées');
   assert.ok(!app.includes('x.animate('), 'plus d’animation de position : réordonnancement instantané (17/12)');
   assert.ok(app.includes("matchMedia('(prefers-reduced-motion: reduce)').matches"), 'mouvement réduit : pas de glissement');
@@ -139,7 +139,7 @@ test('curseur mobile, maquette A (17/12, user « go A ») : pastille repliée «
   assert.ok(app.includes('class="dv-cvg"') && app.includes("dvCvFold: ['Collapse the percentile control'"));
   assert.ok(app.includes("const cvFold = () => { if (!matchMedia('(max-width:600px)').matches) return;"), 'bascule mobile seulement');
   assert.ok(app.includes("document.documentElement.style.setProperty('--dv-bt', cvBottomPx(innerHeight, r?.top, shown) + 'px')"), 'bas mesuré sur le vrai haut du menu');
-  assert.ok(app.includes("class=\"dv-card dv-cv${cvOpen ? ' open' : ''}\""));
+  assert.ok(app.includes("class=\"dv-card dv-cv${wcl ? ' wcl' : ''}${cvOpen ? ' open' : ''}\""));
   assert.match(css, /\.dv-cvg\{display:none\}\.dv-cv\{padding:14px 16px/);   // poignée absente sur grand écran
   assert.match(css, /\.dv-cv\{position:fixed;left:50%;transform:translateX\(-50%\);width:max-content;[^}]*bottom:var\(--dv-bt,90px\);z-index:29;/);   // sous le menu (z-index 30)
   assert.match(css, /\.dv-cvseg,\.dv-cvr\{display:none\}/);
@@ -219,7 +219,7 @@ test('boss sans données (17/12, user : « ces liens envoient vers une page DPS 
   const J = { lists: { single: { dps: [{ perBoss: { 7: { curve: [null, null] } } }, { perBoss: { 8: { curve: [null, 400, 500] } } }, { perBoss: { 9: { insufficient: true, curve: [1, 2] } } }] } } };
   const f = (rows, b) => has(() => rows, J, o => o.insufficient === true)({ sc: 'single', rl: 'dps', b });
   assert.equal(f([], undefined), true, 'sans boss : rien à vérifier'); assert.equal(f([], '7'), false, 'courbe vide'); assert.equal(f([], '9'), false, 'insuffisante'); assert.equal(f([], '8'), true, 'un percentile mesuré'); assert.equal(f([{}], '7'), true, 'une ligne classée');
-  assert.ok(app.includes("${bossHas(p) ? `${cvOn(p) ? cvPanel(p) : ''}") && app.includes(': bossNone(p)}'), 'état vide à la place des cartes, du curseur et de la liste');
+  assert.ok(app.includes("${bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}") && app.includes(': bossNone(p)}'), 'état vide à la place des cartes, du curseur et de la liste');
   assert.ok(app.includes('data-dv="b" data-v=""') && app.includes("dvBossAll: ['See all bosses', 'Voir tous les boss']") && app.includes('Pas encore assez de parses sur ce boss'));
   assert.ok(app.includes("return { render: draw, covers };") && app.includes('const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } catch { return true; } };'));
   assert.ok(app.includes("Bnet.admin?.() && raid && e != null && dpsCovers(raid, e) ?")); assert.match(css, /\.dv-bnone\{display:grid/);

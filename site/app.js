@@ -7138,7 +7138,7 @@ function readUrl() {
   state.region = ['eu', 'us'].includes(q.get('r')) ? q.get('r') : 'eu';
   state.skill = q.get('s') || 'score'; state.cls = +q.get('cl') || 0; state.rs = [1, 2, 3, 15].includes(+(q.get('rs') || q.get('m'))) ? +(q.get('rs') || q.get('m')) : rsStored(); state.dg = q.get('dg') === '1'; state.dw = !state.dg && q.get('dw') === '1'; state.pg = Math.max(1, +q.get('pg') || 1); state.pgKey = null;
   state.c = q.get('c') || state.c; state.g = q.get('g') || '';
-  state.d2 = state.view === 'dps' ? Object.fromEntries(['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q'].map(k => [k, q.get(k) || (k === 'pc' ? (q.get('m') || '').match(/^p(95|75|50)$/)?.[1] ?? '' : '')]).filter(([, v]) => /^[a-z0-9-]{1,20}$/.test(v))) : {};   // classement DPS v2
+  state.d2 = state.view === 'dps' ? Object.fromEntries(['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q', 'src'].map(k => [k, q.get(k) || (k === 'pc' ? (q.get('m') || '').match(/^p(95|75|50)$/)?.[1] ?? '' : '')]).filter(([, v]) => /^[a-z0-9-]{1,20}$/.test(v))) : {};   // classement DPS v2
   state.rg = state.view === 'rguild' ? state.g : ''; if (state.rg) state.g = '';   // page guilde de la course : nom de la guilde
   HUNT_HL = +q.get('h') || 0; HUNT_GO = !!HUNT_HL || location.hash === '#sec-hunt';   // lien de partage de chasse (/h/…, 08/12)
   state.gsk = q.get('gk') || 'score';   // Guildes : on arrive sur le Score global, comme les Personnages state.gcls = +q.get('gc') || 0; state.gdg = q.get('gd') === '1'; state.gdw = q.get('gd') === '7'; state.gfac = ['ALLIANCE', 'HORDE'].includes(q.get('gf')) ? q.get('gf') : ''; state.gpg = +q.get('gp') || 1;
@@ -8056,6 +8056,11 @@ Object.assign(I18N, {
   dvCvMax: ['Maximum', 'Maximum'], dvCvQ3: ['Upper quartile', 'Quartile haut'], dvCvMed: ['Median', 'Médiane'], dvCvQ1: ['Lower quartile', 'Quartile bas'], dvCvMin: ['Minimum', 'Minimum'], dvCvMin2: ['Min', 'Min'], dvCvMax2: ['Max', 'Max'], dvCvBest: ['best parse read over {d} days', 'meilleur parse lu sur {d} jours'],
   dvTMin: ['Min (5th)', 'Min (5e)'], dvTMax: ['Max (95th)', 'Max (95e)'], dvTBest: ['Best parse', 'Meilleur parse'], dvTNo: ['not measured', 'non mesuré'], dvTN: ['{n} parses', '{n} parses'],
   dvCvPart: ['ends not measured', 'extrémités non mesurées'], dvCvPartN: ['Rows without whiskers: ends not measured (too few parses).', 'Sans fils : extrémités non mesurées (trop peu de parses).'],
+  dvSrcT: ['Ranking source', 'Source du classement'], dvSrcOur: ['Our method', 'Notre méthode'], dvSrcWcl: ['WCL method', 'Méthode WCL'], dvSrcWclT: ['Warcraft Logs method: 95th percentile, boss damage, 14 days', 'Méthode Warcraft Logs : 95e percentile, dégâts aux boss, 14 jours'],
+  dvWclLab: ['· boss damage · {d} d', '· dégâts aux boss · {d} j'], dvWclMeth: ['p95 · boss damage · {d} days', 'p95 · dégâts aux boss · {d} jours'],
+  dvWclNote: ['Warcraft Logs method: 95th percentile of boss damage, best spec = 100 on each boss, average over the bosses, nothing predicted. {n} of {m} bosses counted.', 'Méthode Warcraft Logs : 95e percentile des dégâts aux boss, meilleure spé = 100 sur chaque boss, moyenne des boss, rien de prédit. {n} boss comptés sur {m}.'],
+  dvWclWait: ['Calculation in progress, first data in a few hours', 'Calcul en cours, premières données dans quelques heures'], dvWclOff: ['Ranking unavailable for now', 'Classement indisponible pour l’instant'], dvWclLoad: ['Loading…', 'Chargement…'], dvWclIns: ['Not enough data', 'Données insuffisantes'],
+  dvWclScT: ['Score {v} (best spec = 100)', 'Score {v} (meilleure spé = 100)'], dvWclP95T: ['95th percentile: {v} DPS on this boss', '95e percentile : {v} DPS sur ce boss'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
   dvCvUnm: ['{q} percentile not measured', '{q} percentile non mesuré'], dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés'],
@@ -8087,8 +8092,8 @@ Object.assign(I18N, {
 // 16/12 : lists.single|all.dps|heal|tank, idx par centile, region, keys, hist, patches, euUs, method.notes) ; tant que la route ne répond pas,
 // dps2-exemple.json (exemple de DEV SERVEUR, champ _exemple). Tous les réglages se font ici, sans nouvel appel.
 const Dps2 = (() => {
-  const ROLES = ['dps', 'heal', 'tank'], DEF = { rl: 'dps', sc: 'single', md: 'live', pc: '95', rg: 'all', z: '', b: '', q: '' };   // pc : ancien réglage de centile, lu mais sans effet (17/12)
-  const OK = { rl: ROLES, sc: ['single', 'all'], md: ['live', 'photo'], pc: ['95', '75', '50'], rg: ['all', 'eu', 'us', 'gap'] };
+  const ROLES = ['dps', 'heal', 'tank'], DEF = { rl: 'dps', sc: 'single', md: 'live', pc: '95', rg: 'all', z: '', b: '', q: '', src: '' };   // pc : ancien réglage de centile, lu mais sans effet (17/12)
+  const OK = { rl: ROLES, sc: ['single', 'all'], md: ['live', 'photo'], pc: ['95', '75', '50'], rg: ['all', 'eu', 'us', 'gap'], src: ['', 'wcl'] };
   const lc = s => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');
   const dm = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '';
   const pc = (v, d = 1) => v == null || !Number.isFinite(+v) ? '' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: d })} %`;
@@ -8122,6 +8127,10 @@ const Dps2 = (() => {
     return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ)
       .catch(e => exOk(e) ? fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ) : Promise.reject(e))
       .then(j => { if (j._exemple && J && !J._exemple && jz === z) return J; J = j; return j; }).catch(() => { JP = null; return null; }); };   // relecture en panne : les vraies données restent
+  let W = null, WP = null, WS = 0, wz = '';   // WS : 0 chargement, 200, 'wait' (503 « pas encore de données »), 'off' (route absente ou coupée)
+  const loadW = z => { if (wz !== z) { WP = null; W = null; WS = 0; wz = z; }
+    return WP ??= fetch(`${API}/hs/dps-wcl?raid=${encodeURIComponent(z || 'hyjal')}`).then(async r => { if (r.ok) { const j = await r.json(); if (!Array.isArray(j?.rows)) throw 0; W = j; WS = 200; return; }
+      const j = await r.json().catch(() => null); if (WS !== 200) WS = r.status === 503 && /pas encore/.test(j?.error ?? '') ? 'wait' : 'off'; }).catch(() => { if (WS !== 200) WS = 'off'; }); };
   const P = () => { const d = state.d2 ?? {}, o = {}; for (const k of Object.keys(DEF)) o[k] = OK[k] ? (OK[k].includes(d[k]) ? d[k] : DEF[k]) : /^[a-z0-9-]{1,20}$/.test(d[k] || '') && (k !== 'b' || !J || (J.bosses ?? []).some(x => String(x.e) === d[k])) ? d[k] : ''; return o; };
   const set = o => { const p = { ...P(), ...o }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, v]) => v && v !== DEF[k])); writeUrl(false); draw(); };
   const isDef = p => p.rg === 'all' && !p.b && p.md === 'live';
@@ -8174,18 +8183,19 @@ const Dps2 = (() => {
   const cvIdx = q => { if (q == null) return null; let b = 0; CVS.forEach((s, i) => { if (Math.abs(s - q) < Math.abs(CVS[b] - q)) b = i; }); return b; };
   const cvLab = q => q === 0 ? t('dvCvMinL') : q === 100 ? t('dvCvMaxL') : ord(q);
   const cvNext = (q, d) => { const c = q ?? 80, i = CVS.indexOf(c); return i >= 0 ? CVS[Math.max(0, Math.min(CVS.length - 1, i + d))] : d > 0 ? (CVS.find(s => s > c) ?? 100) : ([...CVS].reverse().find(s => s < c) ?? 0); };
+  const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && cvOn(p);   // 18/12 (CHEF, E19) : classement « méthode WCL » (p95, dégâts aux boss), à côté du nôtre ; admin seulement, la vue curseur ne s'y applique pas
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
-  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches); const q = cvQ(p), M = J.method ?? {};
-    return `<section class="dv-card dv-cv${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
+  const cvPanel = p => { cvDockAll(); dpsDbg('anim: prêt, reduced=' + matchMedia('(prefers-reduced-motion: reduce)').matches); const q = cvQ(p), M = J.method ?? {}, wcl = wclOn(p), srcSeg = p.rl === 'dps' ? `<span class="dv-cvseg dv-cvsrc" role="group" aria-label="${esc(t('dvSrcT'))}"><button type="button" data-cvsrc="" aria-pressed="${!wcl}">${t('dvSrcOur')}</button><button type="button" data-cvsrc="wcl" aria-pressed="${wcl}" title="${esc(t('dvSrcWclT'))}" aria-label="${esc(t('dvSrcWclT'))}">${t('dvSrcWcl')}</button></span>` : '';
+    return `<section class="dv-card dv-cv${wcl ? ' wcl' : ''}${cvOpen ? ' open' : ''}" aria-label="${esc(t('dvCvT'))}"><button type="button" class="dv-cvg" aria-label="${esc(t('dvCvFold'))}"><i></i></button><div class="dv-cvt">
       <button type="button" class="dv-cvb" data-cvstep="-1" aria-label="${esc(t('dvCvLess'))}">−</button>
-      <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}">${q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
+      <div class="dv-cvq" role="button" tabindex="0" aria-live="polite" aria-expanded="${cvOpen}"${wcl ? ` aria-label="${esc(t('dvWclMeth', { d: W?.days ?? 14 }))}"` : ''}>${wcl ? `<b>p${W?.pct ?? 95}</b><small>${esc(t('dvWclLab', { d: W?.days ?? 14 }))}</small>` : q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(ord(q))}</b><small>${t('dvCvPct')}</small>`}</div>
       <button type="button" class="dv-cvb" data-cvstep="1" aria-label="${esc(t('dvCvMore'))}">+</button>
-      <span class="dv-cvseg" role="group" aria-label="${esc(t('dvCvAll'))}"><button type="button" data-cvall aria-pressed="${q == null}">${t('dvCvAllS')}</button><button type="button" data-cv80 aria-pressed="${q === 80}" title="${esc(t('dvCvRefT'))}" aria-label="${esc(t('dvCvRefT'))}">80</button></span></div>
+      <span class="dv-cvseg" role="group" aria-label="${esc(t('dvCvAll'))}"><button type="button" data-cvall aria-pressed="${q == null}">${t('dvCvAllS')}</button><button type="button" data-cv80 aria-pressed="${q === 80}" title="${esc(t('dvCvRefT'))}" aria-label="${esc(t('dvCvRefT'))}">80</button></span>${srcSeg}</div>
       <div class="dv-cvr"><span class="dv-cvh">${t('dvCvHint')}</span><div class="dv-cvs"><input type="range" min="0" max="${CVS.length - 1}" step="1" value="${cvIdx(q) ?? 0}" data-cvr aria-label="${esc(t('dvCvT'))}" aria-valuetext="${q == null ? esc(t('dvCvAll')) : esc(cvLab(q))}">
         <span class="dv-cvk">${CVS.map((x, i) => `<i style="left:${(i / (CVS.length - 1) * 100).toFixed(2)}%">${x === 0 ? esc(t('dvCvMinL')) : x === 100 ? esc(t('dvCvMaxL')) : x}</i>`).join('')}</span></div></div></section>`; };
-  const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P) return;
+  const cvSync = p => { const q = cvQ(p), P = $('#dps2-panel .dv-cv'); if (!P || P.classList.contains('wcl')) return;
     P.querySelector('.dv-cvq').innerHTML = q == null ? `<b>${t('dvCvAllS')}</b>` : `<b>${esc(cvLab(q))}</b>${q === 0 || q === 100 ? '' : `<small>${t('dvCvPct')}</small>`}`;
     P.querySelector('[data-cvall]').setAttribute('aria-pressed', q == null); P.querySelector('[data-cv80]').setAttribute('aria-pressed', q === 80); const r = P.querySelector('[data-cvr]'); if (!cvDrag && document.activeElement !== r) r.value = cvIdx(q) ?? 0; r.setAttribute('aria-valuetext', q == null ? t('dvCvAll') : cvLab(q)); };
   // graduation des scores (17/12, user) : repères réguliers (pas 10, 20, 25, 50, 100, 200, 250, 500, 1000 ; 6 au plus), traits de grille très légers derrière les lignes
@@ -8235,6 +8245,21 @@ const Dps2 = (() => {
     const IN = ins.length ? `<ol class="dv-list all dv-cvl dv-cvin">${ins.map(bad).join('')}</ol>` : '';
     return `<section class="dv-card dv-rank dv-cvon"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvRankL'))}</small></h2><p class="dv-note" role="note">${note}</p>${rowsH}${IN}
       <p class="dv-leg"><span>${t('dvIdxL').replace(/\s*:$/, '')}</span></p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
+  // classement « méthode WCL » (18/12, CHEF, E19) : /hs/dps-wcl, p95 des dégâts aux boss sur 14 jours, meilleure spé = 100 par boss, moyenne sans prédiction ;
+  // mêmes lignes et même animation que le rendu du curseur ; aucun nom de joueur ; 503 « pas encore de données » = état d'attente (pas une panne)
+  const wclCard = k => `<section class="dv-card dv-bnone dv-wcl" role="status"><h2>${t(k)}</h2></section>`;
+  const wclHtml = p => { if (WS !== 200 || !W) return wclCard(WS === 'wait' ? 'dvWclWait' : WS === 'off' ? 'dvWclOff' : 'dvWclLoad');
+    const A = (W.rows ?? []).filter(r => r && typeof r === 'object' && sp(r).c), dup = new Set(A.map(r => sp(r).k).filter((k, i, x) => x.indexOf(k) !== i)), days = W.days ?? 14, inc = (W.bosses ?? []).filter(b => b.included).length;
+    const o = r => p.b ? r.perBoss?.[p.b] : r, bad = r => !o(r) || o(r).insufficient || (p.b ? o(r).idx : r.score) == null;
+    const ok = A.filter(r => !bad(r)).sort((x, y) => (p.b ? o(y).idx - o(x).idx : x.rank - y.rank)), ins = A.filter(bad);
+    const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b>${dup.has(d.k) ? `<small>${cls(d)}</small>` : ''}</span>`;
+    const S = { lo: 0, hi: 100 }, sv = [0, 25, 50, 75, 100], spc = sv.map(s => xp(s, S)); cvRk = null;
+    const L = ok.map((r, i) => ({ ...sp(r), rank: i + 1, ix: p.b ? o(r).idx : r.score, val: p.b ? o(r).p95 : r.score, p95: p.b }));
+    const vf = r => r.p95 ? fmt(r.val) : r.val.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const rowsH = L.length ? `${cvAxis(spc, sv, 'dv-cvaxb')}<ol class="dv-list all dv-cvl" style="--tk:${cvGrid(spc)}">${L.map(r => `<li class="dv-r dv-cvbar" data-id="${esc(r.id)}" style="--col:${col(r)}"><span class="dv-rk num">${r.rank}</span>${img(r, 30)}${nm2(r)}
+          ${bar(r.ix, S, r, null, true)}<span class="dv-d dv-d1" title="${esc(t(r.p95 ? 'dvWclP95T' : 'dvWclScT', { v: vf(r) }))}"><span class="num">${vf(r)}</span></span></li>`).join('')}</ol>` : '';
+    const IN = ins.length ? `<ol class="dv-list all dv-cvl dv-cvin">${ins.map(r => { const d = sp(r); return `<li class="dv-r dv-pnd dv-few" data-id="${esc(d.id)}" style="--col:${col(d)}"><span class="dv-rk num" aria-hidden="true">–</span>${img(d, 30)}${nm2(d)}<span class="dv-wt">${t('dvWclIns')}</span></li>`; }).join('')}</ol>` : '';
+    return `<section class="dv-card dv-rank dv-cvon dv-wcl"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvWclMeth', { d: days }))}</small></h2><p class="dv-note" role="note">${t('dvWclNote', { n: inc, m: (W.bosses ?? []).length })}</p>${rowsH}${IN}</section>`.replace('<lqDefs/>', lqDefs(A.map(r => sp(r)))); };
   // le curseur ne redessine que la liste (jamais le curseur : il garde le doigt) ; les lignes glissent vers leur nouvelle place (FLIP)
   const cvSet = v => { const p = { ...P(), q: v }; state.d2 = Object.fromEntries(Object.entries(p).filter(([k, x]) => x && x !== DEF[k])); writeUrl(false); cvSync(P()); cvList(); };
   // 17/12 (user : « ça fonctionne parfaitement » = a3747e36, retrouvé) : à chaque cran la liste est refaite (outerHTML), les barres se remplissent de leur largeur précédente (Lq.play, 1,4 s)
@@ -8254,7 +8279,7 @@ const Dps2 = (() => {
   document.addEventListener('focusin', e => { const li = tipRow(e); if (li?.matches(':focus-visible')) { const r = li.getBoundingClientRect(); tipShow(li, r.left, r.bottom - 20 + 4); } });
   document.addEventListener('focusout', e => { if (tipRow(e)) tipHide(); });
   addEventListener('scroll', () => { if (tipLi) tipHide(); }, { passive: true });
-  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p)) return; tipHide(); const t0 = performance.now(), was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
+  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p) || wclOn(p)) return; tipHide(); const t0 = performance.now(), was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
     if (!old.querySelector('.dv-cvbar')) cvRk = null;
     old.outerHTML = cvHtml(p); Lq.play(); DPSD.r++; DPSD.g++; DPSD.last = 'reconstruction'; let na = 0;
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#dps2-panel .dv-rank .dv-r[data-id]').forEach(x => { const t1 = was.get(x.dataset.id), dy = t1 == null ? 0 : t1 - x.getBoundingClientRect().top; if (Math.abs(dy) > 1) na++, dpsAn(x, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: DPS_ANIM.rowMs, easing: DPS_ANIM.rowEase }); });
@@ -8264,7 +8289,8 @@ const Dps2 = (() => {
   document.addEventListener('input', e => { const r = e.target.closest?.('#dps2-panel [data-cvr]'); if (!r) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
     const k = Math.max(0, Math.min(CVS.length - 1, Math.round(+r.value))), v = CVS[k];   // aucune réécriture de r.value : le pas est 1 (entier), le pouce reste là où le doigt l'a mis ; − et + vont au cran voisin
     cancelAnimationFrame(cvRaf); cvRaf = requestAnimationFrame(() => cvSet(String(v))); });   // un seul rendu par image
-  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall],#dps2-panel [data-cv80]'); if (!b) return; DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
+  document.addEventListener('click', e => { const b = e.target.closest?.('#dps2-panel [data-cvstep],#dps2-panel [data-cvall],#dps2-panel [data-cv80],#dps2-panel [data-cvsrc]'); if (!b) return;
+    if (b.dataset.cvsrc != null) { if (P().src !== b.dataset.cvsrc) set({ src: b.dataset.cvsrc }); return; } DPSD.g = 0; if (DPS_DBG) setTimeout(() => dpsDbg('anim: bilan du geste'), 500);
     if (b.dataset.cvall != null) { cvSet(''); return; }
     if (b.dataset.cv80 != null) { cvSet('80'); return; }
     const q = cvQ(P()); cvSet(String(cvNext(q, +b.dataset.cvstep))); });
@@ -8394,8 +8420,8 @@ const Dps2 = (() => {
     return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, J.source || 'Warcraft Logs')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
-      ${controls(p)}${bossHas(p) ? `${cvOn(p) ? cvPanel(p) : ''}${patchHtml(p, L, S)}
-      <div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80() ? 'dvDayP' : 'dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>` : bossNone(p)}
+      ${controls(p)}${bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}${wclOn(p) ? '' : patchHtml(p, L, S)}
+      ${wclOn(p) ? `<div class="dv-main"><div class="dv-c1">${wclHtml(p)}</div></div>` : `<div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80() ? 'dvDayP' : 'dvDayS')}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}${p.rg === 'gap' ? '' : gapHtml(p, L)}</div></div>`}` : bossNone(p)}
       ${foot(p)}</div>`; };
 
   // 17/12 (CHEF : le renvoi muet à l'accueil laissait croire à une page qui ne charge pas) : visiteur ou membre → « Page réservée aux admins », et « Se connecter » sans session
@@ -8408,8 +8434,9 @@ const Dps2 = (() => {
     if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!Bnet.admin?.()) { if (!admHint()) { el.innerHTML = noAdm(); return; } el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (j && state.view === 'dps') draw(); }); return; }
+    if (wclOn(P()) && WS === 0) loadW(z).then(() => { if (state.view === 'dps') draw(); });
     DPSD.d++; DPSD.g++; DPSD.last = 'complet'; el.innerHTML = html(); chart(); Lq.play(); dpsDbg('anim: rendu complet');
-    clearTimeout(rf); if (prog() || J._exemple) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
+    clearTimeout(rf); if (prog() || J._exemple || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; WP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
   const open = li => { const on = li.classList.toggle('open'); li.setAttribute('aria-expanded', on); };
   document.addEventListener('click', e => { const li = e.target.closest?.('#dps2-panel .dv-r[data-dvr]'); if (li) open(li); });
   document.addEventListener('keydown', e => { const li = e.target.matches?.('#dps2-panel .dv-r[data-dvr]') ? e.target : null; if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(li); } });

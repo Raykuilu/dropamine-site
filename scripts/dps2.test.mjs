@@ -28,7 +28,7 @@ test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ;
 test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route ne répond pas ; un seul appel, réglages côté page', () => {
   assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps2\?raid=\$\{encodeURIComponent\(z \|\| 'hyjal'\)\}`\)/);
   assert.match(mod, /\.catch\(e => exOk\(e\) \? fetch\('dps2-exemple\.json'\)/);
-  assert.equal((mod.match(/fetch\(/g) ?? []).length, 2);
+  assert.equal((mod.match(/fetch\(/g) ?? []).length, 3);   // /hs/dps2, son exemple, /hs/dps-wcl (E19)
   assert.ok(!existsSync(new URL('../site/dps-exemple.json', import.meta.url)), 'ancien exemple retiré');
 });
 
@@ -104,7 +104,7 @@ test('calcul en cours (16/12, CHEF) : bandeau « X / N cases lues » avec les vr
   assert.doesNotMatch(mod, /i95 = \+r\.idx/);
   assert.match(mod, /wrow = \(r, i\) => `<li class="dv-r dv-pnd/); assert.match(mod, /<span class="dv-wt">\$\{t\('dvPendR'\)\}<\/span><\/li>`/);
   assert.match(mod, /\+b\.pending > 0 \? ` · \$\{esc\(t\('dvPendB'/);
-  assert.match(mod, /if \(prog\(\) \|\| J\._exemple\) rf = setTimeout\(function again\(\)/, 'relu toutes les 60 s tant que le calcul n’est pas fini');
+  assert.match(mod, /if \(prog\(\) \|\| J\._exemple \|\| \(wclOn\(P\(\)\) && WS !== 200\)\) rf = setTimeout\(function again\(\)/, 'relu toutes les 60 s tant que le calcul n’est pas fini');
   for (const k of ['dvProg', 'dvPendR', 'dvPendB']) assert.match(app, new RegExp(`${k}: \\['[^']+', '[^']+'\\]`));
   assert.match(css, /\.dv-prog\{[^}]*font-size:var\(--fs-14\)/); assert.match(css, /\.dv-wt\{grid-column:4\/-1/);
   assert.ok(css.indexOf('.dv-wt{') < css.indexOf('/* ==== Charte typo D2'));
@@ -176,7 +176,7 @@ test('accès et reprise (17/12, CHEF) : non-admin → « Page réservée aux adm
   assert.match(app, /dvAdmT: \['Admins only', 'Page réservée aux admins'\]/);
   assert.match(mod, /const noAdm = \(\) => `<div class="empty dv-adm" role="status"><b>\$\{t\('dvAdmT'\)\}<\/b>\$\{Bnet\.logged\?\.\(\) \? '' : `<a href="\?p=join" data-view-link="join">\$\{t\('acct\.in'\)\}<\/a>`\}<\/div>`;/);
   assert.doesNotMatch(mod, /return home\(\)/);
-  assert.match(mod, /clearTimeout\(rf\); if \(prog\(\) \|\| J\._exemple\) rf = setTimeout/);
+  assert.match(mod, /clearTimeout\(rf\); if \(prog\(\) \|\| J\._exemple \|\| \(wclOn\(P\(\)\) && WS !== 200\)\) rf = setTimeout/);
 });
 
 test('mesure p80 (17/12, CHEF) : method.measure "p80" → 80e percentile (14 jours) en chiffre principal, r100/r500/r1000 en détail, « données insuffisantes » ; ancien format intact', () => {
