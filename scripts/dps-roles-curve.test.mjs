@@ -49,3 +49,10 @@ test('E28 : raid demandé ≠ raid reçu = « bientôt disponible » ; refCurves
   assert.equal((app.match(/t\('dvTankNote'\)/g) || []).length, 2, 'note tanks dans les deux rendus');
   assert.ok(app.includes("dvTankNote: ['For tanks, the ranking is by damage dealt to bosses, not by survivability.', 'Pour les tanks, on classe les dégâts aux boss, pas la survie.']"));
 });
+
+test('E28 : sélecteur de raid (Hyjal, Barrow, Onyxia, tous les raids), changer de raid vide le boss, joignable même quand le raid n’est pas encore servi', () => {
+  assert.ok(app.includes("seg('z', p.z === 'hyjal' ? '' : p.z, [['', t('dvZH')], ['barrow', t('dvZB')], ['ony', t('dvZO')], ['all', t('dvZA')]], t('dvZT'))"));
+  assert.ok(app.includes("set(k === 'z' ? { z: v, b: '', q: P().q } : { [k]: v })"), 'le boss d’un raid n’existe pas dans un autre');
+  assert.ok(app.includes("${SOON === z ? `<div class=\"dv-ctl\">${zSeg(P())}</div>` : ''}"), 'bientôt disponible garde le sélecteur : jamais d’impasse');
+  assert.ok(app.includes("dvZA: ['All raids', 'Tous les raids']"));
+});
