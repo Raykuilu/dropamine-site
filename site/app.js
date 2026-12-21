@@ -8069,7 +8069,7 @@ Object.assign(I18N, {
   dvWclScT: ['Score {v} (best spec = 100)', 'Score {v} (meilleure spé = 100)'], dvWclP95T: ['95th percentile on this boss: {v}', '95e percentile sur ce boss : {v}'],
   dvRoleNote: ['Healing and tanking: the figures are world ranks ({k}, {k2} and {k3} best), not an 80th percentile. They cannot be compared with damage.', 'Soins et tanking : les valeurs sont des rangs mondiaux ({k}, {k2} et {k3} meilleur), pas un 80e percentile. Elles ne se comparent pas aux dégâts.'],
   dvSoon: ['Coming soon', 'Bientôt disponible'], dvTankNote: ['For tanks, the ranking is by damage dealt to bosses, not by survivability.', 'Pour les tanks, on classe les dégâts aux boss, pas la survie.'],
-  dvZT: ['Raid', 'Raid'], dvZH: ['Hyjal', 'Hyjal'], dvZB: ['Barrow', 'Barrow'], dvZO: ['Onyxia', 'Onyxia'], dvZA: ['All raids', 'Tous les raids'],
+  dvZT: ['Raid', 'Raid'], dvZH: ['Hyjal', 'Hyjal'], dvZB: ['Barrow', 'Barrow'], dvZO: ['Onyxia', 'Onyxia'], dvZA: ['All raids', 'Tous les raids'], dvZAs: ['All', 'Tous'],
   dvOff: ['The ranking will be back in a moment', 'Le classement revient dans un instant'], dvCvNone: ['No data on this raid yet', 'Pas encore de données sur ce raid'], dvCvNear: ['Measured at {q}', 'Mesuré au {q}'], dvCvFill: ['completed from the nearest measured levels', 'complété à partir des niveaux mesurés les plus proches'], dvAttr: ['Data: {s}', 'Données : {s}'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
@@ -8135,7 +8135,7 @@ const Dps2 = (() => {
   // repli sur l'exemple (badge Maquette) : 503 (aucune case lue), 404 (route pas encore posée) ou erreur réseau ; jamais à la place de vraies données
   const exOk = e => e === 503 || e === 404 || e instanceof TypeError;
   const load = z => { if (jz !== z) { JP = null; J = null; jz = z; }
-    return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ).then(j => { if (j?.raid && String(j.raid) !== (z || 'hyjal')) { SOON = z; return Promise.reject('soon'); } SOON = ''; return j; })
+    return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ).then(j => { if (j?.raid && String(j.raid) !== (z || 'hyjal')) { SOON = z; return Promise.reject('soon'); } if (z && z !== 'hyjal' && !Object.values(j?.lists ?? {}).some(o => Object.values(o ?? {}).some(R => Array.isArray(R) && R.length))) { SOON = z; return Promise.reject('soon'); } SOON = ''; return j; })
       .catch(e => exOk(e) && !DPS_PUBLIC ? fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ) : Promise.reject(e))
       .then(j => { if (j._exemple && J && !J._exemple && jz === z) return J; J = j; return j; }).catch(() => { JP = null; return null; }); };   // relecture en panne : les vraies données restent
   let W = null, WP = null, WS = 0, wz = '';   // WS : 0 chargement, 200, 'wait' (503 « pas encore de données »), 'off' (route absente ou coupée)
@@ -8375,7 +8375,8 @@ const Dps2 = (() => {
   const bossN = e => nm(J.bosses?.find(b => String(b.e) === String(e))?.name);
 
   // E28 : raids (Hyjal par défaut, Barrow, Onyxia) et vue « tous les raids » (chaque boss compte autant) ; ?z= vide = Hyjal
-  const zSeg = p => seg('z', p.z === 'hyjal' ? '' : p.z, [['', t('dvZH')], ['barrow', t('dvZB')], ['ony', t('dvZO')], ['all', t('dvZA')]], t('dvZT'));
+  const zNarrow = () => matchMedia('(max-width:600px)').matches;   // noms courts sur mobile : Hyjal | Barrow | Onyxia | Tous
+  const zSeg = p => seg('z', p.z === 'hyjal' ? '' : p.z, [['', t('dvZH')], ['barrow', t('dvZB')], ['ony', t('dvZO')], ['all', t(zNarrow() ? 'dvZAs' : 'dvZA')]], t('dvZT'));
   const controls = p => { const B = J.bosses ?? [];
     return `<div class="dv-ctl">${zSeg(p)}${seg('rl', p.rl, [['dps', t('dvRoleD')], ['heal', t('dvRoleH')], ['tank', t('dvRoleT')]], t('dpRole'))}${seg('sc', p.sc, [['single', t('dvOne')], ['all', t('dvAll')]], t('dvScope'))}${seg('md', p.md, [['photo', t('dvPhoto')], ['live', t('dvLive')]], t('dvMode'))}
       <details class="dv-aff"${aff ? ' open' : ''}><summary>${t('dvAff')}<small> · ${esc(rgL(p.b ? { rg: 'all' } : p))}${p.b ? ' · ' + esc(bossN(p.b)) : ''}</small></summary><div class="dv-affb">

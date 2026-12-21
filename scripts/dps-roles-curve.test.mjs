@@ -51,8 +51,16 @@ test('E28 : raid demandé ≠ raid reçu = « bientôt disponible » ; refCurves
 });
 
 test('E28 : sélecteur de raid (Hyjal, Barrow, Onyxia, tous les raids), changer de raid vide le boss, joignable même quand le raid n’est pas encore servi', () => {
-  assert.ok(app.includes("seg('z', p.z === 'hyjal' ? '' : p.z, [['', t('dvZH')], ['barrow', t('dvZB')], ['ony', t('dvZO')], ['all', t('dvZA')]], t('dvZT'))"));
+  assert.ok(app.includes("seg('z', p.z === 'hyjal' ? '' : p.z, [['', t('dvZH')], ['barrow', t('dvZB')], ['ony', t('dvZO')], ['all', t(zNarrow() ? 'dvZAs' : 'dvZA')]], t('dvZT'))"));
   assert.ok(app.includes("set(k === 'z' ? { z: v, b: '', q: P().q } : { [k]: v })"), 'le boss d’un raid n’existe pas dans un autre');
   assert.ok(app.includes("${SOON === z ? `<div class=\"dv-ctl\">${zSeg(P())}</div>` : ''}"), 'bientôt disponible garde le sélecteur : jamais d’impasse');
   assert.ok(app.includes("dvZA: ['All raids', 'Tous les raids']"));
+});
+
+test('onglets de raid : noms courts à 390 px, complets à 1440 et 3440 ; raid vide = bientôt disponible ; ?z= en secours', () => {
+  const lab = w => new Function('matchMedia', 't', 'seg', app.match(/  const zNarrow = [^\n]*\n/)[0] + app.match(/  const zSeg = [^\n]*\n/)[0] + '; return zSeg;')(q => ({ matches: w <= 600 }), k => ({ dvZH: 'Hyjal', dvZB: 'Barrow', dvZO: 'Onyxia', dvZA: 'Tous les raids', dvZAs: 'Tous', dvZT: 'Raid' })[k], (k, cur, o) => o.map(x => x[1]).join('|'))({ z: '' });
+  assert.equal(lab(390), 'Hyjal|Barrow|Onyxia|Tous'); assert.equal(lab(1440), 'Hyjal|Barrow|Onyxia|Tous les raids'); assert.equal(lab(3440), 'Hyjal|Barrow|Onyxia|Tous les raids');
+  assert.ok(app.includes("dvZAs: ['All', 'Tous']"));
+  assert.ok(app.includes("if (z && z !== 'hyjal' && !Object.values(j?.lists ?? {}).some("), 'Onyxia vide = bientôt disponible');
+  assert.ok(app.includes("const z = P().z || 'hyjal'"), '?z= toujours lu');
 });
