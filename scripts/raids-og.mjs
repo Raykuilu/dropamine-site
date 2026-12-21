@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
+import { dpsPublic, TXT as SPES, SITE as SPES_SITE } from './spes-page.mjs';
 
 export const SITE = 'https://dropamine.app', API = 'https://api.dropamine.app', OG_W = 1200, OG_H = 630;
 const C = { bg: '#110d09', glow: '#2a1f14', pill: '#1c150e', l1: '#3c2f1e', gold: '#e8c88a', rim: '#c49a5c', cream: '#efe2c6', mu: '#a8946f', kick: '#f0a050', red: '#e0261e' };
@@ -102,7 +103,20 @@ ${out.join('\n')}
 }
 
 // la page de /raids : balises d'aperçu, puis la page Raids du site
-export function raidsPageHtml(lang, img, st) {
+export function raidsPageHtml(lang, img, st, { retired = dpsPublic() } = {}) {
+  if (retired) {   // 18/12 : DPS_PUBLIC = true, la page Raids est remplacée par Spés : l'ancienne adresse renvoie vers /spes (canonical + meta refresh), aucun lien partagé ne casse
+    const S = SPES[lang] || SPES.en, to = SPES_SITE + S.path;
+    return `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(S.title)}</title>
+<link rel="canonical" href="${esc(to)}">
+<meta http-equiv="refresh" content="0;url=${esc(to)}">
+<meta name="robots" content="noindex">
+<script>location.replace(${JSON.stringify(S.path)});</script>
+</head><body><a href="${esc(S.path)}">${esc(S.link)}</a></body></html>
+`;
+  }
   const T = TXT[lang] || TXT.en, url = SITE + T.path, go = T.go, other = lang === 'fr' ? TXT.en : TXT.fr;
   const alt = T.alt.replace('{n}', st?.down ?? 0).replace('{t}', st?.total || 22);
   return `<!doctype html>
