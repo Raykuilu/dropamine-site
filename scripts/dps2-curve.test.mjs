@@ -222,7 +222,7 @@ test('boss sans données (17/12, user : « ces liens envoient vers une page DPS 
   const J = { lists: { single: { dps: [{ perBoss: { 7: { curve: [null, null] } } }, { perBoss: { 8: { curve: [null, 400, 500] } } }, { perBoss: { 9: { insufficient: true, curve: [1, 2] } } }] } } };
   const f = (rows, b) => has(() => rows, J, o => o.insufficient === true)({ sc: 'single', rl: 'dps', b });
   assert.equal(f([], undefined), true, 'sans boss : rien à vérifier'); assert.equal(f([], '7'), false, 'courbe vide'); assert.equal(f([], '9'), false, 'insuffisante'); assert.equal(f([], '8'), true, 'un percentile mesuré'); assert.equal(f([{}], '7'), true, 'une ligne classée');
-  assert.ok(app.includes("${bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}") && app.includes(': bossNone(p)}'), 'état vide à la place des cartes, du curseur et de la liste');
+  assert.ok(app.includes("bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}") && app.includes(': bossNone(p)}'), 'état vide à la place des cartes, du curseur et de la liste');
   assert.ok(app.includes('data-dv="b" data-v=""') && app.includes("dvBossAll: ['See all bosses', 'Voir tous les boss']") && app.includes('Pas encore assez de parses sur ce boss'));
   assert.ok(app.includes("return { render: draw, covers };") && app.includes('const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } catch { return true; } };'));
   assert.ok(app.includes("dpsOpen() && raid && e != null && dpsCovers(raid, e) ?")); assert.match(css, /\.dv-bnone\{display:grid/);

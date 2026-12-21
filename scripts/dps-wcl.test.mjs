@@ -74,7 +74,7 @@ test('Jour par jour : la hauteur suit le nombre de légendes, titre avec le vrai
 test('carte « EU face à US » retirée de l’affichage (code et données gardés), Jour par jour prend la largeur', () => {
   assert.ok(app.includes('const gapHtml =') && app.includes("p.rg === 'gap' ? gapHtml(p, L) : ''"), 'code gardé, vue dédiée rg=gap');
   assert.ok(!app.includes("${p.rg === 'gap' ? '' : gapHtml(p, L)}"));
-  assert.ok(app.includes("<div class=\"dv-c2\">${p.rl === 'dps' ? `<section class=\"dv-card dv-day\">"));
+  assert.ok(app.includes("<div class=\"dv-c2\">${p.rl === 'dps' || J.hist?.roles?.[p.rl] ? `<section class=\"dv-card dv-day\">"));
   assert.match(css, /\.dv-c2>\.dv-card\{flex:1 1 380px;min-width:0\}/, 'seule carte du bloc : toute la largeur');
 });
 test('aucune mention « comme Warcraft Logs » sur la page DPS', () => {

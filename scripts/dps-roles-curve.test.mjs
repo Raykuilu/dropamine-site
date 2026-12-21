@@ -64,3 +64,16 @@ test('onglets de raid : noms courts à 390 px, complets à 1440 et 3440 ; raid v
   assert.ok(app.includes("if (z && z !== 'hyjal' && !Object.values(j?.lists ?? {}).some("), 'Onyxia vide = bientôt disponible');
   assert.ok(app.includes("const z = P().z || 'hyjal'"), '?z= toujours lu');
 });
+
+test('E26/E28 en production : raid ou rôle encore en lecture = « En cours de lecture » (Onyxia, soins et tanks de Barrow), jamais une liste de lignes vides', () => {
+  const mk = J => new Function('CV', 'num', 'J', app.match(/  const measured = [^\n]*\n/)[0] + app.match(/  const reading = [^\n]*\n/)[0] + '; return reading;')(CV, num, J);
+  const nul = line(0, 0).map(() => null), ok = { idx: { p80: 100, r100: null }, curve: line(100, 900) }, vide = { idx: { p80: null, r100: null }, val: { p80: null }, curve: nul, pending: false }, att = { idx: { r100: null }, pending: true };
+  const J = (lists, done) => ({ method: { pcts: G }, progress: { done }, lists: { single: lists, all: lists } });
+  assert.equal(mk(J({ dps: [ok] }, false))({ sc: 'single', rl: 'dps' }), false, 'dégâts mesurés');
+  assert.equal(mk(J({ dps: [vide, vide] }, false))({ sc: 'single', rl: 'dps' }), true, 'Onyxia : lignes à curve nulle');
+  assert.equal(mk(J({ heal: [att], tank: [att] }, false))({ sc: 'single', rl: 'heal' }), true, 'Barrow soins en attente');
+  assert.equal(mk(J({ heal: [{ idx: { r100: 98 }, val: { r100: 900 } }] }, false))({ sc: 'single', rl: 'heal' }), false, 'rang mondial lu');
+  assert.equal(mk(J({ dps: [vide] }, true))({ sc: 'single', rl: 'dps' }), false, 'lecture finie : l’état « pas de données » habituel');
+  assert.equal(mk(J({ dps: [vide] }, false))({ sc: 'single', rl: 'dps', b: '1084' }), false, 'un boss choisi garde son état propre');
+  assert.ok(app.includes("dvReadT: ['Reading in progress', 'En cours de lecture']"));
+});
