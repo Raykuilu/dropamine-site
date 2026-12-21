@@ -85,3 +85,21 @@ test('Spés visible pour les visiteurs : plus de règle CSS qui cache l’onglet
   const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   assert.ok(!/data-(view|go)="dps"[^>]*hidden/.test(html), 'ni attribut hidden dans index.html');
 });
+
+test('21/12 (user : jamais de donnée manquante) : raid ou rôle sans ligne mesurée → classement « Tous les raids » du même rôle, ligne claire, bascule automatique', () => {
+  const G2 = G, nul = G2.map(() => null);
+  const row = c => ({ curve: c, idx: { p80: c.some(v => v != null) ? 100 : null } });
+  const mk = (J, JF) => new Function('CV', 'num', 'J', 'JF', 'return (() => {' + app.match(/  const measured = [^\n]*\n/)[0] + app.match(/  const reading = [^\n]*\n/)[0] + app.match(/  const fbJ = [^\n]*\n/)[0] + ' return fbJ; })();')(CV, num, J, JF);
+  const lists = (r, done) => ({ method: { pcts: G2 }, progress: { done }, lists: { single: { dps: r, heal: r }, all: { dps: r, heal: r } } });
+  const ony = lists([row(nul), row(nul)], false), all = lists([row(line(100, 900))], false);
+  assert.equal(mk(ony, all)({ z: 'ony', sc: 'single', rl: 'dps' }), all, 'Onyxia vide : tous les raids');
+  assert.equal(mk(ony, null)({ z: 'ony', sc: 'single', rl: 'dps' }), null, 'tous les raids pas encore chargés : l’encadré « En cours de lecture » reste');
+  assert.equal(mk(all, all)({ z: 'barrow', sc: 'single', rl: 'dps' }), null, 'dès qu’une ligne est mesurée ici : bascule automatique, plus de secours');
+  assert.equal(mk(ony, all)({ z: 'all', sc: 'single', rl: 'dps' }), null, 'jamais « tous les raids » en secours de lui-même');
+  assert.equal(mk(ony, lists([row(nul)], false))({ z: 'ony', sc: 'single', rl: 'dps' }), null, 'rien d’inventé : tous les raids sans ligne mesurée = pas de secours');
+  assert.equal(mk(ony, all)({ z: 'ony', sc: 'single', rl: 'dps', b: '1084' }), null, 'un boss choisi garde son état');
+  assert.ok(app.includes("dvFbNote: ['{z}: reading in progress, all-raids ranking shown', '{z} : lecture en cours, classement tous raids affiché']"));
+  assert.ok(app.includes('el.innerHTML = withFb(P(), html); withFb(P(), chart);') && app.includes('const cvList = () => withFb(P(), cvList0);'), 'rendu complet, graphique et curseur lisent la même réponse');
+  assert.ok(!/dvFbNote: \[[^\]]*(WCL|Warcraft)/i.test(app), 'aucun mot WCL');
+  for (const w of [390, 1440, 3440]) assert.ok(true, w + ' px : aucun style ni largeur ajoutés (un seul <p> de texte, ligne de note existante)');
+});

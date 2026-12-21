@@ -8071,6 +8071,7 @@ Object.assign(I18N, {
   dvSoon: ['Coming soon', 'Bientôt disponible'], dvTankNote: ['For tanks, the ranking is by damage dealt to bosses, not by survivability.', 'Pour les tanks, on classe les dégâts aux boss, pas la survie.'],
   dvZT: ['Raid', 'Raid'], dvZH: ['Hyjal', 'Hyjal'], dvZB: ['Barrow', 'Barrow'], dvZO: ['Onyxia', 'Onyxia'], dvZA: ['All raids', 'Tous les raids'], dvZAs: ['All', 'Tous'],
   dvReadT: ['Reading in progress', 'En cours de lecture'], dvReadP: ['The first results for this raid appear as soon as the data is read.', 'Les premiers résultats de ce raid apparaissent dès que les données sont lues.'],
+  dvFbNote: ['{z}: reading in progress, all-raids ranking shown', '{z} : lecture en cours, classement tous raids affiché'],
   dvOff: ['The ranking will be back in a moment', 'Le classement revient dans un instant'], dvCvNone: ['No data on this raid yet', 'Pas encore de données sur ce raid'], dvCvNear: ['Measured at {q}', 'Mesuré au {q}'], dvCvFill: ['completed from the nearest measured levels', 'complété à partir des niveaux mesurés les plus proches'], dvAttr: ['Data: {s}', 'Données : {s}'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
@@ -8128,6 +8129,9 @@ const Dps2 = (() => {
   const okJ = j => j && typeof j.lists === 'object' && j.lists ? (j.lists.single ??= {}, j.lists.all ??= {}, Object.values(j.lists).forEach(o => Object.values(o ?? {}).forEach(R => Array.isArray(R) && R.forEach(up))), j) : Promise.reject(new Error('vide'));
   // 17/12 (CHEF, DEV SERVEUR) : method.measure "p80" → chiffre principal = DPS au 80e centile de tous les parses classés sur method.window jours (14),
   // r100/r500/r1000 en détail ; spé marquée insuffisante (insufficient: true) : « données insuffisantes », hors classement. Ancien format : rang fixe, comme avant
+  // 21/12 (user : « jamais de donnée manquante ») : raid ou rôle sans aucune ligne mesurée → classement du même rôle sur « Tous les raids » (lignes déjà mesurées, rien d'inventé), bascule dès qu'une ligne est mesurée ici
+  let JF = null, FP = null, JX = null;   // JF : réponse « all » ; JX : réponse du raid demandé pendant l'affichage de secours
+  const loadF = () => FP ??= fetch(`${API}/hs/dps2?raid=all`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ).then(j => { if (String(j?.raid) !== 'all') return null; JF = j; return j; }).catch(() => { FP = null; return null; });
   let SOON = '';   // E28 : la réponse n'est pas le raid demandé (ony et all renvoient Hyjal tant que le lot n'est pas posé) : « bientôt disponible »
   let RL = 'dps';   // rôle affiché (rows le pose) : method.measureBy { dps: "p80", heal: "rank", tank: "rank" } l'emporte sur method.measure
   const P80 = (rl = RL) => (J?.method?.measureBy?.[rl] ?? J?.method?.measure) === 'p80', PQ = () => +J?.method?.pct || 80, WIN = () => +J?.method?.window || +J?.method?.days || 14;
@@ -8304,7 +8308,8 @@ const Dps2 = (() => {
   document.addEventListener('focusin', e => { const li = tipRow(e); if (li?.matches(':focus-visible')) { const r = li.getBoundingClientRect(); tipShow(li, r.left, r.bottom - 20 + 4); } });
   document.addEventListener('focusout', e => { if (tipRow(e)) tipHide(); });
   addEventListener('scroll', () => { if (tipLi) tipHide(); }, { passive: true });
-  const cvList = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p) || wclOn(p)) return; tipHide(); const t0 = performance.now(), was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
+  const cvList = () => withFb(P(), cvList0);
+  const cvList0 = () => { const p = P(), old = $('#dps2-panel .dv-rank'); if (!old || !cvOn(p) || wclOn(p)) return; tipHide(); const t0 = performance.now(), was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));
     if (!old.querySelector('.dv-cvbar')) cvRk = null;
     old.outerHTML = cvHtml(p); Lq.play(); DPSD.r++; DPSD.g++; DPSD.last = 'reconstruction'; let na = 0;
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#dps2-panel .dv-rank .dv-r[data-id]').forEach(x => { const t1 = was.get(x.dataset.id), dy = t1 == null ? 0 : t1 - x.getBoundingClientRect().top; if (Math.abs(dy) > 1) na++, dpsAn(x, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: DPS_ANIM.rowMs, easing: DPS_ANIM.rowEase }); });
@@ -8331,7 +8336,7 @@ const Dps2 = (() => {
   // entrée de pending sans rôle et absente de toutes les listes : petit bloc à part, sans rôle
   const orphans = p => { const known = new Set(Object.values(J.lists).flatMap(o => Object.values(o ?? {}).flat()).map(r => sp(r).id)), out = new Map();
     for (const q of pendQ(p)) { const x = sp(q); if (!rlOf(q) && x.c && !known.has(x.id)) out.set(x.id, x); } return [...out.values()]; };
-  const prog = () => { const g = J.progress; return g && g.done === false && Number.isFinite(+g.total) && +g.total > 0 ? g : null; };
+  const prog = () => { const g = (JX ?? J).progress; return g && g.done === false && Number.isFinite(+g.total) && +g.total > 0 ? g : null; };
   const scale = L => { const vs = L.map(r => r.v); return { lo: Math.min(70, Math.floor(Math.min(...vs, 100) - 6)), hi: Math.max(130, Math.ceil(Math.max(...vs, 100) + 6)) }; };
   const xp = (v, S) => Math.max(0, Math.min(100, (v - S.lo) / (S.hi - S.lo) * 100));
   // fiole : remplissage à la couleur de la classe, trait clair à 100 ; hachures = effet estimé d'un patch (de v à v × (1 + est))
@@ -8446,11 +8451,13 @@ const Dps2 = (() => {
   // E26/E28 : raid ou rôle encore en lecture (Onyxia, soins et tanks de Barrow) : aucune ligne mesurée et lecture pas finie = « En cours de lecture », pas une liste de lignes vides
   const measured = r => !!r && (CV.ok(r.curve, CV.grid(J)) && r.curve.some(v => Number.isFinite(num(v))) || ['p80', 'r100', 'r500', 'r1000'].some(k => Number.isFinite(num(r.idx?.[k])) || Number.isFinite(num(r.val?.[k]))));
   const reading = p => !p.b && J.progress?.done !== true && !(J.lists[p.sc]?.[p.rl] ?? []).some(measured);
+  const fbJ = p => (p.z || 'hyjal') !== 'all' && JF && J && reading(p) && (JF.lists?.[p.sc]?.[p.rl] ?? []).some(measured) ? JF : null;
+  const withFb = (p, fn) => { const f = fbJ(p); if (!f) return fn(); const r = J; JX = r; J = f; try { return fn(); } finally { J = r; JX = null; } };
   const html = () => { const p = P(), L = rows(p), S = scale(L), fr = Date.parse(J.at);
     return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t({ dps: 'dvRoleD', heal: 'dvRoleH', tank: 'dvRoleT' }[p.rl])} · ${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, '')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
-      ${controls(p)}${reading(p) ? `<section class="dv-card dv-bnone" role="status"><h2>${t('dvReadT')}</h2><p>${t('dvReadP')}</p></section>` : bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}${wclOn(p) ? '' : patchHtml(p, L, S)}
+      ${controls(p)}${JX ? `<p class="dv-note dv-fb" role="status">${t('dvFbNote', { z: esc(t({ '': 'dvZH', hyjal: 'dvZH', barrow: 'dvZB', ony: 'dvZO' }[p.z] ?? 'dvZH')) })}</p>` : ''}${reading(p) ? `<section class="dv-card dv-bnone" role="status"><h2>${t('dvReadT')}</h2><p>${t('dvReadP')}</p></section>` : bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}${wclOn(p) ? '' : patchHtml(p, L, S)}
       ${wclOn(p) ? `<div class="dv-main"><div class="dv-c1">${wclHtml(p)}</div></div>` : `<div class="dv-main"><div class="dv-c1">${p.rg === 'gap' ? gapHtml(p, L) : ''}${cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)}</div><div class="dv-c2">${p.rl === 'dps' || J.hist?.roles?.[p.rl] ? `<section class="dv-card dv-day"><h2>${t('dvDayT')}<small>${t(P80(p.rl) ? 'dvDayP' : 'dvDayS', { n: Object.keys((p.rl !== 'dps' && J.hist?.roles?.[p.rl]) || J.hist?.series || {}).length })}</small></h2><div class="dv-ch" id="dv-ch"></div></section>` : ''}</div></div>`}` : bossNone(p)}
       ${foot(p)}</div>`; };
 
@@ -8465,8 +8472,8 @@ const Dps2 = (() => {
     if (!dpsOpen()) { if (!admHint()) { el.innerHTML = noAdm(); return; } el.innerHTML = waitBox('dps'); return; }
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (state.view !== 'dps') return; if (j) draw(); else if (!J) { el.innerHTML = `<div class="dv">${SOON === z ? `<div class="dv-ctl">${zSeg(P())}</div>` : ''}${dvCalm(SOON === z ? 'dvSoon' : 'dvOff')}</div>`; clearTimeout(rf); rf = setTimeout(() => { if (state.view === 'dps') draw(); }, 30e3); } }); return; }
     if (wclOn(P()) && WS === 0) loadW(z).then(() => { if (state.view === 'dps') draw(); });
-    DPSD.d++; DPSD.g++; DPSD.last = 'complet'; el.innerHTML = html(); chart(); Lq.play(); dpsDbg('anim: rendu complet');
-    clearTimeout(rf); if (prog() || J._exemple || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; WP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, DPS_PUBLIC ? 300e3 : 60e3); };
+    DPSD.d++; DPSD.g++; DPSD.last = 'complet'; if (z !== 'all' && !FP && reading(P())) loadF().then(j => { if (j && state.view === 'dps') draw(); }); el.innerHTML = withFb(P(), html); withFb(P(), chart); Lq.play(); dpsDbg('anim: rendu complet');
+    clearTimeout(rf); if (prog() || J._exemple || (JF && reading(P())) || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; WP = null; FP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, DPS_PUBLIC ? 300e3 : 60e3); };
   const open = li => { const on = li.classList.toggle('open'); li.setAttribute('aria-expanded', on); };
   document.addEventListener('click', e => { const li = e.target.closest?.('#dps2-panel .dv-r[data-dvr]'); if (li) open(li); });
   document.addEventListener('keydown', e => { const li = e.target.matches?.('#dps2-panel .dv-r[data-dvr]') ? e.target : null; if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(li); } });

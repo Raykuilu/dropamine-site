@@ -39,7 +39,7 @@ test('E19 : en mode WCL, libellé « p95 · dégâts aux boss · 14 j » à la p
 test('E19 : 503 « pas encore de données » = attente, pas une panne ; relance toutes les 60 s', () => {
   const l = fn('const loadW = z =>');
   assert.ok(l.includes('/hs/dps-wcl?raid=') && l.includes("r.status === 503 && /pas encore/.test(j?.error ?? '') ? 'wait' : 'off'") && l.includes('if (WS !== 200)'), 'la dernière vue reste si la relecture échoue');
-  assert.ok(app.includes("(wclOn(P()) && WS !== 200)) rf = setTimeout(function again()") && app.includes('JP = null; WP = null; load(z)'));
+  assert.ok(app.includes("(JF && reading(P())) || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again()") && app.includes('JP = null; WP = null; FP = null; load(z)'));
   assert.ok(app.includes("Calcul en cours, premières données dans quelques heures") && app.includes('Calculation in progress, first data in a few hours'));
   assert.ok(app.includes('bossHas(p) || wclOn(p)'), 'jamais de page blanche');
 });

@@ -231,7 +231,7 @@ test('boss sans données (17/12, user : « ces liens envoient vers une page DPS 
 
 test('rendu de a3747e36 (17/12, user : « ça fonctionnait parfaitement ») : liste refaite à chaque cran, Lq.play 1,4 s, FLIP 420 ms ; plus de bouton Animations ; ?dbg=1 à l’écran ; pouce jamais réécrit', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  const fn = app.match(/  const cvList = \(\) => \{[\s\S]*?\n  document\.addEventListener\('pointerdown'/)[0];
+  const fn = app.match(/  const cvList0 = \(\) => \{[\s\S]*?\n  document\.addEventListener\('pointerdown'/)[0];
   assert.ok(fn.includes("old.outerHTML = cvHtml(p); Lq.play();"), 'reconstruction + liquide');
   assert.ok(fn.includes("const t0 = performance.now(), was = new Map([...old.querySelectorAll('.dv-r[data-id]')].map(x => [x.dataset.id, x.getBoundingClientRect().top]));"), 'positions lues AVANT le remplacement');
   assert.ok(fn.indexOf('was = new Map') < fn.indexOf('old.outerHTML') && fn.indexOf('old.outerHTML') < fn.indexOf('translateY'), 'FLIP : avant, remplacement, puis animate');
