@@ -149,3 +149,7 @@ test('menu « Spés » (FR/EN) ; DPS_PUBLIC = true : prend la place de Raids (me
   assert.ok(html.includes('data-view="raids"') && html.includes('data-go="raids"'), 'index.html intact : Raids reste tant que le drapeau est false');
   assert.match(app, /^const DPS_PUBLIC = false;/m);
 });
+
+test('notes du serveur : celles qui citent la source interne (bossdps, WCL, Warcraft Logs) ne sont pas affichées', () => {
+  assert.ok(app.includes("!/bossdps|\\bWCL\\b|Warcraft/i.test(x) && (p8 || !/centile|percentile/i.test(x))"));
+});

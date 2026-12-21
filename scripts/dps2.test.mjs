@@ -134,7 +134,7 @@ test('mesure au rang fixe (17/12, CHEF, kit B de DEV SERVEUR) : DPS du 100e, 500
   assert.doesNotMatch(mod, /t\('dvPc|dvMed|pcL\(|r\.idx\?\.\[p\.pc\]/, 'plus de réglage de centile');
   for (const k of ['dvPcT', 'dvPcB', 'dvMed']) assert.doesNotMatch(app, new RegExp(`\\b${k}: \\[`));
   for (const k of ['dvGapS', 'dvDayS', 'dvFoot', 'dvPatchD', 'dvC1']) { const m = app.match(new RegExp(`\\b${k}: \\[([\\s\\S]*?)\\],`))[1]; assert.doesNotMatch(m, /95|centile|percentile/i, k); }
-  assert.match(mod, /\.filter\(x => x && \(p8 \|\| !\/centile\|percentile\/i\.test\(x\)\)\)/, 'notes du serveur qui parlent encore de centile : écartées');
+  assert.match(mod, /\.filter\(x => x && !\/bossdps\|\\bWCL\\b\|Warcraft\/i\.test\(x\) && \(p8 \|\| !\/centile\|percentile\/i\.test\(x\)\)\)/, 'notes du serveur qui parlent encore de centile : écartées');
   // ancien format ramené à la nouvelle forme au chargement
   const up = new Function('return ' + mod.match(/const up = (r => \{[\s\S]+?o\.idx = o\.idx95; \});/)[1])();
   const o = { idx: { 95: 112, 75: 108, 50: 101 }, idxPhoto: { 95: 110 }, perBoss: { 1: { idx95: 104, p95: 900 } }, region: { EU: { idx95: 113 } } }; up(o);
