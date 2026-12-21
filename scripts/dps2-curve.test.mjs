@@ -110,7 +110,7 @@ test('glissement du curseur (17/12, user) : réordonnancement LIVE et instantan�
 
 test('graduation des scores (17/12, user) : une seule, au-dessus de la ligne 1, repères réguliers, grille très légère, échelle figée pendant le glissement, « percentile non mesuré »', () => {
   const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  assert.ok(app.includes('[10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6)'));
+  assert.ok(app.includes('[1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000].find(s => Math.floor(hi / s) - Math.ceil(lo / s) + 1 <= 6)'));
   assert.ok(app.includes("cvAxis(spc, sv, 'dv-cvaxb')"));
   assert.ok(app.includes('S = d0 && scHi > 0 ? { lo: 0, hi: scHi / d0 * 100 } : S0;'), 'échelle fixe');
   assert.ok(app.includes('bar(r.ix ?? r.v, S, r, null, true)'));

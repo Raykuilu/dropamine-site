@@ -1,0 +1,40 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+// 21/12 (CHEF) : Soins et Tanking avec curve / box / refCurve par rôle, vue boîte et vue barres (logique extraite de site/app.js)
+const app = readFileSync(new URL('../site/app.js', import.meta.url), 'utf8');
+const num = v => v == null || v === '' ? NaN : +v;
+const CV = new Function('num', `${app.match(/  const CV = \{[\s\S]*?\n  \};\n/)[0]}; return CV;`)(num);
+const G = Array.from({ length: 21 }, (_, i) => i * 5), line = (a, b) => G.map(p => a + (b - a) * p / 100);
+const part = new Function('J', app.match(/  const cvRef = [^\n]*\n/)[0] + app.match(/  const cvNice = [^\n]*\n/)[0] + app.match(/  const cvTicks = [^\n]*\n/)[0] + '; return { cvRef, cvNice, cvTicks };');
+
+test('refCurve : par portée (dégâts, E14) ou par rôle ; jamais celle des dégâts pour un autre rôle', () => {
+  const dps = line(500, 900), heal = line(20, 60);
+  const a = part({ method: { refCurve: { single: dps } } });
+  assert.equal(a.cvRef({ rl: 'dps', sc: 'single' }), dps); assert.equal(a.cvRef({ rl: 'heal', sc: 'single' }), null); assert.equal(a.cvRef({ rl: 'tank', sc: 'single' }), null);
+  const b = part({ method: { refCurve: { dps: { single: dps }, heal: { single: heal } } } });
+  assert.equal(b.cvRef({ rl: 'heal', sc: 'single' }), heal); assert.equal(b.cvRef({ rl: 'dps', sc: 'single' }), dps); assert.equal(b.cvRef({ rl: 'tank', sc: 'single' }), null);
+  assert.equal(part({}).cvRef({ rl: 'heal', sc: 'all' }), null);
+});
+
+test('repères de l’axe : 6 au plus, dans la plage, pour des dégâts, des soins et des scores de tank', () => {
+  const { cvTicks, cvNice } = part({});
+  for (const hi of [3, 8, 40, 100, 900, 1400, 25000, 62000]) { const t = cvTicks(0, hi); assert.ok(t.length >= 2 && t.length <= 7, hi + ' : ' + t.length); assert.ok(t.every(v => v >= 0 && v <= hi)); }
+  assert.deepEqual(cvTicks(0, 1400), [0, 250, 500, 750, 1000, 1250]); assert.deepEqual(cvTicks(0, 100), [0, 20, 40, 60, 80, 100]);   // dégâts : inchangé
+  for (const m of [3.2, 17, 130, 4200, 61000]) { const n = cvNice(m); assert.ok(n >= m && n < 2.6 * m, m + ' → ' + n); }
+});
+
+test('vue boîte et barres sur des courbes de soins et de tank : rang, boîte, indice par rapport à la médiane de la référence', () => {
+  for (const [lo, hi] of [[20, 60], [3, 9]]) {
+    const R = [line(lo, hi), line(lo * 1.2, hi * 1.2), line(lo * .8, hi * .8)].map((curve, i) => ({ id: 's' + i, curve, box: { best: hi * 2 } }));
+    R.forEach(r => { const b = CV.box(r.curve, G, r); assert.ok(b && b.lo < b.q1 && b.q1 < b.med && b.med < b.q3 && b.q3 < b.hi && b.best > b.hi); });
+    const ref = line(lo, hi), K = CV.rank(R, G, 80, null, ref);
+    assert.deepEqual(K.rows.map(x => x.r.id), ['s1', 's0', 's2']); assert.equal(K.med, CV.at(ref, G, 80));
+    assert.ok(K.rows.every(x => x.idx > 0)); assert.equal(K.insufficient.length, 0);
+    const Z = CV.rank(R, G, 80, null, null); assert.ok(Math.abs(Z.rows[1].idx - 100) < 1e-9, 'sans référence : médiane des spés mesurées');
+  }
+});
+
+test('un rôle sans courbe garde le rendu par rang ; avec courbe, la note « rangs mondiaux » n’apparaît plus', () => {
+  assert.ok(app.includes("(J.lists[p.sc]?.[p.rl] ?? []).some(r => CV.ok(r.curve, CV.grid(J)))"), 'cvOn est par rôle');
+  assert.ok(app.includes("${p.rl !== 'dps' ? `<p class=\"dv-note dv-rolen\""), 'la note reste dans rankHtml seulement');
+  assert.ok(!/cvHtml = [\s\S]*?dvRoleNote/.test(app.slice(app.indexOf('const cvHtml'), app.indexOf('const cvHtml') + 9000)), 'cvHtml ne cite pas la note');
+});
