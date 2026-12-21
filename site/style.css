@@ -3556,8 +3556,6 @@ body:has(>.xm-snow){isolation:isolate}   /* la neige passe au-dessus du fond de 
 #get .appl-l{margin-top:0;color:var(--cream)}.appl-c{display:grid;gap:14px;align-content:start}
 @media(max-width:720px){.appl,.appl-s{grid-template-columns:minmax(0,1fr)}.appl h2{font-size:var(--fs-28)}}
 /* Classement DPS (16/12) : admins seulement (html.adm, posé dès le premier rendu puis par /me) */
-html:not(.adm) :is(.tabs [data-view="dps"],.tabbar [data-go="dps"]){display:none}
-html.adm .tabs [data-view="dps"][hidden]{display:unset}html.adm .tabbar [data-go="dps"][hidden]{display:flex}   /* avant la réponse de /me */
 /* Codex → classement : nom de classe cliquable (admins) */
 .cx-dps{text-decoration:none}.cx-dps:hover .cx-nm{text-decoration:underline}
 

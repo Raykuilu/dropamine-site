@@ -77,3 +77,11 @@ test('E26/E28 en production : raid ou rôle encore en lecture = « En cours de l
   assert.equal(mk(J({ dps: [vide] }, false))({ sc: 'single', rl: 'dps', b: '1084' }), false, 'un boss choisi garde son état propre');
   assert.ok(app.includes("dvReadT: ['Reading in progress', 'En cours de lecture']"));
 });
+
+test('Spés visible pour les visiteurs : plus de règle CSS qui cache l’onglet hors admin (bug du 21/12)', () => {
+  const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
+  assert.ok(!/html:not\(\.adm\)[^{]*(data-view="dps"|data-go="dps")/.test(css), 'aucune règle ne masque Spés aux visiteurs');
+  assert.ok(!/html\.adm \.tab(s|bar) \[data-(view|go)="dps"\]/.test(css));
+  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.ok(!/data-(view|go)="dps"[^>]*hidden/.test(html), 'ni attribut hidden dans index.html');
+});
