@@ -124,3 +124,28 @@ test('A : spé sans parses à ce niveau = niveau mesuré le plus proche (≈, in
   assert.match(css, /\.dv-nr\{/); assert.ok(css.indexOf('.dv-nr{') < css.indexOf('/* ==== Charte typo D2'));
   assert.ok(app.includes('x.fl ? nm2(x.d).replace'), 'vue boîte : courbe complétée, même repère');
 });
+
+// 18/12 (CHEF) : soins et tanks sur la même page ; page renommée « Spés » ; menu prêt pour remplacer Raids (DPS_PUBLIC, non activé)
+test('rôles : sélecteur Dégâts / Soins / Tanking, unité par rôle venue de l’API sinon constantes, plus de « DPS » en dur', () => {
+  assert.ok(app.includes("[['dps', t('dvRoleD')], ['heal', t('dvRoleH')], ['tank', t('dvRoleT')]]"));
+  assert.ok(app.includes("dvRoleD: ['Damage', 'Dégâts'], dvRoleH: ['Healing', 'Soins'], dvRoleT: ['Tanking', 'Tanking']"));
+  const u = app.match(/const roleUnit = [^\n]*/)[0];
+  const f = new Function('J', 't', u + '; return roleUnit;');
+  const J = { method: {} }, ru = f(J, k => k === 'dvUnitT' ? 'score' : k);
+  assert.equal(ru({ rl: 'dps' }), 'DPS'); assert.equal(ru({ rl: 'heal' }), 'HPS'); assert.equal(ru({ rl: 'tank' }), 'score');
+  J.method = { unit: { tank: 'dtps' }, metric: { heal: 'hps2' } }; assert.equal(ru({ rl: 'tank' }), 'DTPS'); assert.equal(ru({ rl: 'heal' }), 'HPS2'); J.method = { metric: 'dps' }; assert.equal(ru({ rl: 'heal' }), 'HPS');
+  assert.ok(app.includes("{ dps: 'dvRoleD', heal: 'dvRoleH', tank: 'dvRoleT' }[p.rl])} · ${t('dvSub')}"), 'sous-titre par rôle');
+  assert.ok(app.includes("dpsTitle: ['Spec ranking', 'Classement des spés']"));
+  const D = app.slice(app.indexOf('dpsTitle: ['), app.indexOf('const RENDER'));
+  assert.ok(!/dvFoot\w*: \['DPS|'DPS :/.test(D), 'plus de « DPS » en tête de texte');
+  assert.ok(app.includes("(J.lists[p.sc]?.[p.rl] ?? []).some(r => CV.ok(r.curve, CV.grid(J)))"), 'sans courbe pour le rôle : rendu par rang, pas de page vide');
+});
+test('menu « Spés » (FR/EN) ; DPS_PUBLIC = true : prend la place de Raids (menus, ?p=raids, liens internes) ; false : Raids intact', () => {
+  assert.ok(app.includes("'tb.dps': ['Specs', 'Spés']"));
+  assert.ok(app.includes("b.hidden = !(DPS_PUBLIC || me?.admin);"));
+  assert.ok(app.includes("const specsNav = () => { if (!DPS_PUBLIC) return;") && app.includes("r.hidden = true; d.hidden = false; r.before(d);"));
+  assert.ok(app.includes("(DPS_PUBLIC && q.get('p') === 'raids' ? 'dps' : null)") && app.includes("if (DPS_PUBLIC && patch.view === 'raids') patch = { ...patch, view: 'dps' };"));
+  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('data-view="raids"') && html.includes('data-go="raids"'), 'index.html intact : Raids reste tant que le drapeau est false');
+  assert.match(app, /^const DPS_PUBLIC = false;/m);
+});

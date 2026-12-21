@@ -55,7 +55,7 @@ test('classement d’un boss : perBoss[e].curve', () => {
 
 test('rendu du curseur (17/12, maquette C) : derrière la présence de curve, admin, direct et monde seulement ; l’ancien rendu reste sinon', () => {
   const css = readFileSync(new URL('../site/style.css', import.meta.url), 'utf8');
-  assert.ok(app.includes("const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J);"));
+  assert.ok(app.includes("const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J) && (J.lists[p.sc]?.[p.rl] ?? []).some(r => CV.ok(r.curve, CV.grid(J)));"));
   assert.ok(app.includes('cvOn(p) ? cvHtml(p) : rankHtml(p, L, S)'));   // sans curve : rankHtml, comme avant
   assert.ok(app.includes("cvOn(p) ? cvPanel(p) : ''"));
   assert.ok(app.includes("['rl', 'sc', 'md', 'pc', 'rg', 'z', 'b', 'q', 'src']"));   // q dans l'URL

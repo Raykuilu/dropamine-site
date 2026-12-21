@@ -617,6 +617,8 @@ const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } 
 // ouverture publique de la page DPS (18/12, CHEF) : UN SEUL drapeau. false = admins seulement (état actuel) ; seul l'utilisateur décide de le passer à true
 const DPS_PUBLIC = false;
 const dpsOpen = () => DPS_PUBLIC || !!Bnet.admin?.();
+// DPS_PUBLIC = true : la page Spés prend la place de Raids dans les deux menus, ?p=raids et tout lien interne vers Raids y mènent ; false : rien ne change pour le public
+const specsNav = () => { if (!DPS_PUBLIC) return; document.querySelectorAll('.tabs, .tabbar').forEach(n => { const r = n.querySelector('[data-view="raids"],[data-go="raids"]'), d = n.querySelector('[data-view="dps"],[data-go="dps"]'); if (r && d) { r.hidden = true; d.hidden = false; r.before(d); } }); };
 const dpsBoss = (html, raid, e) => dpsOpen() && raid && e != null && dpsCovers(raid, e) ? `<a class="bslink" href="?p=dps&amp;z=${encodeURIComponent(raid)}&amp;b=${encodeURIComponent(e)}" data-dpsgo="${esc(raid)}|${esc(e)}">${html}</a>` : html;
 document.addEventListener('click', e => { const a = e.target.closest?.('[data-dpsgo]'); if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   e.preventDefault(); const [z, b] = a.dataset.dpsgo.split('|'); go({ view: 'dps', d2: { z, b } }); });
@@ -6781,7 +6783,7 @@ const Bnet = (() => {
       if (me) { lost = false; try { localStorage.removeItem('loginPending'); } catch { /* rien */ } }
       try { if (me) localStorage.setItem('dropSess', '1'); else if (r.status === 401) localStorage.removeItem('dropSess'); } catch { /* rien */ }
       try { localStorage.setItem('dropAdm', me?.admin ? '1' : '0'); } catch { /* rien */ }
-      document.documentElement.classList.toggle('lx', !!me?.admin); document.documentElement.classList.toggle('adm', !!me?.admin); $$('.tabs [data-view="dps"],.tabbar [data-go="dps"]').forEach(b => { b.hidden = !me?.admin; }); fitTabbar();   /* adm : entrées réservées aux admins (DPS, 16/12) */
+      document.documentElement.classList.toggle('lx', !!me?.admin); document.documentElement.classList.toggle('adm', !!me?.admin); $$('.tabs [data-view="dps"],.tabbar [data-go="dps"]').forEach(b => { b.hidden = !(DPS_PUBLIC || me?.admin); }); fitTabbar();   /* adm : entrées réservées aux admins (DPS, 16/12) */
       document.documentElement.classList.toggle('ts', !!me?.admin && (() => { try { return localStorage.getItem('dropTs') !== '0'; } catch { return true; } })());   // échelle typo : admins d'abord
       appPage(CLIENT_OPEN || !!me?.admin);
       document.documentElement.classList.add('cc');   // couleurs de classe B : pour tous depuis le 09/12 (user « go live »)   // lisibilité B (09/12) : admins seulement pour l'instant
@@ -7128,13 +7130,14 @@ const io = 'IntersectionObserver' in window && !reduce
 $$('.reveal').forEach(el => io ? io.observe(el) : el.classList.add('in'));
 
 /* ---------- Navigation : l'adresse porte l'état (partage, retour arrière) ---------- */
+specsNav();
 const tabs = $$('.tabs button[data-view]');   // l'onglet Wrapped (data-wr) ouvre le Wrapped, pas une vue
 // noms d'adresse des vues : Noël s'appelle ?p=christmas (15/12) ; anciens noms gardés comme alias
 const P_ALIAS = { christmas: 'noel', secret: 'noel', 'secret-stranger': 'noel', dps2: 'dps' };   // ?p=dps2 (v2 avant le remplacement) → ?p=dps, sans entrée d'historique
 function readUrl() {
   const q = new URLSearchParams(location.search);
-  const v = P_ALIAS[q.get('p')] || q.get('p');
-  if (P_ALIAS[q.get('p')] || v === 'noel') { q.set('p', v === 'noel' ? 'christmas' : v); history.replaceState(null, '', '?' + q + location.hash); }   // ?p=noel, ?p=secret… → ?p=christmas
+  const al = P_ALIAS[q.get('p')] || (DPS_PUBLIC && q.get('p') === 'raids' ? 'dps' : null), v = al || q.get('p');
+  if (al || v === 'noel') { q.set('p', v === 'noel' ? 'christmas' : v); history.replaceState(null, '', '?' + q + location.hash); }   // ?p=noel, ?p=secret… → ?p=christmas
   // ?p= inconnu : la vraie page 404 (comme un chemin inconnu), au lieu d'un accueil silencieux (audit, Accueil)
   if (v && !VIEWS.includes(v)) { location.replace('/404.html'); return; }
   state.view = VIEWS.includes(v) ? v : (q.get('bnet') ? 'join' : q.get('c') ? 'char' : q.get('g') ? 'guild' : 'home');
@@ -8020,7 +8023,8 @@ const DPS_IC = { '4/combat': 'ability_backstab', '4/subtlety': 'ability_stealth'
   '5/discipline': 'spell_holy_powerwordshield', '1/protection': 'ability_warrior_defensivestance', '2/protection': 'spell_holy_devotionaura', '11/guardian': 'ability_racial_bearform' };
 // Classement DPS : clés communes (titre, rôles, régions, flèches, lien du Codex), lues par la v2 ; l'ancien classement est retiré (16/12)
 Object.assign(I18N, {
-  dpsTitle: ['DPS Rankings', 'Classement DPS'],
+  dpsTitle: ['Spec ranking', 'Classement des spés'],
+  dvRoleD: ['Damage', 'Dégâts'], dvRoleH: ['Healing', 'Soins'], dvRoleT: ['Tanking', 'Tanking'], dvUnitT: ['score', 'score'], dvMenu: ['Specs', 'Spés'],
   dpHeal: ['Healing', 'Soins'],
   dpTank: ['Tank', 'Tank'],
   dpRole: ['Role', 'Rôle'],
@@ -8042,7 +8046,7 @@ function renderRaids() { Raids.render(); }
 Object.assign(I18N, {
   dvSub: ['What moved this week, then the ranking. Index: 100 = the average spec, boss by boss.', 'Ce qui bouge cette semaine, puis le classement. Indice : 100 = spé moyenne, boss par boss.'],
   dvEx: ['Mock-up', 'Maquette'], dvExS: ['example data', 'données d’exemple'], dvLive: ['Live', 'Live'], dvPhoto: ['Thursday snapshot', 'Photo du jeudi'],
-  dvPhotoS: ['Thursday snapshot · {d} · 13:00 UTC', 'Photo du jeudi · {d} · 13:00 UTC'], dvPhotoN2: ['Order and indices of the Thursday snapshot; the DPS shown are today’s.', 'Ordre et indices de la photo du jeudi ; les DPS affichés sont ceux du jour.'], dvPhotoN: ['Order of the Thursday snapshot; the figures shown are today’s.', 'Ordre de la photo du jeudi ; les chiffres affichés sont ceux du jour.'],
+  dvPhotoS: ['Thursday snapshot · {d} · 13:00 UTC', 'Photo du jeudi · {d} · 13:00 UTC'], dvPhotoN2: ['Order and indices of the Thursday snapshot; the figures shown are today’s.', 'Ordre et indices de la photo du jeudi ; les chiffres affichés sont ceux du jour.'], dvPhotoN: ['Order of the Thursday snapshot; the figures shown are today’s.', 'Ordre de la photo du jeudi ; les chiffres affichés sont ceux du jour.'],
   dvOne: ['Single target', 'Cible unique'], dvAll: ['All bosses', 'Tous les boss'], dvScope: ['Bosses', 'Boss'], dvMode: ['Data', 'Données'], dvAff: ['Refine', 'Affiner'],
   dvC1: ['{m} of the {k} best', '{m} du {k} meilleur'], dvC1E: ['{k}-best equivalent {m} (boss average)', '{m} équivalent du {k} (moyenne des boss)'],
   dvEqN: ['All bosses: equivalent value drawn from the average index, consistent with the rank; pick a boss for the measured {m}.', 'Tous les boss : valeur équivalente tirée de l’indice moyen, cohérente avec le rang ; choisissez un boss pour le {m} mesuré.'], dvLessK: ['fewer than {k} ranked', 'moins de {k} classés'], dvNK: ['{n} ranked', '{n} classés'], dvNPlus: ['{n}+ ranked', '{n}+ classés'], dvIdxT: ['Index {v}', 'Indice {v}'],
@@ -8070,7 +8074,7 @@ Object.assign(I18N, {
   dvCvFew: ['{n} parses, too few near that level', '{n} parses, trop peu près de ce niveau'],
   dvCvNo: ['Not enough data', 'Données insuffisantes'], dvCvN: ['{n} parses · at least {m} needed', '{n} parses · il en faut au moins {m}'],
   dvCvNoteBox: ['Box: quartile 1 to 3 · line: median · whiskers: 5th to 95th percentile · dot: best parse ({d} days). Hover a row for the figures.', 'Boîte : quartile 1 à 3 · trait : médiane · fils : 5e à 95e percentile · point : meilleur parse ({d} j). Survolez une ligne pour les chiffres.'],
-  dvCvNoteBar: ['Each bar: the spec’s {m} at the chosen percentile. The ranking reorders; the arrow is the rank gained or lost against the median.', 'Chaque barre : le {m} de la spé au percentile choisi. Le classement se réordonne ; la flèche est le rang gagné ou perdu par rapport à la médiane.'], dvC1P: ['{o} percentile ({d} days)', '{o} percentile ({d} jours)'], dvInsuf: ['no data yet', 'pas encore de données'], dvRankMP: ['Measure: {o} percentile of all ranked parses over {d} days. The {k}, {k2} and {k3} best come as detail.', 'Mesure : {o} percentile de tous les parses classés sur {d} jours. Le {k}, le {k2} et le {k3} meilleur viennent en détail.'], dvFootP: ['DPS: every ranked parse of the last {d} days, boss by boss. Main figure: the {o} percentile (80 % of the parses are below it). Index: 100 = the role median, boss by boss; the rank comes from it. {k}, {k2} and {k3} best: detail. A ≈ mark means the value is taken at the nearest measured level. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.', 'DPS : tous les parses classés des {d} derniers jours, boss par boss. Chiffre principal : le {o} percentile (80 % des parses en dessous). Indice : 100 = médiane du rôle, boss par boss ; le rang en découle. {k}, {k2} et {k3} meilleur : en détail. Un ≈ signale une valeur prise au niveau mesuré le plus proche. Petit échantillon sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendO: ['Pending, role not known yet:', 'En attente, rôle pas encore connu :'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
+  dvCvNoteBar: ['Each bar: the spec’s {m} at the chosen percentile. The ranking reorders; the arrow is the rank gained or lost against the median.', 'Chaque barre : le {m} de la spé au percentile choisi. Le classement se réordonne ; la flèche est le rang gagné ou perdu par rapport à la médiane.'], dvC1P: ['{o} percentile ({d} days)', '{o} percentile ({d} jours)'], dvInsuf: ['no data yet', 'pas encore de données'], dvRankMP: ['Measure: {o} percentile of all ranked parses over {d} days. The {k}, {k2} and {k3} best come as detail.', 'Mesure : {o} percentile de tous les parses classés sur {d} jours. Le {k}, le {k2} et le {k3} meilleur viennent en détail.'], dvFootP: ['Ranking: every ranked parse of the last {d} days, boss by boss. Main figure: the {o} percentile (80 % of the parses are below it). Index: 100 = the role median, boss by boss; the rank comes from it. {k}, {k2} and {k3} best: detail. A ≈ mark means the value is taken at the nearest measured level. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.', 'Classement : tous les parses classés des {d} derniers jours, boss par boss. Chiffre principal : le {o} percentile (80 % des parses en dessous). Indice : 100 = médiane du rôle, boss par boss ; le rang en découle. {k}, {k2} et {k3} meilleur : en détail. Un ≈ signale une valeur prise au niveau mesuré le plus proche. Petit échantillon sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'], dvProg: ['Computing: {r} / {n} cells read', 'En cours de calcul : {r} / {n} cases lues'], dvPendR: ['pending', 'en attente'], dvPendO: ['Pending, role not known yet:', 'En attente, rôle pas encore connu :'], dvPendB: ['{n} pending', '{n} en attente'], dvKfTop1: ['Top · single target', 'En tête · cible unique'], dvKfTopA: ['Top · all bosses', 'En tête · tous les boss'],
   dvKfRise: ['Biggest rise', 'Plus forte hausse'], dvKfGap: ['Biggest EU / US gap', 'Plus gros écart EU / US'], dvKfAll: ['With several targets', 'Avec plusieurs cibles'],
  
   dvLow: ['small sample', 'échantillon faible'], dvLowT: ['Fewer than {n} characters', 'Moins de {n} personnages'],
@@ -8079,8 +8083,8 @@ Object.assign(I18N, {
   dvMore: ['See all {n} specs', 'Voir les {n} spés'], dvLess: ['Top 8 only', 'Le top 8 seulement'],
   dvGapT: ['EU vs US', 'EU face à US'], dvGapS: ['100th best, by region', '100e meilleur, par région'], dvUsA: ['US ahead', 'US devant'], dvEuA: ['EU ahead', 'EU devant'],
   dvDayT: ['Day by day', 'Jour par jour'], dvDayS: ['100th best index, world, {n} specs', 'indice du 100e, monde, {n} spés'], dvDayP: ['80th percentile index, world, {n} specs', 'indice au 80e percentile, monde, {n} spés'], dvPatchL: ['patch {d}', 'patch {d}'],
-  dvFoot: ['DPS: the best score per character, sorted, boss by boss. Index: the DPS of the {k} best on a boss divided by the median of the role’s specs on that boss, × 100, then the weighted average of the bosses; the rank comes from it. Main figure: that index in DPS (index × the role’s average median ÷ 100), so it follows the rank; {k2} and {k3}: plain average of the bosses where they exist. With one boss: the real DPS on that boss. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.',
-    'DPS : meilleur score par personnage, trié, boss par boss. Indice : le DPS du {k} meilleur sur un boss divisé par la médiane des spés du rôle sur ce boss, × 100, puis moyenne pondérée des boss ; rang et palier en découlent. Chiffre principal : cet indice ramené en DPS (indice × médiane moyenne du rôle ÷ 100), il suit donc le rang ; {k2} et {k3} : moyenne simple des boss où ils existent. Un boss choisi : le DPS réel sur ce boss. Échantillon faible sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'],
+  dvFoot: ['Ranking: the best score per character, sorted, boss by boss. Index: the DPS of the {k} best on a boss divided by the median of the role’s specs on that boss, × 100, then the weighted average of the bosses; the rank comes from it. Main figure: that index in DPS (index × the role’s average median ÷ 100), so it follows the rank; {k2} and {k3}: plain average of the bosses where they exist. With one boss: the real DPS on that boss. Small sample under {m} characters. “Single target” leaves out fights with several targets ({b}). No player names.',
+    'Classement : meilleur score par personnage, trié, boss par boss. Indice : le DPS du {k} meilleur sur un boss divisé par la médiane des spés du rôle sur ce boss, × 100, puis moyenne pondérée des boss ; rang et palier en découlent. Chiffre principal : cet indice ramené en DPS (indice × médiane moyenne du rôle ÷ 100), il suit donc le rang ; {k2} et {k3} : moyenne simple des boss où ils existent. Un boss choisi : le DPS réel sur ce boss. Échantillon faible sous {m} personnages. « Cible unique » écarte les combats à plusieurs cibles ({b}). Aucun nom de joueur.'],
   dvNote0: ['Thursday snapshot: the rankings frozen every Thursday at 13:00 UTC (best score of the phase per character, not a 7-day window).', 'Photo du jeudi : état des classements figé chaque jeudi à 13:00 UTC.'],
   dvNote1: ['Patch effect: measured on a sample of the dated parses we read, 7 days before against 7 days after, patch day excluded.', 'Effet des patchs : mesuré sur un échantillon des parses datées.'],
   dvNote2: ['The 95th percentile is worldwide (EU + US); the region is only a filter.', 'Le 95e centile est au niveau monde ; la région reste un filtre.'],
@@ -8183,7 +8187,9 @@ const Dps2 = (() => {
   // vue « tous les percentiles » : boîte (moustaches P5-P95, Q1-Q3, médiane, point = meilleur parse lu) et 5 chiffres (Min Q1 Médiane Q3 Max) ;
   // vue « un percentile » (état q dans l'URL) : barres au percentile choisi, classement réordonné, flèche = rang gagné ou perdu par rapport à la médiane.
   // Région et photo du jeudi : la courbe est mondiale et en direct, l'ancien rendu reste.
-  const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J);
+  // unité de la valeur par rôle : donnée par l'API (method.unit[rôle] ou method.metric[rôle]) sinon constantes ; tank sans unité mesurée = « score »
+  const roleUnit = p => { const m = J?.method ?? {}, u = m.unit?.[p.rl] ?? (typeof m.metric === 'object' ? m.metric?.[p.rl] : null); return typeof u === 'string' && u ? u.toUpperCase() : ({ dps: 'DPS', heal: 'HPS' })[p.rl] ?? t('dvUnitT'); };
+  const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J) && (J.lists[p.sc]?.[p.rl] ?? []).some(r => CV.ok(r.curve, CV.grid(J)));   // courbe du rôle présente, sinon rendu par rang (soins et tanks tant que le serveur n'envoie pas de courbe)
   const cvQ = p => /^\d{1,3}$/.test(p.q) && +p.q <= 100 ? +p.q : null;
   // crans irréguliers comme le menu de Warcraft Logs (17/12, user) : Min, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, Max ; espacés régulièrement sur la piste (index de cran), ?q= garde la valeur numérique (Min = 0, Max = 100)
   const CVS = [0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 95, 100];
@@ -8226,7 +8232,7 @@ const Dps2 = (() => {
   document.addEventListener('click', e => { if (e.target.closest?.('#dps2-panel .dv-cvq, #dps2-panel .dv-cvg')) cvFold(); });
   document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('#dps2-panel .dv-cvq')) { e.preventDefault(); cvFold(); } });
   let cvRk = null, cvRaf = 0;   // cvRk : rangs affichés (éclat des lignes qui changent de rang)
-  const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = p.rl === 'heal' ? 'HPS' : 'DPS', min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
+  const cvHtml = p => { const q = cvQ(p), { g, R } = cvSrc(p), MU = roleUnit(p), min = J.method?.minChars ?? 10, dup = new Set(R.map(r => sp(r).k).filter((k, i, a) => a.indexOf(k) !== i));
     const nm2 = d => `<span class="dv-rn"><b style="color:${col(d)}" title="${esc(LANG === 'fr' ? `${cls(d)} ${name(d)}` : `${name(d)} ${cls(d)}`)}">${name(d)}</b><small>${cls(d)}</small></span>`;
     const crv = r => p.b ? r.perBoss?.[p.b]?.curve : r.curve, rowO = r => p.b ? r.perBoss?.[p.b] : r, REF = !p.b && p.rl === 'dps' ? J.method?.refCurve?.[p.sc] : null;
     const bad = (r, i) => { const d = sp(r), n = cvN(p, r); return `<li class="dv-r dv-pnd dv-few" data-id="${esc(d.id)}" style="--col:${col(d)}"><span class="dv-rk num" aria-hidden="true"></span>${img(d, 30)}${nm2(d)}<span class="dv-wt">${t('dvCvNone')}</span></li>`; };
@@ -8360,7 +8366,7 @@ const Dps2 = (() => {
   const bossN = e => nm(J.bosses?.find(b => String(b.e) === String(e))?.name);
 
   const controls = p => { const B = J.bosses ?? [];
-    return `<div class="dv-ctl">${seg('rl', p.rl, [['dps', 'DPS'], ['heal', t('dpHeal')], ['tank', t('dpTank')]], t('dpRole'))}${seg('sc', p.sc, [['single', t('dvOne')], ['all', t('dvAll')]], t('dvScope'))}${seg('md', p.md, [['photo', t('dvPhoto')], ['live', t('dvLive')]], t('dvMode'))}
+    return `<div class="dv-ctl">${seg('rl', p.rl, [['dps', t('dvRoleD')], ['heal', t('dvRoleH')], ['tank', t('dvRoleT')]], t('dpRole'))}${seg('sc', p.sc, [['single', t('dvOne')], ['all', t('dvAll')]], t('dvScope'))}${seg('md', p.md, [['photo', t('dvPhoto')], ['live', t('dvLive')]], t('dvMode'))}
       <details class="dv-aff"${aff ? ' open' : ''}><summary>${t('dvAff')}<small> · ${esc(rgL(p.b ? { rg: 'all' } : p))}${p.b ? ' · ' + esc(bossN(p.b)) : ''}</small></summary><div class="dv-affb">
         <label><i>${t('dpReg')}</i>${seg('rg', p.b && p.rg !== 'gap' ? 'all' : p.rg, [['all', t('dpAll')], ['eu', 'EU', p.b ? t('dvRgB') : ''], ['us', 'US', p.b ? t('dvRgB') : ''], ['gap', t('dpGapO')]], t('dpReg'))}</label>
         <label class="dv-sel"><i>${t('dvBoss')}</i><select data-dvb><option value="">${esc(t('dpAllB', { n: B.length }))}</option>${B.map(b => `<option value="${b.e}"${String(p.b) === String(b.e) ? ' selected' : ''}>${esc(nm(b.name))}${b.cleave ? ` · ${esc(t('dvCleaveS'))}` : ''}${b.low ? ` · ${esc(t('dvLow'))}` : ''}${+b.pending > 0 ? ` · ${esc(t('dvPendB', { n: +b.pending }))}` : ''}</option>`).join('')}</select></label></div></details></div>`; };
@@ -8376,7 +8382,7 @@ const Dps2 = (() => {
     return `<section class="dv-card dv-patch"><span class="dv-badge">${t(ms.length ? 'dvPatchM' : 'dvPatchE', { d: dm(pt.date) })}</span>${/^https:\/\//.test(pt.source || '') ? ` <a class="dv-src" href="${esc(pt.source)}" target="_blank" rel="noopener noreferrer">${t('dvPatchSrc')}</a>` : ''}<h2>${h}</h2><p class="dv-sub2">${t('dvPatchD')}</p><ul>${ps.map(it).join('')}</ul></section>`; };
 
   const rankHtml = (p, L, S) => { const pend = Object.fromEntries((J.patches ?? []).slice(-1).flatMap(x => x.specs ?? []).filter(s => s.status !== 'mesuré').map(s => [sp(s).id, s.estPct])), cv = (J.bosses ?? []).filter(b => b.cleave).map(b => nm(b.name)), M = J.method ?? {};
-    const K = RK(), MU = p.rl === 'heal' ? 'HPS' : 'DPS', lessK = k => esc(t('dvLessK', { k: k.toLocaleString(locale()) })), nT = d => Number.isFinite(num(d.n)) ? ' · ' + t(d.nPlus ? 'dvNPlus' : 'dvNK', { n: fmt(d.n) }) : '';
+    const K = RK(), MU = roleUnit(p), lessK = k => esc(t('dvLessK', { k: k.toLocaleString(locale()) })), nT = d => Number.isFinite(num(d.n)) ? ' · ' + t(d.nPlus ? 'dvNPlus' : 'dvNK', { n: fmt(d.n) }) : '';
     const p8 = P80() && !(p.rg === 'eu' || p.rg === 'us') || P80() && !!p.b, cell = (r, k, i) => { const d = r.dv ?? {}, v = num(d[k === 'p80' ? 'p80' : 'r' + k]), c = i ? 'dv-d' : 'dv-d dv-d1', lb = i ? `<i>${esc(ord(k))}</i> ` : '';
       return Number.isFinite(v) ? `<span class="${c}"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}<span class="num">${!i && p8 && p.b && d.est ? '≈ ' : ''}${fmt(v)}</span></span>`
         : `<span class="${c} dv-dk"${i ? '' : ` title="${esc(t('dvIdxT', { v: r.v }) + nT(d))}"`}>${lb}${k !== 'p80' && Number.isFinite(num(d.n)) && +d.n < k ? lessK(k) : '—'}</span>`; },
@@ -8425,7 +8431,7 @@ const Dps2 = (() => {
   const bossNone = p => `<section class="dv-card dv-bnone" role="status"><h2>${t('dvBossNoneT')}</h2><p>${t('dvBossNoneP', { b: esc(bossN(p.b) || '') })}</p><button type="button" class="dv-cva" data-dv="b" data-v="">${t('dvBossAll')}</button></section>`;
   const covers = (z, e) => { if (!J || J._exemple || jz !== z) return null; try { return bossHas({ ...P(), z, b: String(e), sc: 'single', rl: 'dps', rg: 'all' }); } catch { return null; } };   // null : données de ce raid pas chargées (lien gardé)
   const html = () => { const p = P(), L = rows(p), S = scale(L), fr = Date.parse(J.at);
-    return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
+    return `<div class="dv"><div class="dv-hero"><div><h1>${t('dpsTitle')}</h1><p class="dv-subt">${t({ dps: 'dvRoleD', heal: 'dvRoleH', tank: 'dvRoleT' }[p.rl])} · ${t('dvSub')}</p></div><div class="dv-hr">${J._exemple ? `<span class="dv-mk"><b>${t('dvEx')}</b> ${t('dvExS')}</span>` : ''}
       ${prog() ? `<p class="dv-prog" role="status"><span class="dv-dot" aria-hidden="true"></span>${t('dvProg', { r: (+prog().read || 0).toLocaleString(locale()), n: (+prog().total).toLocaleString(locale()) })}</p>` : ''}
       <p class="dv-upd" role="status">${p.md === 'live' ? `<span class="dv-dot" aria-hidden="true"></span>${t('dvLive')} · ${freshHtml(fr, '')}` : t('dvPhotoS', { d: dm(J.photo?.at?.slice(0, 10)) })}</p></div></div>
       ${controls(p)}${bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}${wclOn(p) ? '' : patchHtml(p, L, S)}
@@ -8604,6 +8610,7 @@ const Pause = (() => {
 const PANEL = { dps: '#dps2-panel', noel: '#noel-panel', rguild: '#rguild-panel', raids: '#raids-panel', rank: '#rank-panel', char: '#char-panel', guild: '#guild-panel', runs: '#runs-panel', news: '#news-list', stats: '#stats-panel' };
 let goN = 0;
 function go(patch) {
+  if (DPS_PUBLIC && patch.view === 'raids') patch = { ...patch, view: 'dps' };
   tryStep('QPop.hide', () => QPop.hide());
   // une fiche choisie dans la recherche plein écran (téléphone) : on la referme
   document.body.classList.remove('search-open'); $('#search-btn')?.setAttribute('aria-expanded', false);
@@ -8635,7 +8642,7 @@ function fitNav() {
 // ouvre le menu du compte (ma fiche, mes personnages, mon Wrapped, réglages, déconnexion) ; visiteur : bouton « Connexion »
 // (page Rejoindre). La rangée du haut se cache en descendant.
 Object.assign(I18N, {
-  'tb.raids': ['Raids', 'Raids'], 'tb.dps': ['DPS', 'DPS'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
+  'tb.raids': ['Raids', 'Raids'], 'tb.dps': ['Specs', 'Spés'], 'tb.rankS': ['Hiscores', 'Scores'], 'acct.short': ['Sign in', 'Connexion'], rkRaidL: ['Raid progress →', 'Progression raid →'],
   wbT: ['Your year on WoW Forever is ready', 'Ton année sur WoW Forever est prête'],
   wbS: ['Ranks, top stats, a personality title and a card to share. Until December 31.', 'Classement, stats phares, un titre de personnalité et une carte à partager. Jusqu’au 31 décembre.'],
   wbGoMe: ['See my Wrapped', 'Voir mon Wrapped'], wbGo: ['Discover the Wrapped', 'Découvrir le Wrapped'],

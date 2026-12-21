@@ -159,7 +159,7 @@ test('rang et valeur cohérents (17/12, CHEF ; DEV SERVEUR ccfb3e9b) : val.r100 
 test('libellé (17/12, CHEF) : tous les boss = « DPS équivalent du 100e (moyenne des boss) » + note ; un boss choisi = « DPS du 100e meilleur » (mesuré) ; HPS pour les soigneurs', () => {
   assert.match(app, /dvC1E: \['\{k\}-best equivalent \{m\} \(boss average\)', '\{m\} équivalent du \{k\} \(moyenne des boss\)'\]/);
   assert.match(app, /'Tous les boss : valeur équivalente tirée de l’indice moyen, cohérente avec le rang ; choisissez un boss pour le \{m\} mesuré\.'\]/);
-  assert.match(mod, /MU = p\.rl === 'heal' \? 'HPS' : 'DPS'/);
+  assert.match(mod, /MU = roleUnit\(p\)/);
 });
 
 test('barres animées (17/12, user) : liquide de l’ancien classement sur les barres du classement seulement, remplissage puis ondulation, mouvement réduit respecté', () => {
