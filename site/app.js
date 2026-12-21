@@ -8451,7 +8451,7 @@ const Dps2 = (() => {
     const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (state.view !== 'dps') return; if (j) draw(); else if (!J) { el.innerHTML = `<div class="dv">${dvCalm('dvOff')}</div>`; clearTimeout(rf); rf = setTimeout(() => { if (state.view === 'dps') draw(); }, 30e3); } }); return; }
     if (wclOn(P()) && WS === 0) loadW(z).then(() => { if (state.view === 'dps') draw(); });
     DPSD.d++; DPSD.g++; DPSD.last = 'complet'; el.innerHTML = html(); chart(); Lq.play(); dpsDbg('anim: rendu complet');
-    clearTimeout(rf); if (prog() || J._exemple || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; WP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, 60e3); };
+    clearTimeout(rf); if (prog() || J._exemple || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; WP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, DPS_PUBLIC ? 300e3 : 60e3); };
   const open = li => { const on = li.classList.toggle('open'); li.setAttribute('aria-expanded', on); };
   document.addEventListener('click', e => { const li = e.target.closest?.('#dps2-panel .dv-r[data-dvr]'); if (li) open(li); });
   document.addEventListener('keydown', e => { const li = e.target.matches?.('#dps2-panel .dv-r[data-dvr]') ? e.target : null; if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(li); } });
