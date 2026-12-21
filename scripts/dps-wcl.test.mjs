@@ -86,3 +86,41 @@ test('Jour par jour : axe vertical zoomé sur la plage réelle des courbes (marg
   assert.ok(app.includes('[.5, 1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= 7)'), '7 graduations au plus');
   assert.ok(app.includes('const yt = pt + 4') || app.includes('yt = pt + 4, yb = H - pb - 6'), 'libellés dans la carte (clamp)');
 });
+
+// 18/12 (CHEF) : page prête pour un export public — un seul drapeau, admin-first par défaut, rien d'interne ni de nominatif qui fuit
+test('drapeau unique DPS_PUBLIC = false : la page reste réservée aux admins, liens et portes passent par dpsOpen()', () => {
+  assert.equal((app.match(/^const DPS_PUBLIC = /gm) ?? []).length, 1);
+  assert.match(app, /^const DPS_PUBLIC = false;/m, 'l’ouverture publique est décidée par l’utilisateur, pas ici');
+  assert.ok(app.includes('const dpsOpen = () => DPS_PUBLIC || !!Bnet.admin?.();'));
+  for (const s of ['const dpsBoss = (html, raid, e) => dpsOpen() &&', 'const cxDpsLink = id => dpsOpen() &&', 'if (!dpsOpen()) { if (!admHint()) { el.innerHTML = noAdm(); return; }']) assert.ok(app.includes(s), s);
+  assert.ok(app.includes('exOk(e) && !DPS_PUBLIC ?'), 'jamais de données d’exemple en public');
+});
+test('textes de la page DPS : FR et EN complets, ni « admin », ni WCL, ni source interne (hors attribution de pied de page), ni jargon serveur', () => {
+  const D = app.slice(app.indexOf('dpsTitle: ['), app.indexOf('const RENDER'));
+  const keys = []; for (const m of D.matchAll(/\b(dv[A-Za-z0-9]+|dpsTitle): \[/g)) { let i = m.index + m[0].length, q = null, body = ''; for (; i < D.length; i++) { const ch = D[i]; if (q) { body += ch; if (ch === '\\') body += D[++i]; else if (ch === q) q = null; } else if (ch === "'" || ch === '"') { q = ch; body += ch; } else if (ch === ']') break; else body += ch; } keys.push([null, m[1], body]); }
+  assert.ok(keys.length > 100);
+  for (const [, k, body] of keys) { const s = [...body.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(m => m[1]); if (/^dv(Foot\w*|RankM\w*)$/.test(k) && s.length < 2) continue; assert.equal(s.length, 2, k); assert.ok(s[0] && s[1], k);
+    if (/^dvAdm/.test(k)) continue;   // « Page réservée aux admins » : jamais montré quand la page est publique
+    for (const v of s) { assert.doesNotMatch(v, /\badmins?\b|\bWCL\b|route du serveur|\bbossdps\b|\bcurve\b|\bJSON\b|\bAPI\b/i, k + ' : ' + v);
+      if (k !== 'dvAttr' && k !== 'dvFootEx') assert.doesNotMatch(v, /Warcraft ?Logs/i, k + ' : ' + v); } }
+  assert.ok(app.includes("t('dvAttr', { s: 'Warcraft Logs' })"), 'attribution en pied de page');
+  assert.ok(app.includes("freshHtml(fr, '')") && !/dvSrc/.test(app));
+});
+test('aucun nom de joueur ni mot « admin » dans le rendu public (lignes, WCL, hors connexion)', () => {
+  const sneaky = { ...EX, rows: EX.rows.map(r => ({ ...r, name: 'Zorglub', player: 'Zorglub-Hyjal', char: 'Zorglub', guild: 'Zorglub Guild', admin: true })) };
+  for (const b of ['', '618']) { const h = run(sneaky, 200, { b }); assert.doesNotMatch(h, /Zorglub|admin/i, 'b=' + b); }
+  for (const s of ['wait', 'off', 0]) assert.doesNotMatch(run(null, s, { b: '' }), /admin|Warcraft|WCL/);
+  const D = app.slice(app.indexOf('const Dps2 ='), app.indexOf('const RENDER')).replace(/\/\/[^\n]*/g, '');
+  assert.doesNotMatch(D, /\b[rx]\.(player|char|charName|owner|guild|realm)\b|\.playerName\b/, 'le code du classement ne lit aucun champ nominatif');
+  const ex = readFileSync(new URL('../site/dps2-exemple.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(ex, /"(player|char|charName|owner|playerName|character)"\s*:/, 'même l’exemple n’a pas de nom de joueur');
+  assert.ok(app.includes("else if (!J) { el.innerHTML = `<div class=\"dv\">${dvCalm('dvOff')}</div>`;"), 'API hors connexion : état vide calme');
+  assert.ok(!/class="dv-adm"|dv-adm/.test(D.replace(/const noAdm = [^\n]*/, '')), 'le message admin n’est que dans noAdm()');
+});
+test('A : spé sans parses à ce niveau = niveau mesuré le plus proche (≈, infobulle « Mesuré au Pxx »), jamais de tiret ni de ligne vide ; sans aucune donnée : phrase courte en bas', () => {
+  assert.ok(app.includes("t('dvCvNear', { q: 'P' + n })") && app.includes("dvCvNear: ['Measured at {q}', 'Mesuré au {q}']"));
+  assert.ok(app.includes('<span class="dv-rk num" aria-hidden="true"></span>${img(d, 30)}${nm2(d)}<span class="dv-wt">${t(\'dvCvNone\')}</span>'));
+  assert.ok(!/ardent|insuffisant/.test(app.match(/dvCvNone: \[[^\]]*\]/)[0]));
+  assert.match(css, /\.dv-nr\{/); assert.ok(css.indexOf('.dv-nr{') < css.indexOf('/* ==== Charte typo D2'));
+  assert.ok(app.includes('x.fl ? nm2(x.d).replace'), 'vue boîte : courbe complétée, même repère');
+});

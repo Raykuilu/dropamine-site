@@ -11,7 +11,7 @@ test('règle 5 : abréviation tirée du nom affiché', () => {
   assert.equal(ab({ id: 'barrow', name: 'Barrow Deeps' }), 'BD'); assert.equal(ab({ id: 'ony', name: 'Repaire d’Onyxia' }), 'Ony');
 });
 test('règle 9 : un boss mène au DPS filtré (admins seulement) ; ?b= choisi à l’arrivée', () => {
-  assert.match(app, /const dpsBoss = \(html, raid, e\) => Bnet\.admin\?\.\(\) && raid && e != null && dpsCovers\(raid, e\) \?/);
+  assert.match(app, /const dpsBoss = \(html, raid, e\) => dpsOpen\(\) && raid && e != null && dpsCovers\(raid, e\) \?/);
   assert.match(app, /go\(\{ view: 'dps', d2: \{ z, b \} \}\)/);
   assert.match(app, /pb = p\.b \? r\.perBoss\?\.\[p\.b\] : null/);
 });

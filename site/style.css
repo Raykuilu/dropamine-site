@@ -3723,6 +3723,7 @@ a.bslink{color:inherit;text-decoration:underline;text-decoration-color:var(--rim
 .dv-bnone{display:grid;gap:10px;justify-items:start;padding:18px 20px}.dv-bnone h2{margin:0}.dv-bnone p{margin:0;color:var(--cream)}
 /* source du classement (18/12, E19) : en mode WCL ni − / +, ni curseur, ni [ Tous | 80 ] ; le contrôle de source reste */
 .dv-cv.wcl .dv-cvb,.dv-cv.wcl .dv-cvr,.dv-cv.wcl .dv-cvseg{display:none}.dv-cv.wcl .dv-cvq{cursor:default}
+.dv-nr{font-style:normal;margin-left:6px;color:var(--gold);cursor:help;font-size:var(--fs-12)}
 /* ==== Charte typo D2 : généré par scripts/typo-d2.mjs, ne pas modifier à la main ==== */
 :root{--muted:#cdb98f;--faint:#cbb891;--t-body-size:15px;--t-body-w:500;--t-sub-size:14px;--t-sub-w:500;--t-empty-size:17px;--t-empty-w:600;
   --t-label-w:600;--t-label-track:.1em;--t-label-color:#d9b679;--t-pill-w:700;--t-pill-track:.04em;--t-num-min:14px;--t-num-w:700;
@@ -4759,4 +4760,5 @@ body.pv .pausebar{font-size:max(var(--fs-14),var(--lx-min));font-weight:500}
 @media (max-width:600px){.dv-cvq::after{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}}
 @media (max-width:600px){.dv-cv.open .dv-cvseg button{font-family:var(--serif);font-weight:500;font-style:normal;font-variant-caps:normal;letter-spacing:normal;text-transform:none;font-size:max(var(--fs-12),var(--lx-lab))}}
 #dv-dbg{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
+.dv-nr{font-size:max(var(--fs-12),var(--lx-min));font-weight:500}
 /* ==== fin charte typo D2 ==== */

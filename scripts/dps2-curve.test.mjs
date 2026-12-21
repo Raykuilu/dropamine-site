@@ -38,9 +38,12 @@ test('classement au percentile : indice = valeur ÷ médiane des spés mesurées
   const R = [{ k: 'a', curve: line(100, 900) }, { k: 'b', curve: line(300, 700) }, { k: 'c', curve: line(200, 1000) }, { k: 'd', curve: line(0, 800).map((v, i) => i === 16 ? null : v) }];
   const a = CV.rank(R, G, 50);   // valeurs 500, 500, 600, 400 : égalité a/b → ordre d'origine
   assert.deepEqual(a.rows.map(x => x.r.k), ['c', 'a', 'b', 'd']); assert.equal(a.med, 500); assert.equal(a.rows[0].idx, 120); assert.equal(a.rows[1].idx, 100);
-  const b = CV.rank(R, G, 80);   // d non mesuré à P80 : insuffisant ; 740, 620, 840 → médiane 740
-  assert.deepEqual(b.rows.map(x => x.r.k), ['c', 'a', 'b']); assert.deepEqual(b.insufficient.map(x => x.r.k), ['d']); assert.equal(b.med, 740);
-  assert.deepEqual(b.rows.map(x => x.rank), [1, 2, 3]);
+  const b = CV.rank(R, G, 80);   // 18/12 : d non mesuré à P80 → niveau mesuré le plus proche (P75 = 600, marqué near) ; 740, 620, 840, 600 → médiane 680
+  assert.deepEqual(b.rows.map(x => x.r.k), ['c', 'a', 'b', 'd']); assert.deepEqual(b.insufficient.map(x => x.r.k), []); assert.equal(b.med, 680);
+  assert.deepEqual(b.rows.map(x => x.rank), [1, 2, 3, 4]); assert.equal(b.rows[3].near, 75); assert.equal(b.rows[0].near, null);
+  assert.deepEqual(CV.rank([{ k: 'z', curve: G.map(() => null) }, ...R], G, 80).insufficient.map(x => x.r.k), ['z'], 'aucune donnée : seule vraie ligne insuffisante');
+  assert.equal(CV.rank([{ k: 'z', curve: G.map(() => null), box: { med: 500 } }], G, 80).rows[0].near, 50, 'dernière valeur connue : la médiane de la boîte');
+  assert.deepEqual(CV.fill(G.map((_, i) => i === 3 ? null : i * 10), G).slice(2, 5), [20, 20, 40]); assert.equal(CV.fill([null, null], [0, 5]), null);
   assert.deepEqual(CV.rank(R, G, 0).rows.map(x => x.r.k), ['b', 'c', 'a', 'd']);   // au P0 l'ordre change
   const e = CV.rank([{ curve: null }], G, 50); assert.equal(e.rows.length, 0); assert.equal(e.insufficient.length, 1); assert.equal(e.med, null);
 });
@@ -122,7 +125,7 @@ test('motif des lignes insuffisantes (17/12, user : « 67 parses · il en faut a
   assert.ok(app.includes("const cvWhy = (q, n, m, curve) => n != null && n < m ?"));
   assert.ok(app.includes("dvCvFew: ['{n} parses, too few near that level', '{n} parses, trop peu près de ce niveau']"));
   assert.ok(app.includes("dvCvUnmB: ['Box percentiles not measured', 'Percentiles de la boîte non mesurés']"));
-  assert.ok(app.includes("cvWhy(q, n, min, (crv(r) ?? []).some(v => v != null))"));
+  assert.ok(app.includes("<span class=\"dv-wt\">${t('dvCvNone')}</span>"), '18/12 : phrase courte, sans détail technique');
   // logique : on rejoue cvWhy avec de faux t/ord
   const m = app.match(/const cvWhy = [\s\S]*?;\n  let cvOpen/)[0].replace(/\n  let cvOpen$/, '').replace('const cvWhy', 'cvWhy');
   const t = (k, o = {}) => ({ dvCvNo: 'NO', dvCvN: `${o.n} parses · min ${o.m}`, dvCvUnm: `${o.q} nm`, dvCvUnmM: `${o.q} nmM`, dvCvUnmB: 'boîte nm', dvCvFew: `${o.n} peu` })[k], fmt = x => x, ord = x => x + 'e';
@@ -222,7 +225,7 @@ test('boss sans données (17/12, user : « ces liens envoient vers une page DPS 
   assert.ok(app.includes("${bossHas(p) || wclOn(p) ? `${cvOn(p) ? cvPanel(p) : ''}") && app.includes(': bossNone(p)}'), 'état vide à la place des cartes, du curseur et de la liste');
   assert.ok(app.includes('data-dv="b" data-v=""') && app.includes("dvBossAll: ['See all bosses', 'Voir tous les boss']") && app.includes('Pas encore assez de parses sur ce boss'));
   assert.ok(app.includes("return { render: draw, covers };") && app.includes('const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } catch { return true; } };'));
-  assert.ok(app.includes("Bnet.admin?.() && raid && e != null && dpsCovers(raid, e) ?")); assert.match(css, /\.dv-bnone\{display:grid/);
+  assert.ok(app.includes("dpsOpen() && raid && e != null && dpsCovers(raid, e) ?")); assert.match(css, /\.dv-bnone\{display:grid/);
   assert.equal((app.match(/dpsBoss\(/g) || []).length, 3, 'trois emplacements : course, derniers premiers kills, page guilde de la course');
 });
 

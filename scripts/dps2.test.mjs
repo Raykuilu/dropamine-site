@@ -12,8 +12,8 @@ test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 
   assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><\/section>/);
   assert.doesNotMatch(html, /id="dps2"|id="dps-panel"/); assert.doesNotMatch(app, /\bconst Dps = |\bDps\.render|#dps-panel|state\.dp[a-z]/);
   assert.doesNotMatch(css, /(^|[}\s,])\.dp-[a-z]/m, 'plus de règles .dp-');
-  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \}/, 'visiteurs et membres : « Page réservée aux admins » (17/12) ; jamais de données d’exemple');
-  assert.match(mod, /load\(z\)\.then\(j => \{ if \(j && state\.view === 'dps'\) draw\(\); \}\); return; \}/, 'ni route ni exemple : l’attente (AutoRetry) reste, jamais de page blanche');
+  assert.match(mod, /if \(!dpsOpen\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \}/, 'visiteurs et membres : « Page réservée aux admins » (17/12) ; jamais de données d’exemple');
+  assert.ok(mod.includes("if (j) draw(); else if (!J) { el.innerHTML = `<div class=\"dv\">${dvCalm('dvOff')}</div>`;"), 'ni route ni exemple : phrase calme puis nouvel essai, jamais de page blanche');
 });
 
 test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ; cl et v=hist sont sans effet ; un lien de boss du Codex arrive filtré', () => {
@@ -27,7 +27,7 @@ test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ;
 
 test('source : GET /hs/dps2?raid=, repli sur dps2-exemple.json tant que la route ne répond pas ; un seul appel, réglages côté page', () => {
   assert.match(mod, /fetch\(`\$\{API\}\/hs\/dps2\?raid=\$\{encodeURIComponent\(z \|\| 'hyjal'\)\}`\)/);
-  assert.match(mod, /\.catch\(e => exOk\(e\) \? fetch\('dps2-exemple\.json'\)/);
+  assert.match(mod, /\.catch\(e => exOk\(e\) && !DPS_PUBLIC \? fetch\('dps2-exemple\.json'\)/);
   assert.equal((mod.match(/fetch\(/g) ?? []).length, 3);   // /hs/dps2, son exemple, /hs/dps-wcl (E19)
   assert.ok(!existsSync(new URL('../site/dps-exemple.json', import.meta.url)), 'ancien exemple retiré');
 });
@@ -88,7 +88,7 @@ test('clic sur un raid (16/12, user : « Clic sur raid amené à l’accueil »)
   // dropAdm : posé par la dernière lecture réussie de /me (« 1 » admin, « 0 » sinon, y compris 401) ; un échec de /me ne le touche pas
   assert.match(app, /localStorage\.setItem\('dropAdm', me\?\.admin \? '1' : '0'\)/);
   assert.match(mod, /const admHint = \(\) => \{ try \{ return localStorage\.getItem\('dropAdm'\) === '1'; \} catch \{ return false; \} \};/);
-  assert.match(mod, /if \(!Bnet\.admin\?\.\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \} el\.innerHTML = waitBox\('dps'\); return; \}/, 'admin connu, compte hors ligne : l’attente et sa relance (AutoRetry), pas le message « réservée aux admins »');
+  assert.match(mod, /if \(!dpsOpen\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \} el\.innerHTML = waitBox\('dps'\); return; \}/, 'admin connu, compte hors ligne : l’attente et sa relance (AutoRetry), pas le message « réservée aux admins »');
   // lien d'un boss d'un autre raid (Raids → ?p=dps&z=barrow&b=3487) alors que les données n'ont que Hyjal : classement complet, pas « Rien pour l’instant » partout
   assert.match(mod, /\(k !== 'b' \|\| !J \|\| \(J\.bosses \?\? \[\]\)\.some\(x => String\(x\.e\) === d\[k\]\)\)/);
   assert.ok(!J.bosses.some(b => String(b.e) === '3487') && J.bosses.length > 0, 'l’exemple ne connaît pas ce boss de Barrow');
@@ -96,7 +96,7 @@ test('clic sur un raid (16/12, user : « Clic sur raid amené à l’accueil »)
 
 test('calcul en cours (16/12, CHEF) : bandeau « X / N cases lues » avec les vraies données, spés en attente sans chiffre, exemple seulement pour 503, 404 ou réseau', () => {
   assert.match(mod, /const exOk = e => e === 503 \|\| e === 404 \|\| e instanceof TypeError;/);
-  assert.match(mod, /\.catch\(e => exOk\(e\) \? fetch\('dps2-exemple\.json'\)[^\n]*: Promise\.reject\(e\)\)/, '500 ou réponse illisible : l’attente et sa relance, pas l’exemple');
+  assert.match(mod, /\.catch\(e => exOk\(e\) && !DPS_PUBLIC \? fetch\('dps2-exemple\.json'\)[^\n]*: Promise\.reject\(e\)\)/, '500 ou réponse illisible : l’attente et sa relance, pas l’exemple');
   assert.match(mod, /if \(j\._exemple && J && !J\._exemple && jz === z\) return J;/, 'relecture en panne : les vraies données restent');
   assert.match(mod, /const prog = \(\) => \{ const g = J\.progress; return g && g\.done === false/);
   assert.match(mod, /class="dv-prog" role="status"/); assert.match(mod, /t\('dvProg', \{ r: /);
@@ -182,7 +182,7 @@ test('accès et reprise (17/12, CHEF) : non-admin → « Page réservée aux adm
 test('mesure p80 (17/12, CHEF) : method.measure "p80" → 80e percentile (14 jours) en chiffre principal, r100/r500/r1000 en détail, « données insuffisantes » ; ancien format intact', () => {
   assert.match(mod, /const P80 = \(rl = RL\) => \(J\?\.method\?\.measureBy\?\.\[rl\] \?\? J\?\.method\?\.measure\) === .p80./);
   assert.match(app, /dvC1P: \['\{o\} percentile \(\{d\} days\)', '\{o\} percentile \(\{d\} jours\)'\]/);
-  assert.match(app, /dvInsuf: \['insufficient data', 'données insuffisantes'\]/);
+  assert.match(app, /dvInsuf: \['no data yet', 'pas encore de données'\]/);
   assert.match(mod, /o\.insufficient === true/);
   assert.match(mod, /C1 = p8 \? 'p80' : K\[0\], KS = p8 \? K : K\.slice\(1\)/);
   assert.match(mod, /P80\(\) \? o\?\.p80 \?\? o\?\.r100 : o\?\.r100/);   // sans p80 : repli sur r100

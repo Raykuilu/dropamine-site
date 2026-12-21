@@ -16,7 +16,7 @@ test('règle 2 : heure de Paris pour toutes les régions, jour et heure séparé
 test('règle 3 : tampon « Données de hh:mm · il y a n min · source » sur Raids et DPS ; « en direct » réservé aux lives', () => {
   assert.match(app, /frData: \['Data from', 'Données de'\]/);
   assert.match(app, /<p class="dstamp" role="status">\$\{freshHtml\(j\.at \* 1e3/);
-  assert.match(app, /\$\{t\('dvLive'\)\} · \$\{freshHtml\(fr, J\.source \|\| 'Warcraft Logs'\)\}/);
+  assert.match(app, /\$\{t\('dvLive'\)\} · \$\{freshHtml\(fr, ''\)\}/);
   assert.match(app, /rbT: \['Raids', 'Raids'\]/);
   assert.doesNotMatch(app, /rbSub: \[[^\]]*en direct/);
 });
