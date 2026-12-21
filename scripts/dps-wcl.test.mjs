@@ -153,3 +153,9 @@ test('menu « Spés » (FR/EN) ; DPS_PUBLIC = true : prend la place de Raids (me
 test('notes du serveur : celles qui citent la source interne (bossdps, WCL, Warcraft Logs) ne sont pas affichées', () => {
   assert.ok(app.includes("!/bossdps|\\bWCL\\b|Warcraft/i.test(x) && (p8 || !/centile|percentile/i.test(x))"));
 });
+
+test('lignes en attente (Barrow Soins/Tanking vides) : « Pas encore de données » ; plus de « DPS » en dur dans les textes', () => {
+  assert.ok(app.includes("dvPendR: ['no data yet', 'pas encore de données']"));
+  const D = app.slice(app.indexOf('dpsTitle: ['), app.indexOf('const RENDER'));
+  assert.ok(!/dv[A-Za-z0-9]+: \['[^']*\b[DH]PS\b/.test(D), 'aucune clé de texte avec DPS/HPS en dur');
+});
