@@ -38,3 +38,14 @@ test('un rôle sans courbe garde le rendu par rang ; avec courbe, la note « ran
   assert.ok(app.includes("${p.rl !== 'dps' ? `<p class=\"dv-note dv-rolen\""), 'la note reste dans rankHtml seulement');
   assert.ok(!/cvHtml = [\s\S]*?dvRoleNote/.test(app.slice(app.indexOf('const cvHtml'), app.indexOf('const cvHtml') + 9000)), 'cvHtml ne cite pas la note');
 });
+
+test('E28 : raid demandé ≠ raid reçu = « bientôt disponible » ; refCurves, unité et historique par rôle ; note tanks', () => {
+  assert.ok(app.includes("String(j.raid) !== (z || 'hyjal')) { SOON = z; return Promise.reject('soon')"), 'ony et all renvoient Hyjal : pas affiché comme tel');
+  assert.ok(app.includes("dvSoon: ['Coming soon', 'Bientôt disponible']"));
+  const a = part({ method: { refCurves: { heal: { single: line(1, 2) }, tank: null }, refCurve: { single: line(5, 6) } } });
+  assert.deepEqual(a.cvRef({ rl: 'heal', sc: 'single' }), line(1, 2)); assert.deepEqual(a.cvRef({ rl: 'dps', sc: 'single' }), line(5, 6)); assert.equal(a.cvRef({ rl: 'tank', sc: 'single' }), null);
+  assert.ok(app.includes("m.roles?.[p.rl]?.unit ?? m.unit?.[p.rl]"), 'unité : method.roles[rôle].unit');
+  assert.ok(app.includes("H0.roles?.[rl0]") && app.includes('Number.isFinite(v) ? `${i && Number.isFinite(r.d7[i - 1])'), 'historique par rôle, trous permis');
+  assert.equal((app.match(/t\('dvTankNote'\)/g) || []).length, 2, 'note tanks dans les deux rendus');
+  assert.ok(app.includes("dvTankNote: ['For tanks, the ranking is by damage dealt to bosses, not by survivability.', 'Pour les tanks, on classe les dégâts aux boss, pas la survie.']"));
+});

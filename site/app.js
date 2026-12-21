@@ -8068,6 +8068,7 @@ Object.assign(I18N, {
   dvWclWait: ['Calculation in progress, first data in a few hours', 'Calcul en cours, premières données dans quelques heures'], dvWclOff: ['Ranking unavailable for now', 'Classement indisponible pour l’instant'], dvWclLoad: ['Loading…', 'Chargement…'], dvWclIns: ['No data yet', 'Pas encore de données'],
   dvWclScT: ['Score {v} (best spec = 100)', 'Score {v} (meilleure spé = 100)'], dvWclP95T: ['95th percentile on this boss: {v}', '95e percentile sur ce boss : {v}'],
   dvRoleNote: ['Healing and tanking: the figures are world ranks ({k}, {k2} and {k3} best), not an 80th percentile. They cannot be compared with damage.', 'Soins et tanking : les valeurs sont des rangs mondiaux ({k}, {k2} et {k3} meilleur), pas un 80e percentile. Elles ne se comparent pas aux dégâts.'],
+  dvSoon: ['Coming soon', 'Bientôt disponible'], dvTankNote: ['For tanks, the ranking is by damage dealt to bosses, not by survivability.', 'Pour les tanks, on classe les dégâts aux boss, pas la survie.'],
   dvOff: ['The ranking will be back in a moment', 'Le classement revient dans un instant'], dvCvNone: ['No data on this raid yet', 'Pas encore de données sur ce raid'], dvCvNear: ['Measured at {q}', 'Mesuré au {q}'], dvCvFill: ['completed from the nearest measured levels', 'complété à partir des niveaux mesurés les plus proches'], dvAttr: ['Data: {s}', 'Données : {s}'],
   dvCvAllS: ['All', 'Tous'], dvCvFold: ['Collapse the percentile control', 'Replier le curseur de percentile'], dvCvUnfold: ['Open the percentile control', 'Déplier le curseur de percentile'],
   dvCvMinL: ['Min', 'Min'], dvCvMaxL: ['Max', 'Max'], dvCvUnmM: ['{q} not measured', '{q} non mesuré'],
@@ -8125,6 +8126,7 @@ const Dps2 = (() => {
   const okJ = j => j && typeof j.lists === 'object' && j.lists ? (j.lists.single ??= {}, j.lists.all ??= {}, Object.values(j.lists).forEach(o => Object.values(o ?? {}).forEach(R => Array.isArray(R) && R.forEach(up))), j) : Promise.reject(new Error('vide'));
   // 17/12 (CHEF, DEV SERVEUR) : method.measure "p80" → chiffre principal = DPS au 80e centile de tous les parses classés sur method.window jours (14),
   // r100/r500/r1000 en détail ; spé marquée insuffisante (insufficient: true) : « données insuffisantes », hors classement. Ancien format : rang fixe, comme avant
+  let SOON = '';   // E28 : la réponse n'est pas le raid demandé (ony et all renvoient Hyjal tant que le lot n'est pas posé) : « bientôt disponible »
   let RL = 'dps';   // rôle affiché (rows le pose) : method.measureBy { dps: "p80", heal: "rank", tank: "rank" } l'emporte sur method.measure
   const P80 = (rl = RL) => (J?.method?.measureBy?.[rl] ?? J?.method?.measure) === 'p80', PQ = () => +J?.method?.pct || 80, WIN = () => +J?.method?.window || +J?.method?.days || 14;
   const ins = o => !!o && typeof o === 'object' && (o.insufficient === true || o.status === 'insufficient' || o.status === 'insuffisant');
@@ -8132,7 +8134,7 @@ const Dps2 = (() => {
   // repli sur l'exemple (badge Maquette) : 503 (aucune case lue), 404 (route pas encore posée) ou erreur réseau ; jamais à la place de vraies données
   const exOk = e => e === 503 || e === 404 || e instanceof TypeError;
   const load = z => { if (jz !== z) { JP = null; J = null; jz = z; }
-    return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ)
+    return JP ??= fetch(`${API}/hs/dps2?raid=${encodeURIComponent(z || 'hyjal')}`).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ).then(j => { if (j?.raid && String(j.raid) !== (z || 'hyjal')) { SOON = z; return Promise.reject('soon'); } SOON = ''; return j; })
       .catch(e => exOk(e) && !DPS_PUBLIC ? fetch('dps2-exemple.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(okJ) : Promise.reject(e))
       .then(j => { if (j._exemple && J && !J._exemple && jz === z) return J; J = j; return j; }).catch(() => { JP = null; return null; }); };   // relecture en panne : les vraies données restent
   let W = null, WP = null, WS = 0, wz = '';   // WS : 0 chargement, 200, 'wait' (503 « pas encore de données »), 'off' (route absente ou coupée)
@@ -8189,10 +8191,10 @@ const Dps2 = (() => {
   // vue « un percentile » (état q dans l'URL) : barres au percentile choisi, classement réordonné, flèche = rang gagné ou perdu par rapport à la médiane.
   // Région et photo du jeudi : la courbe est mondiale et en direct, l'ancien rendu reste.
   // unité de la valeur par rôle : donnée par l'API (method.unit[rôle] ou method.metric[rôle]) sinon constantes ; tank sans unité mesurée = « score »
-  const roleUnit = p => { const m = J?.method ?? {}, u = m.unit?.[p.rl] ?? (typeof m.metric === 'object' ? m.metric?.[p.rl] : null); return typeof u === 'string' && u ? u.toUpperCase() : ({ dps: 'DPS', heal: 'HPS' })[p.rl] ?? t('dvUnitT'); };
+  const roleUnit = p => { const m = J?.method ?? {}, u = m.roles?.[p.rl]?.unit ?? m.unit?.[p.rl] ?? (typeof m.metric === 'object' ? m.metric?.[p.rl] : null); return typeof u === 'string' && u ? u.toUpperCase() : ({ dps: 'DPS', heal: 'HPS' })[p.rl] ?? t('dvUnitT'); };
   const cvOn = p => p.md === 'live' && p.rg === 'all' && CV.has(J) && (J.lists[p.sc]?.[p.rl] ?? []).some(r => CV.ok(r.curve, CV.grid(J)));   // courbe du rôle présente, sinon rendu par rang (soins et tanks tant que le serveur n'envoie pas de courbe)
   // refCurve : { portée: courbe } pour les dégâts (E14), ou { rôle: { portée: courbe } } quand le serveur l'envoie par rôle ; sans courbe de référence, médiane des spés mesurées
-  const cvRef = p => { const rc = J.method?.refCurve, v = rc?.[p.rl]; if (v && !Array.isArray(v) && typeof v === 'object') return v[p.sc] ?? null; return p.rl === 'dps' ? (rc?.[p.sc] ?? null) : null; };
+  const cvRef = p => { const rr = J.method?.refCurves?.[p.rl]?.[p.sc]; if (Array.isArray(rr)) return rr; const rc = J.method?.refCurve, v = rc?.[p.rl]; if (v && !Array.isArray(v) && typeof v === 'object') return v[p.sc] ?? null; return p.rl === 'dps' ? (rc?.[p.sc] ?? null) : null; };
   // axe adapté au rôle : dégâts inchangés (pas de 200), soins et tanks d'après leur propre maximum (1, 2 ou 5 × 10^n, 4 repères)
   const cvNice = m => { const e = Math.pow(10, Math.floor(Math.log10(Math.max(m, 1e-9)))); return [1, 2, 5, 10].map(k => k * e).find(x => x >= m) ?? 10 * e; };
   const cvQ = p => /^\d{1,3}$/.test(p.q) && +p.q <= 100 ? +p.q : null;
@@ -8261,6 +8263,7 @@ const Dps2 = (() => {
           ${bar(r.ix ?? r.v, S, r, null, true)}<span class="dv-d dv-d1" title="${esc(t('dvIdxT', { v: r.v }))}"><span class="num">${fmt(r.val)}</span></span>${chip(r.dr)}</li>`; }).join('')}</ol>`;
       note = t('dvCvNoteBar', { m: MU });
     }
+    if (p.rl === 'tank') note += ' ' + t('dvTankNote');   // E28 : pour les tanks on classe les dégâts aux boss, pas la survie
     const IN = ins.length ? `<ol class="dv-list all dv-cvl dv-cvin">${ins.map(bad).join('')}</ol>` : '';
     return `<section class="dv-card dv-rank dv-cvon"><lqDefs/><h2>${t('dvRank')}<small>${esc(t('dvRankL'))}</small></h2><p class="dv-note" role="note">${note}</p>${rowsH}${IN}
       <p class="dv-leg"><span>${t('dvIdxL').replace(/\s*:$/, '')}</span></p></section>`.replace('<lqDefs/>', lqDefs(cvSrc(p).R.map(r => sp(r)))); };
@@ -8399,7 +8402,7 @@ const Dps2 = (() => {
       frow = (r, i) => wrow(r, i).replace('dv-pnd', 'dv-pnd dv-few').replace(`>${t('dvPendR')}<`, `>${lessK(K[0])}<`),
       irow = (r, i) => wrow(r, i).replace('dv-pnd', 'dv-pnd dv-ins').replace(`>${t('dvPendR')}<`, `>${t('dvInsuf')}<`),
       W = pendRows(p), I = insRows(p), F = fewRows(p), N = L.length + W.length + I.length + F.length;
-    return `<section class="dv-card dv-rank${p8 ? ' dv-p80' : ''}">${lqDefs(L)}<h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || p.rg === 'eu' || p.rg === 'us' || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}${p.rl !== 'dps' ? `<p class="dv-note dv-rolen" role="note">${t('dvRoleNote', { k: esc(ord(K[0])), k2: esc(ord(K[1] ?? 500)), k3: esc(ord(K[2] ?? 1000)) })}</p>` : ''}<p class="dv-note" role="note">${p8 ? t('dvRankMP', { o: esc(ord(PQ())), d: WIN(), k: esc(ord(K[0])), k2: esc(ord(K[1] ?? 500)), k3: esc(ord(K[2] ?? 1000)) }) : t('dvRankM') + (p.b ? '' : ' ' + t('dvEqN', { m: MU }))}</p>
+    return `<section class="dv-card dv-rank${p8 ? ' dv-p80' : ''}">${lqDefs(L)}<h2>${t('dvRank')}<small>${esc(t(p.md === 'live' ? 'dvRankL' : 'dvRankP'))}</small></h2>${p.sc === 'all' && cv.length && !p.b ? `<p class="dv-note" role="note">${t('dvCleave', { b: esc(cv.join(', ')) })}</p>` : ''}${p.md === 'photo' ? `<p class="dv-note" role="note">${t(p.b || p.rg === 'eu' || p.rg === 'us' || !L.some(r => r.r.idxPhoto) ? 'dvPhotoN' : 'dvPhotoN2')}</p>` : ''}${p.rl !== 'dps' ? `<p class="dv-note dv-rolen" role="note">${t('dvRoleNote', { k: esc(ord(K[0])), k2: esc(ord(K[1] ?? 500)), k3: esc(ord(K[2] ?? 1000)) })}${p.rl === 'tank' ? ' ' + t('dvTankNote') : ''}</p>` : ''}<p class="dv-note" role="note">${p8 ? t('dvRankMP', { o: esc(ord(PQ())), d: WIN(), k: esc(ord(K[0])), k2: esc(ord(K[1] ?? 500)), k3: esc(ord(K[2] ?? 1000)) }) : t('dvRankM') + (p.b ? '' : ' ' + t('dvEqN', { m: MU }))}</p>
       <div class="dv-rh"><span class="dv-h1">${esc(p8 ? t('dvC1P', { o: ord(PQ()), d: WIN() }) : t(p.b ? 'dvC1' : 'dvC1E', { m: MU, k: ord(K[0]) }))}</span></div>
       <ol class="dv-list${more ? ' all' : ''}">${L.map(row).join('')}${W.map((r, i) => wrow(r, L.length + i)).join('')}${I.map((r, i) => irow(r, L.length + W.length + i)).join('')}${F.map((r, i) => frow(r, L.length + W.length + I.length + i)).join('')}</ol>${N > 8 ? `<button type="button" class="dv-more" data-dvmore aria-expanded="${more}">${t(more ? 'dvLess' : 'dvMore', { n: N })}</button>` : ''}
       ${(O => O.length ? `<p class="dv-orph" role="note"><span>${t('dvPendO')}</span> ${O.map(r => `<b style="color:${col(r)}">${name(r)}</b> <small>${cls(r)}</small>`).join(' · ')}</p>` : '')(orphans(p))}
@@ -8411,19 +8414,19 @@ const Dps2 = (() => {
 
   // jour par jour (hist : indice 95e monde des 6 premières, DPS) ; trait pointillé au patch ; dessiné à la largeur de la carte, libellés mesurés
   const chart = pr0 => { const box = $('#dv-ch'); if (!box || !J) return; const H0 = J.hist ?? {}, days = H0.days ?? [], n = days.length;
-    const L = Object.entries(H0.series ?? {}).map(([k, s]) => { const [c, sp2] = k.split('/'); return { ...sp({ class: c, spec: sp2 }), d7: (s ?? []).map(Number) }; }).filter(x => x.c && x.d7.length === n && x.d7.every(Number.isFinite));
+    const rl0 = P().rl, L = Object.entries((rl0 !== 'dps' && H0.roles?.[rl0]) || H0.series || {}).map(([k, s]) => { const [c, sp2] = k.split('/'); return { ...sp({ class: c, spec: sp2 }), d7: (s ?? []).map(v => v == null ? NaN : Number(v)) }; }).filter(x => x.c && x.d7.length === n && x.d7.filter(Number.isFinite).length >= 2);   // soins et tanks : hist.roles[rôle], une valeur par jour ou null (trou dans le tracé)
     if (n < 2 || !L.length) { box.innerHTML = `<p class="dv-none">${t('dpHist0')}</p>`; const dc = box.closest('.dv-day'); if (dc) dc.hidden = true; return; }   // pas d'historique : la carte reste cachée (pas de grande carte vide)
     box.closest('.dv-day')?.removeAttribute('hidden');
-    const W = box.clientWidth || 500, mob = W < 520, gap = mob ? 20 : 24, H = Math.max(mob ? 400 : 520, 68 + L.length * gap), pl = 36, pr = pr0 ?? Math.min(W * .38, 16 + Math.max(...L.map(r => L2(DPS_SPEC[r.k])?.length ?? 8)) * 8), pt = 24, pb = 34, all = L.flatMap(r => r.d7);
+    const W = box.clientWidth || 500, mob = W < 520, gap = mob ? 20 : 24, H = Math.max(mob ? 400 : 520, 68 + L.length * gap), pl = 36, pr = pr0 ?? Math.min(W * .38, 16 + Math.max(...L.map(r => L2(DPS_SPEC[r.k])?.length ?? 8)) * 8), pt = 24, pb = 34, all = L.flatMap(r => r.d7).filter(Number.isFinite);
     const mn = Math.min(...all), mx = Math.max(...all), mg = Math.max((mx - mn) * .05, .5); let lo = mn - mg, hi = mx + mg;   // axe vertical zoomé sur la plage réelle des courbes (marge 5 %)
     const pd = (J.patches ?? []).slice(-1)[0], X = i => pl + i * (W - pl - pr) / (n - 1), Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb), pi = days.indexOf(pd?.date), hs = pd?.specs?.find(s => s.status === 'mesuré'), hot = hs ? sp(hs).id : '';
-    const lab = L.map(r => ({ r, y: Y(r.d7.at(-1)) })).sort((a, b) => a.y - b.y), yt = pt + 4, yb = H - pb - 6; for (let i = 0; i < lab.length; i++) lab[i].y = Math.max(lab[i].y, i ? lab[i - 1].y + gap : yt);
+    const lab = L.map(r => ({ r, y: Y(r.d7.filter(Number.isFinite).at(-1)) })).sort((a, b) => a.y - b.y), yt = pt + 4, yb = H - pb - 6; for (let i = 0; i < lab.length; i++) lab[i].y = Math.max(lab[i].y, i ? lab[i - 1].y + gap : yt);
     if ((lab.at(-1)?.y ?? 0) > yb) { lab.at(-1).y = yb; for (let i = lab.length - 2; i >= 0; i--) lab[i].y = Math.min(lab[i].y, lab[i + 1].y - gap); }   // libellés dans [haut du tracé, au-dessus des dates] : jamais hors de la carte
     const st = [.5, 1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= 7) ?? 50, tk = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) tk.push(+v.toFixed(1));
     box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('dvDayT'))}">${tk.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="dv-gl"/><text x="${pl - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="dv-ax">${v}</text>`).join('')}
       ${days.map((d, i) => mob && i % 2 && i !== n - 1 ? '' : `<text x="${X(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" class="dv-ax">${dm(d)}</text>`).join('')}
       ${pi >= 0 ? `<line x1="${X(pi).toFixed(1)}" x2="${X(pi).toFixed(1)}" y1="${pt - 8}" y2="${H - pb}" class="dv-pt"/><text x="${(X(pi) + 5).toFixed(1)}" y="${pt - 8}" class="dv-ax dv-pa">${t('dvPatchL', { d: dm(pd.date) })}</text>` : ''}
-      ${L.map(r => `<path d="${r.d7.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('')}" stroke="${col(r)}" class="dv-ln${r.id === hot ? ' on' : ''}"/>`).join('')}
+      ${L.map(r => `<path d="${r.d7.map((v, i) => Number.isFinite(v) ? `${i && Number.isFinite(r.d7[i - 1]) ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}` : '').join('')}" stroke="${col(r)}" class="dv-ln${r.id === hot ? ' on' : ''}"/>`).join('')}
       ${lab.map(o => `<text x="${W - pr + 8}" y="${(o.y + 4).toFixed(1)}" class="dv-lb" fill="${col(o.r)}">${name(o.r)}</text>`).join('')}</svg>`;
     if (pr0 == null) { const need = Math.ceil(Math.max(0, ...[...box.querySelectorAll('.dv-lb')].map(x => x.getBBox?.().width ?? 0))) + 14; if (need > 14 && Math.abs(need - pr) > 3) chart(Math.min(W * .45, need)); } };   // libellés à droite : largeur mesurée
 
@@ -8452,7 +8455,7 @@ const Dps2 = (() => {
   const draw = () => { const el = $('#dps2-panel'); if (!el) return;
     if (!Bnet.ready?.()) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); Bnet.whenReady?.().then(() => { if (state.view === 'dps') draw(); }); return; }
     if (!dpsOpen()) { if (!admHint()) { el.innerHTML = noAdm(); return; } el.innerHTML = waitBox('dps'); return; }
-    const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (state.view !== 'dps') return; if (j) draw(); else if (!J) { el.innerHTML = `<div class="dv">${dvCalm('dvOff')}</div>`; clearTimeout(rf); rf = setTimeout(() => { if (state.view === 'dps') draw(); }, 30e3); } }); return; }
+    const z = P().z || 'hyjal'; if (!J || jz !== z) { if (!el.querySelector('.dv')) el.innerHTML = waitBox('dps'); load(z).then(j => { if (state.view !== 'dps') return; if (j) draw(); else if (!J) { el.innerHTML = `<div class="dv">${dvCalm(SOON === z ? 'dvSoon' : 'dvOff')}</div>`; clearTimeout(rf); rf = setTimeout(() => { if (state.view === 'dps') draw(); }, 30e3); } }); return; }
     if (wclOn(P()) && WS === 0) loadW(z).then(() => { if (state.view === 'dps') draw(); });
     DPSD.d++; DPSD.g++; DPSD.last = 'complet'; el.innerHTML = html(); chart(); Lq.play(); dpsDbg('anim: rendu complet');
     clearTimeout(rf); if (prog() || J._exemple || (wclOn(P()) && WS !== 200)) rf = setTimeout(function again() { if (state.view !== 'dps' || jz !== z) return; if (document.hidden || cvDrag) { rf = setTimeout(again, document.hidden ? 60e3 : 2e3); return; } JP = null; WP = null; load(z).then(j => { if (j && state.view === 'dps') draw(); }); }, DPS_PUBLIC ? 300e3 : 60e3); };

@@ -114,7 +114,7 @@ test('aucun nom de joueur ni mot « admin » dans le rendu public (lignes, WCL, 
   assert.doesNotMatch(D, /\b[rx]\.(player|char|charName|owner|guild|realm)\b|\.playerName\b/, 'le code du classement ne lit aucun champ nominatif');
   const ex = readFileSync(new URL('../site/dps2-exemple.json', import.meta.url), 'utf8');
   assert.doesNotMatch(ex, /"(player|char|charName|owner|playerName|character)"\s*:/, 'même l’exemple n’a pas de nom de joueur');
-  assert.ok(app.includes("else if (!J) { el.innerHTML = `<div class=\"dv\">${dvCalm('dvOff')}</div>`;"), 'API hors connexion : état vide calme');
+  assert.ok(app.includes("else if (!J) { el.innerHTML = `<div class=\"dv\">${dvCalm(SOON === z ? 'dvSoon' : 'dvOff')}</div>`;"), 'API hors connexion : état vide calme');
   assert.ok(!/class="dv-adm"|dv-adm/.test(D.replace(/const noAdm = [^\n]*/, '')), 'le message admin n’est que dans noAdm()');
 });
 test('A : spé sans parses à ce niveau = niveau mesuré le plus proche (≈, infobulle « Mesuré au Pxx »), jamais de tiret ni de ligne vide ; sans aucune donnée : phrase courte en bas', () => {

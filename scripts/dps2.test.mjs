@@ -13,7 +13,7 @@ test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 
   assert.doesNotMatch(html, /id="dps2"|id="dps-panel"/); assert.doesNotMatch(app, /\bconst Dps = |\bDps\.render|#dps-panel|state\.dp[a-z]/);
   assert.doesNotMatch(css, /(^|[}\s,])\.dp-[a-z]/m, 'plus de règles .dp-');
   assert.match(mod, /if \(!dpsOpen\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \}/, 'visiteurs et membres : « Page réservée aux admins » (17/12) ; jamais de données d’exemple');
-  assert.ok(mod.includes("if (j) draw(); else if (!J) { el.innerHTML = `<div class=\"dv\">${dvCalm('dvOff')}</div>`;"), 'ni route ni exemple : phrase calme puis nouvel essai, jamais de page blanche');
+  assert.ok(mod.includes("if (j) draw(); else if (!J) { el.innerHTML = `<div class=\"dv\">${dvCalm(SOON === z ? 'dvSoon' : 'dvOff')}</div>`;"), 'ni route ni exemple : phrase calme puis nouvel essai, jamais de page blanche');
 });
 
 test('anciens liens ?p=dps : rl, z et b gardent leur sens, m=p75 devient pc=75 ; cl et v=hist sont sans effet ; un lien de boss du Codex arrive filtré', () => {
