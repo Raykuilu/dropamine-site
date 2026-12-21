@@ -27,7 +27,7 @@ test('E19 : plus de sélecteur ni de mot « WCL » visible ; ?src=wcl reste acce
   const w = app.slice(app.indexOf('dvWclLab:'), app.indexOf('dvCvAllS: [')).replace(/dvWcl\w+/g, '');
   assert.ok(!/WCL|Warcraft/i.test(w), 'textes du mode WCL sans le mot');
   assert.ok(!/dv-cvsrc/.test(css));
-  assert.ok(app.includes("const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && cvOn(p);"), 'DPS seulement, vue en direct, tous les raids');
+  assert.ok(app.includes("const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && !!Bnet.admin?.() && cvOn(p);"), 'DPS seulement, admin seulement (21/12 : la page est publique), vue en direct');
 });
 test('E19 : en mode WCL, libellé « p95 · dégâts aux boss · 14 j » à la place du cran, curseur et − / + masqués', () => {
   assert.ok(app.includes("<b>p${W?.pct ?? 95}</b><small>${esc(t('dvWclLab', { d: W?.days ?? 14 }))}</small>"));

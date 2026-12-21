@@ -8205,7 +8205,7 @@ const Dps2 = (() => {
   const cvIdx = q => { if (q == null) return null; let b = 0; CVS.forEach((s, i) => { if (Math.abs(s - q) < Math.abs(CVS[b] - q)) b = i; }); return b; };
   const cvLab = q => q === 0 ? t('dvCvMinL') : q === 100 ? t('dvCvMaxL') : ord(q);
   const cvNext = (q, d) => { const c = q ?? 80, i = CVS.indexOf(c); return i >= 0 ? CVS[Math.max(0, Math.min(CVS.length - 1, i + d))] : d > 0 ? (CVS.find(s => s > c) ?? 100) : ([...CVS].reverse().find(s => s < c) ?? 0); };
-  const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && cvOn(p);   // 18/12 (CHEF, E19) : classement « méthode WCL » (p95, dégâts aux boss), à côté du nôtre ; admin seulement, la vue curseur ne s'y applique pas
+  const wclOn = p => p.src === 'wcl' && p.rl === 'dps' && !!Bnet.admin?.() && cvOn(p);   // 18/12 (CHEF, E19) : classement « méthode WCL » (p95, dégâts aux boss), à côté du nôtre ; admin seulement, la vue curseur ne s'y applique pas
   const cvSrc = p => ({ g: CV.grid(J), R: (J.lists[p.sc]?.[p.rl] ?? []).filter(r => sp(r).c && r.pending !== true) });
   const cvN = (p, r) => { const o = p.b ? r.perBoss?.[p.b] : r, n = num(o?.parses ?? r.parses);   // jamais n (plafond 1 000 du classement, pas un nombre de parses)
     return Number.isFinite(n) ? n : null; };
