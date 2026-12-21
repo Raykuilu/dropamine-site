@@ -88,9 +88,9 @@ test('Jour par jour : axe vertical zoomé sur la plage réelle des courbes (marg
 });
 
 // 18/12 (CHEF) : page prête pour un export public — un seul drapeau, admin-first par défaut, rien d'interne ni de nominatif qui fuit
-test('drapeau unique DPS_PUBLIC = false : la page reste réservée aux admins, liens et portes passent par dpsOpen()', () => {
+test('drapeau unique DPS_PUBLIC = true (ouverture publique décidée par l’utilisateur le 21/12) : liens et portes passent par dpsOpen()', () => {
   assert.equal((app.match(/^const DPS_PUBLIC = /gm) ?? []).length, 1);
-  assert.match(app, /^const DPS_PUBLIC = false;/m, 'l’ouverture publique est décidée par l’utilisateur, pas ici');
+  assert.match(app, /^const DPS_PUBLIC = true;/m, 'ouverture publique : oui de l’utilisateur le 21/12');
   assert.ok(app.includes('const dpsOpen = () => DPS_PUBLIC || !!Bnet.admin?.();'));
   for (const s of ['const dpsBoss = (html, raid, e) => dpsOpen() &&', 'const cxDpsLink = id => dpsOpen() &&', 'if (!dpsOpen()) { if (!admHint()) { el.innerHTML = noAdm(); return; }']) assert.ok(app.includes(s), s);
   assert.ok(app.includes('exOk(e) && !DPS_PUBLIC ?'), 'jamais de données d’exemple en public');
@@ -140,14 +140,15 @@ test('rôles : sélecteur Dégâts / Soins / Tanking, unité par rôle venue de 
   assert.ok(!/dvFoot\w*: \['DPS|'DPS :/.test(D), 'plus de « DPS » en tête de texte');
   assert.ok(app.includes("(J.lists[p.sc]?.[p.rl] ?? []).some(r => CV.ok(r.curve, CV.grid(J)))"), 'sans courbe pour le rôle : rendu par rang, pas de page vide');
 });
-test('menu « Spés » (FR/EN) ; DPS_PUBLIC = true : prend la place de Raids (menus, ?p=raids, liens internes) ; false : Raids intact', () => {
+test('menu « Spés » (FR/EN) ; DPS_PUBLIC = true : a pris la place de Raids (menus, ?p=raids, liens internes)', () => {
   assert.ok(app.includes("'tb.dps': ['Specs', 'Spés']"));
   assert.ok(app.includes("b.hidden = !(DPS_PUBLIC || me?.admin);"));
   assert.ok(app.includes("const specsNav = () => { if (!DPS_PUBLIC) return;") && app.includes("r.hidden = true; d.hidden = false; r.before(d);"));
   assert.ok(app.includes("(DPS_PUBLIC && q.get('p') === 'raids' ? 'dps' : null)") && app.includes("if (DPS_PUBLIC && patch.view === 'raids') patch = { ...patch, view: 'dps' };"));
   const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('data-view="raids"') && html.includes('data-go="raids"'), 'index.html intact : Raids reste tant que le drapeau est false');
-  assert.match(app, /^const DPS_PUBLIC = false;/m);
+  assert.ok(!html.includes('data-view="raids"') && !html.includes('data-go="raids"') && !html.includes('id="raids"'), 'index.html : onglet, barre du bas et section Raids retirés');
+  assert.ok(html.includes('<button role="tab" data-view="dps" aria-selected="false">') && html.includes('<button data-go="dps">'), 'Spés visible pour tous');
+  assert.match(app, /^const DPS_PUBLIC = true;/m);
 });
 
 test('notes du serveur : celles qui citent la source interne (bossdps, WCL, Warcraft Logs) ne sont pas affichées', () => {

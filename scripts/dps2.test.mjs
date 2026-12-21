@@ -9,7 +9,7 @@ const mod = app.slice(app.indexOf('const Dps2 = (() => {'), app.indexOf('const R
 test('remplacement (16/12, user : « Remplace, créé pas une autre ») : la v2 est la seule page DPS, ?p=dps ; ?p=dps2 y renvoie sans entrée d’historique ; admins seulement ; l’ancien est retiré', () => {
   assert.match(app, /const RENDER = \{ dps: \(\) => Dps2\.render\(\),/); assert.doesNotMatch(app, /VIEWS\.push\('dps2'\)|dps2: \(\) =>|dps2: 'dpsTitle'/);
   assert.match(app, /const P_ALIAS = \{[^}]*dps2: 'dps' \};/);
-  assert.match(html, /<section class="view" id="dps" aria-label="DPS"><div class="panel" id="dps2-panel"><\/div><\/section>/);
+  assert.match(html, /<section class="view" id="dps" aria-label="Specs"><div class="panel" id="dps2-panel"><\/div><\/section>/);
   assert.doesNotMatch(html, /id="dps2"|id="dps-panel"/); assert.doesNotMatch(app, /\bconst Dps = |\bDps\.render|#dps-panel|state\.dp[a-z]/);
   assert.doesNotMatch(css, /(^|[}\s,])\.dp-[a-z]/m, 'plus de règles .dp-');
   assert.match(mod, /if \(!dpsOpen\(\)\) \{ if \(!admHint\(\)\) \{ el\.innerHTML = noAdm\(\); return; \}/, 'visiteurs et membres : « Page réservée aux admins » (17/12) ; jamais de données d’exemple');

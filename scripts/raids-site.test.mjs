@@ -12,7 +12,7 @@ const TX = new Function(`return ${mod.slice(mod.indexOf('Object.assign(I18N, ') 
 
 test('raids : page ouverte à tous (onglet visible, visiteur gardé ; lien de la tuile Raids seulement dans l\'accueil 2.0)', () => {
   assert.ok(start > 0 && end > start);
-  assert.ok(html.includes('<button role="tab" data-view="raids" aria-selected="false">'), 'onglet visible');
+  assert.ok(!html.includes('data-view="raids"'), '21/12 : onglet Raids retiré, Spés à sa place (?p=raids y renvoie)');
   assert.ok(!app.includes('rt.hidden = !preview()'), 'onglet jamais caché');
   assert.ok(!mod.includes('preview()'), 'aucune restriction admin dans la page');
   // le lien « Raids → » n'existe que dans dash2 (accueil 2.0), lui-même réservé aux admins tant qu'il n'est pas public

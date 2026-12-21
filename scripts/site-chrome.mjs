@@ -10,6 +10,7 @@ const ICONS = {
   'i-drop': '<path d="M12 2.8c3.6 4.4 6.2 8 6.2 11.2a6.2 6.2 0 0 1-12.4 0c0-3.2 2.6-6.8 6.2-11.2z"/><path d="M6.6 13.2c1.8-.9 3.6.9 5.4 0s3.6-.9 5.4 0"/><path d="M6.4 16.2c1.9-.8 3.7.8 5.6 0s3.7-.8 5.6 0"/>',
   'i-trophy': '<path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 5.5H5a2.5 2.5 0 0 0 2.6 3.6"/><path d="M16.5 5.5H19a2.5 2.5 0 0 1-2.6 3.6"/><path d="M12 13v3.5"/><path d="M8.5 20h7l-.8-3.5H9.3z"/>',
   'i-codex': '<path d="M12 6.6C10 5.1 7.2 4.6 3.4 4.9v12.9c3.8-.3 6.6.2 8.6 1.7 2-1.5 4.8-2 8.6-1.7V4.9C16.8 4.6 14 5.1 12 6.6z"/><path d="M12 6.6v12.9"/><path d="M6 9.4h3.4M6 12.2h3.4"/><path d="M15 15v-2.6M17.8 15V9.6"/>',
+  'i-flask': '<path d="M9 3h6"/><path d="M10 3v5.4L5.5 16.3A3.2 3.2 0 0 0 8.3 21h7.4a3.2 3.2 0 0 0 2.8-4.7L14 8.4V3"/><path d="M7.1 14.2h9.8"/>',
   'i-swords': '<path d="M4 4l9.5 9.5"/><path d="M4 4h3.2L15 11.8"/><path d="M20 4l-9.5 9.5"/><path d="M20 4h-3.2L9 11.8"/><path d="M6.2 15.8l2 2M15.8 17.8l2-2"/><path d="M5 19l2.2-2.2M19 19l-2.2-2.2"/>',
   'i-group': '<circle cx="12" cy="7.6" r="3"/><path d="M6.4 19c.9-3.2 3-4.9 5.6-4.9s4.7 1.7 5.6 4.9"/><circle cx="5.4" cy="9.6" r="2.2"/><path d="M1.8 17.6c.6-2.2 1.9-3.4 3.6-3.5"/><circle cx="18.6" cy="9.6" r="2.2"/><path d="M22.2 17.6c-.6-2.2-1.9-3.4-3.6-3.5"/>',
   'i-scroll': '<path d="M7 4h10.5a2 2 0 0 1 0 4H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1 0-4H7z"/><path d="M7 16V6"/><path d="M10 9h4.5M10 12h4.5"/>',
@@ -26,19 +27,19 @@ const ico = id => `<svg class="ti" aria-hidden="true"><use href="#${id}"/></svg>
 // textes : ceux du site (index.html et I18N d'app.js), anglais et français
 export const CH = {
   en: { tag: 'Every skill. Every +1.<b>The addon and its Hiscores.</b>', signIn: 'Sign in', signInS: 'Sign in', prefs: 'Settings: language, region, realm type', mode: 'Realm type', sOpen: 'Find a character', sClose: 'Close the search', sPh: 'Find a character…', download: 'Download', mnFiche: 'My character', mnChars: 'My characters', mnWrapped: 'My Wrapped 2026', signOut: 'Sign out', other: 'Français',
-    tabs: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], bar: ['Home', 'Hiscores', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
+    tabs: ['Home', 'Hiscores', 'Specs', 'LFG', 'Codex'], bar: ['Home', 'Hiscores', 'Specs', 'LFG', 'Codex'], barS: { 1: 'Hiscores' },
     about: 'The Old School RuneScape-style addon for WoW Forever (unaffiliated, no Jagex assets). Visual inspiration: FlareUI by Malkkav. Thanks to Exehn (Dungeon Journal) and cjber (SkillUp Forever). Game data: Blizzard Entertainment, official API, provided "as is".',
     addon: 'THE ADDON', news: "What's new", coffee: 'Buy me a coffee', join: 'Join or leave', privacy: 'Privacy', aboutL: 'About', guides: 'Guides', code: 'Site source (open source, MIT)', trfb: 'Report a translation mistake' },
   fr: { tag: 'Chaque compétence. Chaque +1.<b>L\'addon et ses Hiscores.</b>', signIn: 'Se connecter', signInS: 'Connexion', prefs: 'Réglages : langue, région, type de royaume', mode: 'Type de royaume', sOpen: 'Chercher un personnage', sClose: 'Fermer la recherche', sPh: 'Chercher un personnage…', download: 'Télécharger', mnFiche: 'Mon personnage', mnChars: 'Mes personnages', mnWrapped: 'Mon Wrapped 2026', signOut: 'Se déconnecter', other: 'English',
-    tabs: ['Accueil', 'Classements', 'Raids', 'LFG', 'Codex'], bar: ['Accueil', 'Classements', 'Raids', 'LFG', 'Codex'], barS: { 1: 'Scores' },
+    tabs: ['Accueil', 'Classements', 'Spés', 'LFG', 'Codex'], bar: ['Accueil', 'Classements', 'Spés', 'LFG', 'Codex'], barS: { 1: 'Scores' },
     about: 'L\'addon WoW Forever façon Old School RuneScape (projet non affilié, aucun contenu Jagex). Inspiration visuelle : FlareUI de Malkkav. Merci à Exehn (Dungeon Journal) et cjber (SkillUp Forever). Données de jeu : Blizzard Entertainment, API officielle, fournies « telles quelles ».',
     addon: 'L\'ADDON', news: 'Nouveautés', coffee: 'M\'offrir un café', join: 'S\'inscrire ou se retirer', privacy: 'Confidentialité', aboutL: 'À propos', guides: 'Guides', code: 'Code du site (open source, MIT)', trfb: 'Signaler une erreur de traduction' },
 };
 // barre du haut (ordinateur) : comme .tabs d'index.html (ni Wrapped ni Nouveautés : toast, menu du compte et pied de page, 03/12)
 // 16/12 (CHEF) : même ordre que le site — Accueil · Classements · Raids · (DPS, admins seulement : jamais sur les pages statiques) · LFG · Codex
-export const TABS = [['/', 'i-drop', 'home'], ['/?p=rank', 'i-trophy', 'rank'], ['/?p=raids', 'i-swords', 'raids'], ['/?p=runs', 'i-group', 'runs'], ['/?p=stats', 'i-codex', 'stats']];
+export const TABS = [['/', 'i-drop', 'home'], ['/?p=rank', 'i-trophy', 'rank'], ['/?p=dps', 'i-flask', 'dps'], ['/?p=runs', 'i-group', 'runs'], ['/?p=stats', 'i-codex', 'stats']];
 // barre du bas (téléphone) : comme .tabbar d'index.html
-export const TABBAR = [['/', 'i-drop', 'home'], ['/?p=rank', 'i-trophy', 'rank'], ['/?p=raids', 'i-raid', 'raids'], ['/?p=runs', 'i-group', 'runs'], ['/?p=stats', 'i-codex', 'stats']];
+export const TABBAR = [['/', 'i-drop', 'home'], ['/?p=rank', 'i-trophy', 'rank'], ['/?p=dps', 'i-flask', 'dps'], ['/?p=runs', 'i-group', 'runs'], ['/?p=stats', 'i-codex', 'stats']];
 
 const wrPath = lang => (lang === 'fr' ? '/fr' : '') + '/wrapped/';
 const abs = (base, href) => (href.startsWith('http') ? href : base + href);

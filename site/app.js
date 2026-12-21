@@ -615,7 +615,7 @@ const parisAt = ms => `${parisDay(ms)} · ${parisHm(ms)}`;
 // 16/12 (audit, règle 9) : un nom de boss mène au classement DPS de son raid, filtré sur ce boss ; admins seulement tant que la page DPS l'est
 const dpsCovers = (raid, e) => { try { return Dps2.covers(raid, e) !== false; } catch { return true; } };   // faux seulement si les données de ce raid sont chargées et que le boss n'a aucune spé mesurée
 // ouverture publique de la page DPS (18/12, CHEF) : UN SEUL drapeau. false = admins seulement (état actuel) ; seul l'utilisateur décide de le passer à true
-const DPS_PUBLIC = false;
+const DPS_PUBLIC = true;
 const dpsOpen = () => DPS_PUBLIC || !!Bnet.admin?.();
 // DPS_PUBLIC = true : la page Spés prend la place de Raids dans les deux menus, ?p=raids et tout lien interne vers Raids y mènent ; false : rien ne change pour le public
 const specsNav = () => { if (!DPS_PUBLIC) return; document.querySelectorAll('.tabs, .tabbar').forEach(n => { const r = n.querySelector('[data-view="raids"],[data-go="raids"]'), d = n.querySelector('[data-view="dps"],[data-go="dps"]'); if (r && d) { r.hidden = true; d.hidden = false; r.before(d); } }); };

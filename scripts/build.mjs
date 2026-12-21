@@ -680,10 +680,11 @@ export function sitemapFiles(urls, day, site = 'https://dropamine.app/') {
 // (setMeta de site/app.js : p, puis r hors EU). Pages de données (classements, guildes, Codex, raids, groupes) : lastmod du jour ;
 // pages fixes (nouveautés, téléchargement, inscription, confidentialité, à propos) : sans lastmod (false) plutôt qu'une date fausse.
 // Pas de ?cl= (classe) : le site ne la met pas dans l'adresse canonique.
-export const SITE_DATA_PAGES = ['', 'rank', 'guild', 'stats', 'raids', 'runs'], SITE_FIXED_PAGES = ['news', 'get', 'join', 'privacy', 'about'];
-export function sitemapPages(day) {
+export const SITE_DATA_PAGES = ['', 'rank', 'guild', 'stats', 'runs'], SITE_FIXED_PAGES = ['news', 'get', 'join', 'privacy', 'about'];
+export function sitemapPages(day, spesOpen = false) {
   const SITE = 'https://dropamine.app/', q = (p, r) => { const s = [p && 'p=' + p, r && 'r=' + r].filter(Boolean).join('&'); return SITE + (s ? '?' + s : ''); };
   return [...SITE_DATA_PAGES.flatMap(p => [{ loc: q(p), lastmod: day }, { loc: q(p, 'us'), lastmod: day }]),
+    ...(spesOpen ? [{ loc: SITE + 'spes', lastmod: day }, { loc: SITE + 'fr/spes', lastmod: day }] : []),   // Spés ouverte (DPS_PUBLIC) : pages de partage /spes et /fr/spes ; Raids retiré (redirige vers /spes)
     ...SITE_FIXED_PAGES.map(p => ({ loc: q(p), lastmod: false }))];
 }
 export function sitemapUrls(players) {
@@ -928,11 +929,15 @@ async function main() {
   // ne bloque pas le relevé
   try { const { writeRaidsOg } = await import('./raids-og.mjs'); const r = await writeRaidsOg(ROOT); console.log(`raids : ${r.urls.length} page(s), image v=${r.v || '(aucune)'}`); }
   catch (err) { console.warn(`· raids : ${err.message}`); }
+  // Spés (21/12) : pages de partage /spes et /fr/spes (scripts/spes-page.mjs, DEV SITE) ; indexables quand DPS_PUBLIC est true ; ne bloque pas le relevé
+  let spesOpen = false;
+  try { const { writeSpesPages } = await import('./spes-page.mjs'); const r = await writeSpesPages(ROOT); spesOpen = r.pub; console.log(`spés : ${r.urls.join(', ')} · ${r.pub ? 'public' : 'noindex'}`); }
+  catch (err) { console.warn(`· spés : ${err.message}`); }
   // classements statiques (03/12) : top 1000 de chaque liste, redécoupé quand le serveur a recalculé (scripts/static-ranks.mjs) ;
   // ne fait jamais échouer la publication
   try { const { writeStaticRanks } = await import('./static-ranks.mjs'); console.log(await writeStaticRanks(ROOT)); }
   catch (err) { console.warn(`· classements statiques : ${err.message}`); }
-  for (const [name, x] of Object.entries(sitemapFiles([...sitemapPages(today), ...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
+  for (const [name, x] of Object.entries(sitemapFiles([...sitemapPages(today, spesOpen), ...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, plus gros gains)`);
   await stampAssets();

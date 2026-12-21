@@ -291,8 +291,9 @@ test('canne à pêche : ligne Dropamine datée du jour (at = AAAA-MM-JJ) compté
 
 test('plan du site (04/12) : pages publiques (Codex, Raids, Groupes, à propos…), EU et US, lastmod seulement sur les pages de données', async () => {
   const { sitemapFiles, sitemapPages, sitemapUrls } = await import('./build.mjs');
-  const pages = sitemapPages('2026-12-04'), locs = pages.map(p => p.loc);
-  for (const p of ['stats', 'raids', 'runs', 'rank', 'guild']) {
+  const pages = sitemapPages('2026-12-04', true), locs = pages.map(p => p.loc);
+  assert.ok(locs.includes('https://dropamine.app/spes') && locs.includes('https://dropamine.app/fr/spes'), 'Spés (DPS_PUBLIC)'); assert.ok(!locs.includes('https://dropamine.app/?p=raids'), 'Raids retiré du plan'); assert.ok(!sitemapPages('2026-12-04').some(p => /spes/.test(p.loc)), 'Spés fermée : pas au plan');
+  for (const p of ['stats', 'runs', 'rank', 'guild']) {
     assert.ok(locs.includes(`https://dropamine.app/?p=${p}`), p); assert.ok(locs.includes(`https://dropamine.app/?p=${p}&r=us`), p + ' US');
   }
   assert.ok(locs.includes('https://dropamine.app/') && locs.includes('https://dropamine.app/?r=us'));
@@ -300,7 +301,7 @@ test('plan du site (04/12) : pages publiques (Codex, Raids, Groupes, à propos�
   assert.equal(new Set(locs).size, locs.length, 'sans doublon');
   assert.ok(!locs.some(l => /[?&]cl=/.test(l)), 'pas de classe (absente de l’adresse canonique)');
   const x = sitemapFiles(pages, '2026-12-04')['sitemap-1.xml'];
-  assert.ok(x.includes('<loc>https://dropamine.app/?p=raids&amp;r=us</loc><lastmod>2026-12-04</lastmod>'));
+  assert.ok(x.includes('<loc>https://dropamine.app/?p=runs&amp;r=us</loc><lastmod>2026-12-04</lastmod>'));
   assert.ok(x.includes('<url><loc>https://dropamine.app/?p=about</loc></url>'), 'page fixe : sans lastmod');
   assert.deepEqual(sitemapUrls([]), [], 'les pages fixes ne sont plus dans sitemapUrls (pas de doublon)');
 });

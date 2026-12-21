@@ -48,7 +48,7 @@ test('version de l’image : boss tombés, lives, heure UTC', () => {
 
 test('page /raids : titre, description, og:url, og:image versionnée, summary_large_image, renvoi vers la page Raids sans meta refresh', () => {
   for (const lang of ['en', 'fr']) {
-    const h = raidsPageHtml(lang, `https://dropamine.app/img/og-raids-${lang}.png?v=4-12-2026120910`, { down: 4, total: 22 });
+    const h = raidsPageHtml(lang, `https://dropamine.app/img/og-raids-${lang}.png?v=4-12-2026120910`, { down: 4, total: 22 }, { retired: false });   // 21/12 : la page Raids est retirée (renvoi vers /spes) ; ici, son ancien gabarit
     const meta = p => h.match(new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)"`))?.[1];
     assert.equal(meta('og:title'), TXT[lang].title);
     assert.equal(meta('og:description'), TXT[lang].desc);
@@ -76,16 +76,16 @@ test('relevé : écrit site/raids.html, site/fr/raids.html et les deux PNG 1200 
       assert.equal(png.readUInt32BE(16), 1200); assert.equal(png.readUInt32BE(20), 630);
       assert.ok(png.length < 300e3, 'image légère (WhatsApp)');
     }
-    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /og-raids-en\.png\?v=3-2-2026120910-pre/);
-    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /og-raids-fr\.png\?v=3-2-2026120910-pre/);
+    // 21/12 (Spés a remplacé Raids) : les pages /raids ne sont plus que des renvois vers /spes (canonical + meta refresh)
+    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /<link rel="canonical" href="https:\/\/dropamine\.app\/spes">[\s\S]*http-equiv="refresh"/);
+    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /<link rel="canonical" href="https:\/\/dropamine\.app\/fr\/spes">[\s\S]*http-equiv="refresh"/);
     // API muette : l'image d'avant reste, avec sa version
     const r2 = await writeRaidsOg(root, { fetchFn: async () => ({ ok: false }) });
     assert.equal(r2.v, '3-2-2026120910-pre');
     // jamais d'image : l'image générique du site
     await rm(join(root, 'site/img/og-raids.v'));
     await writeRaidsOg(root, { fetchFn: async () => { throw new Error('réseau'); } });
-    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og-en\.jpg"/);   // anglais : image générique anglaise (15/12)
-    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/);
+    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /http-equiv="refresh"/);   // sans image : le renvoi reste
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

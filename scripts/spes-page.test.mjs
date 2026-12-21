@@ -9,12 +9,12 @@ const app = rd('site/app.js');
 
 test('pages /spes et /fr/spes versionnées = générateur (node scripts/spes-page.mjs), balises propres', () => {
   const pub = dpsPublic();
-  assert.equal(pub, false, 'DPS_PUBLIC reste false : rien de public ne change');
+  assert.equal(pub, true, 'DPS_PUBLIC = true (21/12) : pages indexables');
   for (const [lang, f] of [['en', 'site/spes.html'], ['fr', 'site/fr/spes.html']]) {
     let h = spesPageHtml(lang, { pub }); if (lang === 'en') assert.equal(rd(f), h, f + ' à régénérer'); else if (existsSync(new URL('../' + f, import.meta.url))) assert.equal(rd(f), h, f + ' à régénérer');   // site/fr/ n'est pas versionné : écrit par le relevé (writeSpesPages)
     const T = TXT[lang];
     for (const s of [`<title>${T.title}</title>`, `<link rel="canonical" href="${SITE + T.path}">`, `<meta property="og:title" content="${T.title}">`, `<meta property="og:url" content="${SITE + T.path}">`, '<meta property="og:image" content="https://dropamine.app/img/', '<meta name="twitter:card" content="summary_large_image">', `<meta name="twitter:title" content="${T.title}">`, `<html lang="${lang}">`]) assert.ok(h.includes(s), s);
-    assert.ok(h.includes('<meta name="robots" content="noindex">'), 'noindex tant que DPS_PUBLIC est false');
+    assert.ok(!h.includes('noindex'), 'indexable : DPS_PUBLIC est true');
     assert.ok(!/http-equiv="refresh"/.test(h), 'jamais de meta refresh sur la page de partage');
     assert.ok(h.includes('location.replace(' + JSON.stringify(T.go) + ')'));
     assert.doesNotMatch(h, /WCL|Warcraft|admin/i);
@@ -25,7 +25,7 @@ test('pages /spes et /fr/spes versionnées = générateur (node scripts/spes-pag
 test('DPS_PUBLIC = true : l’ancien /raids renvoie vers /spes (canonical + meta refresh) ; false : page Raids inchangée', () => {
   const R = raidsPageHtml('en', 'https://dropamine.app/img/og-raids-en.png?v=1', { down: 4, total: 22 }, { retired: false });
   assert.ok(R.includes('og:title') && !/http-equiv="refresh"/.test(R), 'inchangée');
-  assert.equal(raidsPageHtml('en', 'x', { down: 4 }), raidsPageHtml('en', 'x', { down: 4 }, { retired: false }), 'drapeau false = défaut inchangé');
+  assert.equal(raidsPageHtml('en', 'x', { down: 4 }), raidsPageHtml('en', 'x', { down: 4 }, { retired: true }), 'drapeau true = défaut : page de renvoi');
   for (const [lang, path] of [['en', '/spes'], ['fr', '/fr/spes']]) { const h = raidsPageHtml(lang, 'x', null, { retired: true });
     assert.ok(h.includes(`<link rel="canonical" href="${SITE + path}">`) && h.includes(`<meta http-equiv="refresh" content="0;url=${SITE + path}">`) && h.includes(`location.replace("${path}")`), lang); }
 });
