@@ -709,6 +709,16 @@ export function stampSw(src, hashes) {
 export function stampHtml(html, hashes) {
   return html.replace(/(src|href)="(app\.js|share\.js|style\.css)(\?v=[0-9a-f]+)?"/g, (_, attr, file) => `${attr}="${file}?v=${hashes[file]}"`);
 }
+// 22/12 (opti) : en CI seulement (jamais sur les sources d'un poste), app.js et style.css sont allégés de leurs commentaires avant l'empreinte (scripts/slim.mjs) ;
+// rien ne change pour le navigateur : environ 70 Ko compressés de moins au premier chargement
+async function slimAssets() {
+  if (process.env.GITHUB_ACTIONS !== 'true') return;
+  const { stripJsComments, stripCss } = await import('./slim.mjs');
+  for (const [f, fn] of [['app.js', stripJsComments], ['style.css', stripCss]]) {
+    const p = join(ROOT, 'site', f), src = await readFile(p, 'utf8'), out = fn(src);
+    await writeFile(p, out); console.log(`allégé : ${f} ${src.length} → ${out.length} caractères`);
+  }
+}
 async function stampAssets() {
   const hashes = {};
   for (const f of ['app.js', 'share.js', 'style.css']) hashes[f] = createHash('sha256').update(await readFile(join(ROOT, 'site', f))).digest('hex').slice(0, 8);
@@ -940,6 +950,7 @@ async function main() {
   for (const [name, x] of Object.entries(sitemapFiles([...sitemapPages(today, spesOpen), ...sitemapUrls(shownPlayers).map(loc => ({ loc, lastmod: today })), ...wrUrls, ...gdUrls], today))) await writeFile(join(ROOT, 'site', name), x);
   // aperçus de liens par personnage (WhatsApp, Discord…) : site/c/<région>/<slug>/
   console.log(`aperçus de liens : ${await writePreviews(ROOT, players, shown)} page(s) (inscrits, classés, plus gros gains)`);
+  await slimAssets().catch(err => console.warn(`· allègement : ${err.message}`));
   await stampAssets();
 
   // Nouveautés : le CHANGELOG public de l'addon (une erreur ici ne bloque pas le classement)
