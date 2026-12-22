@@ -33,3 +33,12 @@ test('budget : lancé dans update.yml juste avant l\'envoi de site/ (un échec b
   assert.ok(b > 0 && up > b, 'site-budget avant upload-pages-artifact');
   assert.match(y, /needs\.build\.result == 'success'/);
 });
+
+test('tests en même temps que le build (22/12) : copie propre du dépôt, et un test rouge fait échouer le job avant le commit', async () => {
+  const y = (await readFile(new URL('../.github/workflows/update.yml', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const run = y.indexOf('git worktree add --quiet --detach "$RUNNER_TEMP/tests" HEAD'), build = y.indexOf('node scripts/build.mjs\n', run), wait = y.indexOf('wait $tests ||', run), commit = y.indexOf('- name: Commit daily history');
+  assert.ok(run > 0 && build > run && wait > build && commit > wait, 'copie, build, attente des tests, puis seulement le commit');
+  assert.match(y, /node --test scripts\/\*\.test\.mjs server\/\*\.test\.mjs\) > "\$RUNNER_TEMP\/tests\.log" 2>&1 &/);
+  assert.match(y, /wait \$tests \|\| \{ cat "\$RUNNER_TEMP\/tests\.log"; exit 1; \}/);
+  assert.doesNotMatch(y, /continue-on-error: true\n\s+env:\n\s+BLIZZARD/);
+});

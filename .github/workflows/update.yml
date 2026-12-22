@@ -36,9 +36,6 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Tests
-        run: node --test scripts/*.test.mjs server/*.test.mjs
-
       # classements statiques (03/12) : le dernier découpage revient du cache ; build.mjs ne le refait que si le serveur
       # a recalculé (/hs/status.ranks.at différent) ; sans cache ni /hs/ranks.gz, le site lit l'API
       - name: Restore static rankings
@@ -49,11 +46,19 @@ jobs:
           key: rk-none
           restore-keys: rk-
 
-      - name: Build from our own data (no Blizzard call)
+      # 22/12 : les tests (~20 s) tournent en même temps que le build (~2 min), dans une copie propre du dépôt pour que
+      # le build n'écrive pas sous leurs pieds. Un test rouge fait toujours échouer le job : ni commit, ni publication.
+      - name: Tests and build from our own data (no Blizzard call)
         env:
           # aucun identifiant Blizzard ici : build.mjs refuse tout appel (BLIZZARD=off)
           BLIZZARD: "off"
-        run: node scripts/build.mjs
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/tests" HEAD
+          (cd "$RUNNER_TEMP/tests" && env -u BLIZZARD node --test scripts/*.test.mjs server/*.test.mjs) > "$RUNNER_TEMP/tests.log" 2>&1 &
+          tests=$!
+          node scripts/build.mjs
+          wait $tests || { cat "$RUNNER_TEMP/tests.log"; exit 1; }
+          tail -n 10 "$RUNNER_TEMP/tests.log"
 
       - name: Static rankings cache key
         id: rk

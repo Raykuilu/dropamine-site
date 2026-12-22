@@ -12,7 +12,8 @@ export const SITE_BUDGET = { files: 80000, mb: 300 };   // 15/12 (CHEF, option A
 export async function siteSize(root) {
   const by = new Map(); let files = 0, bytes = 0;
   const walk = async dir => {
-    for (const e of await readdir(dir, { withFileTypes: true })) {
+    // entrées lues en parallèle (22/12) : ~75 000 fichiers, un stat à la fois coûtait plusieurs secondes par publication
+    await Promise.all((await readdir(dir, { withFileTypes: true })).map(async e => {
       const p = join(dir, e.name);
       if (e.isDirectory()) await walk(p);
       else if (e.isFile()) {
@@ -20,7 +21,7 @@ export async function siteSize(root) {
         const t = by.get(top) ?? { dir: top, files: 0, bytes: 0 }; t.files++; t.bytes += s; by.set(top, t);
         files++; bytes += s;
       }
-    }
+    }));
   };
   await walk(root);
   return { files, bytes, top: [...by.values()].sort((a, b) => b.files - a.files || b.bytes - a.bytes) };
