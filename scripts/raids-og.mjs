@@ -169,7 +169,13 @@ const getJson = (u, fetchFn) => fetchFn(u, { signal: AbortSignal.timeout(30e3) }
 
 // relevé : lit l'API, écrit les deux images et les deux pages ; renvoie les adresses des pages. Sans données de l'API :
 // la dernière image écrite reste (si elle existe), sinon l'image générique du site ; les pages sont toujours écrites.
-export async function writeRaidsOg(root, { fetchFn = fetch, now = new Date() } = {}) {
+export async function writeRaidsOg(root, { fetchFn = fetch, now = new Date(), retired = dpsPublic() } = {}) {
+  // 22/12 (opti) : page Raids retirée (Spés ouverte) : seuls les renvois restent, sans appel à l'API ni rendu d'image
+  if (retired) {
+    const urls = [];
+    for (const lang of ['en', 'fr']) { const f = join(root, 'site', TXT[lang].path.slice(1) + '.html'); await mkdir(dirname(f), { recursive: true }); await writeFile(f, raidsPageHtml(lang, '', null, { retired })); urls.push(SITE + TXT[lang].path); }
+    return { urls, state: null, v: '' };
+  }
   const [eu, us, live] = await Promise.all([getJson(`${API}/hs/raids?r=eu`, fetchFn), getJson(`${API}/hs/raids?r=us`, fetchFn), getJson(`${API}/hs/live`, fetchFn)]);
   const st = eu?.raids?.length || us?.raids?.length ? raidsState(eu, us, live, now.getTime()) : null;
   const vFile = join(root, 'site/img/og-raids.v');
@@ -185,7 +191,7 @@ export async function writeRaidsOg(root, { fetchFn = fetch, now = new Date() } =
     const img = v ? `${SITE}/img/og-raids-${lang}.png?v=${v}` : `${SITE}/img/${lang === 'fr' ? 'og.jpg' : 'og-en.jpg'}`;   // image générique dans la langue de la page
     const f = join(root, 'site', TXT[lang].path.slice(1) + '.html');
     await mkdir(dirname(f), { recursive: true });
-    await writeFile(f, raidsPageHtml(lang, img, st));
+    await writeFile(f, raidsPageHtml(lang, img, st, { retired }));
     urls.push(SITE + TXT[lang].path);
   }
   return { urls, state: st, v };

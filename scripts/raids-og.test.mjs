@@ -68,7 +68,7 @@ test('relevé : écrit site/raids.html, site/fr/raids.html et les deux PNG 1200 
     await mkdir(join(root, 'site/img'), { recursive: true });
     await copyFile(new URL('../site/img/dropamine-logo.svg', import.meta.url), join(root, 'site/img/dropamine-logo.svg'));
     const fake = async u => ({ ok: true, json: async () => (/live/.test(u) ? { live: [{}, {}] } : /r=us/.test(u) ? US : EU) });
-    const r = await writeRaidsOg(root, { fetchFn: fake, now: new Date('2026-12-09T10:16:00Z') });
+    const r = await writeRaidsOg(root, { fetchFn: fake, now: new Date('2026-12-09T10:16:00Z'), retired: false });
     assert.deepEqual(r.urls, ['https://dropamine.app/raids', 'https://dropamine.app/fr/raids']);
     assert.equal(r.v, '3-2-2026120910-pre');
     for (const lang of ['en', 'fr']) {
@@ -76,16 +76,20 @@ test('relevé : écrit site/raids.html, site/fr/raids.html et les deux PNG 1200 
       assert.equal(png.readUInt32BE(16), 1200); assert.equal(png.readUInt32BE(20), 630);
       assert.ok(png.length < 300e3, 'image légère (WhatsApp)');
     }
-    // 21/12 (Spés a remplacé Raids) : les pages /raids ne sont plus que des renvois vers /spes (canonical + meta refresh)
-    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /<link rel="canonical" href="https:\/\/dropamine\.app\/spes">[\s\S]*http-equiv="refresh"/);
-    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /<link rel="canonical" href="https:\/\/dropamine\.app\/fr\/spes">[\s\S]*http-equiv="refresh"/);
+    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /og-raids-en\.png\?v=3-2-2026120910-pre/);
+    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /og-raids-fr\.png\?v=3-2-2026120910-pre/);
     // API muette : l'image d'avant reste, avec sa version
-    const r2 = await writeRaidsOg(root, { fetchFn: async () => ({ ok: false }) });
+    const r2 = await writeRaidsOg(root, { fetchFn: async () => ({ ok: false }), retired: false });
     assert.equal(r2.v, '3-2-2026120910-pre');
     // jamais d'image : l'image générique du site
     await rm(join(root, 'site/img/og-raids.v'));
-    await writeRaidsOg(root, { fetchFn: async () => { throw new Error('réseau'); } });
-    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /http-equiv="refresh"/);   // sans image : le renvoi reste
+    await writeRaidsOg(root, { fetchFn: async () => { throw new Error('réseau'); }, retired: false });
+    assert.match(await readFile(join(root, 'site/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og-en\.jpg"/);   // anglais : image générique anglaise (15/12)
+    assert.match(await readFile(join(root, 'site/fr/raids.html'), 'utf8'), /property="og:image" content="https:\/\/dropamine\.app\/img\/og\.jpg"/);
+    // page retirée : renvois seuls, aucun appel réseau
+    let n = 0; const r3 = await writeRaidsOg(root, { fetchFn: async () => { n++; return { ok: false }; }, retired: true });
+    assert.equal(n, 0); assert.equal(r3.v, '');
+    for (const [f, p] of [['site/raids.html', '/spes'], ['site/fr/raids.html', '/fr/spes']]) { const h = await readFile(join(root, f), 'utf8'); assert.ok(h.includes(`<link rel="canonical" href="https://dropamine.app${p}">`) && h.includes('http-equiv="refresh"'), f); }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
