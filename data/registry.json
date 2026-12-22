@@ -60,7 +60,10 @@
     "eu/peter-lighthammer",
     "eu/rayna-silverwight",
     "eu/holly-diver",
-    "eu/anne-alogy"
+    "eu/anne-alogy",
+    "us/kyo-leaf",
+    "us/midgetian-shortstack",
+    "us/bowamir-petpuller"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -127,6 +130,9 @@
     "eu/peter-lighthammer": "v1:CSc1R-YfsThLTydcSSMUhJ6VEVjBJY5e6g9yAgcMmyS19ENyE8XHAYCQLvavQQ7Aeg",
     "eu/rayna-silverwight": "v1:bMit8yCQVsVWXGWr9UerRuNMhVh2HYcM7aBscmIhUuxLIcebyUXk86adtMKxNaq7Dg",
     "eu/holly-diver": "v1:VKL6zb5wl3RME6Y_lNbQOI2M7W7e8SX7imeSscQaqWC8KCNy3tGlwo-ls84bFiVhrg",
-    "eu/anne-alogy": "v1:LFR0aBxyTsehrReyV5lkBPdYSsGunLRZNfcDLnqstqN6kHuf60w50QvWDJmkWjRonQ"
+    "eu/anne-alogy": "v1:LFR0aBxyTsehrReyV5lkBPdYSsGunLRZNfcDLnqstqN6kHuf60w50QvWDJmkWjRonQ",
+    "us/kyo-leaf": "v1:UhgtFsOaC2HSQS9aoWvBSieN9o4tp92eRDjmR22HFRFKd0dERdznlQAY8K8TL3KFQQ",
+    "us/midgetian-shortstack": "v1:qcLFDJs_0gZte7r7zHQOSbQx7oNHfVPTAGxtwhcS6I7wIAkSHyJcC1ZWgesFHNknKg",
+    "us/bowamir-petpuller": "v1:naFHBfN39-1AM9BthVdb6rjhhsH6NVzUWeAqqprAYdW9Y9tEiB8OUYFIFZm85Q7I9w"
   }
 }
