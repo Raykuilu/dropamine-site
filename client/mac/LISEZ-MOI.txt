@@ -1,0 +1,21 @@
+Dropamine Client pour Mac, version d'essai (non signée par Apple).
+
+INSTALLER
+1. Glisse « Dropamine Client » sur le dossier Applications.
+2. Ouvre-la une fois : macOS dit qu'il ne peut pas vérifier le développeur. Clique sur « Terminé » (ou « OK »).
+3. Ouvre Réglages Système > Confidentialité et sécurité, descends, clique « Ouvrir quand même » à côté de Dropamine Client, puis confirme.
+   (Sur macOS 14 et avant : clic droit sur l'application > Ouvrir > Ouvrir.)
+C'est à faire une seule fois. Fais-le seulement si ce fichier vient bien de la personne qui t'a envoyé le lien.
+
+CE QUE FAIT L'APPLICATION
+Elle relie ton compte à dropamine.app, envoie la ligne d'export de l'addon Dropamine pour les personnages que TU coches, et met
+l'addon à jour quand tu cliques. Rien ne part avant « J'accepte ». Le détail est dans l'application (« Ce qui est envoyé »).
+Dossier du jeu cherché : /Applications/World of Warcraft/_forever_ (sinon, elle te demande où il est).
+
+SI QUELQUE CHOSE NE VA PAS
+Une capture d'écran et une phrase suffisent. Pour la retirer : quitte-la (menu en haut à droite), puis mets-la à la corbeille.
+Projet de fan, non affilié à Blizzard Entertainment.
+
+---
+Dropamine Client for Mac, test build (not signed by Apple). Drag it to Applications, open it once, then go to System Settings >
+Privacy & Security and click "Open Anyway" (macOS 14 and earlier: right-click the app > Open). Fan project, not affiliated with Blizzard.

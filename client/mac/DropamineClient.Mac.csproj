@@ -1,0 +1,22 @@
+<!-- Dropamine Client pour macOS : le moteur C# de ../src, l'affichage en Avalonia (MIT). Construit sur les runners macOS (build.sh). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>DropamineClient</AssemblyName>
+    <Version>0.3.1</Version>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NoWarn>SYSLIB0014;CA1416;AVLN3001</NoWarn>
+    <UseAppHost>true</UseAppHost>
+    <TieredCompilation>true</TieredCompilation>
+  </PropertyGroup>
+  <Import Project="Shared.props" />
+  <ItemGroup>
+    <Compile Include="src/Program.cs" />
+  </ItemGroup>
+</Project>

@@ -3,7 +3,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+#if !MAC
 using Microsoft.Win32;
+#endif
 
 namespace DropamineClient
 {
@@ -17,6 +19,13 @@ namespace DropamineClient
         public static List<string> FindAll()
         {
             List<string> found = new List<string>();
+#if MAC
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            List<string> roots = new List<string> { "/Applications", Path.Combine(home, "Applications"), Path.Combine(home, "Games"), "/Users/Shared" };
+            foreach (string v in Dirs("/Volumes")) { roots.Add(Path.Combine(v, "Applications")); roots.Add(v); }
+            foreach (string r in roots) Add(found, Check(Path.Combine(r, "World of Warcraft")));
+            return found;
+#else
             foreach (string p in FromRegistry()) Add(found, FromFolder(p));
             List<string> drives = new List<string>();
             foreach (DriveInfo d in DriveInfo.GetDrives())
@@ -29,6 +38,7 @@ namespace DropamineClient
             if (found.Count == 0)
                 foreach (string d in drives) Scan(found, d, 0);
             return found;
+#endif
         }
 
         static void Scan(List<string> found, string dir, int depth)
@@ -85,6 +95,7 @@ namespace DropamineClient
             return null;
         }
 
+#if !MAC
         static List<string> FromRegistry()
         {
             List<string> l = new List<string>();
@@ -107,6 +118,7 @@ namespace DropamineClient
                 catch (System.Security.SecurityException) { }
             return l;
         }
+#endif
 
         // un fichier par compte WoW
         public static List<LuaFile> Files(IEnumerable<string> flavors)

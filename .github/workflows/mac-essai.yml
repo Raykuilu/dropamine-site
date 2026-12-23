@@ -1,0 +1,47 @@
+# DMG d'essai de Dropamine Client pour Mac. Seulement sur la branche client-mac : aucune publication, aucun secret.
+name: mac-essai
+on:
+  push:
+    branches: [client-mac]
+    paths: ["client/**", ".github/workflows/mac-essai.yml"]
+permissions:
+  contents: read
+jobs:
+  dmg:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - name: Essais
+        run: |
+          dotnet build client/mac/test/Tests.csproj -c Release -o "$RUNNER_TEMP/essais" --nologo -v quiet
+          node client/mac/test/run.mjs "$RUNNER_TEMP/essais/MacTests.dll" "$RUNNER_TEMP/captures"
+      - name: DMG
+        run: bash client/mac/build.sh "$RUNNER_TEMP/out"
+      - name: L'appli du DMG s'ouvre (mode essai, faux serveur local)
+        run: |
+          hdiutil attach "$RUNNER_TEMP"/out/*.dmg -mountpoint "$RUNNER_TEMP/vol" -nobrowse -readonly
+          cp -R "$RUNNER_TEMP/vol/Dropamine Client.app" "$RUNNER_TEMP/copie.app"
+          hdiutil detach "$RUNNER_TEMP/vol"
+          codesign --verify --deep --strict "$RUNNER_TEMP/copie.app"
+          node client/test/fake-server.mjs 8787 > "$RUNNER_TEMP/serveur.log" & server=$!
+          "$RUNNER_TEMP/copie.app/Contents/MacOS/Dropamine" --test-api=http://127.0.0.1:8787 --test-data="$RUNNER_TEMP/reglages" > "$RUNNER_TEMP/captures/appli.log" 2>&1 & app=$!
+          sleep 20
+          screencapture -x "$RUNNER_TEMP/captures/ecran-reel.png" || true
+          if ! kill -0 $app; then cat "$RUNNER_TEMP/captures/appli.log"; kill $server; exit 1; fi
+          kill $app $server
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: ${{ runner.temp }}/captures
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: ${{ runner.temp }}/out/*.dmg
+          retention-days: 14
+          if-no-files-found: error

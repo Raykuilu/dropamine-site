@@ -187,7 +187,7 @@ namespace DropamineClient
                 Directory.CreateDirectory(to); byte[] b = new byte[65536]; all = 0; At("extraction");
                 foreach (ZipArchiveEntry e in a.Entries)
                 {
-                    string p = Path.Combine(to, e.FullName.Substring(Name.Length + 1).Replace('/', '\\')); if (e.FullName.EndsWith("/", StringComparison.Ordinal)) { Directory.CreateDirectory(p); continue; }
+                    string p = Path.Combine(to, e.FullName.Substring(Name.Length + 1).Replace('/', Path.DirectorySeparatorChar)); if (e.FullName.EndsWith("/", StringComparison.Ordinal)) { Directory.CreateDirectory(p); continue; }
                     Directory.CreateDirectory(Path.GetDirectoryName(p)); int k; using (Stream i = e.Open()) using (FileStream o = new FileStream(p, FileMode.CreateNew)) while ((k = i.Read(b, 0, b.Length)) > 0) { if ((all += k) > MaxAll) throw new InvalidDataException(); o.Write(b, 0, k); }
                     At("fichier");
                 }

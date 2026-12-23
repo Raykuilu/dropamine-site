@@ -8,7 +8,16 @@ namespace DropamineClient
         static readonly string[] Cultures = { "en-GB", "fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR", "ru-RU" };   // dates
         readonly Settings set;
         public Words(Settings s) { set = s; }
+#if MAC
+        // mêmes textes, avec les mots d'un Mac
+        public string T(string k, params object[] a)
+        {
+            if (k == "trayStays") return new[] { "Dropamine keeps running here, in the menu bar.", "Dropamine continue ici, dans la barre des menus.", "Dropamine läuft hier in der Menüleiste weiter.", "Dropamine sigue aquí, en la barra de menús.", "Dropamine resta attivo nella barra dei menu.", "O Dropamine continua aqui, na barra de menus.", "Dropamine продолжает работать в строке меню." }[Math.Max(0, Array.IndexOf(Texts.Langs, set.Lang))];
+            return Texts.Get(set.Lang, k, a).Replace("Windows", "macOS").Replace("PC", "Mac");
+        }
+#else
         public string T(string k, params object[] a) { return Texts.Get(set.Lang, k, a); }
+#endif
 
         public string At(DateTime utc) { DateTime d = utc.ToLocalTime(); return set.Lang == "fr" ? d.Hour + " h " + d.ToString("mm") : d.ToString("HH:mm"); }   // 17 h 42
         public string Day(DateTime utc)

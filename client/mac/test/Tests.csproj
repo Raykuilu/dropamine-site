@@ -1,0 +1,18 @@
+<!-- essais de l'appli Mac (jamais livrés) : moteur contre le faux serveur, Trousseau, jeu ouvert, addon, captures des écrans -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>MacTests</AssemblyName>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <NoWarn>SYSLIB0014;CA1416;AVLN3001</NoWarn>
+  </PropertyGroup>
+  <Import Project="../Shared.props" />
+  <ItemGroup>
+    <Compile Include="Tests.cs" />
+    <PackageReference Include="Avalonia.Headless" Version="11.2.3" />
+  </ItemGroup>
+</Project>

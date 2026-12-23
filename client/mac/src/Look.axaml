@@ -1,0 +1,65 @@
+<!-- Charte du site (site/style.css), la même que ../src/Look.xaml : couleurs, boutons, interrupteurs. Aucune animation, aucune ombre. -->
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <SolidColorBrush x:Key="Bg" Color="#110d09"/><SolidColorBrush x:Key="Nav" Color="#0e0a07"/>
+    <SolidColorBrush x:Key="Panel" Color="#19130d"/><SolidColorBrush x:Key="Line" Color="#3c2f1e"/>
+    <SolidColorBrush x:Key="Rim" Color="#c49a5c"/><SolidColorBrush x:Key="RimLo" Color="#8a6a3a"/><SolidColorBrush x:Key="Gold" Color="#e8c88a"/>
+    <SolidColorBrush x:Key="Cream" Color="#efe2c6"/><SolidColorBrush x:Key="Muted" Color="#e2d5b8"/><SolidColorBrush x:Key="Faint" Color="#a8946f"/>
+    <SolidColorBrush x:Key="Green" Color="#94d07a"/><SolidColorBrush x:Key="Red" Color="#e59a82"/><SolidColorBrush x:Key="OnGold" Color="#1a120a"/>
+    <SolidColorBrush x:Key="Tint" Color="#0fc49a5c"/><SolidColorBrush x:Key="TintHi" Color="#1fc49a5c"/>
+    <LinearGradientBrush x:Key="GoldFill" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#f1d79f" Offset="0"/><GradientStop Color="#d9b56f" Offset="1"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="GoldHi" StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#f8e2b2" Offset="0"/><GradientStop Color="#e3c180" Offset="1"/></LinearGradientBrush>
+    <ControlTemplate x:Key="Pill" TargetType="Button">
+      <Border Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="22" Padding="{TemplateBinding Padding}">
+        <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+    </ControlTemplate>
+  </Styles.Resources>
+
+  <Style Selector="Button.ghost">
+    <Setter Property="Foreground" Value="{StaticResource Gold}"/><Setter Property="Background" Value="{StaticResource Tint}"/><Setter Property="BorderBrush" Value="{StaticResource RimLo}"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="FontSize" Value="19"/><Setter Property="Padding" Value="19,7,19,8"/><Setter Property="Margin" Value="0,0,12,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template" Value="{StaticResource Pill}"/>
+  </Style>
+  <Style Selector="Button.ghost:pointerover /template/ Border#b"><Setter Property="BorderBrush" Value="{StaticResource Rim}"/><Setter Property="Background" Value="{StaticResource TintHi}"/></Style>
+  <Style Selector="Button.gold">
+    <Setter Property="Foreground" Value="{StaticResource OnGold}"/><Setter Property="Background" Value="{StaticResource GoldFill}"/><Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="FontSize" Value="19"/><Setter Property="Padding" Value="20,8,20,9"/><Setter Property="Margin" Value="0,0,12,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template" Value="{StaticResource Pill}"/>
+  </Style>
+  <Style Selector="Button.gold:pointerover /template/ Border#b"><Setter Property="Background" Value="{StaticResource GoldHi}"/></Style>
+  <Style Selector="Button.link">
+    <Setter Property="Foreground" Value="{StaticResource Gold}"/><Setter Property="FontSize" Value="17"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="Template"><ControlTemplate><Border Background="Transparent" Padding="0,2"><ContentPresenter Content="{TemplateBinding Content}"/></Border></ControlTemplate></Setter>
+  </Style>
+  <Style Selector="Button.link TextBlock"><Setter Property="TextDecorations" Value="Underline"/></Style>
+  <Style Selector="Button.link:pointerover"><Setter Property="Foreground" Value="{StaticResource Cream}"/></Style>
+  <Style Selector="Button.row">
+    <Setter Property="Foreground" Value="{StaticResource Cream}"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><ControlTemplate><Border Name="b" Background="Transparent" CornerRadius="8" Padding="12,6"><ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Left"/></Border></ControlTemplate></Setter>
+  </Style>
+  <Style Selector="Button.row:pointerover /template/ Border#b"><Setter Property="Background" Value="{StaticResource TintHi}"/></Style>
+  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.5"/></Style>
+
+  <!-- ligne entière cliquable, interrupteur à droite -->
+  <Style Selector="ToggleButton.switch">
+    <Setter Property="Foreground" Value="{StaticResource Cream}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="20"/><Setter Property="Padding" Value="0,6"/><Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="Template"><ControlTemplate>
+      <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+        <Grid ColumnDefinitions="*,Auto">
+          <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+          <Border Name="t" Grid.Column="1" Width="48" Height="28" CornerRadius="14" Margin="12,0,0,0" VerticalAlignment="Center" Background="#0b0806" BorderBrush="{StaticResource RimLo}" BorderThickness="1">
+            <Ellipse Name="k" Width="18" Height="18" Margin="4,0" HorizontalAlignment="Left" Fill="{StaticResource Faint}"/>
+          </Border>
+        </Grid>
+      </Border>
+    </ControlTemplate></Setter>
+  </Style>
+  <Style Selector="ToggleButton.switch:checked /template/ Border#t"><Setter Property="Background" Value="{StaticResource GoldFill}"/></Style>
+  <Style Selector="ToggleButton.switch:checked /template/ Ellipse#k"><Setter Property="Fill" Value="{StaticResource OnGold}"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+  <Style Selector="ToggleButton.switch:pointerover /template/ Border#t"><Setter Property="BorderBrush" Value="{StaticResource Gold}"/></Style>
+  <Style Selector="ToggleButton.switch:disabled"><Setter Property="Opacity" Value="0.5"/></Style>
+
+  <Style Selector="ComboBox.lang">
+    <Setter Property="Foreground" Value="{StaticResource Gold}"/><Setter Property="FontSize" Value="16"/><Setter Property="Height" Value="32"/><Setter Property="MinHeight" Value="32"/><Setter Property="MinWidth" Value="72"/>
+    <Setter Property="Background" Value="#59000000"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="12,0,0,1"/>
+  </Style>
+</Styles>

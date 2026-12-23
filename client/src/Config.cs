@@ -15,7 +15,11 @@ namespace DropamineClient
         public bool Pause;
 
         public bool TooOld { get { return Newer(Min, Program.Version); } }
+#if MAC
+        public bool HasNew { get { return TooOld; } }   // la version annoncée par le site est celle de Windows
+#else
         public bool HasNew { get { return TooOld || Newer(Latest, Program.Version); } }
+#endif
         public string NewVersion { get { return Newer(Latest, Min) ? Latest : Min; } }
 
         // chaque champ illisible garde sa valeur par défaut

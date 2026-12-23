@@ -6,7 +6,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+#if !MAC
 using Microsoft.Win32;
+#endif
 
 namespace DropamineClient
 {
@@ -65,7 +67,7 @@ namespace DropamineClient
             if (Texts.Known(o.Str("lang"))) s.Lang = o.Str("lang");
             s.Consent = trial || o.Bool("consent") && o.Num("consentText", 1) >= ConsentText; s.Paused = o.Bool("paused"); s.TrayTold = o.Bool("trayTold"); s.AddonBy = o.Str("addonBy") == "app" || o.Str("addonBy") == "autre" ? o.Str("addonBy") : null; s.LastCount = (int)Math.Max(0, Math.Min(99, o.Num("lastCount", 0)));
             s.Folder = o.Str("folder"); s.Battletag = o.Str("battletag");
-            if (!trial) s.Token = Unprotect(o.Str("key"));
+            if (!trial) s.Token = Load_(s, o.Str("key"));
             s.LastSent = Date(o.Num("lastSent", 0)); s.LastName = o.Str("lastName"); s.VisibleAt = Date(o.Num("visibleAt", 0)); s.VisibleMin = (int)Math.Max(0, Math.Min(1440, o.Num("visibleMin", 0)));
             s.testAutostart = test && o.Bool("autostart");
             if (o.List("shared") != null) foreach (object x in o.List("shared")) if (x is string) s.Shared.Add((string)x);
@@ -111,6 +113,11 @@ namespace DropamineClient
             catch (UnauthorizedAccessException) { }
         }
 
+#if MAC
+        string Protect(string t) { return Secrets.Protect(Dir, Test, t); }
+        static string Load_(Settings s, string t) { return Secrets.Unprotect(s.Dir, s.Test, t); }
+#else
+        static string Load_(Settings s, string t) { return Unprotect(t); }
         static string Protect(string t)
         {
             if (string.IsNullOrEmpty(t)) return null;
@@ -124,10 +131,19 @@ namespace DropamineClient
             catch (CryptographicException) { return null; }
             catch (FormatException) { return null; }
         }
+#endif
 
         public static long Secs(DateTime d) { return d == DateTime.MinValue ? 0 : (long)(d - Epoch).TotalSeconds; }
         public static DateTime Date(double s) { return s <= 0 || s > 1e11 ? DateTime.MinValue : Epoch.AddSeconds(s); }
 
+#if MAC
+        // démarrage avec la session macOS : un LaunchAgent de l'utilisateur, rien d'autre
+        public bool Autostart
+        {
+            get { return Test || Trial ? testAutostart : Secrets.Autostart; }
+            set { if (Test || Trial) { testAutostart = value; Save(); } else Secrets.Autostart = value; }
+        }
+#else
         // démarrage avec Windows : clé Run de l'utilisateur, rien d'autre
         static string RunCommand { get { return "\"" + System.Windows.Forms.Application.ExecutablePath + "\" --tray"; } }
         public bool Autostart
@@ -155,6 +171,7 @@ namespace DropamineClient
                 catch (IOException) { }
             }
         }
+#endif
         // l'exe a été déplacé : la ligne de démarrage suit
         public void RefreshAutostart() { if (!Test && !Trial && !Package.Store && Autostart) Autostart = true; }
 

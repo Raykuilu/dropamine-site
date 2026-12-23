@@ -1,0 +1,17 @@
+<!-- commun à l'appli et à ses essais -->
+<Project>
+  <ItemGroup>
+    <Compile Include="../src/Addon.cs;../src/Api.cs;../src/Channel.cs;../src/Config.cs;../src/Engine.cs;../src/Json.cs;../src/Lua.cs;../src/Names.cs;../src/Queue.cs;../src/Settings.cs;../src/Source.cs;../src/Texts.cs;../src/Words.cs;../src/WowFinder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src/App.cs;$(MSBuildThisFileDirectory)src/Game.cs;$(MSBuildThisFileDirectory)src/MainWindow.cs;$(MSBuildThisFileDirectory)src/Package.cs;$(MSBuildThisFileDirectory)src/Secrets.cs" />
+    <AvaloniaXaml Include="$(MSBuildThisFileDirectory)src/Look.axaml" Link="Look.axaml" />
+    <AvaloniaResource Include="$(MSBuildThisFileDirectory)../fonts/*.ttf" Link="fonts/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="$(MSBuildThisFileDirectory)../../site/Dropamine-Logo.png" Link="drop.png" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../fonts/OFL.txt" LogicalName="OFL.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+  </ItemGroup>
+</Project>
