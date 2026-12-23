@@ -63,7 +63,9 @@
     "eu/anne-alogy",
     "us/kyo-leaf",
     "us/midgetian-shortstack",
-    "us/bowamir-petpuller"
+    "us/bowamir-petpuller",
+    "eu/tobias-lionshield",
+    "eu/stormstrike-windbeard"
   ],
   "optout": [
     "eu/malanor-runeweaver",
@@ -133,6 +135,8 @@
     "eu/anne-alogy": "v1:LFR0aBxyTsehrReyV5lkBPdYSsGunLRZNfcDLnqstqN6kHuf60w50QvWDJmkWjRonQ",
     "us/kyo-leaf": "v1:UhgtFsOaC2HSQS9aoWvBSieN9o4tp92eRDjmR22HFRFKd0dERdznlQAY8K8TL3KFQQ",
     "us/midgetian-shortstack": "v1:qcLFDJs_0gZte7r7zHQOSbQx7oNHfVPTAGxtwhcS6I7wIAkSHyJcC1ZWgesFHNknKg",
-    "us/bowamir-petpuller": "v1:naFHBfN39-1AM9BthVdb6rjhhsH6NVzUWeAqqprAYdW9Y9tEiB8OUYFIFZm85Q7I9w"
+    "us/bowamir-petpuller": "v1:naFHBfN39-1AM9BthVdb6rjhhsH6NVzUWeAqqprAYdW9Y9tEiB8OUYFIFZm85Q7I9w",
+    "eu/tobias-lionshield": "v1:slFJhmdBP7awlX9Y0UZX9VU55H01kLVJ10U60n1eOhcsUvNTrnMEqQwjbnhC7imXxw",
+    "eu/stormstrike-windbeard": "v1:Y6PQD26-gIkuSSeKHshSNI-UEmqCUH_KgTPXxcNx9nNDLZnDsS6b1qJLzBnCkATGZQ"
   }
 }
