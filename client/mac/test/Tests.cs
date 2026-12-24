@@ -74,6 +74,7 @@ namespace DropamineClient
             using (Process game = Process.Start(bin))
             {
                 Is(Until(e, 20, v => v.Games == 1), "jeu ouvert vu"); w.Fresh(); Shot(w, "6-jeu-ouvert");
+                lock (s) foreach (SentInfo i in s.Sent.Values) i.At = DateTime.MinValue;   // sans attendre les 10 minutes entre deux envois
                 WriteLua(lua, 56, 9); game.Kill(); game.WaitForExit();
             }
             Is(Until(e, 30, v => v.Games == 0 && v.Status == Status.UpToDate && v.Chars[0].Level == 56), "fermeture : nouvelle ligne envoyée (" + e.View().Status + ")");
