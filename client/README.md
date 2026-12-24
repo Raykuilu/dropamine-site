@@ -64,3 +64,10 @@ Les essais et les captures tournent sur un bureau Windows à part, jamais affich
 - Pas de resources.pri (il faut makepri, du SDK) : une seule taille par icône.
 
 Code en C# 5 (pas de `?.`, `$""`, `nameof`…).
+
+## Version Mac (essai)
+
+`client/mac/` : la même appli en .NET 8 + Avalonia (MIT), avec le moteur C# de `client/src` (mêmes règles d'envoi, mêmes textes, même accord).
+Différences : clé du compte au Trousseau, démarrage par un LaunchAgent, icône dans la barre des menus, notifications par `osascript`,
+jeu cherché dans `/Applications/World of Warcraft/_forever_`. DMG non signé par Apple (signature « ad hoc »), construit par le workflow
+`mac-essai` (branche `client-mac` seulement) : `bash client/mac/build.sh <sortie>`. La marche à suivre pour l'ouvrir est dans `mac/LISEZ-MOI.txt`.
