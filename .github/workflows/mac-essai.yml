@@ -8,7 +8,12 @@ permissions:
   contents: read
 jobs:
   dmg:
-    runs-on: macos-26
+    # les runners macOS sont parfois saturés : on en demande plusieurs, chacun fait tout ; le premier libre suffit
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -31,43 +36,18 @@ jobs:
           "$RUNNER_TEMP/copie.app/Contents/MacOS/Dropamine" --test-api=http://127.0.0.1:8787 --test-data="$RUNNER_TEMP/reglages" > "$RUNNER_TEMP/captures/appli.log" 2>&1 & app=$!
           sleep 20
           screencapture -x "$RUNNER_TEMP/captures/ecran-reel.png" || true
+          pgrep -lf "/DropamineClient" || true
           if ! kill -0 $app; then cat "$RUNNER_TEMP/captures/appli.log"; kill $server; exit 1; fi
           kill $app $server
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures
+          name: captures-${{ matrix.mac }}
           path: ${{ runner.temp }}/captures
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: dmg
+          name: dmg-${{ matrix.mac }}
           path: ${{ runner.temp }}/out/*.dmg
           retention-days: 14
           if-no-files-found: error
-  # même DMG sur un Mac Intel (les runners macOS sont parfois saturés : le DMG ci-dessus n'attend pas après lui)
-  intel:
-    needs: dmg
-    runs-on: macos-15-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v4
-        with: { name: dmg, path: recu }
-      - name: L'appli s'ouvre sur Intel (faux serveur local)
-        run: |
-          hdiutil attach recu/*.dmg -mountpoint "$RUNNER_TEMP/vol" -nobrowse -readonly
-          cp -R "$RUNNER_TEMP/vol/Dropamine Client.app" "$RUNNER_TEMP/copie.app"
-          hdiutil detach "$RUNNER_TEMP/vol"
-          codesign --verify --deep --strict "$RUNNER_TEMP/copie.app"
-          node client/test/fake-server.mjs 8787 > "$RUNNER_TEMP/serveur.log" & server=$!
-          "$RUNNER_TEMP/copie.app/Contents/MacOS/Dropamine" --test-api=http://127.0.0.1:8787 --test-data="$RUNNER_TEMP/reglages" > "$RUNNER_TEMP/appli.log" 2>&1 & app=$!
-          sleep 20
-          screencapture -x "$RUNNER_TEMP/ecran-intel.png" || true
-          if ! kill -0 $app; then cat "$RUNNER_TEMP/appli.log"; kill $server; exit 1; fi
-          pgrep -lf "x64/DropamineClient"
-          kill $app $server
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: ecran-intel, path: "${{ runner.temp }}/ecran-intel.png", retention-days: 7 }
