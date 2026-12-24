@@ -103,7 +103,7 @@ namespace DropamineClient
         // texte null : bouton caché
         Button Btn(Panel p, string id, string style, Func<Snapshot, string> what, Action act)
         {
-            Button b = Add(p, new Button()); b.Name = id; b.Classes.Add(style == "GoldBtn" ? "gold" : style == "Link" ? "link" : "ghost");
+            Button b = Add(p, new Button { Name = id }); b.Classes.Add(style == "GoldBtn" ? "gold" : style == "Link" ? "link" : "ghost");
             TextBlock n = new TextBlock(); b.Content = n; b.Click += delegate { act(); Fresh(); };
             live.Add(v => { string s = what(v); b.IsVisible = s != null; if (s != null && n.Text != s) { n.Text = s; AutomationProperties.SetName(b, s); } }); return b;
         }
@@ -192,7 +192,7 @@ namespace DropamineClient
         void Sending(Stack to)
         {
             DockPanel all = new DockPanel(); Border card = Card(to, all); to.Flex = card; live.Add(v => card.IsVisible = v.Linked && set.Consent); StackPanel p = Add(all, new StackPanel()); DockPanel.SetDock(p, Dock.Top);
-            Switch on = Add(p, new Switch()); on.Name = "auto"; on.Padding = new Thickness(0); TextBlock h = Text(25, "Gold"); Big(h); on.Content = h;
+            Switch on = Add(p, new Switch { Name = "auto" }); on.Padding = new Thickness(0); TextBlock h = Text(25, "Gold"); Big(h); on.Content = h;
             on.Flip += delegate { lock (set) set.Paused = on.IsChecked != true; set.Save(); engine.Kick(); Fresh(); }; live.Add(delegate { Say(h, T("auto")); AutomationProperties.SetName(on, h.Text); on.Put(!set.Paused); });
             TextBlock s = Line(p, 17, "Green", 0, w.Title); live.Add(v => s.Foreground = B(w.Tint(v.Status))); Line(p, 17, "Cream", 2, w.More); Line(p, 17, "Gold", 4, Word);
             WrapPanel b = Buttons(p, 8); Btn(b, "update", "GoldBtn", v => v.Status == Status.TooOld ? T("updateNew", v.Site.NewVersion) : null, () => Browse(Program.Download));
@@ -253,7 +253,7 @@ namespace DropamineClient
         // ---------- pied : démarrage, langue, licences
         void Foot(Panel p)
         {
-            Switch c = Add(p, new Switch()); c.Name = "autostart"; c.Padding = new Thickness(0); TextBlock t = Text(17, "Muted"); c.Content = t; c.Flip += delegate { set.Autostart = c.IsChecked == true; Fresh(); };
+            Switch c = Add(p, new Switch { Name = "autostart" }); c.Padding = new Thickness(0); TextBlock t = Text(17, "Muted"); c.Content = t; c.Flip += delegate { set.Autostart = c.IsChecked == true; Fresh(); };
             live.Add(delegate { Say(t, T("autostart")); AutomationProperties.SetName(c, t.Text); c.Put(set.Autostart); });
             WrapPanel b = Buttons(p, 2); Langs(b);
             Button l = Link(b, "licences", 18, v => T("licences"), () => page = "licences"); l.FontSize = 16;
@@ -261,7 +261,7 @@ namespace DropamineClient
         // même menu que le site : mêmes langues, même ordre, mêmes abréviations
         void Langs(Panel p)
         {
-            ComboBox c = Add(p, new ComboBox()); c.Name = "lang"; c.Classes.Add("lang"); c.Margin = new Thickness(0, 0, 18, 0); AutomationProperties.SetName(c, "Language / Langue / Sprache / Idioma / Lingua / Язык");
+            ComboBox c = Add(p, new ComboBox { Name = "lang" }); c.Classes.Add("lang"); c.Margin = new Thickness(0, 0, 18, 0); AutomationProperties.SetName(c, "Language / Langue / Sprache / Idioma / Lingua / Язык");
             for (int i = 0; i < Texts.Langs.Length; i++) { var o = new ComboBoxItem { Content = Texts.Langs[i].ToUpperInvariant() }; AutomationProperties.SetName(o, Texts.Names[i]); c.Items.Add(o); }
             live.Add(delegate { int i = Array.IndexOf(Texts.Langs, set.Lang); if (c.SelectedIndex != i) c.SelectedIndex = i; });
             c.SelectionChanged += delegate { if (c.SelectedIndex < 0 || Texts.Langs[c.SelectedIndex] == set.Lang) return; lock (set) set.Lang = Texts.Langs[c.SelectedIndex]; set.Save(); Fresh(); engine.Touch(); };
@@ -308,7 +308,7 @@ namespace DropamineClient
                     catch (UnauthorizedAccessException) { }
                 for (int i = 0; i < d.Count && i < 300; i++)
                 {
-                    string x = d[i], go = x ?? Up(at); Button k = Add(l, new Button()); k.Name = "d" + i; k.Classes.Add("row"); TextBlock n = Text(19, x == null ? "Gold" : "Cream");
+                    string x = d[i], go = x ?? Up(at); Button k = Add(l, new Button { Name = "d" + i }); k.Classes.Add("row"); TextBlock n = Text(19, x == null ? "Gold" : "Cream");
                     n.Text = x == null ? "↑  " + T("folderUp") : at == "" ? x : System.IO.Path.GetFileName(x); k.Content = n; AutomationProperties.SetName(k, n.Text); k.Click += delegate { at = go; Fresh(); scroll.Offset = default(Vector); };
                 }
             });
